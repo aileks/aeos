@@ -1,0 +1,105 @@
+# Phase 1: daily driver
+
+Status: planned.
+
+## Goal
+
+aeos replaces the Windows taskbar for everyday use. It is installed by its own installer, starts at sign-in, hides the Windows taskbar, reserves its bar space and drives waku's tiler from the keyboard.
+
+## Scope
+
+### Foundations
+
+Build these first; every widget below uses them.
+
+- **`Aeos.Ui`**: shared building blocks.
+  - A bar segment: optional icon glyph (Segoe Fluent Icons), text, hover and pressed states, and a tooltip through waku's `Tooltip`.
+  - A popup wrapper over `waku.PopupWindow`. `theme.qml` already styles its surface.
+  - The "Not implemented yet" placeholder. A planned widget id renders it until the widget exists. A click shows the notice.
+- **`Aeos.Settings`**: the settings model.
+  - Defaults: a JSON file committed in the repo.
+  - Overrides: `%LOCALAPPDATA%\aeos\settings.json`, read and written with waku's `FileView` and `JsonAdapter` (in `waku.services`; same API as [Quickshell's FileView](https://quickshell.org/docs/types/Quickshell.Io/FileView/) and [JsonAdapter](https://quickshell.org/docs/types/Quickshell.Io/JsonAdapter/)). Find the folder with `S.Shell.env("LOCALAPPDATA")`.
+  - Merging defaults and overrides is a pure `.js` function with unit tests. Reset deletes the overrides file.
+  - The installer writes the keys modifier here.
+- **A bar built from settings.** Each bar section is a list of widget ids in settings. A small registry maps ids to Components. Ids turned off are skipped; planned ids show the placeholder. Phase 0's direct placement in `shell.qml` moves into the defaults JSON.
+
+### Bar
+
+Layout from [decisions.md](decisions.md#bar). waku's built-in widgets are the reference for each data source; aeos writes its own widgets and does not import `waku.widgets`.
+
+| Widget | Data source | waku reference |
+| --- | --- | --- |
+| Launcher button | opens the launcher overlay | |
+| Workspaces | `S.Workspaces` (phase 0) | [Workspaces.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/workspaces/qml/Workspaces.qml) |
+| Running apps | `S.TaskbarModel`, after `S.TaskbarService.attach`; grouped, `monitorExclusive`, current desktop only | [Taskbar.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/taskbar/qml/Taskbar.qml) |
+| Tray | `S.Systray` (`icons`, `click`, `doubleClick`); works only while the Windows taskbar is hidden | [Tray.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/tray/qml/Tray.qml), [building: Tray](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/building.md#tray) |
+| Volume + popup | `S.AudioOutput.defaultDevice` (`volume`, `muted`), wheel to change | [Volume.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/audio/qml/Volume.qml) |
+| Wi-Fi + popup | `S.Network`: toggle, scan, saved and discovered networks, connect, disconnect, forget | [Wifi.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/network/qml/Wifi.qml), [QML reference: Network](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/QML-reference.md#modules) |
+| Bluetooth + popup | `S.Bluetooth`: radio, devices, connect, pair, forget | [Bluetooth.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/bluetooth/qml/Bluetooth.qml) |
+| Battery | `S.Battery`, hidden when `available` is false | [Battery.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/system_stats/qml/Battery.qml) |
+| Clock | phase 0's `BarClock` | |
+| Notification bell | `S.Notifications.unread`, opens the notification center | [Notifications.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/notifications/qml/Notifications.qml) |
+| Power button | opens the power menu | |
+
+Notes:
+
+- Windows may ask for location permission before it allows Wi-Fi scans ([QML reference](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/QML-reference.md#modules)). Connection failures arrive as `wifiConnectionFailed(ssid, reason)`.
+- Clickable items keep a few pixels of slack if a bar window ever gets a `mask` ([shells.md: masks](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/shells.md#input-regions-mask)).
+
+### Overlays
+
+Each overlay is a named `PanelWindow` with `layer: WlrLayer.Overlay`, `keyboardFocus: WlrKeyboardFocus.OnDemand`, `dismissOnEscape`, `dismissOnBlur` and `visible: false`, toggled with `wakuc surface toggle <name>` or a `waku:surface toggle <name>` key binding. waku's [launcher example](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/examples/launcher/shell.qml) shows the pattern; the window properties are in [architecture: overlays](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/architecture.md#input-masks).
+
+- **Launcher**: installed apps only. `S.AppsService.search` and `launch`, ranked by waku's frecency.
+- **Power menu**: lock, sleep, hibernate, sign out, restart, shut down through `S.ControlCenter.requestAction(id)`. Lock, sleep and hibernate run at once. Sign out, restart and shut down run only after a second call with the same id; the first call sets `pendingAction`, and `cancelAction()` clears it ([control_center_service.h](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/control_center/qml/control_center_service.h)).
+- **Notification center**: `S.Notifications.items`, `dismiss`, `activate`, `clear`.
+- **Toasts**: aeos draws a toast for each new notification.
+
+### Windows and keys
+
+- **Tiler**: `shell.qml` sets `S.Tiling.layout`, `gap`, `ratio` and `rules` (each `{ process | class | title, action: "float" | "ignore" }`) ([tiling design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/tiling/design.md), [wakuc: window tiling](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#window-tiling)).
+- **`keys.conf`**: aeos generates it from settings, with Win as the default modifier. It covers `wakuc tile ...`, `wakuc desktop goto|move N`, `waku:reload`, and `waku:surface toggle` for each overlay. `wakukeys` watches the file and reloads it. Syntax: [wakukeys](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakukeys.md), [keymap design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/keymap/design.md#syntax), [sample keys.conf](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/examples/config/keys.conf).
+- Add the generated `keys.conf` to `.gitignore` so a development clone doesn't commit it.
+- Decide on `ShellRoot.maximizedAutoHideEnabled` and `maximizedAutoHideExcludedApps` ([QML reference](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/QML-reference.md#common-types)).
+
+### Installer
+
+An Inno Setup `.exe` ([Inno Setup help](https://jrsoftware.org/ishelp/)). Scope and reasons are in [decisions.md](decisions.md#installer). Steps:
+
+1. Install the bundled waku MSIX for `WAKU_VERSION` (`Add-AppxPackage`). Warn if a newer waku is already installed ([Installation](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/Installation.md)).
+2. Install Iosevka for the current user.
+3. Copy aeos to `%LOCALAPPDATA%\Programs\aeos`.
+4. Ask for the keys modifier (default Win) and write it to the settings overrides.
+5. Run `wakuc --config-home <install dir> startup enable` ([wakuc: startup](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#startup)).
+6. Change Windows settings and record the old values for uninstall:
+   - notification banners off (notifications must still reach the listener; see the risk below);
+   - Snap Layouts and Snap Assist off (waku's tiler does not suppress Snap; a mouse snap floats the window, see [wakuc: window tiling](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#window-tiling));
+   - window animations off;
+   - free the Win-key combinations the bindings use.
+
+Uninstall reverses every step, runs `wakuc startup disable`, and restores the recorded Windows settings. It keeps `%LOCALAPPDATA%\aeos` unless you ask to remove it.
+
+Exactly how each Windows setting is applied (registry value, system call, Explorer restart) is checked on a real Windows machine before the installer ships.
+
+### Tests
+
+Unit tests for the pure logic in this phase: settings merge, the widget id registry, `keys.conf` generation. They run locally on Linux.
+
+## Risks
+
+- **Notification banners off vs the listener.** waku reads notifications through Windows' notification listener ([architecture: threads](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/architecture.md#threading)). Check that the chosen way of hiding banners (per-app banner setting, or Do Not Disturb) still delivers notifications to it. If not, keep Windows banners until a way is found.
+- **Win-key combinations.** Some Win shortcuts are owned by Windows, and freeing them may need an Explorer restart. Win+L cannot be freed without turning off locking. `wakukeys status | Out-String` shows conflicts.
+
+## Done when
+
+- A full day of use with the Windows taskbar hidden.
+- The installer installs, and the uninstaller removes everything and restores the Windows settings.
+- `tools/lint.sh` and the unit tests pass.
+- `wakukeys status | Out-String` shows no conflicts.
+
+## Decisions at phase start
+
+- The exact list of key bindings.
+- The tiler's default layout and float rules.
+- How long toasts stay up and where they appear.
+- The test runner: `qmltestrunner` from Ubuntu's Qt packages, or a small PySide6 script ([Qt Quick Test](https://doc.qt.io/qt-6/qtquicktest-index.html)).

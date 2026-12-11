@@ -1,0 +1,4 @@
+module Aeos.Bar
+BarSections 1.0 BarSections.qml
+BarClock 1.0 BarClock.qml
+BarWorkspaces 1.0 BarWorkspaces.qml
