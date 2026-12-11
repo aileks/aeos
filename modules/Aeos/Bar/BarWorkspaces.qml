@@ -33,13 +33,13 @@ Row {
             width: Math.max(Tokens.pillHeight, label.implicitWidth + 2 * Tokens.padding)
             height: Tokens.pillHeight
             radius: Tokens.radius
-            color: modelData.focused ? Tokens.focusBackground : hover.hovered ? Tokens.hoverBackground : "transparent"
+            color: modelData.focused ? Colors.selection : hover.hovered ? Colors.hover : "transparent"
 
             Text {
                 id: label
 
                 anchors.centerIn: parent
-                color: pill.modelData.focused ? Tokens.accent : pill.modelData.hasWindows ? Tokens.text : Tokens.textMuted
+                color: pill.modelData.focused ? Colors.accent : pill.modelData.hasWindows ? Colors.text : Colors.textMuted
                 font.family: Tokens.fontFamily
                 font.pixelSize: Tokens.smallFontPixelSize
                 text: pill.modelData.label

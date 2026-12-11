@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lint aeos's QML on Linux against the waku release named in WAKU_VERSION.
+# Lint aeos's QML and JavaScript on Linux against the waku release named in WAKU_VERSION.
 #
 # Needs qmlformat and qmllint (Debian/Ubuntu: qt6-declarative-dev-tools). QT_BIN overrides the
 # folder they live in. waku's type files (waku-qml-types.zip from the release) are cached outside
@@ -32,7 +32,7 @@ if [[ ! -d $types ]]; then
 fi
 
 cd "$repo"
-mapfile -t files < <(git ls-files --cached --others --exclude-standard -- '*.qml')
+mapfile -t files < <(git ls-files --cached --others --exclude-standard -- '*.qml' '*.js')
 
 status=0
 for file in "${files[@]}"; do

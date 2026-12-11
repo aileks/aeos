@@ -50,11 +50,11 @@ From [Open-Meteo](https://open-meteo.com/en/docs) (no API key) over HTTP, using 
 
 ### Launcher calculator
 
-Typing a maths expression shows the result. Enter copies it. The parser and evaluator are pure logic with unit tests.
+Typing a math expression shows the result. Enter copies it. The parser and evaluator are pure logic with unit tests.
 
 ### Wallpaper
 
-Set dustveil's wallpaper, and pick others through `S.Wallpapers` (`setWallpaperAllDesktops`, `toggleGallery`). Reference: [Wallpapers.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/wallpapers/qml/Wallpapers.qml), [WallpaperGallery.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/wallpapers/qml/WallpaperGallery.qml), [wakuc: wallpaper](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#wallpaper).
+Set a wallpaper that matches the theme, and pick others through `S.Wallpapers` (`setWallpaperAllDesktops`, `toggleGallery`). Reference: [Wallpapers.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/wallpapers/qml/Wallpapers.qml), [WallpaperGallery.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/wallpapers/qml/WallpaperGallery.qml), [wakuc: wallpaper](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#wallpaper).
 
 ## Done when
 

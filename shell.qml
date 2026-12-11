@@ -9,7 +9,7 @@ ShellRoot {
         edge: Panel.Top
         thickness: Tokens.barHeight
         exclusive: true
-        background: Tokens.barBackground
+        background: Colors.bar
         content: BarSections {
             start: [
                 BarWorkspaces {}

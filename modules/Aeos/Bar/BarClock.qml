@@ -6,7 +6,7 @@ import Aeos.Theme
 Text {
     height: Tokens.pillHeight
     verticalAlignment: Text.AlignVCenter
-    color: Tokens.text
+    color: Colors.text
     font.family: Tokens.fontFamily
     font.pixelSize: Tokens.fontPixelSize
     text: Qt.formatDateTime(clock.date, "ddd d MMM  HH:mm")

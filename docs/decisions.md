@@ -19,10 +19,13 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 
 ## Theme and look
 
-- **The theme is the dustveil palette only.** Fonts and sizes from dustveil's app configs (for example its waybar style) are not part of it.
-- **The palette is hand-copied** into `modules/Aeos/Theme/Dustveil.qml`, with the source commit in its header. No dustveil template and no sync script.
-- **Sizes are waku's own defaults** (ThemeSpec and Panel), kept in `Tokens.qml`. Reason: dustveil defines none, and waku's defaults are documented values rather than new ones.
-- **Bar background:** dustveil's `waybar_bg`, opaque, no Windows backdrop. Reason: dustveil names it as the bar shade, darker than `bg`, so the bar stands apart from the wallpaper.
+- **A theme is a set of colors only.** Fonts and sizes are not part of it.
+- **Colors are named by role** (`bar`, `surface`, `hover`, `selection`, `text`, `accent`...), and every theme sets every role. Reason: themes can be swapped, and a role can be overridden on its own. The list is in [phase-0.md](phase-0.md#color-roles).
+- **The color singleton is `Colors`**, not `Theme`. Reason: `Theme` is waku's own singleton, and two types with one name clash in any file that imports both.
+- **Built-in themes:** Dustveil (the default), Catppuccin, Rosé Pine, Tokyo Night, Gruvbox and Dracula. Each ships its main dark variant, plus its light variant where one exists (Latte, Dawn, Day, Gruvbox Light, Alucard). No more than five themes besides Dustveil. They live in `modules/Aeos/Theme/themes.js`, with values from each theme's official palette.
+- **Custom colors** (phase 2): pick a built-in theme, override single roles, and save the result as a named custom theme. Reset returns to the theme's colors. The theme data is in place from phase 0; the picker and custom colors come with the phase 2 settings overlay.
+- **Sizes are waku's own defaults** (ThemeSpec and Panel), kept in `Tokens.qml`. Reason: themes define none, and waku's defaults are documented values rather than new ones.
+- **Bar background:** the theme's `bar` role, opaque, no Windows backdrop. In Dustveil it is a shade darker than the main background, so the bar stands apart from the wallpaper.
 - **Text font:** Iosevka at first. Phase 2 adds a font choice in the installer and in settings, from the fonts installed on the machine (`Qt.fontFamilies()`).
 - **Icons:** Segoe Fluent Icons, waku's default icon font ([Microsoft docs](https://learn.microsoft.com/en-us/windows/apps/design/style/segoe-fluent-icons-font)). Reason: ships with Windows 11; nothing to install.
 - **Monitors:** a setting. Default: a bar on every monitor.
@@ -93,4 +96,4 @@ You didn't name a phase for these, so they were placed by fit. Move them if you 
 
 - Volume and brightness OSD: phase 2.
 - Caffeine toggle (keep the machine awake): phase 2, in quick settings.
-- Wallpaper (dustveil's wallpaper, plus a picker): phase 3.
+- Wallpaper (one that matches the theme, plus a picker): phase 3.

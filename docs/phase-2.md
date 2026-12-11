@@ -18,6 +18,8 @@ A centered overlay like the launcher (it may become a normal window later; see [
 - Monitors: which screens get a bar (default all). `Panel.screens` takes `"all"`, `"primary"` or screen names ([QML reference](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/QML-reference.md#common-types)).
 - Motion: on or off and speed (default subtle).
 - Text font, chosen from the installed fonts (`Qt.fontFamilies()`).
+- Theme: pick a built-in theme from `themes.js` or a saved custom theme. `Colors` reads the chosen theme id from settings instead of always using the default.
+- Custom colors: override single color roles on the chosen theme, and save the result as a named custom theme. Custom themes are stored with the settings. Reset returns to the theme's own colors. The roles are listed in [phase-0.md](phase-0.md#color-roles).
 - The installer also offers the font choice.
 
 A settings change that only affects QML bindings applies at once. waku does not reload the shell when a JSON file changes ([shells.md](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/shells.md#singleton-transformwatcher-and-name-shadowing)), so aeos reacts to its own `FileView` signals.
