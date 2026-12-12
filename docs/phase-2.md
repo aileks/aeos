@@ -1,4 +1,4 @@
-# Phase 2: polish
+# Phase 2: Polish
 
 Status: planned.
 
@@ -8,7 +8,7 @@ Make aeos configurable without editing files, and fill the gaps phase 1 leaves.
 
 ## Scope
 
-### Settings overlay
+### Settings Overlay
 
 A centered overlay like the launcher (it may become a normal window later; see [decisions.md](decisions.md#settings-and-data)). It edits the settings model from phase 1.
 
@@ -25,7 +25,7 @@ A centered overlay like the launcher (it may become a normal window later; see [
 
 A settings change that only affects QML bindings applies at once. waku does not reload the shell when a JSON file changes ([shells.md](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/shells.md#singleton-transformwatcher-and-name-shadowing)), so aeos reacts to its own `FileView` signals.
 
-### Bar extras
+### Bar Extras
 
 | Widget | Data source | waku reference |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ A settings change that only affects QML bindings applies at once. waku does not 
 | CPU, memory | `Cpu`, `Memory` from `waku.services` | [Cpu.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/system_stats/qml/Cpu.qml), [Memory.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/system_stats/qml/Memory.qml) |
 | Tiler layout | `S.Tiling.currentLayout`, `active` | [tiling design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/tiling/design.md) |
 
-### Quick settings
+### Quick Settings
 
 A popup from the status icons:
 
@@ -42,26 +42,26 @@ A popup from the status icons:
 - Audio output device: `S.AudioOutput.devices` and `setDefaultDevice`.
 - Caffeine (keep the machine awake): waku's `IdleInhibitor` (`enabled`).
 
-### Clock popup
+### Clock Popup
 
 A greeting with your name, a large time, an analog clock, the month view, the ISO week number and how much of the day has passed. Day notes come in phase 3. Reference: [Clock.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/clock/qml/Clock.qml), [Calendar.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/clock/qml/Calendar.qml).
 
-### Launcher additions
+### Launcher Additions
 
 - Shell actions as entries: power actions, settings, central command, and the overlays.
 - Run command: a prefix (for example `>`) runs the rest as a command line through `S.Shell`.
 
-### Volume and brightness OSD
+### Volume and Brightness OSD
 
 A small overlay that shows the level for a moment when volume or brightness changes. It doesn't take focus.
 
-## Done when
+## Done When
 
 - Every widget can be turned off and back on from the settings overlay without editing files.
 - Reset to defaults works.
 - `tools/lint.sh` and the unit tests pass.
 
-## Decisions at phase start
+## Decisions at Phase Start
 
 - Which settings appear in the UI, and how they are grouped.
 - Where the OSD appears.

@@ -1,4 +1,4 @@
-# Phase 0: structure and docs
+# Phase 0: Structure and Docs
 
 Status: written and linted on Linux. Not yet run on Windows.
 
@@ -35,7 +35,7 @@ tools/lint.sh              qmlformat and qmllint against waku's type files
 docs/                      one file per phase, plus decisions.md
 ```
 
-## Structure rules
+## Structure Rules
 
 - waku adds `<config home>/modules` to the QML import path ([architecture: user-built QML plugins](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/architecture.md#user-built-qml-plugins)). aeos code therefore lives in named modules under `modules/Aeos/<Area>/`, each with a `qmldir`, and is imported as `import Aeos.<Area>`. Later areas: `Ui`, `Settings`, `Services`, `Overlays`.
 - Pure logic and data (settings merging, calculations, filters, the theme list) go in `.js` libraries or in QML files that don't import waku. Only that code can run in tests on Linux: waku's type files describe its modules but contain no runtime.
@@ -43,7 +43,7 @@ docs/                      one file per phase, plus decisions.md
 - File names never reuse a waku type name, including the 1.x names `Bar` and `BarLayout` that waku 2.0 removed ([building: 1.x to 2.0 names](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/building.md)). That is also why the color singleton is `Colors`, not `Theme`: `Theme` is waku's own singleton. Shadowing rules are in [shells.md](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/shells.md#singleton-transformwatcher-and-name-shadowing).
 - The bar uses waku's `Panel` preset (one `PanelWindow` per matching screen) with aeos's own `BarSections`. waku's `PanelLayout` is not used: most of it draws "island" backgrounds aeos doesn't need.
 
-## Colors, themes and tokens
+## Colors, Themes and Tokens
 
 The data flows one way:
 
@@ -55,7 +55,7 @@ aeos components read `Colors` and `Tokens`, never waku's `Theme`. `Colors` picks
 
 `theme.qml` must have a `ThemeSpec` at its root. waku copies only ThemeSpec's own properties into `Theme`, so aeos-specific values cannot live there ([theme.h](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/host/qml/theme.h), [Customization](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/Customization.md#set-a-theme)). On a reload waku clears QML singletons before it applies the theme, so edits to `Colors`, `themes.js` and `Tokens` are picked up.
 
-### Color roles
+### Color Roles
 
 Every theme sets every role. `Colors.qml` declares the list; add a role there and in every theme together.
 
@@ -72,7 +72,7 @@ Every theme sets every role. `Colors.qml` declares the list; add a role there an
 | `textOnAccent` | text on an accent fill |
 | `error`, `warning`, `success` | states |
 
-### Built-in themes
+### Built-in Themes
 
 Each theme ships its main dark variant, plus its light variant where one exists. Values come from each theme's official palette.
 
@@ -97,24 +97,24 @@ How each theme's palette maps to the roles:
 
 Some light variants have lower text contrast than the dark ones. That is how those themes are designed; aeos keeps their values.
 
-### Type and sizes
+### Type and Sizes
 
 `fontFamily` is Iosevka. The sizes are waku's own `ThemeSpec` and `Panel` defaults: `fontPixelSize` 13, `smallFontPixelSize` 12, `barHeight` 40, `pillHeight` 24, `pillSpacing` 4 (waku's Workspaces gap), `radius` 12 (half the pill height, waku's fully rounded look), `padding` 10, `spacing` 12.
 
-### What theme.qml sets
+### theme.qml Mappings
 
 `text`, `surface` (from `bar`), `accent`, `warn` (from `error`), `good` (from `success`), `caution` (from `warning`), `popupSurface` (from `surface`), `popupBorder` (from `border`), `fontFamily`, `fontSize`, `smallFontSize`, `pillHeight`, `radius`, `padding` and `spacing`.
 
 It leaves ThemeSpec's `onAccent` alone. In QML a name that starts with `on` and a capital letter reads as a signal handler (qmllint flags it on a declared property). aeos uses no built-in widget that needs it.
 
-## The bar
+## The Bar
 
 `shell.qml` declares one `Panel` on the top edge of every screen. `exclusive: true` reserves its height in the work area: `Panel` defaults to `false` ([QML reference](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/QML-reference.md#common-types)). waku sizes a window's content to the window, so `BarSections` sets no size of its own.
 
 - `BarClock`: `Qt.formatDateTime` of a waku `SystemClock` at minute precision, in waku's default clock format.
 - `BarWorkspaces`: the `S.Workspaces` service. Virtual desktops belong to no monitor, so the service lists one entry with handle 0 that every bar shows ([workspaces design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/workspaces/design.md)). A `ScriptModel` keyed by `id` updates the pills in place. A click calls `S.Workspaces.focus`, the wheel calls `focusNext` and `focusPrevious`. Modeled on waku's built-in [Workspaces.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/workspaces/qml/Workspaces.qml).
 
-## waku facts this relies on
+## Facts About waku
 
 Checked against v0.13.4 ([release](https://github.com/JanDeDobbeleer/waku/releases/tag/v0.13.4)), the latest release on 2026-12-10. waku is built with Qt 6.12.0 ([building](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/building.md)).
 
@@ -162,7 +162,7 @@ What was checked in phase 0, with Qt 6.12.1 from PySide6:
 
 What Linux cannot check: data from Windows services (typed `var`), work-area reservation, DPI, fonts, and whether `theme.qml` resolves `import Aeos.Theme` at runtime. That is the first Windows run.
 
-## Done when
+## Done When
 
 - `tools/lint.sh` passes. (Done.)
 - The [first run on Windows](../README.md#first-run) in the README passes every check listed there.

@@ -1,4 +1,4 @@
-# Phase 3: extras
+# Phase 3: Extras
 
 Status: planned.
 
@@ -8,7 +8,7 @@ The nice-to-haves: a "central command" dashboard, tasks, a focus timer, day note
 
 ## Scope
 
-### Central command
+### Central Command
 
 A centered overlay, toggled by a key or a bar button, that closes on Escape or a click outside (same window setup as the phase 1 overlays). Its layout is decided at the start of the phase. Cards:
 
@@ -40,7 +40,7 @@ The filtering and sorting is pure logic with unit tests.
 - Stopwatch.
 - State is saved, so a reload or restart keeps a running timer.
 
-### Day notes
+### Day Notes
 
 Notes per calendar day, added from the clock popup's month view. Days with notes get a marker. Stored as aeos JSON.
 
@@ -48,7 +48,7 @@ Notes per calendar day, added from the clock popup's month view. Days with notes
 
 From [Open-Meteo](https://open-meteo.com/en/docs) (no API key) over HTTP, using a location entered in settings. Shows current conditions, high and low, humidity, wind, and an hourly forecast. This is the only outside service aeos calls ([decisions.md](decisions.md#outside-services)).
 
-### Launcher calculator
+### Launcher Calculator
 
 Typing a math expression shows the result. Enter copies it. The parser and evaluator are pure logic with unit tests.
 
@@ -56,13 +56,13 @@ Typing a math expression shows the result. Enter copies it. The parser and evalu
 
 Set a wallpaper that matches the theme, and pick others through `S.Wallpapers` (`setWallpaperAllDesktops`, `toggleGallery`). Reference: [Wallpapers.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/wallpapers/qml/Wallpapers.qml), [WallpaperGallery.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/wallpapers/qml/WallpaperGallery.qml), [wakuc: wallpaper](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#wallpaper).
 
-## Done when
+## Done When
 
 - The central command opens from a key and from the bar, and every card shows live data.
 - Tasks, notes and timer state survive a reload and a restart.
 - `tools/lint.sh` and the unit tests pass.
 
-## Decisions at phase start
+## Decisions at Phase Start
 
 - The central command layout and which cards it shows by default.
 - Weather units and how often it refreshes.

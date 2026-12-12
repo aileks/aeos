@@ -5,19 +5,20 @@ Rules and orientation for AI agents working on Aeos. Read this before you change
 > [!IMPORTANT]
 > **Keep this file and [CLAUDE.md](CLAUDE.md) up to date.** When your work changes the repo layout, adds or moves a doc, changes a rule, or settles a decision that affects how agents should work, update AGENTS.md in the same change. CLAUDE.md only imports AGENTS.md; change it only if that import or a Claude-specific note needs to change. An out-of-date AGENTS.md is a bug.
 
-## What Aeos is
+## About Aeos
 
 Aeos is a desktop shell for **Windows 11 only**, written in QML on [waku](https://github.com/JanDeDobbeleer/waku), a Quickshell-compatible shell runtime for Windows. It is built in phases toward a full desktop replacement. The current status is the "Status" line in the [README](README.md).
 
 Development happens on Linux. Windows isn't available yet, so **nothing can be run for real**. QML is checked with lint and, for pure logic, with a Qt runtime on Linux. Say plainly what you could and couldn't verify.
 
-## Where things are
+## Project Layout
 
 ### Docs
 
 | File | What it holds |
 | --- | --- |
 | [README.md](README.md) | What Aeos is, the **disclaimer** about the changes Aeos makes to Windows, and the manual first run on Windows. |
+| [LICENSE](LICENSE) | GPL-3.0, which covers all of Aeos. |
 | [docs/decisions.md](docs/decisions.md) | Every decision made so far, with its reason. Check here before proposing something that might already be settled. |
 | [docs/phase-0.md](docs/phase-0.md) | Repo structure and module rules, colors, themes and tokens, the waku facts Aeos relies on, and how to lint on Linux. |
 | [docs/phase-1.md](docs/phase-1.md) | Daily driver: bar widgets, overlays, settings model, keys, installer. |
@@ -38,7 +39,7 @@ tools/lint.sh              qmlformat and qmllint against waku's type files
 
 The repo root is the waku config home. waku puts `<config home>/modules` on the QML import path, so all Aeos code lives in named modules under `modules/Aeos/<Area>/`, each with a `qmldir`. Planned areas: `Ui`, `Settings`, `Services`, `Overlays`. The .NET agent will live in `agent/` (see [docs/windows.md](docs/windows.md#the-agent)).
 
-### waku references
+### waku References
 
 - waku's docs, pinned to the target release: `https://github.com/JanDeDobbeleer/waku/blob/v<WAKU_VERSION>/docs/` (start with `shells.md`, `architecture.md` and `wiki/QML-reference.md`).
 - waku's type files: `~/.cache/aeos/waku-<WAKU_VERSION>/` after `tools/lint.sh` has run once. They contain the `qmldir`, `.qmltypes` and QML sources of `waku`, `waku.services` and `waku.widgets`.
@@ -46,7 +47,7 @@ The repo root is the waku config home. waku puts `<config home>/modules` on the 
 
 **Check waku APIs against the type files or the source at the pinned tag, not from memory.** waku changes quickly.
 
-## Rules for QML
+## QML Rules
 
 - Import `waku` for engine types and `waku.services as S` for data sources. **Never import `waku.widgets` or `Quickshell`.** Aeos builds its own widgets.
 - **Never reuse a waku type name** for a file or type, including names waku removed (`Bar`, `BarLayout`) and service names (`Workspaces`, `Clock`, `Media`, ...). That is why the color singleton is `Colors`, not `Theme`.
@@ -60,7 +61,7 @@ The repo root is the waku config home. waku puts `<config home>/modules` on the 
 - **Keep foreign module folders out of the repo.** waku checks every `qmldir` under the config home before a reload, so waku's type files stay in `~/.cache/aeos/`.
 - A saved `.qml` or `qmldir` file reloads the shell only when waku runs with `--watch`. Other files (JSON, `keys.conf`) never trigger a reload.
 
-## Rules for changes to Windows
+## Windows Change Rules
 
 These apply to the [Windows track](docs/windows.md) and the agent.
 
@@ -69,25 +70,27 @@ These apply to the [Windows track](docs/windows.md) and the agent.
 - **Code injection only in the last stage** (stage 7). Prefer documented APIs and settings, then undocumented ones listed with the Windows build they were verified on.
 - **Keep the README disclaimer in step** with [docs/windows.md](docs/windows.md). If you add, remove or change what Aeos does to Windows, update both.
 
-## Verifying your work
+## Verification
 
 - Run `tools/lint.sh`. It must exit 0. It needs Qt 6 QML tools; set `QT_BIN` as described in [docs/phase-0.md](docs/phase-0.md#lint-on-linux). PySide6 6.12 matches waku's Qt version.
 - For pure logic, load it in a Qt QML engine on Linux (for example with PySide6) and check the values.
 - Check that every link you add in a doc resolves, including anchors.
 - If you couldn't verify something (anything that needs Windows), say so. Don't claim it works.
 
-## Writing docs
+## Docs Style
 
 - **US English.** Plain words, short sentences, one idea per sentence.
 - **No em dashes or en dashes.** Use hyphens, commas or new sentences.
 - Don't invent terms or named concepts. Describe things literally.
+- Headings use Title Case and are short titles, not sentences ("Optional Tweaks", not "What changes only if you turn it on").
+- In the README, don't bold words. Use italics only for the few points that really matter.
 - Link waku docs and sources at the pinned tag (`v<WAKU_VERSION>`), not `main`.
 - When a decision changes, update [docs/decisions.md](docs/decisions.md) and every phase or track doc it affects, so no two docs disagree.
-- Phase and stage docs keep the same sections: goal, scope, the APIs used, design notes, done when, decisions at phase or stage start.
+- Phase and stage docs keep the same sections: Goal, Scope, the APIs used, design notes, Done When, and Decisions at Phase (or Stage) Start.
 - Only change the README when the task needs it.
 - Update AGENTS.md (and CLAUDE.md if needed) whenever the layout, docs or rules it describes change.
 
-## Working with the maintainer
+## Maintainer Preferences
 
 - **Ask in depth about scope, features, phases and anything hard to undo** before writing plans or roadmap changes. Several rounds of questions are welcome there.
 - **Don't ask about small values** (a size, a color shade, a default). Pick a sourced default, say what you picked, and move on.
@@ -100,3 +103,4 @@ These apply to the [Windows track](docs/windows.md) and the agent.
 - Commit messages: one line, lowercase, no prefix, short and descriptive.
 - When asked to push, push to every configured remote (`git remote -v`).
 - Never commit secrets, tokens or personal data.
+- Aeos is GPL-3.0. Only copy or vendor code whose license is compatible with GPL-3.0, and keep its notices.

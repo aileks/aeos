@@ -1,4 +1,4 @@
-# Windows track
+# Windows Track
 
 Status: planned.
 
@@ -10,7 +10,7 @@ The track runs beside [phases 1-3](decisions.md#phases). Each stage starts when 
 
 The README's [disclaimer](../README.md#disclaimer) explains these changes and their risks for people installing Aeos. Keep it in step with this doc.
 
-## Rules for every change
+## Rules for Every Change
 
 - **Opt-in.** Nothing changes until you turn it on, in the installer or in the settings overlay. Groups such as "AI off" are one checkbox each.
 - **Recorded and revertible.** Before a change, the agent saves the original values in `%LOCALAPPDATA%\aeos\changes.json`. Every change can be reverted on its own, and "revert all" undoes everything. It works from a settings button and from the agent's command line, including in Safe Mode.
@@ -20,7 +20,7 @@ The README's [disclaimer](../README.md#disclaimer) explains these changes and th
 - **Any method, injection last.** Documented APIs and settings come first, then undocumented registry values and window tricks. Code injection is allowed but only in [stage 7](#stage-7-injection).
 - **No duplicate system panels.** Where Windows Settings already does the job (startup apps, Windows Update, power, default apps), aeos shows a button that opens the right page ([ms-settings URIs](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings-app)) or Control Panel applet.
 
-## The agent
+## The Agent
 
 A .NET program, `aeos-agent`, does everything QML and waku can't: system settings, keyboard hooks, window tricks, and later workspaces.
 
@@ -39,7 +39,7 @@ A .NET program, `aeos-agent`, does everything QML and waku can't: system setting
   - On Linux, `dotnet build` compiles both projects (`EnableWindowsTargeting` allows the Windows one, see [NETSDK1100](https://learn.microsoft.com/en-us/dotnet/core/tools/sdk-errors/netsdk1100)) and `dotnet test` runs the Core tests.
   - On Windows, `dotnet publish -r win-x64` (and `win-arm64`) produces the AOT binaries for the installer.
 
-## Stage 0: agent foundations
+## Stage 0: Agent Foundations
 
 Lands with [phase 1](phase-1.md#installer).
 
@@ -50,19 +50,19 @@ Lands with [phase 1](phase-1.md#installer).
 - It takes over the Windows changes phase 1 needs: notification banners off, Snap Layouts and Snap Assist off, window animations off, Win-key combinations freed for aeos's bindings.
 - The phase 1 installer (Inno Setup, running as admin) installs the agent, registers its task and asks it to apply the chosen changes. An installer page lists every group from this track, all unchecked. The uninstaller asks per group which changes to keep, then has the agent revert the rest.
 
-**Done when**
+**Done When**
 
 - Every phase 1 change applies, shows its status and reverts through the agent.
 - "Revert all" works from the command line on a machine with aeos stopped.
 - The Core tests pass on Linux.
 
-**Decisions at stage start**
+**Decisions at Stage Start**
 
 - The journal format and how a change describes its steps.
 - How the agent detects that a recorded original value was changed by someone else in the meantime.
 - What happens when System Protection is off for the system drive: ask to turn it on, or warn and apply the change without a restore point.
 
-## Stage 1: debloat and privacy
+## Stage 1: Debloat and Privacy
 
 Needs stage 0. The settings toggles need the [phase 2 settings overlay](phase-2.md#settings-overlay); until then the installer and the command line apply them.
 
@@ -74,17 +74,17 @@ Needs stage 0. The settings toggles need the [phase 2 settings overlay](phase-2.
 - **Privacy:** the `AllowTelemetry` policy set to 0 ([Policy CSP: System](https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-system)). Every edition accepts it: Home and Pro treat it as "Required", Enterprise and Education turn diagnostic data off. Also tailored experiences, the advertising ID, activity history and feedback prompts off.
 - **Settings overlay "Windows" section:** the group checkboxes, "revert all", and buttons that open Windows Settings for startup apps, Windows Update, power and default apps. Windows blocks setting default apps from code, so that one can only be a button.
 
-**Done when**
+**Done When**
 
 - Each group turns on and off cleanly, and a reboot doesn't undo it.
 - Reverting a group restores the recorded values.
 
-**Decisions at stage start**
+**Decisions at Stage Start**
 
 - The exact registry values, policies and package removals, checked on the current Windows 11 build.
 - What "uninstall" means for each app (remove for the current user, or for all users).
 
-## Stage 2: keys and input
+## Stage 2: Keys and Input
 
 Needs stage 0. The agent installs a low-level keyboard hook ([LowLevelKeyboardProc](https://learn.microsoft.com/en-us/windows/win32/winmsg/lowlevelkeyboardproc)), which `wakukeys` doesn't have ([keymap: open points](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/keymap/design.md#open-points)).
 
@@ -112,17 +112,17 @@ Needs stage 0. The agent installs a low-level keyboard hook ([LowLevelKeyboardPr
 - **Crash guard:** if aeos fails to start several times in a row at sign-in, the agent turns off the UI replacements and its key handling, so Windows stays usable.
 - **Recovery hotkey:** a fixed key combination, handled by the agent, that restores Explorer's taskbar and Start and stops aeos's key handling.
 
-**Done when**
+**Done When**
 
 - Every default binding works, including over an admin window.
 - Turning the stage off returns every key to Windows' behavior.
 
-**Decisions at stage start**
+**Decisions at Stage Start**
 
 - The recovery hotkey and the crash-guard threshold.
 - The rest of the key map (scratchpad and layout keys, if any).
 
-## Stage 3: Explorer UI replacements
+## Stage 3: Explorer UI Replacements
 
 Needs stage 2 and the panels from phases 1 and 2.
 
@@ -134,16 +134,16 @@ Needs stage 2 and the panels from phases 1 and 2.
 - Hide Windows' volume and brightness flyout, so only aeos's OSD (phase 2) shows. Windows has no setting for this, so it uses a window trick, listed with the build it was verified on.
 - Windows 11 shows the full classic right-click menu by default.
 
-**Done when**
+**Done When**
 
 - Each replacement can be turned on and off on its own, and off restores Windows' own UI.
 
-**Decisions at stage start**
+**Decisions at Stage Start**
 
 - What the power-user menu holds.
 - How the switcher orders windows (most recent, or by workspace).
 
-## Stage 4: theme sync and focus border
+## Stage 4: Theme Sync and Focus Border
 
 Needs stage 0 and the [phase 2 theme picker](phase-2.md#settings-overlay).
 
@@ -155,15 +155,15 @@ Needs stage 0 and the [phase 2 theme picker](phase-2.md#settings-overlay).
 - Windows' transparency effects off.
 - **Focus border:** the agent draws a border in the theme's accent color around the focused window, the way [komorebi](https://github.com/LGUG2Z/komorebi) does.
 
-**Done when**
+**Done When**
 
 - Switching the aeos theme updates Windows' mode, accent, wallpaper and the border without a sign-out.
 
-**Decisions at stage start**
+**Decisions at Stage Start**
 
 - Border width, and whether unfocused windows get a border too.
 
-## Stage 5: sign-in
+## Stage 5: Sign-In
 
 Needs stage 0 (and stage 4 for the themed sign-in screen).
 
@@ -173,15 +173,15 @@ Needs stage 0 (and stage 4 for the themed sign-in screen).
 - **Automatic sign-in** at boot. The password is stored as an LSA secret, the way Sysinternals [Autologon](https://learn.microsoft.com/en-us/sysinternals/downloads/autologon) does, not in plain text. It needs Windows' "only allow Windows Hello sign-in" setting turned off. It is less secure, and the settings say so.
 - **Themed sign-in screen:** the sign-in screen shows the theme's lock screen wallpaper.
 
-**Done when**
+**Done When**
 
 - Each option works across a reboot and reverts cleanly.
 
-**Decisions at stage start**
+**Decisions at Stage Start**
 
 - The lock-screen method for Home and Pro.
 
-## Stage 6: aeos workspaces and tiler
+## Stage 6: Aeos Workspaces and Tiler
 
 Late in the track. Until then aeos relies on waku's tiler and Windows' virtual desktops.
 
@@ -193,16 +193,16 @@ Late in the track. Until then aeos relies on waku's tiler and Windows' virtual d
 - Each workspace keeps its own layout.
 - The bar's workspaces widget reads the agent instead of `S.Workspaces`. Windows' virtual desktops are no longer used.
 
-**Done when**
+**Done When**
 
 - Daily use works without virtual desktops: switching, moving windows, rules and layouts survive a restart of aeos.
 
-**Decisions at stage start**
+**Decisions at Stage Start**
 
 - How windows on other workspaces are hidden.
 - Which of waku's layouts to keep, and how to carry over your existing tiler settings.
 
-## Stage 7: injection
+## Stage 7: Injection
 
 The last stage.
 
@@ -213,11 +213,11 @@ The last stage.
 - Hide title bars where an app allows it.
 - Anything earlier stages couldn't do cleanly.
 
-**Decisions at stage start**
+**Decisions at Stage Start**
 
 - The platform: [Windhawk](https://github.com/ramensoftware/windhawk) (GPL-3.0, already has mods for Alt+Tab, Explorer and more) or aeos's own injector with native DLLs.
 
-## Stretch: shell mode
+## Stretch: Shell Mode
 
 Not scheduled. Needs stage 6, because waku reads virtual desktops from Explorer, so they vanish when Explorer isn't running.
 
@@ -226,7 +226,7 @@ Not scheduled. Needs stage 6, because waku reads virtual desktops from Explorer,
 - The recovery hotkey starts `explorer.exe`.
 - [ManagedShell](https://github.com/cairoshell/ManagedShell) (C#, Apache-2.0) is the main reference.
 
-## Research later
+## Research Later
 
 - A cursor theme that matches the aeos theme.
 - Windows' sound scheme (for example "No sounds").

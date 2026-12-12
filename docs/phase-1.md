@@ -1,4 +1,4 @@
-# Phase 1: daily driver
+# Phase 1: Daily Driver
 
 Status: planned.
 
@@ -56,7 +56,7 @@ Each overlay is a named `PanelWindow` with `layer: WlrLayer.Overlay`, `keyboardF
 - **Notification center**: `S.Notifications.items`, `dismiss`, `activate`, `clear`.
 - **Toasts**: aeos draws a toast for each new notification.
 
-### Windows and keys
+### Windows and Keys
 
 - **Tiler**: `shell.qml` sets `S.Tiling.layout`, `gap`, `ratio` and `rules` (each `{ process | class | title, action: "float" | "ignore" }`) ([tiling design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/tiling/design.md), [wakuc: window tiling](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#window-tiling)).
 - **`keys.conf`**: aeos generates it from settings, with the i3/Sway-style defaults (Super is the Win key; table in [windows.md](windows.md#stage-2-keys-and-input)). It covers `wakuc tile ...`, `wakuc desktop goto|move N`, `waku:reload`, and `waku:surface toggle` for each overlay. Keys Windows won't give up stay unbound until the agent's keyboard hook takes over all bindings in Windows track stage 2. `wakukeys` watches the file and reloads it. Syntax: [wakukeys](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakukeys.md), [keymap design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/keymap/design.md#syntax), [sample keys.conf](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/examples/config/keys.conf).
@@ -93,7 +93,7 @@ Unit tests for the pure logic in this phase: settings merge, the widget id regis
 - **Notification banners off vs the listener.** waku reads notifications through Windows' notification listener ([architecture: threads](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/architecture.md#threading)). Check that the chosen way of hiding banners (per-app banner setting, or Do Not Disturb) still delivers notifications to it. If not, keep Windows banners until a way is found.
 - **Win-key combinations.** Some Win shortcuts are owned by Windows, and freeing them may need an Explorer restart. Win+L cannot be freed without turning off locking. `wakukeys status | Out-String` shows conflicts.
 
-## Done when
+## Done When
 
 - A full day of use with the Windows taskbar hidden.
 - The installer installs, and the uninstaller removes everything and restores the Windows settings you chose not to keep.
@@ -101,7 +101,7 @@ Unit tests for the pure logic in this phase: settings merge, the widget id regis
 - `tools/lint.sh` and the unit tests pass.
 - `wakukeys status | Out-String` shows no conflicts.
 
-## Decisions at phase start
+## Decisions at Phase Start
 
 - The key bindings beyond the i3/Sway defaults.
 - The tiler's default layout and float rules.

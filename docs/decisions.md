@@ -12,13 +12,13 @@ Choices made while planning aeos (2026-12-10, Windows track 2026-12-12), with th
 
 Reason: splitting by readiness means aeos becomes usable as early as possible.
 
-## Platform and engine
+## Platform and Engine
 
 - **Windows 11 only, on waku.** aeos targets waku directly (`import waku`, `waku.services`). No Linux or Quickshell compatibility, and no Windows 10.
 - **Pinned waku version.** `WAKU_VERSION` names the release; lint and the installer use it. Reason: the QML is checked against that release's type files ([waku releases](https://github.com/JanDeDobbeleer/waku/releases)).
 - **Tiler: waku's built-in tiler** until [Windows track stage 6](windows.md#stage-6-aeos-workspaces-and-tiler), driven by keys through `wakukeys` and a `keys.conf`. Reason: it is waku's default and what waku-ports use ([tiling design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/tiling/design.md), [wakukeys](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakukeys.md)).
 
-## Theme and look
+## Theme and Look
 
 - **A theme is a set of colors only.** Fonts and sizes are not part of it.
 - **Colors are named by role** (`bar`, `surface`, `hover`, `selection`, `text`, `accent`...), and every theme sets every role. Reason: themes can be swapped, and a role can be overridden on its own. The list is in [phase-0.md](phase-0.md#color-roles).
@@ -63,7 +63,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 - Phase 2: shell actions (power, settings, and so on) and a run-command prefix.
 - Phase 3: a calculator.
 
-## Settings and data
+## Settings and Data
 
 - **Defaults** are a JSON file committed in the repo.
 - **Your changes** are stored as overrides in `%LOCALAPPDATA%\aeos\settings.json`, outside git.
@@ -74,11 +74,11 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 - **Calendar:** aeos tasks and notes only. No outside calendar feed.
 - **App shortcuts and links** are edited in the settings UI and stored with the settings.
 
-## Outside services
+## Outside Services
 
 - **Weather:** [Open-Meteo](https://open-meteo.com/en/docs), no API key, location entered by hand in settings (no IP lookup). This is the only outside service aeos calls.
 
-## Windows track
+## Windows Track
 
 Details in [windows.md](windows.md).
 
