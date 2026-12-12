@@ -14,7 +14,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 
 ## Platform and Engine
 
-- **Windows 11 only, on waku.** aeos targets waku directly (`import waku`, `waku.services`). No Linux or Quickshell compatibility, and no Windows 10.
+- **Windows 11 only, on waku.** aeos targets waku directly (`import waku`, `waku.services`). No other operating systems, no Quickshell compatibility, and no Windows 10.
 - **Pinned waku version.** `WAKU_VERSION` names the release; lint and the installer use it. Reason: the QML is checked against that release's type files ([waku releases](https://github.com/JanDeDobbeleer/waku/releases)).
 - **Tiler: waku's built-in tiler** until [Windows track stage 6](windows.md#stage-6-aeos-workspaces-and-tiler), driven by keys through `wakukeys` and a `keys.conf`. Reason: it is waku's default and what waku-ports use ([tiling design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/tiling/design.md), [wakukeys](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakukeys.md)).
 
@@ -85,22 +85,27 @@ Details in [windows.md](windows.md).
 - **A separate track** with stages that start when their dependencies exist, beside phases 1-3. Reason: the changes to Windows are a long project of their own and shouldn't hold up the shell.
 - **Everything is opt-in, recorded and revertible.** Groups (AI off, ads off, web and cloud off, privacy) are one checkbox each. "Revert all" works from settings and from the agent's command line.
 - **Methods:** anything, including code injection, but injection is the last stage. Reason: documented and registry-based changes survive Windows updates better, so they come first.
-- **A .NET agent** (.NET 10 LTS, Native AOT) does what QML and waku can't. It arrives with the phase 1 installer. Reason: one owner applies and reverts every Windows change from the start.
+- **Injection** (stage 7) uses aeos's own injector, with the mod DLLs written in Rust.
+- **A Rust agent** (stable Rust, Microsoft's `windows` crate) does what QML and waku can't. It arrives with the phase 1 installer, so one owner applies and reverts every Windows change from the start. Reasons for Rust: no garbage collector runs under the keyboard hook (Windows silently removes a hook that takes longer than `LowLevelHooksTimeout`, at most 1000 ms, and the program can't tell); COM works directly; injected DLLs carry no runtime into other processes; plain structs and functions fit the project's style; and the main Windows tiling window managers (GlazeWM, komorebi) are Rust, so there is prior art.
+- **The agent is built and tested on Windows only**, with the MSVC toolchain, for x64 and ARM64.
+- **Plain threads, no async runtime.** Reason: the keyboard hook needs its own thread with a message loop, COM objects must stay on their thread, and the pipe only sees a few requests.
+- **Two programs:** `aeos-agent.exe` (the running agent, no console window) and `aeosctl.exe` (the console client QML and terminals use). Reason: a program without a console can't print to a terminal, and "revert all" must work from one.
+- **Prior art is for ideas only.** GlazeWM (GPL-3.0) can be read freely. komorebi's license doesn't allow works based on it, so it is read only: never copied, translated line by line, or used as a dependency.
 - **The agent runs elevated as you**, started at sign-in by a scheduled task with highest privileges. Not a SYSTEM service. Reason: services run in session 0 and can't hook your keyboard, manage your windows or change your per-user settings; elevated, the agent's hooks also work over admin windows.
 - **The agent never launches your apps**; launches go through waku. Reason: anything it starts would run elevated.
 - **The agent lives in `%ProgramFiles%\aeos`** and accepts only its fixed catalog of changes. Reason: an elevated program must not be replaceable or steerable by ordinary user-level code.
-- **Toggles live in the aeos settings overlay.** No separate .NET settings app.
+- **Toggles live in the aeos settings overlay.** No separate settings app.
 - **No duplicate system panels.** Startup apps, Windows Update, power and default apps get buttons that open Windows Settings.
 - **Safety nets:** revert all, a System Restore point before the first machine-wide change in a session, a crash guard that turns off the UI replacements after repeated failed starts, and a recovery hotkey.
 - **Replacing Explorer's UI:** Win+A, Win+N, Win+S, Win+X, Alt+Tab and Win+Tab open aeos's own panels; Windows' volume and brightness flyout is hidden; the classic context menu is the default. File Explorer stays the file manager.
-- **Theme sync:** Windows' dark/light mode, accent color, wallpaper and lock screen follow the aeos theme; transparency off; a focus border around the active window. Square corners, themed title bars and hidden title bars wait for the injection stage.
+- **Theme sync:** Windows' dark/light mode, accent color, wallpaper and lock screen follow the aeos theme; transparency off; a focus border around the active window. Square corners, themed title bars and hidden title bars wait for the injection stage, unless stage 4 finds DWM settings that work on other apps' windows.
 - **Workspaces:** waku's tiler and Windows' virtual desktops until late in the track; then the agent owns per-monitor workspaces and tiling, with app rules and per-workspace layouts. Reason: virtual desktops are clunky, but waku's tiler works today.
 - **Shell mode** (aeos instead of Explorer) is a stretch goal after the workspaces stage.
 - **Research later:** cursor theme, sound scheme, system font.
 
 ## Installer
 
-- **An Inno Setup `.exe`**, built in phase 1 ([Inno Setup](https://jrsoftware.org/isinfo.php)). Its compiler runs on Windows (or under Wine). It runs as admin, because it installs the elevated agent.
+- **An Inno Setup `.exe`**, built in phase 1 ([Inno Setup](https://jrsoftware.org/isinfo.php)). Its compiler runs on Windows. It runs as admin, because it installs the elevated agent.
 - **What it does:**
   - Installs the waku MSIX for `WAKU_VERSION`. The MSIX is bundled and its SHA-256 checked when the installer is built.
   - Installs Iosevka for the current user.
@@ -115,7 +120,7 @@ Details in [windows.md](windows.md).
 ## Tests
 
 - `tools/lint.sh` (qmlformat and qmllint) and unit tests for pure logic, run locally.
-- The agent's platform-neutral library (`Aeos.Agent.Core`) has `dotnet test` unit tests that run on Linux.
+- The agent's `aeos-agent-core` crate has unit tests (`cargo test`) that check the change logic without touching the system. They run on Windows.
 - No CI.
 
 ## Placed by Claude

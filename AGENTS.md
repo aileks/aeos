@@ -9,7 +9,7 @@ Rules and orientation for AI agents working on Aeos. Read this before you change
 
 Aeos is a desktop shell for **Windows 11 only**, written in QML on [waku](https://github.com/JanDeDobbeleer/waku), a Quickshell-compatible shell runtime for Windows. It is built in phases toward a full desktop replacement. The current status is the "Status" line in the [README](README.md).
 
-Development happens on Linux. Windows isn't available yet, so **nothing can be run for real**. QML is checked with lint and, for pure logic, with a Qt runtime on Linux. Say plainly what you could and couldn't verify.
+Windows isn't available for development yet, so **nothing can be run for real**. QML is checked with lint and, for pure logic, with a Qt runtime. Say plainly what you could and couldn't verify.
 
 ## Project Layout
 
@@ -20,11 +20,11 @@ Development happens on Linux. Windows isn't available yet, so **nothing can be r
 | [README.md](README.md) | What Aeos is, the **disclaimer** about the changes Aeos makes to Windows, and the manual first run on Windows. |
 | [LICENSE](LICENSE) | GPL-3.0, which covers all of Aeos. |
 | [docs/decisions.md](docs/decisions.md) | Every decision made so far, with its reason. Check here before proposing something that might already be settled. |
-| [docs/phase-0.md](docs/phase-0.md) | Repo structure and module rules, colors, themes and tokens, the waku facts Aeos relies on, and how to lint on Linux. |
+| [docs/phase-0.md](docs/phase-0.md) | Repo structure and module rules, colors, themes and tokens, the waku facts Aeos relies on, and how to lint. |
 | [docs/phase-1.md](docs/phase-1.md) | Daily driver: bar widgets, overlays, settings model, keys, installer. |
 | [docs/phase-2.md](docs/phase-2.md) | Polish: settings overlay, theme picker and custom colors, quick settings, bar extras. |
 | [docs/phase-3.md](docs/phase-3.md) | Extras: central command, tasks, timer, day notes, weather, wallpaper. |
-| [docs/windows.md](docs/windows.md) | The Windows track: opt-in changes to Windows itself and the .NET agent that makes them, in stages 0-7. |
+| [docs/windows.md](docs/windows.md) | The Windows track: opt-in changes to Windows itself and the Rust agent that makes them, in stages 0-7, with the APIs and prior art for each stage. |
 
 ### Code
 
@@ -37,7 +37,7 @@ modules/Aeos/Bar/          bar widgets
 tools/lint.sh              qmlformat and qmllint against waku's type files
 ```
 
-The repo root is the waku config home. waku puts `<config home>/modules` on the QML import path, so all Aeos code lives in named modules under `modules/Aeos/<Area>/`, each with a `qmldir`. Planned areas: `Ui`, `Settings`, `Services`, `Overlays`. The .NET agent will live in `agent/` (see [docs/windows.md](docs/windows.md#the-agent)).
+The repo root is the waku config home. waku puts `<config home>/modules` on the QML import path, so all Aeos code lives in named modules under `modules/Aeos/<Area>/`, each with a `qmldir`. Planned areas: `Ui`, `Settings`, `Services`, `Overlays`. The Rust agent will live in `agent/`, a Cargo workspace with `aeos-agent-core` (no Windows calls) and `aeos-agent` (`aeos-agent.exe` and the `aeosctl.exe` client); see [docs/windows.md](docs/windows.md#the-agent).
 
 ### waku References
 
@@ -54,7 +54,7 @@ The repo root is the waku config home. waku puts `<config home>/modules` on the 
 - **Colors come from `Colors`, type and sizes from `Tokens`.** Components never read waku's `Theme`. `theme.qml` only maps `Colors` and `Tokens` onto waku's `ThemeSpec`.
 - **Colors are named by role.** Every theme in `themes.js` sets every role that `Colors.qml` declares. Add a role to both together. Theme values come from each theme's official palette. Dustveil is the default theme.
 - **No QML property names that start with `on` followed by a capital letter.** QML reads them as signal handlers. That is why `theme.qml` doesn't set ThemeSpec's `onAccent`.
-- **Pure logic goes in `.js` libraries** (`.pragma library`) or in QML files that don't import waku, so it can be tested on Linux.
+- **Pure logic goes in `.js` libraries** (`.pragma library`) or in QML files that don't import waku, so it can be tested without waku running.
 - A singleton needs `pragma Singleton` and a `singleton` line in its module's `qmldir`.
 - Files with delegates or inline components use `pragma ComponentBehavior: Bound`, and delegates take `modelData` through `required property`.
 - Sizes are waku's own defaults unless a doc says otherwise. Don't invent values. Use a sourced default and say where it came from.
@@ -67,13 +67,15 @@ These apply to the [Windows track](docs/windows.md) and the agent.
 
 - **Every change is opt-in, recorded and revertible.** Nothing changes until the user turns it on.
 - **Changes go through the agent's fixed catalog.** The agent never runs arbitrary commands, writes arbitrary paths, or launches the user's apps. Launches go through waku.
-- **Code injection only in the last stage** (stage 7). Prefer documented APIs and settings, then undocumented ones listed with the Windows build they were verified on.
+- **Code injection only in the last stage** (stage 7), with aeos's own Rust injector. Prefer documented APIs and settings, then undocumented ones listed with the Windows build they were verified on.
+- **Prior art is for ideas only.** GlazeWM can be read freely. komorebi is read only: never copy it, translate it line by line, or depend on it, because its license forbids works based on it.
 - **Keep the README disclaimer in step** with [docs/windows.md](docs/windows.md). If you add, remove or change what Aeos does to Windows, update both.
 
 ## Verification
 
-- Run `tools/lint.sh`. It must exit 0. It needs Qt 6 QML tools; set `QT_BIN` as described in [docs/phase-0.md](docs/phase-0.md#lint-on-linux). PySide6 6.12 matches waku's Qt version.
-- For pure logic, load it in a Qt QML engine on Linux (for example with PySide6) and check the values.
+- Run `tools/lint.sh`. It must exit 0. It needs Qt 6 QML tools; set `QT_BIN` as described in [docs/phase-0.md](docs/phase-0.md#lint). PySide6 6.12 matches waku's Qt version.
+- For pure logic, load it in a Qt QML engine (for example with PySide6) and check the values.
+- For the agent, once `agent/` exists (on Windows only): `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` must pass.
 - Check that every link you add in a doc resolves, including anchors.
 - If you couldn't verify something (anything that needs Windows), say so. Don't claim it works.
 

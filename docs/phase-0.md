@@ -1,6 +1,6 @@
 # Phase 0: Structure and Docs
 
-Status: written and linted on Linux. Not yet run on Windows.
+Status: written and linted. Not yet run on Windows.
 
 ## Goal
 
@@ -12,7 +12,7 @@ Set up the repo so later phases have a fixed place for everything. Put the built
 - `Colors` (the active theme's colors by role), `themes.js` (the built-in themes) and `Tokens` (type and sizes).
 - `theme.qml`, so what waku draws itself matches aeos.
 - A top bar on every screen: workspaces on the left, clock on the right.
-- `tools/lint.sh` for checking the QML and JavaScript on Linux.
+- `tools/lint.sh` for checking the QML and JavaScript.
 - These docs, [decisions.md](decisions.md), and the [README](../README.md).
 
 ## Layout
@@ -38,7 +38,7 @@ docs/                      one file per phase, plus decisions.md
 ## Structure Rules
 
 - waku adds `<config home>/modules` to the QML import path ([architecture: user-built QML plugins](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/architecture.md#user-built-qml-plugins)). aeos code therefore lives in named modules under `modules/Aeos/<Area>/`, each with a `qmldir`, and is imported as `import Aeos.<Area>`. Later areas: `Ui`, `Settings`, `Services`, `Overlays`.
-- Pure logic and data (settings merging, calculations, filters, the theme list) go in `.js` libraries or in QML files that don't import waku. Only that code can run in tests on Linux: waku's type files describe its modules but contain no runtime.
+- Pure logic and data (settings merging, calculations, filters, the theme list) go in `.js` libraries or in QML files that don't import waku. Only that code can be tested without waku running: waku's type files describe its modules but contain no runtime.
 - aeos does not import `waku.widgets` or `Quickshell`. It builds its own widgets on waku's engine types (`waku`) and data sources (`waku.services`, always imported `as S`).
 - File names never reuse a waku type name, including the 1.x names `Bar` and `BarLayout` that waku 2.0 removed ([building: 1.x to 2.0 names](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/building.md)). That is also why the color singleton is `Colors`, not `Theme`: `Theme` is waku's own singleton. Shadowing rules are in [shells.md](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/shells.md#singleton-transformwatcher-and-name-shadowing).
 - The bar uses waku's `Panel` preset (one `PanelWindow` per matching screen) with aeos's own `BarSections`. waku's `PanelLayout` is not used: most of it draws "island" backgrounds aeos doesn't need.
@@ -126,31 +126,20 @@ Checked against v0.13.4 ([release](https://github.com/JanDeDobbeleer/waku/releas
 - Workspaces are Windows virtual desktops, the only provider. The tiler is built in and on by default; `wakukeys` starts with waku when `keys.conf` exists ([wakuc: tiling](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#window-tiling), [wakukeys](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakukeys.md)).
 - The MSIX contains an App Installer file and may update itself ([Installation: updates](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/Installation.md#updates)). Compare the installed version with `WAKU_VERSION`.
 
-## Lint on Linux
+## Lint
 
 `tools/lint.sh` runs `qmlformat` (format and syntax) and `qmllint` (types) over every `.qml` and `.js` file in the repo. qmllint resolves waku's types from `waku-qml-types.zip`, which each waku release ships: `qmldir`, `.qmltypes` and the QML sources of `waku`, `waku.services`, `waku.widgets` and the `Quickshell` modules. On its first run the script downloads the zip for `WAKU_VERSION`, checks its SHA-256 against the release's `checksums.txt`, and caches it in `~/.cache/aeos/`. It needs `curl`, `unzip` and `sha256sum`. Tool docs: [qmllint](https://doc.qt.io/qt-6/qtqml-tooling-qmllint.html), [qmlformat](https://doc.qt.io/qt-6/qtqml-tooling-qmlformat.html).
 
-It needs Qt's QML tools. `QT_BIN` names the folder that holds them (default `/usr/lib/qt6/bin`). Either:
+It needs Qt 6's QML tools, `qmlformat` and `qmllint`, on `PATH` or in the folder `QT_BIN` names. PySide6 ships both in its package folder, and PySide6-Essentials 6.12.1 matches the Qt minor version waku is built with (6.12). This is what phase 0 was checked with:
 
-- **PySide6 (Qt 6.12, the same minor version waku is built with; no root needed).** This is what phase 0 was checked with.
-
-  ```sh
-  uv venv ~/.local/share/aeos/qt
-  uv pip install --python ~/.local/share/aeos/qt/bin/python 'PySide6-Essentials==6.12.1'
-  export QT_BIN=$(~/.local/share/aeos/qt/bin/python -c 'import os, PySide6; print(os.path.dirname(PySide6.__file__))')
-  ```
-
-- **Ubuntu's packages (Qt 6.10).** Not tried yet; the older Qt may report warnings that 6.12 doesn't.
-
-  ```sh
-  sudo apt install qt6-declarative-dev-tools qml6-module-qtquick qml6-module-qtquick-shapes qml6-module-qtquick-window qml6-module-qtquick-layouts
-  ```
+1. Install `PySide6-Essentials==6.12.1` with pip, in an environment outside the repo. Its package folder contains `qmldir` files, which waku would scan if they were inside the config home.
+2. Point `QT_BIN` at the package folder. `python -c "import os, PySide6; print(os.path.dirname(PySide6.__file__))"` prints it.
 
 Then:
 
 ```sh
-tools/lint.sh                    # exits non-zero on any format diff or qmllint warning
-"$QT_BIN/qmlformat" -i <file>    # fix formatting in place
+tools/lint.sh             # exits non-zero on any format diff or qmllint warning
+qmlformat -i <file>       # fix formatting in place ("$QT_BIN/qmlformat" if the tools aren't on PATH)
 ```
 
 What was checked in phase 0, with Qt 6.12.1 from PySide6:
@@ -160,7 +149,7 @@ What was checked in phase 0, with Qt 6.12.1 from PySide6:
 - Deliberate typos are flagged: a token name, a `SystemClock` enum value, an `S.Workspaces` method, and a `Panel` property.
 - `Aeos.Theme` loads in a QML engine with the expected values, and every built-in theme sets every role with a valid color.
 
-What Linux cannot check: data from Windows services (typed `var`), work-area reservation, DPI, fonts, and whether `theme.qml` resolves `import Aeos.Theme` at runtime. That is the first Windows run.
+What lint can't check: data from Windows services (typed `var`), work-area reservation, DPI, fonts, and whether `theme.qml` resolves `import Aeos.Theme` at runtime. That is the first Windows run.
 
 ## Done When
 

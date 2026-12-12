@@ -22,7 +22,7 @@ Build these first; every widget below uses them.
   - Merging defaults and overrides is a pure `.js` function with unit tests. Reset deletes the overrides file.
   - The installer writes the keys modifier here.
 - **A bar built from settings.** Each bar section is a list of widget ids in settings. A small registry maps ids to Components. Ids turned off are skipped; planned ids show the placeholder. Phase 0's direct placement in `shell.qml` moves into the defaults JSON.
-- **The aeos agent** ([Windows track stage 0](windows.md#stage-0-agent-foundations)): the elevated .NET helper that applies and reverts every Windows change, with an `IpcHandler { target: "aeos" }` in `shell.qml` for its calls into the shell.
+- **The aeos agent** ([Windows track stage 0](windows.md#stage-0-agent-foundations)): the elevated Rust helper (`aeos-agent`, with `aeosctl` as its client) that applies and reverts every Windows change, with an `IpcHandler { target: "aeos" }` in `shell.qml` for its calls into the shell.
 
 ### Bar
 
@@ -86,7 +86,7 @@ Exactly how each Windows setting is applied (registry value, system call, Explor
 
 ### Tests
 
-Unit tests for the pure logic in this phase: settings merge, the widget id registry, `keys.conf` generation. They run locally on Linux. The agent's `Aeos.Agent.Core` library gets `dotnet test` unit tests (change catalog, journal), also run on Linux.
+Unit tests for the pure logic in this phase: settings merge, the widget id registry, `keys.conf` generation. They run locally. The agent gets `cargo test` unit tests for `aeos-agent-core` (change catalog, journal).
 
 ## Risks
 
@@ -106,4 +106,5 @@ Unit tests for the pure logic in this phase: settings merge, the widget id regis
 - The key bindings beyond the i3/Sway defaults.
 - The tiler's default layout and float rules.
 - How long toasts stay up and where they appear.
-- The test runner: `qmltestrunner` from Ubuntu's Qt packages, or a small PySide6 script ([Qt Quick Test](https://doc.qt.io/qt-6/qtquicktest-index.html)).
+- The QML test runner: `qmltestrunner`, or a small PySide6 script ([Qt Quick Test](https://doc.qt.io/qt-6/qtquicktest-index.html)).
+- How `tools/lint.sh`, a bash script, runs on Windows.
