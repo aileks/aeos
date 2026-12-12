@@ -1,6 +1,6 @@
 # Decisions
 
-Choices made while planning aeos on 2026-12-10, with the reason for each. When a decision changes, edit it here and in the phase doc it affects.
+Choices made while planning aeos (2026-12-10, Windows track 2026-12-12), with the reason for each. When a decision changes, edit it here and in the phase doc it affects.
 
 ## Phases
 
@@ -8,14 +8,15 @@ Choices made while planning aeos on 2026-12-10, with the reason for each. When a
 - **Phase 1: daily driver.** The minimum to replace the Windows taskbar day to day. See [phase-1.md](phase-1.md).
 - **Phase 2: polish.** Settings UI and the gaps phase 1 leaves. See [phase-2.md](phase-2.md).
 - **Phase 3: extras.** Nice-to-haves. See [phase-3.md](phase-3.md).
+- **Windows track.** Opt-in changes to Windows itself, in stages that run beside the phases. See [windows.md](windows.md) and [below](#windows-track).
 
 Reason: splitting by readiness means aeos becomes usable as early as possible.
 
 ## Platform and engine
 
-- **Windows only, on waku.** aeos targets waku directly (`import waku`, `waku.services`). No Linux or Quickshell compatibility.
+- **Windows 11 only, on waku.** aeos targets waku directly (`import waku`, `waku.services`). No Linux or Quickshell compatibility, and no Windows 10.
 - **Pinned waku version.** `WAKU_VERSION` names the release; lint and the installer use it. Reason: the QML is checked against that release's type files ([waku releases](https://github.com/JanDeDobbeleer/waku/releases)).
-- **Tiler: waku's built-in tiler**, driven by keys through `wakukeys` and a `keys.conf`. Reason: it is waku's default and what waku-ports use ([tiling design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/tiling/design.md), [wakukeys](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakukeys.md)).
+- **Tiler: waku's built-in tiler** until [Windows track stage 6](windows.md#stage-6-aeos-workspaces-and-tiler), driven by keys through `wakukeys` and a `keys.conf`. Reason: it is waku's default and what waku-ports use ([tiling design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/tiling/design.md), [wakukeys](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakukeys.md)).
 
 ## Theme and look
 
@@ -44,8 +45,11 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 
 ## Keys
 
-- **Modifier:** Win for every binding by default. The installer asks for it (phase 1) and settings can change it (phase 2).
+- **Scheme:** i3/Sway-style defaults with Super (the Win key): Super+Enter terminal, Super+D launcher, Super+1-9 workspaces, Super+H/J/K/L and arrows to focus, with Shift to move. **Super+Q closes a window** (no Shift). The full table is in [windows.md](windows.md#stage-2-keys-and-input).
+- **Modifier:** Win by default. The installer asks for it (phase 1) and settings can change it (phase 2).
+- **Tapping Win alone does nothing** (Windows track stage 2). Start stays reachable with Ctrl+Esc.
 - **One generator for `keys.conf`.** aeos writes `keys.conf` from its settings. The installer only stores the chosen modifier in settings. Reason: a single place builds the bindings, so the installer and the settings window cannot disagree.
+- **One owner for keys from stage 2:** the agent's keyboard hook takes over every binding and waku runs with `--no-keys`. Reason: the hook can override Windows' own Win shortcuts and do what `wakukeys` can't (remaps, Win tap, Alt+Tab, Super+drag).
 - In a development clone, the generated `keys.conf` is ignored by git.
 
 ## Notifications
@@ -74,20 +78,44 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 
 - **Weather:** [Open-Meteo](https://open-meteo.com/en/docs), no API key, location entered by hand in settings (no IP lookup). This is the only outside service aeos calls.
 
+## Windows track
+
+Details in [windows.md](windows.md).
+
+- **A separate track** with stages that start when their dependencies exist, beside phases 1-3. Reason: the changes to Windows are a long project of their own and shouldn't hold up the shell.
+- **Everything is opt-in, recorded and revertible.** Groups (AI off, ads off, web and cloud off, privacy) are one checkbox each. "Revert all" works from settings and from the agent's command line.
+- **Methods:** anything, including code injection, but injection is the last stage. Reason: documented and registry-based changes survive Windows updates better, so they come first.
+- **A .NET agent** (.NET 10 LTS, Native AOT) does what QML and waku can't. It arrives with the phase 1 installer. Reason: one owner applies and reverts every Windows change from the start.
+- **The agent runs elevated as you**, started at sign-in by a scheduled task with highest privileges. Not a SYSTEM service. Reason: services run in session 0 and can't hook your keyboard, manage your windows or change your per-user settings; elevated, the agent's hooks also work over admin windows.
+- **The agent never launches your apps**; launches go through waku. Reason: anything it starts would run elevated.
+- **The agent lives in `%ProgramFiles%\aeos`** and accepts only its fixed catalog of changes. Reason: an elevated program must not be replaceable or steerable by ordinary user-level code.
+- **Toggles live in the aeos settings overlay.** No separate .NET settings app.
+- **No duplicate system panels.** Startup apps, Windows Update, power and default apps get buttons that open Windows Settings.
+- **Safety nets:** revert all, a System Restore point before the first machine-wide change in a session, a crash guard that turns off the UI replacements after repeated failed starts, and a recovery hotkey.
+- **Replacing Explorer's UI:** Win+A, Win+N, Win+S, Win+X, Alt+Tab and Win+Tab open aeos's own panels; Windows' volume and brightness flyout is hidden; the classic context menu is the default. File Explorer stays the file manager.
+- **Theme sync:** Windows' dark/light mode, accent color, wallpaper and lock screen follow the aeos theme; transparency off; a focus border around the active window. Square corners, themed title bars and hidden title bars wait for the injection stage.
+- **Workspaces:** waku's tiler and Windows' virtual desktops until late in the track; then the agent owns per-monitor workspaces and tiling, with app rules and per-workspace layouts. Reason: virtual desktops are clunky, but waku's tiler works today.
+- **Shell mode** (aeos instead of Explorer) is a stretch goal after the workspaces stage.
+- **Research later:** cursor theme, sound scheme, system font.
+
 ## Installer
 
-- **An Inno Setup `.exe`**, built in phase 1 ([Inno Setup](https://jrsoftware.org/isinfo.php)). Its compiler runs on Windows (or under Wine).
-- **What it does** (uninstall reverses each step):
+- **An Inno Setup `.exe`**, built in phase 1 ([Inno Setup](https://jrsoftware.org/isinfo.php)). Its compiler runs on Windows (or under Wine). It runs as admin, because it installs the elevated agent.
+- **What it does:**
   - Installs the waku MSIX for `WAKU_VERSION`. The MSIX is bundled and its SHA-256 checked when the installer is built.
   - Installs Iosevka for the current user.
-  - Copies aeos to `%LOCALAPPDATA%\Programs\aeos`, which becomes the config home, and runs `wakuc startup enable --config-home` there ([wakuc: startup](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#startup)).
+  - Copies the shell to `%LOCALAPPDATA%\Programs\aeos`, which becomes the config home, and runs `wakuc startup enable --config-home` there ([wakuc: startup](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#startup)).
+  - Installs the agent to `%ProgramFiles%\aeos` and registers its sign-in task.
   - Asks for the keys modifier.
-  - Changes these Windows settings and records the old values so uninstall restores them: notification banners off, Snap Layouts and Snap Assist off, window animations off, Win-key shortcuts freed for aeos.
+  - Has the agent apply the phase 1 Windows changes and record the old values: notification banners off, Snap Layouts and Snap Assist off, window animations off, Win-key shortcuts freed for aeos.
+  - Shows every Windows track group as a checkbox, all unchecked.
+- **Uninstall** removes what it installed and asks per group which Windows changes to keep; the agent reverts the rest.
 - **Development** runs from the git clone: `waku --config-home <clone> --watch`.
 
 ## Tests
 
 - `tools/lint.sh` (qmlformat and qmllint) and unit tests for pure logic, run locally.
+- The agent's platform-neutral library (`Aeos.Agent.Core`) has `dotnet test` unit tests that run on Linux.
 - No CI.
 
 ## Placed by Claude

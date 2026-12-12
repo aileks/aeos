@@ -22,6 +22,7 @@ Build these first; every widget below uses them.
   - Merging defaults and overrides is a pure `.js` function with unit tests. Reset deletes the overrides file.
   - The installer writes the keys modifier here.
 - **A bar built from settings.** Each bar section is a list of widget ids in settings. A small registry maps ids to Components. Ids turned off are skipped; planned ids show the placeholder. Phase 0's direct placement in `shell.qml` moves into the defaults JSON.
+- **The aeos agent** ([Windows track stage 0](windows.md#stage-0-agent-foundations)): the elevated .NET helper that applies and reverts every Windows change, with an `IpcHandler { target: "aeos" }` in `shell.qml` for its calls into the shell.
 
 ### Bar
 
@@ -58,32 +59,34 @@ Each overlay is a named `PanelWindow` with `layer: WlrLayer.Overlay`, `keyboardF
 ### Windows and keys
 
 - **Tiler**: `shell.qml` sets `S.Tiling.layout`, `gap`, `ratio` and `rules` (each `{ process | class | title, action: "float" | "ignore" }`) ([tiling design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/tiling/design.md), [wakuc: window tiling](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#window-tiling)).
-- **`keys.conf`**: aeos generates it from settings, with Win as the default modifier. It covers `wakuc tile ...`, `wakuc desktop goto|move N`, `waku:reload`, and `waku:surface toggle` for each overlay. `wakukeys` watches the file and reloads it. Syntax: [wakukeys](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakukeys.md), [keymap design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/keymap/design.md#syntax), [sample keys.conf](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/examples/config/keys.conf).
+- **`keys.conf`**: aeos generates it from settings, with the i3/Sway-style defaults (Super is the Win key; table in [windows.md](windows.md#stage-2-keys-and-input)). It covers `wakuc tile ...`, `wakuc desktop goto|move N`, `waku:reload`, and `waku:surface toggle` for each overlay. Keys Windows won't give up stay unbound until the agent's keyboard hook takes over all bindings in Windows track stage 2. `wakukeys` watches the file and reloads it. Syntax: [wakukeys](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakukeys.md), [keymap design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/keymap/design.md#syntax), [sample keys.conf](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/examples/config/keys.conf).
 - Add the generated `keys.conf` to `.gitignore` so a development clone doesn't commit it.
 - Decide on `ShellRoot.maximizedAutoHideEnabled` and `maximizedAutoHideExcludedApps` ([QML reference](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/QML-reference.md#common-types)).
 
 ### Installer
 
-An Inno Setup `.exe` ([Inno Setup help](https://jrsoftware.org/ishelp/)). Scope and reasons are in [decisions.md](decisions.md#installer). Steps:
+An Inno Setup `.exe` ([Inno Setup help](https://jrsoftware.org/ishelp/)), running as admin because it installs the elevated agent. Scope and reasons are in [decisions.md](decisions.md#installer). Steps:
 
 1. Install the bundled waku MSIX for `WAKU_VERSION` (`Add-AppxPackage`). Warn if a newer waku is already installed ([Installation](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/Installation.md)).
 2. Install Iosevka for the current user.
-3. Copy aeos to `%LOCALAPPDATA%\Programs\aeos`.
-4. Ask for the keys modifier (default Win) and write it to the settings overrides.
-5. Run `wakuc --config-home <install dir> startup enable` ([wakuc: startup](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#startup)).
-6. Change Windows settings and record the old values for uninstall:
+3. Copy the shell to `%LOCALAPPDATA%\Programs\aeos`.
+4. Install the agent to `%ProgramFiles%\aeos` and register its sign-in task ([Windows track: the agent](windows.md#the-agent)).
+5. Ask for the keys modifier (default Win) and write it to the settings overrides.
+6. Run `wakuc --config-home <install dir> startup enable` ([wakuc: startup](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#startup)).
+7. Have the agent apply these Windows changes and record the old values:
    - notification banners off (notifications must still reach the listener; see the risk below);
    - Snap Layouts and Snap Assist off (waku's tiler does not suppress Snap; a mouse snap floats the window, see [wakuc: window tiling](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#window-tiling));
    - window animations off;
    - free the Win-key combinations the bindings use.
+8. Show every [Windows track](windows.md) group as a checkbox, all unchecked, and have the agent apply the ones you check.
 
-Uninstall reverses every step, runs `wakuc startup disable`, and restores the recorded Windows settings. It keeps `%LOCALAPPDATA%\aeos` unless you ask to remove it.
+Uninstall runs `wakuc startup disable`, asks per group which Windows changes to keep, has the agent revert the rest, and removes the agent and its task. It keeps `%LOCALAPPDATA%\aeos` unless you ask to remove it.
 
 Exactly how each Windows setting is applied (registry value, system call, Explorer restart) is checked on a real Windows machine before the installer ships.
 
 ### Tests
 
-Unit tests for the pure logic in this phase: settings merge, the widget id registry, `keys.conf` generation. They run locally on Linux.
+Unit tests for the pure logic in this phase: settings merge, the widget id registry, `keys.conf` generation. They run locally on Linux. The agent's `Aeos.Agent.Core` library gets `dotnet test` unit tests (change catalog, journal), also run on Linux.
 
 ## Risks
 
@@ -93,13 +96,14 @@ Unit tests for the pure logic in this phase: settings merge, the widget id regis
 ## Done when
 
 - A full day of use with the Windows taskbar hidden.
-- The installer installs, and the uninstaller removes everything and restores the Windows settings.
+- The installer installs, and the uninstaller removes everything and restores the Windows settings you chose not to keep.
+- The agent applies, reports and reverts every phase 1 Windows change.
 - `tools/lint.sh` and the unit tests pass.
 - `wakukeys status | Out-String` shows no conflicts.
 
 ## Decisions at phase start
 
-- The exact list of key bindings.
+- The key bindings beyond the i3/Sway defaults.
 - The tiler's default layout and float rules.
 - How long toasts stay up and where they appear.
 - The test runner: `qmltestrunner` from Ubuntu's Qt packages, or a small PySide6 script ([Qt Quick Test](https://doc.qt.io/qt-6/qtquicktest-index.html)).

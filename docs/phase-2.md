@@ -20,6 +20,7 @@ A centered overlay like the launcher (it may become a normal window later; see [
 - Text font, chosen from the installed fonts (`Qt.fontFamilies()`).
 - Theme: pick a built-in theme from `themes.js` or a saved custom theme. `Colors` reads the chosen theme id from settings instead of always using the default.
 - Custom colors: override single color roles on the chosen theme, and save the result as a named custom theme. Custom themes are stored with the settings. Reset returns to the theme's own colors. The roles are listed in [phase-0.md](phase-0.md#color-roles).
+- A "Windows" section for the [Windows track](windows.md): the opt-in group checkboxes and other changes that exist so far, "revert all", and buttons that open Windows Settings for startup apps, Windows Update, power and default apps. The agent does the work.
 - The installer also offers the font choice.
 
 A settings change that only affects QML bindings applies at once. waku does not reload the shell when a JSON file changes ([shells.md](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/shells.md#singleton-transformwatcher-and-name-shadowing)), so aeos reacts to its own `FileView` signals.

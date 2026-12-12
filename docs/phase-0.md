@@ -165,7 +165,7 @@ What Linux cannot check: data from Windows services (typed `var`), work-area res
 ## Done when
 
 - `tools/lint.sh` passes. (Done.)
-- The [first run on Windows](../README.md#first-run-on-windows) in the README passes every check listed there.
+- The [first run on Windows](../README.md#first-run) in the README passes every check listed there.
 
 ## Links
 
