@@ -8,11 +8,13 @@ Turn aeos from a bar into a full Windows desktop replacement, one opt-in change 
 
 The track runs beside [phases 1-3](decisions.md#phases). Each stage starts when what it depends on exists. The choices behind it are in [decisions.md](decisions.md#windows-track).
 
+The README's [disclaimer](../README.md#disclaimer) explains these changes and their risks for people installing Aeos. Keep it in step with this doc.
+
 ## Rules for every change
 
 - **Opt-in.** Nothing changes until you turn it on, in the installer or in the settings overlay. Groups such as "AI off" are one checkbox each.
 - **Recorded and revertible.** Before a change, the agent saves the original values in `%LOCALAPPDATA%\aeos\changes.json`. Every change can be reverted on its own, and "revert all" undoes everything. It works from a settings button and from the agent's command line, including in Safe Mode.
-- **Restore point.** Before the first machine-wide change in a session, the agent creates a System Restore point ([SRSetRestorePointW](https://learn.microsoft.com/en-us/windows/win32/api/srrestoreptapi/nf-srrestoreptapi-srsetrestorepointw)). Windows allows one per 24 hours by default, so a second change the same day reuses the earlier point.
+- **Restore point.** Before the first machine-wide change in a session, the agent creates a System Restore point ([SRSetRestorePointW](https://learn.microsoft.com/en-us/windows/win32/api/srrestoreptapi/nf-srrestoreptapi-srsetrestorepointw)), labeled as made by Aeos. Windows allows one per 24 hours by default, so a second change the same day reuses the earlier point. Windows only creates restore points when System Protection is on for the system drive.
 - **Uninstall asks per group** which changes to keep.
 - **Windows 11 only.** Every change that relies on undocumented behavior is listed with the Windows build it was verified on and what happens if it fails, the way waku lists its [undocumented APIs](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/architecture.md).
 - **Any method, injection last.** Documented APIs and settings come first, then undocumented registry values and window tricks. Code injection is allowed but only in [stage 7](#stage-7-injection).
@@ -58,6 +60,7 @@ Lands with [phase 1](phase-1.md#installer).
 
 - The journal format and how a change describes its steps.
 - How the agent detects that a recorded original value was changed by someone else in the meantime.
+- What happens when System Protection is off for the system drive: ask to turn it on, or warn and apply the change without a restore point.
 
 ## Stage 1: debloat and privacy
 
