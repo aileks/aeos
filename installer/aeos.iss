@@ -42,6 +42,8 @@ Source: "..\modules\Aeos\qmldir"; DestDir: "{app}\shell\modules\Aeos"; Flags: re
 [Code]
 var
   Modifier: TInputOptionWizardPage;
+  FontPage: TWizardPage;
+  FontList: TNewComboBox;
   Upgrade: Boolean;
 
 function InitializeSetup(): Boolean;
@@ -57,7 +59,7 @@ end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  Result := Upgrade and (PageID = Modifier.ID);
+  Result := Upgrade and ((PageID = Modifier.ID) or (PageID = FontPage.ID));
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -75,6 +77,27 @@ begin
     Result := 'The Aeos agent did not stop, so it cannot be replaced.';
 end;
 
+// Fills the font list with the installed font families, plus Iosevka NF, which setup installs.
+procedure LoadFonts;
+var
+  Names: TArrayOfString;
+  Path: String;
+  I, Code: Integer;
+begin
+  Path := ExpandConstant('{tmp}\fonts.txt');
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -Command "Add-Type -AssemblyName System.Drawing; ' +
+    '[Drawing.Text.InstalledFontCollection]::new().Families.Name | Set-Content -Encoding UTF8 -LiteralPath ''' + Path + '''"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code);
+  if LoadStringsFromFile(Path, Names) then
+    for I := 0 to GetArrayLength(Names) - 1 do
+      if (Names[I] <> '') and (Length(Names[I]) <= 100) and (Pos('"', Names[I]) = 0) and (Pos('\', Names[I]) = 0) then
+        FontList.Items.Add(Names[I]);
+  if FontList.Items.IndexOf('Iosevka NF') < 0 then
+    FontList.Items.Add('Iosevka NF');
+  FontList.ItemIndex := FontList.Items.IndexOf('Iosevka NF');
+end;
+
 procedure InitializeWizard;
 begin
   Modifier := CreateInputOptionPage(wpWelcome, 'Keyboard shortcuts',
@@ -85,6 +108,13 @@ begin
   Modifier.Add('Alt');
   Modifier.Add('Ctrl + Alt');
   Modifier.SelectedValueIndex := 0;
+  FontPage := CreateCustomPage(Modifier.ID, 'Font', 'Choose the text font for Aeos. You can change it later in the settings window.');
+  FontList := TNewComboBox.Create(FontPage);
+  FontList.Parent := FontPage.Surface;
+  FontList.Style := csDropDownList;
+  FontList.Sorted := True;
+  FontList.Width := FontPage.SurfaceWidth;
+  LoadFonts;
 end;
 
 function Configure(Args: String): Boolean;
@@ -112,7 +142,7 @@ begin
       2: Key := 'CtrlAlt';
       else Key := 'Win';
     end;
-    if not Configure('-Mode Install -Modifier ' + Key) then begin
+    if not Configure('-Mode Install -Modifier ' + Key + ' -Font "' + FontList.Text + '"') then begin
       if not Configure('-Mode Remove') then
         RaiseException('Recovery did not finish. Use the Aeos uninstaller to retry.');
       RaiseException('Aeos setup failed. Windows changes have been reverted.');

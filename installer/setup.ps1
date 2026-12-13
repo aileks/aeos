@@ -1,6 +1,8 @@
 param(
     [Parameter(Mandatory)][ValidateSet('Install','Upgrade','Remove')][string]$Mode,
     [ValidateSet('Win','Alt','CtrlAlt')][string]$Modifier = 'Win',
+    # Quotes, backslashes and control characters would break the scheduled task's command line.
+    [ValidatePattern('^[^"\\\x00-\x1f]{1,100}$')][string]$Font = 'Iosevka NF',
     [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$DeleteSettings
 )
 
@@ -14,7 +16,7 @@ $setup = 'Aeos user setup'
 $log = Join-Path $PSScriptRoot 'setup.log'
 
 function Invoke-UserSetup {
-    $argsList = "-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ""$PSScriptRoot\user.ps1"" -Mode $Mode -Modifier $Modifier"
+    $argsList = "-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ""$PSScriptRoot\user.ps1"" -Mode $Mode -Modifier $Modifier -Font ""$Font"""
     foreach ($option in 'KeepSnap','KeepAnimations','DeleteSettings') {
         if (Get-Variable -Name $option -ValueOnly) { $argsList += " -$option" }
     }

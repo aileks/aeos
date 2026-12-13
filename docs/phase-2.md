@@ -74,7 +74,7 @@ The tray widget starts collapsed to a chevron. The chevron shows the tray icons 
 
 ### Installer Font Choice
 
-The installer offers the text font from the installed fonts, with Iosevka NF as the default, and writes it to the settings overrides.
+The installer offers the text font from the installed fonts, with Iosevka NF as the default, and writes it to the settings overrides. The page appears after the modifier page on a new install only; an upgrade keeps the current font. Font names with quotes, backslashes or control characters are left out, because they would break the per-user setup's command line. Setup writes `look.font` only when the choice isn't Iosevka NF.
 
 ## Done When
 

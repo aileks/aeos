@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory)][ValidateSet('Install','Upgrade','Remove')][string]$Mode,
     [ValidateSet('Win','Alt','CtrlAlt')][string]$Modifier = 'Win',
+    [ValidatePattern('^[^"\\\x00-\x1f]{1,100}$')][string]$Font = 'Iosevka NF',
     [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$DeleteSettings
 )
 
@@ -15,7 +16,7 @@ $settings = "$folder\settings.json"
 $receipt = "$folder\installation.json"
 $fontKey = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts'
 $fontName = 'Iosevka NF Regular (TrueType)'
-$font = "$env:LOCALAPPDATA\Microsoft\Windows\Fonts\IosevkaNerdFont-Regular.ttf"
+$fontFile = "$env:LOCALAPPDATA\Microsoft\Windows\Fonts\IosevkaNerdFont-Regular.ttf"
 $aliases = "$env:LOCALAPPDATA\Microsoft\WindowsApps"
 $client = "$aliases\wakuc.exe"
 $version = (Get-Content -LiteralPath "$PSScriptRoot\WAKU_VERSION" -Raw).Trim() + '.0'
@@ -32,8 +33,8 @@ function Invoke-Agent([string]$Verb, [string]$Change) {
     if ($LASTEXITCODE) { throw "Could not $Verb $Change. Check aeosctl status." }
 }
 
-# Writes the chosen modifier unless upgrading, and drops keys.unavailable, which the agent's
-# keyboard hook made obsolete.
+# Writes the chosen modifier and font unless upgrading, and drops keys.unavailable, which the
+# agent's keyboard hook made obsolete.
 function Update-Settings {
     $overrides = [pscustomobject]@{}
     if (Test-Path -LiteralPath $settings) {
@@ -46,6 +47,11 @@ function Update-Settings {
         $overrides.keys | Add-Member modifier (@{ Win='win'; Alt='alt'; CtrlAlt='ctrl + alt' }[$Modifier]) -Force
     }
     $overrides.keys.PSObject.Properties.Remove('unavailable')
+    if ($Mode -eq 'Install' -and $Font -ne 'Iosevka NF') {
+        if (!$overrides.PSObject.Properties['look']) { $overrides | Add-Member look ([pscustomobject]@{}) }
+        if ($overrides.look -isnot [pscustomobject]) { throw 'Invalid look settings' }
+        $overrides.look | Add-Member font $Font -Force
+    }
     $temp = Join-Path $folder ([IO.Path]::GetRandomFileName())
     [IO.File]::WriteAllText($temp, ($overrides | ConvertTo-Json -Depth 64), $utf8)
     Move-Item -LiteralPath $temp -Destination $settings -Force
@@ -66,11 +72,11 @@ function Install-Shell {
     }
     if ((Get-AppxPackage JanDeDobbeleer.Waku).Version -ne $version) { throw 'Unexpected waku version' }
     Add-Type -AssemblyName System.Drawing
-    if ('Iosevka NF' -notin [Drawing.Text.InstalledFontCollection]::new().Families.Name -and !(Test-Path -LiteralPath $font)) {
-        New-Item -ItemType Directory -Force -Path (Split-Path $font) | Out-Null
-        Copy-Item -LiteralPath "$PSScriptRoot\IosevkaNerdFont-Regular.ttf" -Destination $font
+    if ('Iosevka NF' -notin [Drawing.Text.InstalledFontCollection]::new().Families.Name -and !(Test-Path -LiteralPath $fontFile)) {
+        New-Item -ItemType Directory -Force -Path (Split-Path $fontFile) | Out-Null
+        Copy-Item -LiteralPath "$PSScriptRoot\IosevkaNerdFont-Regular.ttf" -Destination $fontFile
         if (!(Test-Path $fontKey)) { New-Item -Path $fontKey | Out-Null }
-        New-ItemProperty -Path $fontKey -Name $fontName -PropertyType String -Value $font | Out-Null
+        New-ItemProperty -Path $fontKey -Name $fontName -PropertyType String -Value $fontFile | Out-Null
         $state.font = $true
         Save-Receipt
     }
@@ -181,12 +187,12 @@ function Remove-Shell {
             }
         }
     }
-    if ($installed.font -and (Test-Path -LiteralPath $font) -and
-        (Get-FileHash -LiteralPath $font).Hash -eq (Get-FileHash -LiteralPath "$PSScriptRoot\IosevkaNerdFont-Regular.ttf").Hash) {
-        if ((Get-ItemPropertyValue -Path $fontKey -Name $fontName -ErrorAction SilentlyContinue) -eq $font) {
+    if ($installed.font -and (Test-Path -LiteralPath $fontFile) -and
+        (Get-FileHash -LiteralPath $fontFile).Hash -eq (Get-FileHash -LiteralPath "$PSScriptRoot\IosevkaNerdFont-Regular.ttf").Hash) {
+        if ((Get-ItemPropertyValue -Path $fontKey -Name $fontName -ErrorAction SilentlyContinue) -eq $fontFile) {
             Remove-ItemProperty -Path $fontKey -Name $fontName
         }
-        Remove-Item -LiteralPath $font
+        Remove-Item -LiteralPath $fontFile
     }
     if ($installed.package -and $installed.package -eq (Get-AppxPackage JanDeDobbeleer.Waku).PackageFullName) {
         Remove-AppxPackage -Package $installed.package
