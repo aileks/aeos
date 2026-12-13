@@ -8,7 +8,7 @@ Choices made while planning aeos (2026-12-10, Windows track 2026-12-12, phase 2 
 - **Phase 1: daily driver.** The minimum to replace the Windows taskbar day to day. See [phase-1.md](phase-1.md).
 - **Phase 2: polish.** Settings UI and the gaps phase 1 leaves. See [phase-2.md](phase-2.md).
 - **Phase 3: extras.** Nice-to-haves. See [phase-3.md](phase-3.md).
-- **Windows track.** Opt-in changes to Windows itself, in stages that run beside the phases. See [windows.md](windows.md) and [below](#windows-track).
+- **Windows track.** Opt-in changes to Windows itself, in stages that run beside the phases. See [os-changes.md](os-changes.md) and [below](#windows-track).
 
 Reason: splitting by readiness means aeos becomes usable as early as possible.
 
@@ -16,7 +16,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 
 - **Windows 11 only, on waku.** aeos targets waku directly (`import waku`, `waku.services`). No other operating systems, no Quickshell compatibility, and no Windows 10.
 - **Pinned waku version.** `WAKU_VERSION` names the release; lint and the installer use it. Reason: the QML is checked against that release's type files ([waku releases](https://github.com/JanDeDobbeleer/waku/releases)).
-- **Tiler: waku's built-in tiler** until [Windows track stage 6](windows.md#stage-6-aeos-workspaces-and-tiler), driven by keys through `wakukeys` and a `keys.conf` in phase 1, and through the agent's keyboard hook from stage 2. Reason: it is waku's default and what waku-ports use ([tiling design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/tiling/design.md), [wakukeys](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakukeys.md)).
+- **Tiler: waku's built-in tiler** until [Windows track stage 6](os-changes.md#stage-6-aeos-workspaces-and-tiler), driven by keys through `wakukeys` and a `keys.conf` in phase 1, and through the agent's keyboard hook from stage 2. Reason: it is waku's default and what waku-ports use ([tiling design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/tiling/design.md), [wakukeys](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakukeys.md)).
 
 ## Theme and Look
 
@@ -47,7 +47,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 
 ## Keys
 
-- **Scheme:** i3/Sway-style defaults with Super (the Win key): Super+Enter terminal, Super+D launcher, Super+1-9 workspaces, Super+H/J/K/L and arrows to focus, with Shift to move. **Super+Q closes a window** (no Shift). The full table is in [windows.md](windows.md#stage-2-keys-and-input).
+- **Scheme:** i3/Sway-style defaults with Super (the Win key): Super+Enter terminal, Super+D launcher, Super+1-9 workspaces, Super+H/J/K/L and arrows to focus, with Shift to move. **Super+Q closes a window** (no Shift). The full table is in [os-changes.md](os-changes.md#stage-2-keys-and-input).
 - **Modifier:** Win by default. The installer asks for it (phase 1) and settings can change it (phase 2).
 - **Tapping Win alone does nothing** (Windows track stage 2). Start stays reachable with Ctrl+Esc.
 - **One place builds the bindings.** In phase 1 the shell wrote `keys.conf` from its settings; from stage 2 the agent's table does. The installer only stores the chosen modifier in settings. Reason: the installer and the settings window cannot disagree.
@@ -56,7 +56,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 - **The binding table lives in the agent** (`aeos-agent-core`) from stage 2. The agent reads only the modifier from settings. `keys.conf`, `wakukeys` and `aeosctl check-keys` are retired then. Reason: one generator, and the elevated agent parses as little untrusted input as possible.
 - **aeos writes its own hook** instead of using win-hotkeys. Reason: win-hotkeys doesn't cover remaps, Super+drag or the recovery hotkey, and two hooks in one process compete.
 - **Recovery hotkey:** Win+Ctrl+Alt+Backspace. Reason: hard to press by accident, and Windows doesn't use it.
-- **The default bindings are listed in [keys.md](keys.md)**, updated with every change to a binding.
+- **The default bindings are listed in [KEYS.md](KEYS.md)**, updated with every change to a binding.
 - Modifier+Shift+N opens notifications, Modifier+Shift+E opens power and Modifier+Shift+R reloads the shell. Leave unavailable keys unbound.
 
 ## Notifications
@@ -88,7 +88,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 
 ## Windows Track
 
-Details in [windows.md](windows.md).
+Details in [os-changes.md](os-changes.md).
 
 - **A separate track** with stages that start when their dependencies exist, beside phases 1-3. Reason: the changes to Windows are a long project of their own and shouldn't hold up the shell.
 - **Installation includes the required shell changes.** Optional groups start unchecked. Store original and applied values in a protected per-account journal beside the agent. Leave externally modified values alone. Pause machine-wide changes if System Protection cannot provide a restore point.

@@ -1,5 +1,5 @@
 //! The key bindings the agent's keyboard hook handles, and the wakuc command each one runs.
-//! docs/keys.md lists the same bindings for people.
+//! docs/KEYS.md lists the same bindings for people.
 
 use serde::{Deserialize, Serialize};
 

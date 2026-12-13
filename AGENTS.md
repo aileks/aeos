@@ -7,7 +7,7 @@ Rules and orientation for AI agents working on Aeos. Read this before you change
 
 ## About Aeos
 
-Aeos is a desktop shell for **Windows 11 only**, written in QML on [waku](https://github.com/JanDeDobbeleer/waku), a Quickshell-compatible shell runtime for Windows. It is built in phases toward a full desktop replacement. The current status is the "Status" line in the [README](README.md).
+Aeos is a desktop shell for **Windows 11 only**, written in QML on [waku](https://github.com/JanDeDobbeleer/waku), a Quickshell-compatible shell runtime for Windows. It is built in phases toward a full desktop replacement. The current status is in [DEVELOPMENT.md](DEVELOPMENT.md).
 
 Windows 11 is available for development. Use the trial flags in the README. Reserve bar space during interactive tests to avoid covering window titles. Stop trial instances afterward. Installer and keyboard hook tests run on the development machine. `aeosctl revert-all` and the recovery hotkey are the safety net, so check both still work before testing anything else.
 
@@ -18,14 +18,15 @@ Windows 11 is available for development. Use the trial flags in the README. Rese
 | File | What it holds |
 | --- | --- |
 | [README.md](README.md) | What Aeos is, the **disclaimer** about the changes Aeos makes to Windows, and the manual first run on Windows. |
+| [DEVELOPMENT.md](DEVELOPMENT.md) | Development status: which phases and stages are built, what has been verified on Windows, and what still needs testing. Update it when a phase, stage or test result changes. |
 | [LICENSE](LICENSE) | GPL-3.0, which covers all of Aeos. |
 | [docs/decisions.md](docs/decisions.md) | Every decision made so far, with its reason. Check here before proposing something that might already be settled. |
 | [docs/phase-0.md](docs/phase-0.md) | Repo structure and module rules, colors, themes and tokens, the waku facts Aeos relies on, and how to lint. |
 | [docs/phase-1.md](docs/phase-1.md) | Daily driver: bar widgets, overlays, settings model, keys, installer. |
 | [docs/phase-2.md](docs/phase-2.md) | Polish: settings window, theme picker and custom colors, quick settings, OSD, clock popup, bar extras, launcher additions. |
 | [docs/phase-3.md](docs/phase-3.md) | Extras: central command, tasks, timer, day notes, weather, wallpaper. |
-| [docs/keys.md](docs/keys.md) | The default key bindings. Update it whenever a binding changes. |
-| [docs/windows.md](docs/windows.md) | The Windows track: opt-in changes to Windows itself and the Rust agent that makes them, in stages 0-7, with the APIs and prior art for each stage. |
+| [docs/KEYS.md](docs/KEYS.md) | The default key bindings. Update it whenever a binding changes. |
+| [docs/os-changes.md](docs/os-changes.md) | The Windows track: opt-in changes to Windows itself and the Rust agent that makes them, in stages 0-7, with the APIs and prior art for each stage. |
 
 ### Code
 
@@ -72,13 +73,13 @@ The repo root is the waku config home. waku puts `<config home>/modules` on the 
 
 ## Windows Change Rules
 
-These apply to the [Windows track](docs/windows.md) and the agent.
+These apply to the [Windows track](docs/os-changes.md) and the agent.
 
 - **Record and reverse Windows changes.** The user accepts the required changes by installing Aeos. Optional groups start unchecked. Development runs never apply the installer changes.
 - **Changes go through the agent's fixed catalog.** The agent never runs arbitrary commands, writes arbitrary paths, or launches the user's apps. Launches go through waku.
 - **Code injection only in the last stage** (stage 7), with aeos's own Rust injector. Prefer documented APIs and settings, then undocumented ones listed with the Windows build they were verified on.
 - **Prior art is for ideas only.** GlazeWM can be read freely. komorebi is read only: never copy it, translate it line by line, or depend on it, because its license forbids works based on it.
-- **Keep the README disclaimer in step** with [docs/windows.md](docs/windows.md). If you add, remove or change what Aeos does to Windows, update both.
+- **Keep the README disclaimer in step** with [docs/os-changes.md](docs/os-changes.md). If you add, remove or change what Aeos does to Windows, update both.
 
 ## Verification
 
@@ -87,11 +88,12 @@ These apply to the [Windows track](docs/windows.md) and the agent.
 - `tools/dev.sh run`, `status` and `stop` start, check and stop a trial bar from the clone.
 - Build installers with `tools/dev.sh installer`, or `tools/dev.sh installer arm64` for ARM64. Generated packages and downloaded dependencies stay in the ignored `installer/build/` folder.
 - Check that every link you add in a doc resolves, including anchors.
-- When you add, remove or change a key binding, update [docs/keys.md](docs/keys.md) in the same change.
+- When you add, remove or change a key binding, update [docs/KEYS.md](docs/KEYS.md) in the same change.
 - If you couldn't verify something (anything that needs Windows), say so. Don't claim it works.
 
 ## Docs Style
 
+- Key docs use all-uppercase file names (`README.md`, `AGENTS.md`, `CLAUDE.md`, `DEVELOPMENT.md`, `LICENSE`, `docs/KEYS.md`). Planning docs (the phase docs, `os-changes.md` and `decisions.md`) use lowercase names.
 - **US English.** Plain words, short sentences, one idea per sentence.
 - **No em dashes or en dashes.** Use hyphens, commas or new sentences.
 - Don't invent terms or named concepts. Describe things literally.

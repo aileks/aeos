@@ -2,7 +2,7 @@
 
 A desktop shell for Windows, built on [waku](https://github.com/JanDeDobbeleer/waku).
 
-Status: development build. Phase 2 is written: the settings window, quick settings, the OSD, the clock popup, the extra bar widgets, launcher actions, and the agent's keyboard hook. The bar and overlays have run on Windows 11 x64. The installers have compiled for x64 and ARM64, and an upgrade from the first version has run on x64. A new installation, the key bindings, recovery, and full-day use still need testing.
+Aeos is a development build. What is built and what still needs testing are in [DEVELOPMENT.md](DEVELOPMENT.md).
 
 Aeos targets the waku release in [`WAKU_VERSION`](WAKU_VERSION) (currently [v0.13.4](https://github.com/JanDeDobbeleer/waku/releases/tag/v0.13.4)).
 
@@ -22,7 +22,7 @@ These happen as part of a normal install:
 - waku and Iosevka NF are installed, and Aeos starts when you sign in.
 - A helper program runs with administrator rights. It is installed in `%ProgramFiles%\aeos` and started at every sign-in by a scheduled task, without a UAC prompt. It applies and undoes the changes Aeos makes to Windows.
 - The agent turns off Snap Layouts, Snap Assist, and window minimize and restore animations. Some changes may need a new sign-in.
-- The agent watches all keyboard input to provide Aeos's shortcuts, listed in [docs/keys.md](docs/keys.md). If you choose Win as the modifier, tapping the Windows key alone no longer opens Start. Ctrl+Esc still opens Start.
+- The agent watches all keyboard input to provide Aeos's shortcuts, listed in [docs/KEYS.md](docs/KEYS.md). If you choose Win as the modifier, tapping the Windows key alone no longer opens Start. Ctrl+Esc still opens Start.
 - Windows notification banners stay on until we verify that Aeos can receive notifications without them.
 - The current agent changes settings for your account only. It does not create a restore point for those changes. Future system-wide changes require a restore point first. If System Protection is off, the agent pauses that change.
 

@@ -4,7 +4,7 @@ Status: planned.
 
 ## Goal
 
-Make aeos configurable without editing files, and fill the gaps phase 1 leaves. The keyboard core of [Windows track stage 2](windows.md#stage-2-keys-and-input) is built alongside, so the agent owns every key.
+Make aeos configurable without editing files, and fill the gaps phase 1 leaves. The keyboard core of [Windows track stage 2](os-changes.md#stage-2-keys-and-input) is built alongside, so the agent owns every key.
 
 ## Scope
 
@@ -19,7 +19,7 @@ The work ships in slices, in this order. Each slice is committed once it passes 
 
 ### Settings Window
 
-A normal window (waku's `FloatingWindow`) that you can move, Alt+Tab to, and close. It edits the settings model from phase 1. Each change is saved at once and applies right away. Reset to defaults deletes the overrides file. It opens from the launcher, a key (see [keys.md](keys.md)), and `wakuc call aeos toggle settings`.
+A normal window (waku's `FloatingWindow`) that you can move, Alt+Tab to, and close. It edits the settings model from phase 1. Each change is saved at once and applies right away. Reset to defaults deletes the overrides file. It opens from the launcher, a key (see [KEYS.md](KEYS.md)), and `wakuc call aeos toggle settings`.
 
 A sidebar holds four sections:
 
@@ -30,7 +30,7 @@ A sidebar holds four sections:
   - Text font, chosen from the installed fonts (`Qt.fontFamilies()`).
   - Motion: on or off. On means the subtle default from [decisions.md](decisions.md#theme-and-look), about 150 ms.
 - **Keys.** The keys modifier, and the list of bindings for reference once the agent provides it. The agent reads the modifier from settings.
-- **Windows.** For the [Windows track](windows.md): the opt-in group checkboxes and other changes that exist so far, "revert all", and buttons that open Windows Settings for startup apps, Windows Update, power and default apps. The agent does the work.
+- **Windows.** For the [Windows track](os-changes.md): the opt-in group checkboxes and other changes that exist so far, "revert all", and buttons that open Windows Settings for startup apps, Windows Update, power and default apps. The agent does the work.
 
 A settings change that only affects QML bindings applies at once. waku does not reload the shell when a JSON file changes ([shells.md](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/shells.md#singleton-transformwatcher-and-name-shadowing)), so aeos reacts to its own `FileView` signals.
 
@@ -91,4 +91,4 @@ The installer offers the text font from the installed fonts, with Iosevka NF as 
 - The OSD appears below the bar on the right, over toasts.
 - `>` runs a command hidden through `S.Shell.command`. `>>` runs it in Windows Terminal.
 - Quick settings is a separate `quick` bar widget.
-- Stage 2's keyboard core is built alongside this phase. Its decisions are in [windows.md](windows.md#stage-2-keys-and-input).
+- Stage 2's keyboard core is built alongside this phase. Its decisions are in [os-changes.md](os-changes.md#stage-2-keys-and-input).

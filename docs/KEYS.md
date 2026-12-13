@@ -27,6 +27,6 @@ The default key bindings. Mod is the keys modifier (<kbd>Win</kbd> by default). 
 
 ## How Keys Are Handled
 
-The agent's keyboard hook handles every binding ([Windows track stage 2](windows.md#stage-2-keys-and-input)). It runs each one as a fixed `wakuc` command. The binding table is in `agent/crates/aeos-agent-core/src/keys.rs`, and `aeosctl keys` lists it. The settings window shows the same list.
+The agent's keyboard hook handles every binding ([Windows track stage 2](os-changes.md#stage-2-keys-and-input)). It runs each one as a fixed `wakuc` command. The binding table is in `agent/crates/aeos-agent-core/src/keys.rs`, and `aeosctl keys` lists it. The settings window shows the same list.
 
 If the shell fails to start 3 times in a row at sign-in, the agent leaves the keys to Windows.

@@ -135,7 +135,7 @@ Needs stage 0. The agent installs a low-level keyboard hook ([LowLevelKeyboardPr
 **Scope: Keyboard Core**
 
 - **One owner for keys.** The agent's hook handles every binding, and waku runs with `--no-keys`. The hook is a required install change. It can override Windows' own Win shortcuts without an Explorer restart. The actions still go through `wakuc` and the shell.
-- **The bindings** are the i3/Sway-style defaults listed in [keys.md](keys.md). The binding table lives in `aeos-agent-core`. The agent reads only the keys modifier from the settings JSON.
+- **The bindings** are the i3/Sway-style defaults listed in [KEYS.md](KEYS.md). The binding table lives in `aeos-agent-core`. The agent reads only the keys modifier from the settings JSON.
 - **The Win key alone does nothing.** Tapping it no longer opens Start. Start stays reachable with Ctrl+Esc.
 - **Crash guard:** if aeos fails to start 3 times in a row at sign-in, the agent turns off its key handling, so Windows stays usable.
 - **Recovery hotkey:** Win+Ctrl+Alt+Backspace, handled by the agent, restores Explorer's taskbar and Start and stops aeos's key handling.
@@ -158,7 +158,7 @@ Needs stage 0. The agent installs a low-level keyboard hook ([LowLevelKeyboardPr
 
 **Done When**
 
-- Every binding in [keys.md](keys.md) works, including over an admin window.
+- Every binding in [KEYS.md](KEYS.md) works, including over an admin window.
 - A Win tap does nothing, and Ctrl+Esc opens Start.
 - The recovery hotkey returns every key to Windows' behavior.
 
