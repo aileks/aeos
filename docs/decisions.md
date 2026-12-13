@@ -56,7 +56,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 
 ## Notifications
 
-- **aeos draws its own toasts** and a notification center. The installer turns off Windows' notification banners.
+- **Notification center and toasts.** The center lists notifications from waku. Toasts remain off while Windows displays banners.
 - **Risk to check in phase 1:** turning the banners off must not stop waku's notification listener from receiving notifications.
 - Keep Windows banners until delivery is verified. Aeos toasts use the Windows display duration and appear below the bar on the primary monitor at the right.
 
@@ -115,8 +115,8 @@ Details in [windows.md](windows.md).
   - Copies the shell to `%LOCALAPPDATA%\Programs\aeos`, which becomes the config home, and runs `wakuc startup enable --config-home` there ([wakuc: startup](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#startup)).
   - Installs the agent to `%ProgramFiles%\aeos` and registers its sign-in task.
   - Asks for the keys modifier.
-  - Has the agent apply the phase 1 Windows changes and record the old values: notification banners off, Snap Layouts and Snap Assist off, window animations off, Win-key shortcuts freed for aeos.
-  - Shows every Windows track group as a checkbox, all unchecked.
+  - Records the old values before disabling Snap Layouts, Snap Assist, and window animations. Requests changes to Explorer shortcuts for the Win modifier.
+  - Offers optional groups as unchecked boxes once they are implemented.
 - **Uninstall** removes what it installed and asks per group which Windows changes to keep; the agent reverts the rest.
 - **Development** runs from the git clone: `waku --config-home <clone> --watch`.
 

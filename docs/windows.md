@@ -1,6 +1,6 @@
 # Windows Modification Track
 
-Status: the agent and client build for x64 and ARM64. The local pipe and read-only status request have been tested on x64. System changes and recovery need a disposable Windows installation.
+Status: the agent, client, and installer build for x64 and ARM64. The local pipe and read-only status request have been tested on x64. System changes and recovery need a disposable Windows installation.
 
 ## Goal
 
@@ -89,8 +89,8 @@ Lands with [phase 1](phase-1.md#installer).
 
 - The agent: single instance (`CreateMutexW`), scheduled-task autostart, the named pipe (`interprocess`, with the security descriptor from [Known Gaps](#the-agent)), a check of who connected (`GetNamedPipeClientProcessId`), `aeosctl`, the `wakuc call` bridge.
 - The change engine: catalog, journal, revert one, revert all, restore point (`SRSetRestorePointW`).
-- It takes over the Windows changes phase 1 needs: notification banners off, Snap Layouts and Snap Assist off, window animations off, Win-key combinations freed for aeos's bindings.
-- The phase 1 installer (Inno Setup, running as admin) installs the agent, registers its sign-in task and asks it to apply the chosen changes. An installer page lists every group from this track, all unchecked. The uninstaller asks per group which changes to keep, then has the agent revert the rest.
+- It handles Snap Layouts, Snap Assist, window animations, and supported Win shortcuts. Leave banners on until notification delivery has been verified.
+- Inno Setup installs the agent in Program Files and registers its elevated sign-in task. A temporary task runs the per-user setup without elevation. The installer checks the generated bindings with `aeosctl check-keys` and omits shortcuts Windows already owns. The uninstaller asks which changes to keep. Optional groups remain unavailable until implemented.
 
 **Done When**
 

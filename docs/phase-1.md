@@ -67,18 +67,18 @@ Each overlay is a named `PanelWindow` with `layer: WlrLayer.Overlay`, `keyboardF
 
 An Inno Setup `.exe` ([Inno Setup help](https://jrsoftware.org/ishelp/)), running as admin because it installs the elevated agent. Scope and reasons are in [decisions.md](decisions.md#installer). Steps:
 
-1. Install the bundled waku MSIX for `WAKU_VERSION` (`Add-AppxPackage`). Warn if a newer waku is already installed ([Installation](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/Installation.md)).
+1. Install the bundled waku MSIX for `WAKU_VERSION` (`Add-AppxPackage`). Stop if a different version is already installed ([Installation](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/Installation.md)).
 2. Install Iosevka NF for the current user if missing.
 3. Copy the shell to `%LOCALAPPDATA%\Programs\aeos`.
 4. Install the agent to `%ProgramFiles%\aeos` and register its sign-in task ([Windows track: the agent](windows.md#the-agent)).
 5. Ask for the keys modifier (default Win) and write it to the settings overrides.
 6. Run `wakuc --config-home <install dir> startup enable` ([wakuc: startup](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#startup)).
 7. Have the agent apply these Windows changes and record the old values:
-   - notification banners off (notifications must still reach the listener; see the risk below);
+   - leave notification banners on until listener delivery is verified;
    - Snap Layouts and Snap Assist off (waku's tiler does not suppress Snap; a mouse snap floats the window, see [wakuc: window tiling](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#window-tiling));
    - window animations off;
    - free the Win-key combinations the bindings use.
-8. Show every [Windows track](windows.md) group as a checkbox, all unchecked, and have the agent apply the ones you check.
+8. Offer [Windows track](windows.md) groups as unchecked boxes when implemented. None are available yet.
 
 Uninstall runs `wakuc startup disable`, asks per group which Windows changes to keep, has the agent revert the rest, and removes the agent and its task. It keeps `%LOCALAPPDATA%\aeos` unless you ask to remove it.
 

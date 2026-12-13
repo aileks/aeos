@@ -41,6 +41,7 @@ defaults.json              shipped settings
 tools/test.py              PySide6 tests for settings and shortcuts
 tools/lint.sh              qmlformat and qmllint against waku's type files
 agent/                     Rust workspace for aeos-agent-core, aeos-agent and aeosctl
+installer/                 Inno Setup, build script, elevated setup, and per-user setup
 ```
 
 The repo root is the waku config home. waku puts `<config home>/modules` on the QML import path. Aeos uses named modules under `modules/Aeos/<Area>/`, each with a `qmldir`. Use `Preferences.configHome` for paths. On the pinned release `S.Shell.configHome` can ignore the CLI flag.
@@ -82,6 +83,7 @@ These apply to the [Windows track](docs/windows.md) and the agent.
 - Run `tools/lint.sh`. It must exit 0. It needs Qt 6 QML tools; set `QT_BIN` as described in [docs/phase-0.md](docs/phase-0.md#lint). PySide6 6.12 matches waku's Qt version.
 - Run `& "$env:LOCALAPPDATA\aeos-dev\qt\Scripts\python.exe" tools/test.py` for the pure logic.
 - In `agent/` on Windows, run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`.
+- Build installers with `.\installer\build.ps1 -Architecture x64` or `arm64`. Generated packages and downloaded dependencies stay in the ignored `installer/build/` folder.
 - Check that every link you add in a doc resolves, including anchors.
 - If you couldn't verify something (anything that needs Windows), say so. Don't claim it works.
 

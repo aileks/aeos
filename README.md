@@ -2,6 +2,8 @@
 
 A desktop shell for Windows, built on [waku](https://github.com/JanDeDobbeleer/waku).
 
+Status: development build. The bar, launcher, power menu, and notification center have run on Windows 11 x64. The installers have compiled for x64 and ARM64. Installation, recovery, and full-day use still need testing.
+
 Aeos targets the waku release in [`WAKU_VERSION`](WAKU_VERSION) (currently [v0.13.4](https://github.com/JanDeDobbeleer/waku/releases/tag/v0.13.4)).
 
 ## Disclaimer
@@ -19,12 +21,12 @@ These happen as part of a normal install:
 - Windows are tiled automatically by waku's tiler.
 - waku and Iosevka NF are installed, and Aeos starts when you sign in.
 - A helper program runs with administrator rights. It is installed in `%ProgramFiles%\aeos` and started at every sign-in by a scheduled task, without a UAC prompt. It applies and undoes the changes Aeos makes to Windows.
-- A few Windows settings change: notification banners, Snap Layouts and Snap Assist, and window animations are turned off, and some Windows key shortcuts are freed for Aeos.
-- System Restore points are created. Before the first system-wide change Aeos makes in a session (for example, turning on the privacy or "AI off" group), it creates a System Restore point. Restore points use the disk space Windows sets aside for System Protection, and Windows only creates them when System Protection is on for your system drive.
+- The agent turns off Snap Layouts, Snap Assist, and window minimize and restore animations. If you choose Win, it requests Explorer shortcut changes. Some changes may need a new sign-in. Windows notification banners stay on until we verify that Aeos can receive notifications without them.
+- The current agent changes settings for your account only. It does not create a restore point for those changes. Future system-wide changes require a restore point first. If System Protection is off, the agent pauses that change.
 
 ### Optional Tweaks
 
-Everything else is off until you check it, in the installer or in Aeos's settings:
+These planned options are unavailable in the current installer. They will start unchecked.
 
 | Area | What Aeos can change |
 | --- | --- |
@@ -50,10 +52,10 @@ Everything else is off until you check it, in the installer or in Aeos's setting
 ### Undoing Changes
 
 - Aeos records the original value before every change it makes.
-- "Revert all" in the settings, or from the helper's command line, undoes every recorded change. It also works in Safe Mode.
-- Aeos creates System Restore points automatically, before the first system-wide change in each session. Windows allows one per day, so changes made later the same day share that point. To roll back with one, open System Restore (`rstrui.exe`) and pick a point created by Aeos. A restore point brings back system settings, the registry and installed programs as they were at that moment, so it also undoes changes other programs made since then. It does not touch your personal files.
+- Run `& "$env:ProgramFiles\aeos\aeosctl.exe" revert-all` to undo recorded changes. If the agent is stopped, use an elevated terminal and append `--offline`. Safe Mode recovery is untested. The agent leaves settings changed by another program alone.
+- To use a restore point, open System Restore (`rstrui.exe`). Restoring system settings, the registry, and installed programs also undoes changes other programs made since that point.
 - Uninstalling asks which groups of changes to keep and undoes the rest.
-- A crash guard turns off Aeos's interface replacements if Aeos fails to start several times in a row, and a recovery hotkey brings back Explorer's taskbar and Start.
+- The crash guard and recovery hotkey are planned. They are unavailable in this build.
 
 > [!IMPORTANT]
 > Undoing is best effort. If Windows, you, or another program change the same setting after Aeos does, Aeos may not be able to restore the original value. Reverting an app removal reinstalls the app where possible, but not its earlier settings or data.
@@ -68,7 +70,7 @@ Everything else is off until you check it, in the installer or in Aeos's setting
 
 ## First Run
 
-Until the phase 1 installer exists, set aeos up by hand. Commands are PowerShell. References: [waku installation](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/Installation.md), [waku flags](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/waku.md), [wakuc](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md).
+Use PowerShell to try the shell without installing the agent. References: [waku installation](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/Installation.md), [waku flags](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/waku.md), [wakuc](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md).
 
 1. Install [Iosevka Nerd Font](https://github.com/ryanoasis/nerd-fonts/releases/tag/v3.5.1) for your user. Qt should list it as Iosevka NF.
 2. Check the processor: `$env:PROCESSOR_ARCHITECTURE` (`AMD64` is x64).
@@ -90,6 +92,12 @@ Until the phase 1 installer exists, set aeos up by hand. Commands are PowerShell
    - saving a `.qml` file reloads the bar;
    - a deliberate mistake in a `.qml` file shows waku's error pill in the theme's error color, and `wakuc ... status` reports it.
 10. Stop it with `wakuc --config-home $HOME\src\aeos quit`. If waku won't start your config, `waku --safe` runs the built-in bar. The log format is in [waku's logging docs](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/logging.md).
+
+## Installer Builds
+
+Use a disposable Windows 11 VM for installer tests. Build with stable Rust MSVC, Visual Studio C++ Build Tools, and Inno Setup 6. From the repo root, run `.\installer\build.ps1 -Architecture x64`. For ARM64, add the ARM64 MSVC tools and Rust target and use `-Architecture arm64`. The script checks the waku and font downloads and writes the installer under `installer\build\<architecture>`.
+
+Install as the signed-in administrator. Close waku and wakukeys first. Setup stops if it finds existing waku startup tasks, a different waku version, or an existing Aeos installation. The shell starts at the next sign-in. Check `wakukeys status | Out-String` for conflicts. Setup records unavailable shortcuts under `keys.unavailable` in `%LOCALAPPDATA%\aeos\settings.json`. Remove individual entries to retry those shortcuts after signing in.
 
 ## License
 

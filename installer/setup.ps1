@@ -1,0 +1,76 @@
+param(
+    [Parameter(Mandatory)][ValidateSet('Install','Remove')][string]$Mode,
+    [ValidateSet('Win','Alt','CtrlAlt')][string]$Modifier = 'Win',
+    [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepShortcuts, [switch]$DeleteSettings
+)
+
+$ErrorActionPreference = 'Stop'
+$env:PSModulePath = "$PSHOME\Modules"
+$account = [Security.Principal.WindowsIdentity]::GetCurrent()
+$sid = $account.User.Value
+$owner = Join-Path $PSScriptRoot 'owner.txt'
+$agent = 'Aeos agent'
+$setup = 'Aeos user setup'
+$log = Join-Path $PSScriptRoot 'setup.log'
+
+function Invoke-UserSetup {
+    $argsList = "-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ""$PSScriptRoot\user.ps1"" -Mode $Mode -Modifier $Modifier"
+    foreach ($option in 'KeepSnap','KeepAnimations','KeepShortcuts','DeleteSettings') {
+        if (Get-Variable -Name $option -ValueOnly) { $argsList += " -$option" }
+    }
+    $action = New-ScheduledTaskAction -Execute "$PSHOME\powershell.exe" -Argument $argsList
+    $principal = New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Limited
+    Register-ScheduledTask -TaskName $setup -Action $action -Principal $principal -Settings $policy | Out-Null
+    try {
+        $before = (Get-ScheduledTaskInfo -TaskName $setup).LastRunTime
+        Start-ScheduledTask -TaskName $setup
+        $limit = (Get-Date).AddMinutes(4)
+        do {
+            Start-Sleep -Milliseconds 500
+            $info = Get-ScheduledTaskInfo -TaskName $setup
+            if ((Get-Date) -gt $limit) {
+                Stop-ScheduledTask -TaskName $setup
+                throw 'User setup timed out'
+            }
+        } while ($info.LastRunTime -eq $before -or (Get-ScheduledTask -TaskName $setup).State -ne 'Ready')
+        if ($info.LastTaskResult -ne 0) { throw 'User setup failed. See %LOCALAPPDATA%\aeos\setup.log.' }
+    } finally {
+        Unregister-ScheduledTask -TaskName $setup -Confirm:$false
+    }
+}
+
+try {
+    if ($PSScriptRoot -ne "$env:ProgramFiles\aeos") { throw 'Unexpected installation directory' }
+    if (Get-ScheduledTask -TaskName $setup -ErrorAction SilentlyContinue) { throw 'Setup task name already in use' }
+    $policy = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
+    if ($Mode -eq 'Install') {
+        if (Get-ScheduledTask -TaskName $agent -ErrorAction SilentlyContinue) { throw 'Agent task name already in use' }
+        $action = New-ScheduledTaskAction -Execute "$PSScriptRoot\aeos-agent.exe"
+        $principal = New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Highest
+        $trigger = New-ScheduledTaskTrigger -AtLogOn -User $account.Name
+        Register-ScheduledTask -TaskName $agent -Action $action -Trigger $trigger -Principal $principal -Settings $policy | Out-Null
+        Set-Content -LiteralPath $owner -Value @($sid, [guid]::NewGuid().ToString())
+    } elseif (!(Test-Path -LiteralPath $owner)) {
+        return
+    } elseif ((Get-Content -LiteralPath $owner -First 1) -ne $sid) {
+        throw 'Uninstall from the account that installed Aeos'
+    }
+    if ((Get-ScheduledTask -TaskName $agent).State -ne 'Running') { Start-ScheduledTask -TaskName $agent }
+    for ($attempt = 0; $attempt -lt 20; $attempt++) {
+        if ((Get-ScheduledTask -TaskName $agent).State -eq 'Running') { break }
+        Start-Sleep -Milliseconds 250
+    }
+    if ((Get-ScheduledTask -TaskName $agent).State -ne 'Running') { throw 'Agent did not start' }
+    Invoke-UserSetup
+    if ($Mode -eq 'Remove') {
+        Stop-ScheduledTask -TaskName $agent
+        Unregister-ScheduledTask -TaskName $agent -Confirm:$false
+        foreach ($file in "changes-$sid.json","changes-$sid.tmp",'owner.txt','setup.log') {
+            $path = Join-Path $PSScriptRoot $file
+            if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
+        }
+    }
+} catch {
+    Set-Content -LiteralPath $log -Value $_.Exception.Message
+    exit 1
+}
