@@ -18,7 +18,7 @@ Windows 11 is available for development. Use the trial flags in the README. Rese
 | File | What it holds |
 | --- | --- |
 | [README.md](README.md) | What Aeos is, the **disclaimer** about the changes Aeos makes to Windows, and the manual first run on Windows. |
-| [DEVELOPMENT.md](DEVELOPMENT.md) | Development status: which phases and stages are built, what has been verified on Windows, and what still needs testing. Update it when a phase, stage or test result changes. |
+| [DEVELOPMENT.md](DEVELOPMENT.md) | Development status: which phases are built, what has been verified on Windows, known issues, and what still needs testing. Update it when a phase or test result changes. |
 | [LICENSE](LICENSE) | GPL-3.0, which covers all of Aeos. |
 | [docs/decisions.md](docs/decisions.md) | Every decision made so far, with its reason. Check here before proposing something that might already be settled. |
 | [docs/phase-0.md](docs/phase-0.md) | Repo structure and module rules, colors, themes and tokens, the waku facts Aeos relies on, and how to lint. |
@@ -26,8 +26,14 @@ Windows 11 is available for development. Use the trial flags in the README. Rese
 | [docs/phase-2.md](docs/phase-2.md) | Polish: settings window, theme picker and custom colors, quick settings, OSD, clock popup, bar extras, launcher additions. |
 | [docs/phase-3.md](docs/phase-3.md) | Extras: Central Command, tasks, timer, day notes, weather, calculator, and wallpaper. |
 | [docs/phase-3.5.md](docs/phase-3.5.md) | Shell polish: regional formats, the notification popup, and motion. |
+| [docs/phase-4.md](docs/phase-4.md) | Keys, mouse, and Windows panels: remaps, Super+drag, pointer settings, and Aeos panels on Windows' keys. |
+| [docs/phase-5.md](docs/phase-5.md) | Debloat and privacy: AI, ads, web and cloud features, and tracking. |
+| [docs/phase-6.md](docs/phase-6.md) | Theme sync, focus border, and the bundled wallpapers with their sources and licenses. |
+| [docs/phase-7.md](docs/phase-7.md) | Sign-in: skip the lock screen, automatic sign-in, and a themed sign-in screen. |
+| [docs/phase-8.md](docs/phase-8.md) | Aeos workspaces and tiler, owned by the agent. |
+| [docs/phase-9.md](docs/phase-9.md) | Hardening and the beta, release candidate, and 1.0 releases. |
 | [docs/KEYS.md](docs/KEYS.md) | The default key bindings. Update it whenever a binding changes. |
-| [docs/os-changes.md](docs/os-changes.md) | The Windows track: opt-in changes to Windows itself and the Rust agent that makes them, in stages 0-7, with the APIs and prior art for each stage. |
+| [docs/os-changes.md](docs/os-changes.md) | What every Windows change shares: the rules, the Rust agent, its built parts (agent foundations and the keyboard hook), links to the phases that plan each change, and the work after 1.0. |
 
 ### Code
 
@@ -42,6 +48,7 @@ modules/Aeos/Services/     tasks, notes, timer, weather, wallpaper, and local st
 modules/Aeos/Ui/           shared controls, the month grid, and transitions
 modules/Aeos/Overlays/     launcher, power menu, notification center, toasts, and Central Command
 defaults.json              shipped settings
+wallpapers/<family>/       wallpapers that ship with Aeos (Dustveil's lives here; the rest are downloaded at build time)
 tools/dev.sh               development tasks: trial run, checks, installer build
 tools/test.py              PySide6 tests for settings, themes, agenda, timer, weather, calendar, and launcher logic
 tools/lint.sh              qmlformat and qmllint against waku's type files
@@ -76,12 +83,12 @@ The repo root is the waku config home. waku puts `<config home>/modules` on the 
 
 ## Windows Change Rules
 
-These apply to the [Windows track](docs/os-changes.md) and the agent.
+These apply to every [Windows change](docs/os-changes.md) and the agent.
 
 - **Record and reverse Windows changes.** The user accepts the required changes by installing Aeos. Optional groups start unchecked. Development runs never apply the installer changes.
 - **Changes go through the agent's fixed catalog.** The agent never runs arbitrary commands, writes arbitrary paths, or launches the user's apps. Launches go through waku.
 - **Wallpaper changes** use the agent's prepare and confirm commands with waku's lock-screen sync off. Preview only in development. See [manual wallpaper](docs/os-changes.md#manual-wallpaper).
-- **Code injection only in the last stage** (stage 7), with aeos's own Rust injector. Prefer documented APIs and settings, then undocumented ones listed with the Windows build they were verified on.
+- **Code injection only after 1.0**, with aeos's own Rust injector. Prefer documented APIs and settings, then undocumented ones listed with the Windows build they were verified on.
 - **Prior art is for ideas only.** GlazeWM can be read freely. komorebi is read only: never copy it, translate it line by line, or depend on it, because its license forbids works based on it.
 - **Keep the README disclaimer in step** with [docs/os-changes.md](docs/os-changes.md). If you add, remove or change what Aeos does to Windows, update both.
 
@@ -104,10 +111,11 @@ These apply to the [Windows track](docs/os-changes.md) and the agent.
 - Headings use Title Case and are short titles, not sentences ("Optional Tweaks", not "What changes only if you turn it on").
 - In the README, don't bold words. Use italics only for the few points that really matter.
 - Link waku docs and sources at the pinned tag (`v<WAKU_VERSION>`), not `main`.
-- When a decision changes, update [docs/decisions.md](docs/decisions.md) and every phase or track doc it affects, so no two docs disagree.
-- Phase and stage docs keep the same sections: Goal, Scope, the APIs used, design notes, Done When, and Decisions at Phase (or Stage) Start.
+- When a decision changes, update [docs/decisions.md](docs/decisions.md) and every phase doc and os-changes.md section it affects, so no two docs disagree.
+- Phase docs keep the same sections: Goal, Scope, the APIs used, design notes, Done When, and Decisions at Phase Start.
 - Only change the README when the task needs it.
 - Update AGENTS.md (and CLAUDE.md if needed) whenever the layout, docs or rules it describes change.
+- After 1.0, the phase docs are cleared from `docs/`, a single planned-features doc tracks what comes next, and DEVELOPMENT.md moves to `docs/`.
 
 ## Maintainer Preferences
 
@@ -118,10 +126,10 @@ These apply to the [Windows track](docs/os-changes.md) and the agent.
 
 ## Git
 
-- Don't commit, push, amend, rebase or create branches unless asked. The branch for a new phase or stage is the one exception.
-- Start each new phase or stage on its own branch. Name it after the overall goal or feature, in lowercase kebab-case, with no mention of the phase, slice or stage (`settings-window`, not `phase-2`).
+- Don't commit, push, amend, rebase or create branches unless asked. The branch for a new phase is the one exception.
+- Start each new phase on its own branch. Name it after the overall goal or feature, in lowercase kebab-case, with no mention of the phase or slice (`settings-window`, not `phase-2`).
 - Commit messages: one line, lowercase, no prefix, short and descriptive.
-- Once Aeos has a feature-complete version, prefix every commit with its type (`feat`, `fix`, `docs`, and so on), for example `feat: add ability to drag and drop widgets`.
+- After 1.0, the feature-complete version at the end of [phase 9](docs/phase-9.md), prefix every commit with its type (`feat`, `fix`, `docs`, and so on), for example `feat: add ability to drag and drop widgets`.
 - When asked to push, push to every configured remote (`git remote -v`).
 - Never commit secrets, tokens or personal data.
-- Aeos is GPL-3.0. Only copy or vendor code whose license is compatible with GPL-3.0, and keep its notices.
+- Aeos is GPL-3.0. Only copy or vendor code whose license is compatible with GPL-3.0, and keep its notices. Bundled wallpapers need a license that allows redistribution, and keep their notices too.

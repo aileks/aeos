@@ -1,6 +1,6 @@
 # Decisions
 
-Choices made while planning Aeos through phase 3.5 (2026-12-13), with the reason for each. When a decision changes, edit it here and in the phase doc it affects.
+Choices made while planning Aeos through 1.0 (2026-12-13), with the reason for each. When a decision changes, edit it here and in the phase doc it affects.
 
 ## Phases
 
@@ -9,15 +9,22 @@ Choices made while planning Aeos through phase 3.5 (2026-12-13), with the reason
 - **Phase 2: polish.** Settings UI and the gaps phase 1 leaves. See [phase-2.md](phase-2.md).
 - **Phase 3: extras.** Nice-to-haves. See [phase-3.md](phase-3.md).
 - **Phase 3.5: shell polish.** Regional formats, the notification popup, and motion. See [phase-3.5.md](phase-3.5.md).
-- **Windows track.** Opt-in changes to Windows itself, in stages that run beside the phases. See [os-changes.md](os-changes.md) and [below](#windows-track).
+- **Phase 4: keys, mouse, and Windows panels.** See [phase-4.md](phase-4.md).
+- **Phase 5: debloat and privacy.** See [phase-5.md](phase-5.md).
+- **Phase 6: theme sync, focus border, and wallpapers.** See [phase-6.md](phase-6.md).
+- **Phase 7: sign-in.** See [phase-7.md](phase-7.md).
+- **Phase 8: Aeos workspaces and tiler.** See [phase-8.md](phase-8.md).
+- **Phase 9: hardening.** See [phase-9.md](phase-9.md).
+- **1.0** is the feature-complete version, released at the end of phase 9. It goes out as a beta, then a release candidate, then 1.0. The beta is used full time for a week. The release candidate follows that week and gets a second week. 1.0 ships once every bug found is fixed. Commits get type prefixes after it.
+- **After 1.0** the phase docs are cleared from `docs/`, a planned-features doc tracks what comes next, and DEVELOPMENT.md moves to `docs/`. Injection, shell mode, and the research items wait until then ([os-changes.md](os-changes.md#after-10)).
 
-Reason: splitting by readiness means aeos becomes usable as early as possible.
+Reason: splitting by readiness means aeos becomes usable as early as possible. Phases 4 to 8 used to be stages of a separate Windows track. One numbered sequence shows the whole path to 1.0 in one place.
 
 ## Platform and Engine
 
 - **Windows 11 only, on waku.** aeos targets waku directly (`import waku`, `waku.services`). No other operating systems, no Quickshell compatibility, and no Windows 10.
 - **Pinned waku version.** `WAKU_VERSION` names the release; lint and the installer use it. Reason: the QML is checked against that release's type files ([waku releases](https://github.com/JanDeDobbeleer/waku/releases)).
-- **Tiler: waku's built-in tiler** until [Windows track stage 6](os-changes.md#stage-6-aeos-workspaces-and-tiler), driven by keys through `wakukeys` and a `keys.conf` in phase 1, and through the agent's keyboard hook from stage 2. Reason: it is waku's default and what waku-ports use ([tiling design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/tiling/design.md), [wakukeys](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakukeys.md)).
+- **Tiler: waku's built-in tiler** until [phase 8](phase-8.md), driven by keys through `wakukeys` and a `keys.conf` in phase 1, and through the agent's keyboard hook from phase 2. Reason: it is waku's default and what waku-ports use ([tiling design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/tiling/design.md), [wakukeys](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakukeys.md)).
 
 ## Theme and Look
 
@@ -51,13 +58,13 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 
 ## Keys
 
-- **Scheme:** i3/Sway-style defaults with Super (the Win key): Super+Enter terminal, Super+D launcher, Super+1-9 workspaces, Super+H/J/K/L and arrows to focus, with Shift to move. **Super+Q closes a window** (no Shift). The full table is in [os-changes.md](os-changes.md#stage-2-keys-and-input).
+- **Scheme:** i3/Sway-style defaults with Super (the Win key): Super+Enter terminal, Super+D launcher, Super+1-9 workspaces, Super+H/J/K/L and arrows to focus, with Shift to move. **Super+Q closes a window** (no Shift). The full table is in [KEYS.md](KEYS.md).
 - **Modifier:** Win by default. The installer asks for it (phase 1) and settings can change it (phase 2).
-- **Tapping Win alone does nothing** (Windows track stage 2). Start stays reachable with Ctrl+Esc.
-- **One place builds the bindings.** In phase 1 the shell wrote `keys.conf` from its settings; from stage 2 the agent's table does. The installer only stores the chosen modifier in settings. Reason: the installer and the settings window cannot disagree.
-- **One owner for keys from stage 2:** the agent's keyboard hook takes over every binding and waku runs with `--no-keys`. Reason: the hook can override Windows' own Win shortcuts and do what `wakukeys` can't (remaps, Win tap, Alt+Tab, Super+drag).
-- **The hook is required** once stage 2's keyboard core ships, and its keyboard core is built alongside phase 2. Reason: Windows owns many Win shortcuts that `RegisterHotKey` can't take, and one setup is simpler to keep working than two.
-- **The binding table lives in the agent** (`aeos-agent-core`) from stage 2. The agent reads only the modifier from settings. `keys.conf`, `wakukeys` and `aeosctl check-keys` are retired then. Reason: one generator, and the elevated agent parses as little untrusted input as possible.
+- **Tapping Win alone does nothing** (the [keyboard hook](os-changes.md#keyboard-hook)). Start stays reachable with Ctrl+Esc.
+- **One place builds the bindings.** In phase 1 the shell wrote `keys.conf` from its settings; from phase 2 the agent's table does. The installer only stores the chosen modifier in settings. Reason: the installer and the settings window cannot disagree.
+- **One owner for keys from phase 2:** the agent's keyboard hook takes over every binding and waku runs with `--no-keys`. Reason: the hook can override Windows' own Win shortcuts and do what `wakukeys` can't (remaps, Win tap, Alt+Tab, Super+drag).
+- **The keyboard hook is required.** It shipped with phase 2. Reason: Windows owns many Win shortcuts that `RegisterHotKey` can't take, and one setup is simpler to keep working than two.
+- **The binding table lives in the agent** (`aeos-agent-core`) from phase 2. The agent reads only the modifier from settings. `keys.conf`, `wakukeys` and `aeosctl check-keys` are retired then. Reason: one generator, and the elevated agent parses as little untrusted input as possible.
 - **aeos writes its own hook** instead of using win-hotkeys. Reason: win-hotkeys doesn't cover remaps, Super+drag or the recovery hotkey, and two hooks in one process compete.
 - **Recovery hotkey:** Win+Ctrl+Alt+Backspace. Reason: hard to press by accident, and Windows doesn't use it.
 - **The default bindings are listed in [KEYS.md](KEYS.md)**, updated with every change to a binding.
@@ -92,14 +99,14 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 
 - **Weather.** [Open-Meteo](https://open-meteo.com/en/docs) is the only outside service. Search on submission only. No IP lookup. Refresh every 30 minutes after selection. Default to locale units with an override.
 
-## Windows Track
+## Windows Changes
 
-Details in [os-changes.md](os-changes.md).
+Shared rules and the agent are in [os-changes.md](os-changes.md). Each change is planned in its phase doc.
 
-- **A separate track** with stages that start when their dependencies exist, beside phases 1-3. Reason: the changes to Windows are a long project of their own and shouldn't hold up the shell.
+- **Windows changes are part of the phase sequence** (phases 4 to 8). They used to be a separate track of stages. Reason: one sequence shows the whole path to 1.0.
 - **Installation includes the required shell changes.** Optional groups start unchecked. Store original and applied values in a protected per-account journal beside the agent. Leave externally modified values alone. Pause machine-wide changes if System Protection cannot provide a restore point.
-- **Methods:** anything, including code injection, but injection is the last stage. Reason: documented and registry-based changes survive Windows updates better, so they come first.
-- **Injection** (stage 7) uses aeos's own injector, with the mod DLLs written in Rust.
+- **Methods:** anything, including code injection, but injection comes after 1.0. Reason: documented and registry-based changes survive Windows updates better, so they come first.
+- **Injection** (after 1.0) uses aeos's own injector, with the mod DLLs written in Rust.
 - **A Rust agent** (stable Rust, Microsoft's `windows` crate) does what QML and waku can't. It arrives with the phase 1 installer, so one owner applies and reverts every Windows change from the start. Reasons for Rust: no garbage collector runs under the keyboard hook (Windows silently removes a hook that takes longer than `LowLevelHooksTimeout`, at most 1000 ms, and the program can't tell); COM works directly; injected DLLs carry no runtime into other processes; plain structs and functions fit the project's style; and the main Windows tiling window managers (GlazeWM, komorebi) are Rust, so there is prior art.
 - **The agent is built and tested on Windows only**, with the MSVC toolchain, for x64 and ARM64.
 - **Plain threads, no async runtime.** Reason: the keyboard hook needs its own thread with a message loop, COM objects must stay on their thread, and the pipe only sees a few requests.
@@ -111,11 +118,18 @@ Details in [os-changes.md](os-changes.md).
 - **Toggles live in the aeos settings window.** No separate settings app.
 - **No duplicate system panels.** Startup apps, Windows Update, power and default apps get buttons that open Windows Settings.
 - **Safety nets:** revert all, a System Restore point before the first machine-wide change in a session, a crash guard that turns off the UI replacements after repeated failed starts, and a recovery hotkey.
-- **Replacing Explorer's UI:** Win+A, Win+N, Win+S, Win+X, Alt+Tab and Win+Tab open aeos's own panels; Windows' volume and brightness flyout is hidden; the classic context menu is the default. File Explorer stays the file manager.
-- **Theme sync:** Windows' dark/light mode, accent color, wallpaper and lock screen follow the aeos theme; transparency off; a focus border around the active window. Square corners, themed title bars and hidden title bars wait for the injection stage, unless stage 4 finds DWM settings that work on other apps' windows.
-- **Workspaces:** waku's tiler and Windows' virtual desktops until late in the track; then the agent owns per-monitor workspaces and tiling, with app rules and per-workspace layouts. Reason: virtual desktops are clunky, but waku's tiler works today.
-- **Shell mode** (aeos instead of Explorer) is a stretch goal after the workspaces stage.
-- **Research later:** cursor theme, sound scheme, system font.
+- **Phase 4 changes are all opt-in**, in four groups: keyboard remaps, mouse and pointer, window behavior, and Aeos panels. Each group is one installer checkbox, with a toggle per change in Settings. Phase 5 uses the same model.
+- **Aeos panels:** Win+A, Win+N, Win+S, Win+X, Alt+Tab and Win+Tab open aeos's own panels; Windows' volume and brightness flyout is hidden; the classic context menu is on. File Explorer stays the file manager.
+- **Win+X** holds Windows' admin tools, Aeos tools (reload, agent status, revert all, Settings), and Windows Settings shortcuts. Power actions stay in the power menu.
+- **Alt+Tab** lists windows most recently used first, across all workspaces. **Win+Tab** shows a grid of every workspace with live thumbnails.
+- **Caps Lock** becomes Escape or Ctrl. **Super+drag** on a tiled window floats it.
+- **App removal** (phase 5) is for the current user only. Reverting reinstalls the app through the agent. OneDrive is one setting: stop it starting, or uninstall it.
+- **Theme sync:** Windows' dark/light mode, accent color, wallpaper and lock screen follow the aeos theme; transparency off. The lock screen uses the desktop image. Square corners, themed title bars and hidden title bars wait for injection, unless phase 6 finds DWM settings that work on other apps' windows.
+- **Focus border:** `DWMWA_BORDER_COLOR` in the theme's `accent` on the focused window and its `border` role on the others. Reason: Windows draws it, so no extra windows have to track every move.
+- **Sign-in:** skipping the lock screen and automatic sign-in are both opt-in. Automatic sign-in keeps its security warning.
+- **Workspaces:** waku's tiler and Windows' virtual desktops until phase 8; then the agent owns workspaces and tiling. Each monitor has workspaces 1 to 9, hidden windows are cloaked, and the layouts are BSP, main and stack, monocle, and columns, with app rules and per-workspace layouts. Reason: virtual desktops are clunky, but waku's tiler works today.
+- **Shell mode** (aeos instead of Explorer) comes after 1.0.
+- **Research after 1.0:** cursor theme, sound scheme, system font.
 
 ## Installer
 
@@ -136,8 +150,12 @@ Details in [os-changes.md](os-changes.md).
 
 - `tools/lint.sh` (qmlformat and qmllint) and unit tests for pure logic, run locally.
 - The agent's `aeos-agent-core` crate has unit tests (`cargo test`) that check the change logic without touching the system. They run on Windows.
-- No CI.
+- No CI until phase 9. Then GitHub CI runs the checks and builds the releases. Reason: releases need repeatable builds for x64 and ARM64.
 
 ## Wallpaper
 
-Phase 3 remembers a local image per theme. Apply is manual so a palette change leaves Windows alone. The agent records the original for recovery. Automatic sync and lock-screen changes wait for Windows stage 4.
+Phase 3 remembers a local image per theme. Apply is manual so a palette change leaves Windows alone. The agent records the original for recovery. Automatic sync and lock-screen changes wait for [phase 6](phase-6.md).
+
+- **Bundled wallpapers** (phase 6): 2 images per theme family, from sources whose license allows redistribution. The build script downloads them from pinned commits and checks each SHA-256, like the waku MSIX. They install to `%LOCALAPPDATA%\Programs\aeos\wallpapers\<family>\`. Reason: offline installs, and a broken source can't break an install.
+- **Dustveil's wallpaper** is Aeos's own and lives in the repo at `wallpapers/dustveil/`.
+- **Switching themes applies the theme's wallpaper automatically** once phase 6 lands, and the lock screen uses the same image.

@@ -4,13 +4,13 @@ Status: built. Phase 3 moves the settings window into Central Command.
 
 ## Goal
 
-Make aeos configurable without editing files, and fill the gaps phase 1 leaves. The keyboard core of [Windows track stage 2](os-changes.md#stage-2-keys-and-input) is built alongside, so the agent owns every key.
+Make aeos configurable without editing files, and fill the gaps phase 1 leaves. The agent's [keyboard hook](os-changes.md#keyboard-hook) is built alongside, so the agent owns every key.
 
 ## Scope
 
 The work ships in slices, in this order. Each slice is committed once it passes its checks.
 
-1. Settings window. Stage 2's keyboard core runs alongside it.
+1. Settings window. The keyboard hook is built alongside it.
 2. Quick settings and the OSD.
 3. Clock popup.
 4. Bar extras.
@@ -31,7 +31,7 @@ A sidebar holds four sections:
   - [Phase 3.5](phase-3.5.md) adds independent date and time choices for the bar, clock popup, Central Command, and notifications.
   - Motion defaults to on. Fades and slides take about 150 ms throughout the shell.
 - **Keys.** The keys modifier, and the list of bindings for reference once the agent provides it. The agent reads the modifier from settings.
-- **Windows.** For the [Windows track](os-changes.md): the opt-in group checkboxes and other changes that exist so far, "revert all", and buttons that open Windows Settings for startup apps, Windows Update, power and default apps. The agent does the work.
+- **Windows.** For the [Windows changes](os-changes.md): the opt-in group checkboxes and other changes that exist so far, "revert all", and buttons that open Windows Settings for startup apps, Windows Update, power and default apps. The agent does the work.
 
 A settings change that only affects QML bindings applies at once. waku does not reload the shell when a JSON file changes ([shells.md](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/shells.md#singleton-transformwatcher-and-name-shadowing)), so aeos reacts to its own `FileView` signals.
 
@@ -92,4 +92,4 @@ The installer offers the text font from the installed fonts, with Iosevka NF as 
 - The OSD appears below the bar on the right, over toasts.
 - `>` runs a command hidden through `S.Shell.command`. `>>` runs it in Windows Terminal.
 - Quick settings is a separate `quick` bar widget.
-- Stage 2's keyboard core is built alongside this phase. Its decisions are in [os-changes.md](os-changes.md#stage-2-keys-and-input).
+- The keyboard hook is built alongside this phase. Its decisions are in [os-changes.md](os-changes.md#keyboard-hook).

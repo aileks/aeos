@@ -45,7 +45,7 @@ Arithmetic appears ahead of app matches. Enter copies the result. Supports paren
 
 ### Wallpaper
 
-Settings > Wallpaper remembers a local image per theme and shows other images from the same folder. Apply changes the current desktop only. Restore the original on that desktop before changing another. Development runs only preview images. Automatic changes and the lock screen belong to [stage 4](os-changes.md#stage-4-theme-sync-and-focus-border).
+Settings > Wallpaper remembers a local image per theme and shows other images from the same folder. Apply changes the current desktop only. Restore the original on that desktop before changing another. Development runs only preview images. Automatic changes and the lock screen belong to [phase 6](phase-6.md).
 
 ## APIs Used
 

@@ -4,7 +4,7 @@ Where Aeos stands: what is built, what has been checked on Windows, and what sti
 
 ## Status
 
-Development build. Phases 0 through 3.5 are written, along with the agent and its keyboard hook. Aeos targets the waku release in [`WAKU_VERSION`](WAKU_VERSION).
+Development build. Phases 0 through 3.5 are built, along with the agent and its keyboard hook. Phases 4 through 9 lead to 1.0. Aeos targets the waku release in [`WAKU_VERSION`](WAKU_VERSION).
 
 ## Phases
 
@@ -15,23 +15,19 @@ Development build. Phases 0 through 3.5 are written, along with the agent and it
 | [Phase 2: Polish](docs/phase-2.md) | Built |
 | [Phase 3: Extras](docs/phase-3.md) | Built |
 | [Phase 3.5: Shell Polish](docs/phase-3.5.md) | Built |
+| [Phase 4: Keys, Mouse, and Windows Panels](docs/phase-4.md) | Planned |
+| [Phase 5: Debloat and Privacy](docs/phase-5.md) | Planned |
+| [Phase 6: Theme Sync, Focus Border, and Wallpapers](docs/phase-6.md) | Planned. Dustveil's wallpaper is in the repo. |
+| [Phase 7: Sign-In](docs/phase-7.md) | Planned |
+| [Phase 8: Aeos Workspaces and Tiler](docs/phase-8.md) | Planned |
+| [Phase 9: Hardening](docs/phase-9.md) | Planned. Ends with 1.0. |
+| [After 1.0](docs/os-changes.md#after-10) | Injection, shell mode, and research items |
 
-## Windows Track
-
-| Stage | State |
-| --- | --- |
-| [Stage 0: Agent Foundations](docs/os-changes.md#stage-0-agent-foundations) | Built |
-| [Stage 1: Debloat and Privacy](docs/os-changes.md#stage-1-debloat-and-privacy) | Planned |
-| [Stage 2: Keys and Input](docs/os-changes.md#stage-2-keys-and-input) | Keyboard core built. Remaps, the mouse hook, pointer settings, and window behavior are planned. |
-| [Stage 3: Explorer UI Replacements](docs/os-changes.md#stage-3-explorer-ui-replacements) | Planned |
-| [Stage 4: Theme Sync and Focus Border](docs/os-changes.md#stage-4-theme-sync-and-focus-border) | Planned |
-| [Stage 5: Sign-In](docs/os-changes.md#stage-5-sign-in) | Planned |
-| [Stage 6: Aeos Workspaces and Tiler](docs/os-changes.md#stage-6-aeos-workspaces-and-tiler) | Planned |
-| [Stage 7: Injection](docs/os-changes.md#stage-7-injection) | Planned |
-| [Stretch: Shell Mode](docs/os-changes.md#stretch-shell-mode) | Planned |
+The agent's parts are in [docs/os-changes.md](docs/os-changes.md): [agent foundations](docs/os-changes.md#agent-foundations), built with phase 1, and the [keyboard hook](docs/os-changes.md#keyboard-hook), built with phase 2.
 
 ## Verified
 
+- The new bar defaults in an isolated trial on Windows 11 x64: media right of the workspaces and cut at 180 px, the window title in the center, and no running apps. The weather widget stayed hidden without a location, showed the temperature with one, and `toggle home` opened Central Command on Home.
 - Phase 3.5 on Windows 11 x64 with waku 0.13.4. An isolated trial scrolled through 20 sample notifications, showed the empty state, and opened the popup with the bell hidden. The agent's `wakuc` command toggled the popup. Qt clicks on sample messages separated dismiss from open.
 - Popup and page transitions ran with motion on and opened immediately with it off. Changing formats during a task edit preserved February 29, 2028, at 14:30. Format and motion preferences survived a reload. Qt tests cover US, UK, Canadian French, Taiwanese Chinese, and Egyptian Arabic formats.
 - Phase 3 on Windows 11 x64 with waku 0.13.4. Isolated trials opened Central Command, rendered wide and narrow layouts, saved tasks and notes, and recovered an expired timer into a long break with a toast after restart. Corrupt files blocked writes.

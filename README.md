@@ -28,7 +28,7 @@ These happen as part of a normal install:
 
 ### Wallpaper and Weather
 
-Settings > Wallpaper remembers one local image per theme. Apply changes the current desktop on all monitors. Aeos needs one restorable background image and a known virtual desktop. Return to that desktop to restore the original. Keep the original file available. Automatic theme sync and lock-screen changes are planned.
+Settings > Wallpaper remembers one local image per theme. Apply changes the current desktop on all monitors. Aeos needs one restorable background image and a known virtual desktop. Return to that desktop to restore the original. Keep the original file available. Planned: Aeos will ship wallpapers for the built-in themes, and switching themes will change the desktop and lock screen wallpaper.
 
 Weather is off until you choose a location. Submitting a search sends the city or postal code to Open-Meteo. Forecasts use the selected coordinates every 30 minutes. Clear the location to stop them.
 
@@ -40,12 +40,12 @@ These planned options are unavailable in the current installer. They will start 
 | --- | --- |
 | Built-in features | Turn off and remove Copilot, Recall, Click to Do, Widgets, OneDrive and AI features in built-in apps; turn off ads, suggestions and web results in search. |
 | Privacy | Set Windows' diagnostic data policy to its lowest level and turn off tracking settings such as the advertising ID. |
-| Keyboard and mouse | Remap keys such as Caps Lock; change mouse and focus behavior. |
-| Windows' own interface | Replace Alt+Tab, Task View, the Win+X menu and the quick settings, notification and search panels; hide Windows' volume and brightness pop-up. |
-| Look | Sync Windows dark/light mode, accent color, wallpaper, and lock screen with the theme, and change transparency. |
+| Keyboard and mouse | Remap keys such as Caps Lock; change mouse and focus behavior; move and resize windows with Win+drag; turn off Aero Shake and snapping at screen edges. |
+| Windows' own interface | Replace Alt+Tab, Task View, the Win+X menu and the quick settings, notification and search panels; hide Windows' volume and brightness pop-up; show the classic right-click menu; limit Windows' own Alt+Tab to windows. |
+| Look | Sync Windows dark/light mode, accent color, wallpaper, and lock screen with the theme; color window borders with the theme; turn off transparency. |
 | Sign-in | Skip the lock screen and sign in automatically. |
-| Code injection | Load code into Explorer and other programs to change window corners, title bars and similar details. |
-| Shell replacement | Run Aeos instead of Explorer as your Windows shell. |
+| Code injection (after 1.0) | Load code into Explorer and other programs to change window corners, title bars and similar details. |
+| Shell replacement (after 1.0) | Run Aeos instead of Explorer as your Windows shell. |
 
 ### Risks
 

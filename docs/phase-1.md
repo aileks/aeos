@@ -22,7 +22,7 @@ Build these first; every widget below uses them.
   - Merging defaults and overrides is a pure `.js` function with unit tests. Reset deletes the overrides file.
   - The installer writes the keys modifier here.
 - **A bar built from settings.** Each bar section is a list of widget ids in settings. A small registry maps ids to Components. Ids turned off are skipped; planned ids show the placeholder. Phase 0's direct placement in `shell.qml` moves into the defaults JSON.
-- **The aeos agent** ([Windows track stage 0](os-changes.md#stage-0-agent-foundations)): the elevated Rust helper (`aeos-agent`, with `aeosctl` as its client) that applies and reverts every Windows change, with an `IpcHandler { target: "aeos" }` in `shell.qml` for its calls into the shell.
+- **The aeos agent** ([agent foundations](os-changes.md#agent-foundations)): the elevated Rust helper (`aeos-agent`, with `aeosctl` as its client) that applies and reverts every Windows change, with an `IpcHandler { target: "aeos" }` in `shell.qml` for its calls into the shell.
 
 ### Bar
 
@@ -59,7 +59,7 @@ The launcher and power menu are named `PanelWindow` overlays with `layer: WlrLay
 ### Windows and Keys
 
 - **Tiler**: `shell.qml` sets `S.Tiling.layout`, `gap`, `ratio` and `rules` (each `{ process | class | title, action: "float" | "ignore" }`) ([tiling design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/tiling/design.md), [wakuc: window tiling](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#window-tiling)).
-- **`keys.conf`**: aeos generates it from settings, with the i3/Sway-style defaults (Super is the Win key; table in [KEYS.md](KEYS.md)). Replaced by the agent's keyboard hook in [Windows track stage 2](os-changes.md#stage-2-keys-and-input), which retired `keys.conf` and `wakukeys`. It covers `wakuc tile ...`, `wakuc desktop goto|move N`, `waku:reload`, and `waku:surface toggle` for each overlay. Keys Windows won't give up stay unbound until the agent's keyboard hook takes over all bindings in Windows track stage 2. `wakukeys` watches the file and reloads it. Syntax: [wakukeys](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakukeys.md), [keymap design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/keymap/design.md#syntax), [sample keys.conf](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/examples/config/keys.conf).
+- **`keys.conf`**: aeos generates it from settings, with the i3/Sway-style defaults (Super is the Win key; table in [KEYS.md](KEYS.md)). Replaced by the agent's [keyboard hook](os-changes.md#keyboard-hook) in phase 2, which retired `keys.conf` and `wakukeys`. It covers `wakuc tile ...`, `wakuc desktop goto|move N`, `waku:reload`, and `waku:surface toggle` for each overlay. Keys Windows won't give up stay unbound until the agent's keyboard hook takes over all bindings in phase 2. `wakukeys` watches the file and reloads it. Syntax: [wakukeys](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakukeys.md), [keymap design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/keymap/design.md#syntax), [sample keys.conf](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/examples/config/keys.conf).
 - Add the generated `keys.conf` to `.gitignore` so a development clone doesn't commit it.
 - Keep waku's default auto-hide on maximize and leave the exclusion list empty.
 
@@ -70,7 +70,7 @@ An Inno Setup `.exe` ([Inno Setup help](https://jrsoftware.org/ishelp/)), runnin
 1. Install the bundled waku MSIX for `WAKU_VERSION` (`Add-AppxPackage`). Stop if a different version is already installed ([Installation](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/Installation.md)).
 2. Install Iosevka NF for the current user if missing.
 3. Copy the shell to `%LOCALAPPDATA%\Programs\aeos`.
-4. Install the agent to `%ProgramFiles%\aeos` and register its sign-in task ([Windows track: the agent](os-changes.md#the-agent)).
+4. Install the agent to `%ProgramFiles%\aeos` and register its sign-in task ([Windows changes: the agent](os-changes.md#the-agent)).
 5. Ask for the keys modifier (default Win) and write it to the settings overrides.
 6. Run `wakuc --config-home <install dir> startup enable` ([wakuc: startup](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#startup)).
 7. Have the agent apply these Windows changes and record the old values:
@@ -78,7 +78,7 @@ An Inno Setup `.exe` ([Inno Setup help](https://jrsoftware.org/ishelp/)), runnin
    - Snap Layouts and Snap Assist off (waku's tiler does not suppress Snap; a mouse snap floats the window, see [wakuc: window tiling](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#window-tiling));
    - window animations off;
    - free the Win-key combinations the bindings use.
-8. Offer [Windows track](os-changes.md) groups as unchecked boxes when implemented. None are available yet.
+8. Offer the optional [Windows change](os-changes.md#planned-changes) groups as unchecked boxes when implemented. None are available yet.
 
 Uninstall runs `wakuc startup disable`, asks per group which Windows changes to keep, has the agent revert the rest, and removes the agent and its task. It keeps `%LOCALAPPDATA%\aeos` unless you ask to remove it.
 
