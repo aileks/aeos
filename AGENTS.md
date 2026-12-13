@@ -40,7 +40,7 @@ modules/Aeos/Ui/           shared controls
 modules/Aeos/Overlays/     launcher, power menu, notification center, toasts and the settings window
 defaults.json              shipped settings
 tools/dev.sh               development tasks: trial run, checks, installer build
-tools/test.py              PySide6 tests for settings, themes and calendar math
+tools/test.py              PySide6 tests for settings, themes, calendar math and launcher entries
 tools/lint.sh              qmlformat and qmllint against waku's type files
 agent/                     Rust workspace for aeos-agent-core, aeos-agent and aeosctl
 installer/                 Inno Setup, build script, elevated setup, and per-user setup

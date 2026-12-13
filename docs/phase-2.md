@@ -69,6 +69,8 @@ The tray widget starts collapsed to a chevron. The chevron shows the tray icons 
 
 - Shell actions as entries: power actions, settings, notifications and the other overlays. Central command joins in phase 3.
 - Run command: `>` runs the rest of the line hidden with `S.Shell.command`. `>>` runs it in Windows Terminal, so its output stays visible.
+- An action matches when a word in its name starts with the query. If its name starts with a query of 2 or more letters, it is listed above the apps; other matches come after them. Power actions ask for a second Enter, like the power menu.
+- `>>` opens `wt cmd /k <command>`. The entry logic is in `modules/Aeos/Overlays/launcher.js`, tested by `tools/test.py`.
 
 ### Installer Font Choice
 

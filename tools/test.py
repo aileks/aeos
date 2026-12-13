@@ -1,4 +1,4 @@
-"""Run the settings, theme, and calendar logic in Qt without starting waku."""
+"""Run the settings, theme, calendar, and launcher logic in Qt without starting waku."""
 
 import json
 import unittest
@@ -16,6 +16,7 @@ import QtQml
 import "modules/Aeos/Settings/settings.js" as Settings
 import "modules/Aeos/Theme/themes.js" as Themes
 import "modules/Aeos/Bar/calendar.js" as Calendar
+import "modules/Aeos/Overlays/launcher.js" as Launcher
 
 QtObject {
     function resolve(base: string, overrides: string): string {
@@ -48,6 +49,12 @@ QtObject {
     }
     function greeting(hour: int, name: string): string {
         return Calendar.greeting(hour, name);
+    }
+    function parseRun(text: string): string {
+        return JSON.stringify(Launcher.parseRun(text));
+    }
+    function entryNames(apps: var, query: string): string {
+        return Launcher.entries(apps.map(name => ({ name: name })), query).map(entry => entry.name).join(",");
     }
 }
 """, QUrl.fromLocalFile(str(ROOT / "Test.qml")))
@@ -139,6 +146,21 @@ class CalendarTests(unittest.TestCase):
         self.assertAlmostEqual(logic.dayProgress(2026, 11, 12, 18, 0), 0.75)
         self.assertEqual(logic.greeting(9, "Kieran"), "Good morning, Kieran")
         self.assertEqual(logic.greeting(23, ""), "Good evening")
+
+
+class LauncherTests(unittest.TestCase):
+    def test_run_prefixes(self):
+        self.assertEqual(json.loads(logic.parseRun(">>  git status ")), {"terminal": True, "command": "git status"})
+        self.assertEqual(json.loads(logic.parseRun(">ipconfig /flushdns")), {"terminal": False, "command": "ipconfig /flushdns"})
+        self.assertEqual(json.loads(logic.parseRun(">")), {"terminal": False, "command": ""})
+        self.assertIsNone(json.loads(logic.parseRun("notepad >")))
+
+    def test_actions_join_apps_by_word(self):
+        self.assertEqual(logic.entryNames(["Steam"], ""), "Steam")
+        self.assertEqual(logic.entryNames(["Steam"], "s"), "Steam,Aeos settings,Sleep,Sign out,Shut down")
+        self.assertEqual(logic.entryNames(["Steam"], "  SH"), "Shut down,Steam")
+        self.assertEqual(logic.entryNames(["Admin tools"], "aeos"), "Aeos settings,Admin tools")
+        self.assertEqual(logic.entryNames([], "menu"), "Power menu")
 
 
 if __name__ == "__main__":
