@@ -26,8 +26,32 @@ Segment {
         onClosed: Levels.brightnessQuietUntil = Levels.quietUntil(false)
         Item {
             width: Tokens.popupWidth
-            height: Tokens.pillHeight
+            height: toggles.height
+            Flow {
+                id: toggles
+                width: parent.width - cog.width - Tokens.pillSpacing
+                spacing: Tokens.pillSpacing
+                Segment {
+                    visible: S.ControlCenter.available
+                    text: "Do Not Disturb"
+                    selected: S.ControlCenter.dndActive
+                    onClicked: S.ControlCenter.toggleDnd()
+                }
+                Segment {
+                    visible: S.ControlCenter.available
+                    text: "Dark mode"
+                    selected: S.ControlCenter.darkMode
+                    onClicked: S.ControlCenter.toggleTheme()
+                }
+                Segment {
+                    text: "Keep awake"
+                    hint: "Keep the PC from sleeping or turning off the screen"
+                    selected: KeepAwake.enabled
+                    onClicked: KeepAwake.enabled = !KeepAwake.enabled
+                }
+            }
             Segment {
+                id: cog
                 anchors.right: parent.right
                 glyph: "\ue713"
                 hint: "Settings"
@@ -35,28 +59,6 @@ Segment {
                     popup.toggle();
                     Surfaces.toggle("settings");
                 }
-            }
-        }
-        Flow {
-            width: Tokens.popupWidth
-            spacing: Tokens.pillSpacing
-            Segment {
-                visible: S.ControlCenter.available
-                text: "Do Not Disturb"
-                selected: S.ControlCenter.dndActive
-                onClicked: S.ControlCenter.toggleDnd()
-            }
-            Segment {
-                visible: S.ControlCenter.available
-                text: "Dark mode"
-                selected: S.ControlCenter.darkMode
-                onClicked: S.ControlCenter.toggleTheme()
-            }
-            Segment {
-                text: "Keep awake"
-                hint: "Keep the PC from sleeping or turning off the screen"
-                selected: KeepAwake.enabled
-                onClicked: KeepAwake.enabled = !KeepAwake.enabled
             }
         }
         Heading {
