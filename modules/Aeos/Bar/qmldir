@@ -15,3 +15,4 @@ BarMemory 1.0 BarMemory.qml
 BarTiler 1.0 BarTiler.qml
 singleton KeepAwake 1.0 KeepAwake.qml
 BarBluetooth 1.0 BarBluetooth.qml
+BarWeather 1.0 BarWeather.qml

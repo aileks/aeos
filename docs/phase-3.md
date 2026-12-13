@@ -37,6 +37,8 @@ The default cycle has four 25-minute focus periods, 5-minute short breaks, and a
 
 Submit a city or postal code in Settings > Weather. Choose a result to save the location and start forecasts. Auto uses the Windows locale. Metric and Imperial override it. The card shows current conditions, high, low, humidity, wind, the next six hours, and the last update time. Refresh every 30 minutes. Keep the previous reading on a failed refresh until the shell closes or the location or units change.
 
+The bar's weather widget, on by default before the clock, shows the current temperature. Its tooltip shows the location, conditions, high, and low. A click opens Central Command on Home. It hides itself until a location is chosen and a reading arrives.
+
 ### Launcher Calculator
 
 Arithmetic appears ahead of app matches. Enter copies the result. Supports parentheses, decimals, unary signs, addition, subtraction, multiplication, division, and right-associative powers with `^`. No script evaluation. The `>` and `>>` commands take precedence.
@@ -47,7 +49,7 @@ Settings > Wallpaper remembers a local image per theme and shows other images fr
 
 ## APIs Used
 
-- The waku `FloatingWindow` keeps its `settings` surface name. Use `wakuc call aeos toggle central` to toggle it or replace `central` with `settings`, `tasks`, `timer`, or `calendar` to select a page.
+- The waku `FloatingWindow` keeps its `settings` surface name. Use `wakuc call aeos toggle central` to toggle it or replace `central` with `home`, `settings`, `tasks`, `timer`, or `calendar` to select a page.
 - The dashboard uses `S.ControlCenter`, `S.AudioOutput`, `S.Media`, `S.Cpu`, `S.Memory`, `S.Disks`, and `S.AppsService`. A fixed, non-elevated PowerShell query gets Windows version and uptime. The calculator writes `S.ClipboardText.text`.
 - Open-Meteo provides [location search](https://open-meteo.com/en/docs/geocoding-api) and [forecasts](https://open-meteo.com/en/docs) over HTTPS. No IP lookup.
 - The [waku wallpaper service](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/wallpapers/design.md) lists images and applies the chosen picture without lock-screen sync. The [agent](os-changes.md#manual-wallpaper) records and verifies the change.

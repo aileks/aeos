@@ -60,7 +60,7 @@ ShellRoot {
                 settings.toggle();
                 return;
             }
-            if (name === settings.name || name === "tasks" || name === "calendar" || name === "timer") {
+            if (name === settings.name || name === "home" || name === "tasks" || name === "calendar" || name === "timer") {
                 settings.openPage(name);
                 return;
             }

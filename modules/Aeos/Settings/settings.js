@@ -21,7 +21,8 @@ var widgetNames = {
     cpu: "CPU",
     memory: "Memory",
     tiler: "Tiler layout",
-    tasks: "Tasks"
+    tasks: "Tasks",
+    weather: "Weather"
 };
 
 var cardNames = {

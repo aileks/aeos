@@ -29,7 +29,8 @@ BarSections {
             title: title,
             cpu: cpu,
             memory: memory,
-            tiler: tiler
+            tiler: tiler,
+            weather: weather
         })
 
     component Widgets: Repeater {
@@ -150,6 +151,10 @@ BarSections {
     Component {
         id: tiler
         BarTiler {}
+    }
+    Component {
+        id: weather
+        BarWeather {}
     }
     Component {
         id: clock
