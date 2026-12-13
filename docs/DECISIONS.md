@@ -58,7 +58,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible. P
 
 ## Keys
 
-- **Scheme:** i3/Sway-style defaults with Super (the Win key): Super+Enter terminal, Super+D launcher, Super+1-9 workspaces, Super+H/J/K/L and arrows to focus, with Shift to move. **Super+Q closes a window** (no Shift). The full table is in [KEYS.md](KEYS.md).
+- **Scheme:** i3/Sway-style defaults with Super (the Win key): Super+Enter terminal, Super+D launcher, Super+1-9 workspaces, Super+arrows to focus, with Shift to move, and Super+J/K for the next and previous window. **Super+Q closes a window** (no Shift). The full table is in [KEYS.md](KEYS.md).
 - **Modifier:** Win by default. The installer asks for it (phase 1) and settings can change it (phase 2).
 - **Tapping Win alone does nothing** (the [keyboard hook](os-changes.md#keyboard-hook)). Start stays reachable with Ctrl+Esc.
 - **One place builds the bindings.** In phase 1 the shell wrote `keys.conf` from its settings; from phase 2 the agent's table does. The installer only stores the chosen modifier in settings. Reason: the installer and the settings window cannot disagree.
@@ -72,7 +72,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible. P
 - **Agent recovery.** A shell reload cannot restart a crashed agent. Task Scheduler retries three times, one minute apart. The shell reports an outage and recovery once each. Settings > Keys can restart the hooks in a running agent. Neither restart overrides the recovery shortcut or crash guard during the same sign-in.
 - **The default bindings are listed in [KEYS.md](KEYS.md)**, updated with every change to a binding.
 - Modifier+Shift+N opens notifications, Modifier+Shift+E opens power and Modifier+Shift+R reloads the shell. Leave unavailable keys unbound.
-- **Tiler bindings** (phase 4): Mod+Shift+Space float, Mod+Space cycle layout, Mod+Minus and Mod+Equals for the main area, Mod+] and Mod+[ for next and previous focus. Aeos takes Win+Space, Win+Minus and Win+Plus. Reason: i3-style keys; Win+N and Win+P stay free for the notification popup and projection.
+- **Tiler bindings** (phase 4): Mod+Shift+Space float, Mod+[ and Mod+] for the next and previous layout, Mod+Minus and Mod+Equals for the main area, Mod+J and Mod+K for next and previous focus, and Mod+arrows to focus by direction. Aeos takes Win+Shift+Space, Win+Minus and Win+Plus. Reason: J and K follow the stack order in every layout, which suits the default main and stack layout, and dropping H and L leaves Win+L with Windows without a gap in the set. Win+N and Win+P stay free for the notification popup and projection.
 - **No scratchpad** until the agent's tiler in phase 8. Reason: waku's tiler has none.
 
 ## Notifications

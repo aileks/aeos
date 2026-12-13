@@ -72,7 +72,7 @@ pub enum Action {
     Focus(Direction),
     Move(Direction),
     Float,
-    CycleLayout,
+    CycleLayout(Order),
     Resize(Size),
     FocusCycle(Order),
 }
@@ -95,11 +95,11 @@ const VK_OEM_MINUS: u16 = 0xBD;
 const VK_OEM_4: u16 = 0xDB;
 const VK_OEM_6: u16 = 0xDD;
 
-const DIRECTIONS: [(Direction, u8, u16, &str); 4] = [
-    (Direction::Left, b'H', VK_LEFT, "left"),
-    (Direction::Down, b'J', VK_DOWN, "down"),
-    (Direction::Up, b'K', VK_UP, "up"),
-    (Direction::Right, b'L', VK_RIGHT, "right"),
+const DIRECTIONS: [(Direction, u16, &str); 4] = [
+    (Direction::Left, VK_LEFT, "left"),
+    (Direction::Down, VK_DOWN, "down"),
+    (Direction::Up, VK_UP, "up"),
+    (Direction::Right, VK_RIGHT, "right"),
 ];
 
 /// Every binding as (shift held, virtual key, action).
@@ -115,21 +115,20 @@ fn bindings() -> Vec<(bool, u16, Action)> {
         (false, u16::from(b'Q'), Action::Close),
         (false, u16::from(b'F'), Action::Monocle),
         (true, VK_SPACE, Action::Float),
-        (false, VK_SPACE, Action::CycleLayout),
+        (false, VK_OEM_4, Action::CycleLayout(Order::Next)),
+        (false, VK_OEM_6, Action::CycleLayout(Order::Previous)),
         (false, VK_OEM_MINUS, Action::Resize(Size::Shrink)),
         (false, VK_OEM_PLUS, Action::Resize(Size::Grow)),
-        (false, VK_OEM_6, Action::FocusCycle(Order::Next)),
-        (false, VK_OEM_4, Action::FocusCycle(Order::Previous)),
+        (false, u16::from(b'J'), Action::FocusCycle(Order::Next)),
+        (false, u16::from(b'K'), Action::FocusCycle(Order::Previous)),
     ];
     for n in 1..=9 {
         list.push((false, u16::from(b'0' + n), Action::Goto(n)));
         list.push((true, u16::from(b'0' + n), Action::MoveTo(n)));
     }
-    for (direction, letter, arrow, _) in DIRECTIONS {
-        for key in [u16::from(letter), arrow] {
-            list.push((false, key, Action::Focus(direction)));
-            list.push((true, key, Action::Move(direction)));
-        }
+    for (direction, arrow, _) in DIRECTIONS {
+        list.push((false, arrow, Action::Focus(direction)));
+        list.push((true, arrow, Action::Move(direction)));
     }
     list
 }
@@ -142,9 +141,8 @@ pub fn modifier_held(modifier: Modifier, held: Held) -> bool {
     }
 }
 
-/// Win+L stays with Windows, which locks the PC.
 pub fn action(modifier: Modifier, held: Held, key: u16) -> Option<Action> {
-    if !modifier_held(modifier, held) || (modifier == Modifier::Win && key == u16::from(b'L')) {
+    if !modifier_held(modifier, held) {
         return None;
     }
     bindings()
@@ -240,7 +238,7 @@ fn direction_name(direction: Direction) -> &'static str {
     DIRECTIONS
         .iter()
         .find(|entry| entry.0 == direction)
-        .map(|entry| entry.3)
+        .map(|entry| entry.2)
         .unwrap_or_default()
 }
 
@@ -281,7 +279,9 @@ impl Action {
             Action::Focus(d) => vec!["tile".into(), "focus".into(), direction_name(d).into()],
             Action::Move(d) => vec!["tile".into(), "move".into(), direction_name(d).into()],
             Action::Float => vec!["tile".into(), "toggle".into()],
-            Action::CycleLayout => vec!["tile".into(), "layout".into(), "next".into()],
+            Action::CycleLayout(order) => {
+                vec!["tile".into(), "layout".into(), order_name(order).into()]
+            }
             Action::Resize(size) => {
                 let change = match size {
                     Size::Grow => "increase",
@@ -323,7 +323,7 @@ impl Action {
             Action::Focus(d) => format!("focus the window to the {}", direction_name(d)),
             Action::Move(d) => format!("move the focused window {}", direction_name(d)),
             Action::Float => "float or tile the focused window".into(),
-            Action::CycleLayout => "switch to the next layout".into(),
+            Action::CycleLayout(order) => format!("switch to the {} layout", order_name(order)),
             Action::Resize(Size::Grow) => "grow the main area".into(),
             Action::Resize(Size::Shrink) => "shrink the main area".into(),
             Action::FocusCycle(order) => format!("focus the {} tiled window", order_name(order)),
@@ -356,7 +356,6 @@ pub fn describe(modifier: Modifier, features: Features) -> Vec<(String, String)>
     };
     let mut list: Vec<(String, String)> = bindings()
         .into_iter()
-        .filter(|&(_, key, _)| modifier != Modifier::Win || key != u16::from(b'L'))
         .map(|(shift, key, action)| {
             let shift = if shift { "Shift+" } else { "" };
             (
@@ -429,9 +428,14 @@ mod tests {
             action(Modifier::Win, shifted, VK_SPACE),
             Some(Action::Float)
         );
+        assert_eq!(action(Modifier::Win, WIN, VK_SPACE), None);
         assert_eq!(
-            action(Modifier::Win, WIN, VK_SPACE),
-            Some(Action::CycleLayout)
+            action(Modifier::Win, WIN, VK_OEM_4),
+            Some(Action::CycleLayout(Order::Next))
+        );
+        assert_eq!(
+            action(Modifier::Win, WIN, u16::from(b'J')),
+            Some(Action::FocusCycle(Order::Next))
         );
         assert_eq!(action(Modifier::Alt, WIN, u16::from(b'D')), None);
         let ctrl_win = Held { ctrl: true, ..WIN };
@@ -443,28 +447,20 @@ mod tests {
             shift: false,
         };
         assert_eq!(
-            action(Modifier::CtrlAlt, ctrl_alt, u16::from(b'L')),
+            action(Modifier::CtrlAlt, ctrl_alt, VK_RIGHT),
             Some(Action::Focus(Direction::Right))
         );
     }
 
     #[test]
-    fn leave_win_l_and_unbound_keys_to_windows() {
-        assert_eq!(action(Modifier::Win, WIN, u16::from(b'L')), None);
-        assert_eq!(action(Modifier::Win, WIN, u16::from(b'X')), None);
-        assert_eq!(
-            action(Modifier::Win, WIN, VK_RIGHT),
-            Some(Action::Focus(Direction::Right))
-        );
+    fn leave_unbound_keys_to_windows() {
+        for key in *b"HLX" {
+            assert_eq!(action(Modifier::Win, WIN, u16::from(key)), None);
+        }
         assert!(
             !describe(Modifier::Win, Features::default())
                 .iter()
                 .any(|(keys, _)| keys == "Win+L")
-        );
-        assert!(
-            describe(Modifier::Alt, Features::default())
-                .iter()
-                .any(|(keys, _)| keys == "Alt+L")
         );
     }
 

@@ -19,17 +19,17 @@ Mod+Shift+C, Mod+Shift+N, Mod+Shift+E, and Mod+Shift+R use Shift because Windows
 | Mod+F | fullscreen the focused window (waku's monocle) |
 | Mod+1-9 | go to workspace 1-9 |
 | Mod+Shift+1-9 | move the focused window to workspace 1-9 |
-| Mod+H/J/K/L, Mod+arrows | focus the window to the left, below, above or to the right |
-| Mod+Shift+H/J/K/L, Mod+Shift+arrows | move the focused window left, down, up or right |
+| Mod+arrows | focus the window to the left, below, above or to the right |
+| Mod+Shift+arrows | move the focused window left, down, up or right |
 | Mod+Shift+Space | float or tile the focused window |
-| Mod+Space | switch to the next layout |
+| Mod+[, Mod+] | switch to the next or previous layout |
 | Mod+Minus, Mod+Equals | shrink or grow the main area |
-| Mod+], Mod+[ | focus the next or previous tiled window |
+| Mod+J, Mod+K | focus the next or previous tiled window |
 
 ## Windows Keys
 
-- Win+L stays with Windows and locks the PC. With Win as the modifier, use Mod+Right to focus right. [focus-keys.md](focus-keys.md) has research on taking Win+L.
-- With Win as the modifier, Aeos takes Win+Space (input language switch), Win+Minus and Win+Plus (Magnifier). Alt+Shift or Ctrl+Shift still switch input languages if they are turned on in Windows.
+- Win+L stays with Windows and locks the PC. [focus-keys.md](focus-keys.md) has research on taking Win+L.
+- With Win as the modifier, Aeos takes Win+Shift+Space (input language switch), Win+Minus and Win+Plus (Magnifier). Win+Space still switches input languages.
 - Ctrl+Esc opens Start. With Win as the modifier, tapping Win alone does nothing.
 - Win+Ctrl+Alt+Backspace turns Aeos's keys off and shows the Windows taskbar, until you sign in again.
 

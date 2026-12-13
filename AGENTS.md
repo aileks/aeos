@@ -33,7 +33,7 @@ Windows 11 is available for development. Use the trial flags in the README. Rese
 | [docs/phase-8.md](docs/phase-8.md) | Aeos workspaces and tiler, owned by the agent, custom hotkeys, and the Settings > Keys and Settings > Windows redesigns. |
 | [docs/phase-9.md](docs/phase-9.md) | Hardening, buttons that look like buttons, animation cleanup, and the beta, release candidate, and 1.0 releases. |
 | [docs/KEYS.md](docs/KEYS.md) | The default key bindings. Update it whenever a binding changes. |
-| [docs/focus-keys.md](docs/focus-keys.md) | Research, not built: Mod+J and Mod+K by stack order in the main and stack layout, and taking Win+L from Windows. |
+| [docs/focus-keys.md](docs/focus-keys.md) | Research, not built: directional Mod+H/J/K/L outside the main and stack layout, and taking Win+L from Windows. |
 | [docs/os-changes.md](docs/os-changes.md) | What every Windows change shares: the rules, the Rust agent, its built parts (agent foundations and the keyboard hook), links to the phases that plan each change, and the work after 1.0. |
 
 ### Code

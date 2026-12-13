@@ -41,7 +41,7 @@ The agent owns workspaces and tiling, so Aeos no longer depends on Windows' virt
 - Workspace state lives in the agent. The shell reads it through `aeosctl` and gets updates through `wakuc call aeos`.
 - **Custom bindings in settings:** the agent reads a list of bindings from settings with strict parsing, like the theme request. Each binding has a key combination and either a built-in action name or the id of a shell action. An invalid list is refused as a whole: the agent keeps the defaults, and Settings says why.
 - **The agent never runs a command.** For a shell action it sends `wakuc call aeos runBinding <id>`. The shell looks the id up in its own settings and launches the app through waku, or runs the command line through `S.Shell.command`, as the launcher's `>` prefix does.
-- [focus-keys.md](focus-keys.md) has research on Mod+J and Mod+K following the stack order in the main and stack layout, and on taking Win+L from Windows. With its own tiler, the agent knows each workspace's layout without asking waku.
+- [focus-keys.md](focus-keys.md) has research on directional Mod+H/J/K/L outside the main and stack layout, and on taking Win+L from Windows. With its own tiler, the agent knows each workspace's layout without asking waku.
 
 ## Done When
 

@@ -1,18 +1,17 @@
 # Focus Keys
 
-Status: research only. Nothing here is built. Notes for two key changes: Mod+J and Mod+K follow the stack order in the main and stack layout, and Aeos takes Win+L from Windows so Mod+H/J/K/L work in every layout with Win as the modifier.
+Status: research. Mod+J and Mod+K now focus the next and previous window in every layout, and Mod+H and Mod+L are unbound. Notes for two further changes: J and K become directional outside the main and stack layout, and Aeos takes Win+L from Windows so Mod+H/J/K/L work with Win as the modifier.
 
 ## Goal
 
 - In `mainStack`, the default layout, Mod+J and Mod+K focus the next and previous window in the stack order, as in dwm.
-- In the other layouts, Mod+H/J/K/L stay directional.
+- In the other layouts, Mod+H/J/K/L focus by direction.
 - With Win as the modifier, Win+L focuses right instead of locking the PC.
 
 ## What Aeos Does Now
 
-- Mod+H/J/K/L and Mod+arrows run `wakuc tile focus left|down|up|right` ([KEYS.md](KEYS.md)). Mod+] and Mod+[ run `wakuc tile focus next|previous`.
-- With Win as the modifier, the agent leaves Win+L to Windows, which locks the PC. KEYS.md tells you to use Mod+Right. The rule is in `agent/crates/aeos-agent-core/src/keys.rs`, where `action()` returns nothing for Win+L.
-- With Alt or Ctrl+Alt as the modifier, Mod+L already focuses right.
+- Mod+arrows run `wakuc tile focus left|down|up|right` ([KEYS.md](KEYS.md)). Mod+J and Mod+K run `wakuc tile focus next|previous` in every layout.
+- Mod+H and Mod+L are unbound, so Win+L stays with Windows, which locks the PC.
 
 ## waku's Tiler
 
@@ -34,7 +33,7 @@ The agent's hook picks the action, and a worker thread runs it as a `wakuc` comm
 
 Option 1 is the simplest and needs no new request. Measure the delay on a real key press before choosing option 3.
 
-Mod+H and Mod+L stay directional in `mainStack`, so they move between the main window and the stack. Mod+] and Mod+[ keep working in every layout.
+Mod+H and Mod+L would be directional in `mainStack`, so they move between the main window and the stack. Mod+arrows keep working in every layout.
 
 ## Taking Win+L
 
