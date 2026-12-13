@@ -1,5 +1,6 @@
 //! docs/KEYS.md lists the same bindings for people. Update both together.
 
+use crate::{Change, Features};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,11 +31,37 @@ pub enum Direction {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Order {
+    Next,
+    Previous,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Size {
+    Grow,
+    Shrink,
+}
+
+/// What a key does in the Alt+Tab switcher.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SwitcherStep {
+    Next,
+    Previous,
+    /// Alt was released: switch to the selected window.
+    Commit,
+    Cancel,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
+    Switcher(SwitcherStep),
     Terminal,
     Launcher,
     Central,
     Notifications,
+    QuickSettings,
+    PowerUser,
+    Overview,
     Power,
     Reload,
     Settings,
@@ -44,15 +71,29 @@ pub enum Action {
     MoveTo(u8),
     Focus(Direction),
     Move(Direction),
+    Float,
+    CycleLayout,
+    Resize(Size),
+    FocusCycle(Order),
 }
 
 pub const VK_BACK: u16 = 0x08;
+pub const VK_CAPITAL: u16 = 0x14;
+const VK_ESCAPE: u16 = 0x1B;
+const VK_LCONTROL: u16 = 0xA2;
+const VK_F23: u16 = 0x86;
+const VK_TAB: u16 = 0x09;
 const VK_RETURN: u16 = 0x0D;
 const VK_LEFT: u16 = 0x25;
 const VK_UP: u16 = 0x26;
 const VK_RIGHT: u16 = 0x27;
 const VK_DOWN: u16 = 0x28;
+const VK_SPACE: u16 = 0x20;
+const VK_OEM_PLUS: u16 = 0xBB;
 const VK_OEM_COMMA: u16 = 0xBC;
+const VK_OEM_MINUS: u16 = 0xBD;
+const VK_OEM_4: u16 = 0xDB;
+const VK_OEM_6: u16 = 0xDD;
 
 const DIRECTIONS: [(Direction, u8, u16, &str); 4] = [
     (Direction::Left, b'H', VK_LEFT, "left"),
@@ -73,6 +114,12 @@ fn bindings() -> Vec<(bool, u16, Action)> {
         (false, VK_OEM_COMMA, Action::Settings),
         (false, u16::from(b'Q'), Action::Close),
         (false, u16::from(b'F'), Action::Monocle),
+        (true, VK_SPACE, Action::Float),
+        (false, VK_SPACE, Action::CycleLayout),
+        (false, VK_OEM_MINUS, Action::Resize(Size::Shrink)),
+        (false, VK_OEM_PLUS, Action::Resize(Size::Grow)),
+        (false, VK_OEM_6, Action::FocusCycle(Order::Next)),
+        (false, VK_OEM_4, Action::FocusCycle(Order::Previous)),
     ];
     for n in 1..=9 {
         list.push((false, u16::from(b'0' + n), Action::Goto(n)));
@@ -87,7 +134,7 @@ fn bindings() -> Vec<(bool, u16, Action)> {
     list
 }
 
-fn modifier_held(modifier: Modifier, held: Held) -> bool {
+pub fn modifier_held(modifier: Modifier, held: Held) -> bool {
     match modifier {
         Modifier::Win => held.win && !held.alt && !held.ctrl,
         Modifier::Alt => held.alt && !held.win && !held.ctrl,
@@ -106,6 +153,85 @@ pub fn action(modifier: Modifier, held: Held, key: u16) -> Option<Action> {
         .map(|(_, _, action)| action)
 }
 
+/// Windows' own keys that an optional change gives to Aeos: (change, name, virtual key, action).
+/// Aeos takes them only with Win as the keys modifier. With Alt or Ctrl+Alt, Windows keeps them.
+const WINDOWS_KEYS: [(Change, &str, u16, Action); 4] = [
+    (
+        Change::QuickSettingsKey,
+        "Win+A",
+        b'A' as u16,
+        Action::QuickSettings,
+    ),
+    (
+        Change::NotificationsKey,
+        "Win+N",
+        b'N' as u16,
+        Action::Notifications,
+    ),
+    (
+        Change::PowerUserKey,
+        "Win+X",
+        b'X' as u16,
+        Action::PowerUser,
+    ),
+    (Change::OverviewKey, "Win+Tab", VK_TAB, Action::Overview),
+];
+
+pub fn is_windows_key(change: Change) -> bool {
+    WINDOWS_KEYS.iter().any(|&(c, ..)| c == change)
+}
+
+/// The Copilot key sends Win+Shift+F23. Its remap works with any keys modifier.
+pub fn windows_key_action(
+    modifier: Modifier,
+    features: Features,
+    held: Held,
+    key: u16,
+) -> Option<Action> {
+    if !held.win || held.alt || held.ctrl {
+        return None;
+    }
+    if held.shift {
+        return (key == VK_F23 && features.contains(Change::CopilotKey))
+            .then_some(Action::Launcher);
+    }
+    if modifier != Modifier::Win {
+        return None;
+    }
+    WINDOWS_KEYS
+        .iter()
+        .find(|&&(change, _, bound, _)| features.contains(change) && bound == key)
+        .map(|&(.., action)| action)
+}
+
+/// Alt+Tab and Alt+Shift+Tab move through the switcher, and Esc closes it while it is open.
+/// Releasing Alt switches; the hook handles that, since it is a modifier release.
+pub fn switcher_action(features: Features, held: Held, key: u16, open: bool) -> Option<Action> {
+    if !features.contains(Change::SwitcherKey) {
+        return None;
+    }
+    if key == VK_ESCAPE && open {
+        return Some(Action::Switcher(SwitcherStep::Cancel));
+    }
+    let only_alt = held.alt && !held.win && !held.ctrl;
+    (only_alt && key == VK_TAB).then_some(Action::Switcher(if held.shift {
+        SwitcherStep::Previous
+    } else {
+        SwitcherStep::Next
+    }))
+}
+
+/// The key Caps Lock sends instead, if a remap is on.
+pub fn caps_lock_target(features: Features) -> Option<u16> {
+    if features.contains(Change::CapsEscape) {
+        Some(VK_ESCAPE)
+    } else if features.contains(Change::CapsCtrl) {
+        Some(VK_LCONTROL)
+    } else {
+        None
+    }
+}
+
 pub fn is_recovery(held: Held, key: u16) -> bool {
     held.win && held.ctrl && held.alt && !held.shift && key == VK_BACK
 }
@@ -118,6 +244,13 @@ fn direction_name(direction: Direction) -> &'static str {
         .unwrap_or_default()
 }
 
+fn order_name(order: Order) -> &'static str {
+    match order {
+        Order::Next => "next",
+        Order::Previous => "previous",
+    }
+}
+
 impl Action {
     pub fn wakuc_args(self) -> Vec<String> {
         let toggle = |name: &str| vec!["call".into(), "aeos".into(), "toggle".into(), name.into()];
@@ -126,6 +259,18 @@ impl Action {
             Action::Central => toggle("central"),
             Action::Launcher => vec!["surface".into(), "toggle".into(), "launcher".into()],
             Action::Notifications => toggle("notifications"),
+            Action::Switcher(step) => {
+                let step = match step {
+                    SwitcherStep::Next => "next",
+                    SwitcherStep::Previous => "previous",
+                    SwitcherStep::Commit => "commit",
+                    SwitcherStep::Cancel => "cancel",
+                };
+                vec!["call".into(), "aeos".into(), "switcher".into(), step.into()]
+            }
+            Action::QuickSettings => toggle("quick"),
+            Action::PowerUser => toggle("poweruser"),
+            Action::Overview => toggle("overview"),
             Action::Power => vec!["surface".into(), "toggle".into(), "power".into()],
             Action::Settings => toggle("settings"),
             Action::Reload => vec!["reload".into()],
@@ -135,6 +280,23 @@ impl Action {
             Action::MoveTo(n) => vec!["desktop".into(), "move".into(), n.to_string()],
             Action::Focus(d) => vec!["tile".into(), "focus".into(), direction_name(d).into()],
             Action::Move(d) => vec!["tile".into(), "move".into(), direction_name(d).into()],
+            Action::Float => vec!["tile".into(), "toggle".into()],
+            Action::CycleLayout => vec!["tile".into(), "layout".into(), "next".into()],
+            Action::Resize(size) => {
+                let change = match size {
+                    Size::Grow => "increase",
+                    Size::Shrink => "decrease",
+                };
+                vec![
+                    "tile".into(),
+                    "resize".into(),
+                    "horizontal".into(),
+                    change.into(),
+                ]
+            }
+            Action::FocusCycle(order) => {
+                vec!["tile".into(), "focus".into(), order_name(order).into()]
+            }
         }
     }
 
@@ -144,6 +306,13 @@ impl Action {
             Action::Central => "toggle Central Command".into(),
             Action::Launcher => "open the launcher".into(),
             Action::Notifications => "toggle the notification popup".into(),
+            Action::Switcher(SwitcherStep::Next) => "switch to the next recent window".into(),
+            Action::Switcher(SwitcherStep::Previous) => "switch to the previous window".into(),
+            Action::Switcher(SwitcherStep::Commit) => "switch to the selected window".into(),
+            Action::Switcher(SwitcherStep::Cancel) => "close the window switcher".into(),
+            Action::QuickSettings => "toggle quick settings".into(),
+            Action::PowerUser => "toggle the power-user menu".into(),
+            Action::Overview => "toggle the workspace overview".into(),
             Action::Power => "open the power menu".into(),
             Action::Reload => "reload the shell".into(),
             Action::Settings => "open the settings window".into(),
@@ -153,6 +322,11 @@ impl Action {
             Action::MoveTo(n) => format!("move the focused window to workspace {n}"),
             Action::Focus(d) => format!("focus the window to the {}", direction_name(d)),
             Action::Move(d) => format!("move the focused window {}", direction_name(d)),
+            Action::Float => "float or tile the focused window".into(),
+            Action::CycleLayout => "switch to the next layout".into(),
+            Action::Resize(Size::Grow) => "grow the main area".into(),
+            Action::Resize(Size::Shrink) => "shrink the main area".into(),
+            Action::FocusCycle(order) => format!("focus the {} tiled window", order_name(order)),
         }
     }
 }
@@ -160,6 +334,11 @@ impl Action {
 fn key_name(key: u16) -> String {
     match key {
         VK_RETURN => "Enter".into(),
+        VK_SPACE => "Space".into(),
+        VK_OEM_MINUS => "Minus".into(),
+        VK_OEM_PLUS => "Equals".into(),
+        VK_OEM_4 => "[".into(),
+        VK_OEM_6 => "]".into(),
         VK_OEM_COMMA => "Comma".into(),
         VK_LEFT => "Left".into(),
         VK_UP => "Up".into(),
@@ -169,13 +348,13 @@ fn key_name(key: u16) -> String {
     }
 }
 
-pub fn describe(modifier: Modifier) -> Vec<(String, String)> {
+pub fn describe(modifier: Modifier, features: Features) -> Vec<(String, String)> {
     let prefix = match modifier {
         Modifier::Win => "Win",
         Modifier::Alt => "Alt",
         Modifier::CtrlAlt => "Ctrl+Alt",
     };
-    bindings()
+    let mut list: Vec<(String, String)> = bindings()
         .into_iter()
         .filter(|&(_, key, _)| modifier != Modifier::Win || key != u16::from(b'L'))
         .map(|(shift, key, action)| {
@@ -185,7 +364,32 @@ pub fn describe(modifier: Modifier) -> Vec<(String, String)> {
                 action.describe(),
             )
         })
-        .collect()
+        .collect();
+    if let Some(target) = caps_lock_target(features) {
+        let effect = if target == VK_ESCAPE {
+            "send Escape"
+        } else {
+            "act as Ctrl"
+        };
+        list.push(("Caps Lock".into(), effect.into()));
+    }
+    if features.contains(Change::CopilotKey) {
+        list.push(("Copilot key".into(), Action::Launcher.describe()));
+    }
+    for (change, name, _, action) in WINDOWS_KEYS {
+        if modifier == Modifier::Win && features.contains(change) {
+            list.push((name.into(), action.describe()));
+        }
+    }
+    if features.contains(Change::SwitcherKey) {
+        for (keys, step) in [
+            ("Alt+Tab", SwitcherStep::Next),
+            ("Alt+Shift+Tab", SwitcherStep::Previous),
+        ] {
+            list.push((keys.into(), Action::Switcher(step).describe()));
+        }
+    }
+    list
 }
 
 #[cfg(test)]
@@ -221,6 +425,14 @@ mod tests {
             action(Modifier::Win, shifted, u16::from(b'9')),
             Some(Action::MoveTo(9))
         );
+        assert_eq!(
+            action(Modifier::Win, shifted, VK_SPACE),
+            Some(Action::Float)
+        );
+        assert_eq!(
+            action(Modifier::Win, WIN, VK_SPACE),
+            Some(Action::CycleLayout)
+        );
         assert_eq!(action(Modifier::Alt, WIN, u16::from(b'D')), None);
         let ctrl_win = Held { ctrl: true, ..WIN };
         assert_eq!(action(Modifier::Win, ctrl_win, u16::from(b'D')), None);
@@ -245,12 +457,12 @@ mod tests {
             Some(Action::Focus(Direction::Right))
         );
         assert!(
-            !describe(Modifier::Win)
+            !describe(Modifier::Win, Features::default())
                 .iter()
                 .any(|(keys, _)| keys == "Win+L")
         );
         assert!(
-            describe(Modifier::Alt)
+            describe(Modifier::Alt, Features::default())
                 .iter()
                 .any(|(keys, _)| keys == "Alt+L")
         );
@@ -269,6 +481,76 @@ mod tests {
     }
 
     #[test]
+    fn remaps_follow_their_changes() {
+        let copilot = Held { shift: true, ..WIN };
+        let none = Features::default();
+        let x = u16::from(b'X');
+        let win = |features, held, key| windows_key_action(Modifier::Win, features, held, key);
+        assert_eq!(win(none, copilot, VK_F23), None);
+        let on = none.with(Change::CopilotKey, true);
+        assert_eq!(win(on, copilot, VK_F23), Some(Action::Launcher));
+        assert_eq!(
+            windows_key_action(Modifier::Alt, on, copilot, VK_F23),
+            Some(Action::Launcher)
+        );
+        assert_eq!(win(on, WIN, VK_F23), None);
+        assert_eq!(win(on, WIN, x), None);
+        let panels = on.with(Change::PowerUserKey, true);
+        assert_eq!(win(panels, WIN, x), Some(Action::PowerUser));
+        assert_eq!(win(panels, Held { ctrl: true, ..WIN }, x), None);
+        assert_eq!(win(panels, WIN, VK_TAB), None);
+        let overview = panels.with(Change::OverviewKey, true);
+        assert_eq!(win(overview, WIN, VK_TAB), Some(Action::Overview));
+        // With another keys modifier, Windows keeps its own keys.
+        for modifier in [Modifier::Alt, Modifier::CtrlAlt] {
+            assert_eq!(windows_key_action(modifier, overview, WIN, x), None);
+            assert!(
+                !describe(modifier, overview)
+                    .iter()
+                    .any(|(keys, _)| keys == "Win+X")
+            );
+        }
+        assert_eq!(caps_lock_target(none), None);
+        assert_eq!(
+            caps_lock_target(none.with(Change::CapsCtrl, true)),
+            Some(VK_LCONTROL)
+        );
+        assert!(
+            describe(Modifier::Win, on)
+                .iter()
+                .any(|(keys, _)| keys == "Copilot key")
+        );
+    }
+
+    #[test]
+    fn switcher_takes_alt_tab_and_esc_only_while_open() {
+        let alt = Held {
+            alt: true,
+            ..Held::default()
+        };
+        let on = Features::default().with(Change::SwitcherKey, true);
+        assert_eq!(
+            switcher_action(Features::default(), alt, VK_TAB, false),
+            None
+        );
+        assert_eq!(
+            switcher_action(on, alt, VK_TAB, false),
+            Some(Action::Switcher(SwitcherStep::Next))
+        );
+        let back = Held { shift: true, ..alt };
+        assert_eq!(
+            switcher_action(on, back, VK_TAB, true),
+            Some(Action::Switcher(SwitcherStep::Previous))
+        );
+        assert_eq!(switcher_action(on, Held::default(), VK_ESCAPE, false), None);
+        assert_eq!(
+            switcher_action(on, Held::default(), VK_ESCAPE, true),
+            Some(Action::Switcher(SwitcherStep::Cancel))
+        );
+        assert_eq!(switcher_action(on, WIN, VK_TAB, false), None);
+    }
+
+    #[test]
     fn actions_become_fixed_wakuc_commands() {
         assert_eq!(
             Action::Move(Direction::Up).wakuc_args(),
@@ -280,6 +562,14 @@ mod tests {
             ["call", "aeos", "toggle", "central"]
         );
         assert_eq!(Action::Terminal.wakuc_args(), ["call", "aeos", "terminal"]);
+        assert_eq!(
+            Action::Resize(Size::Grow).wakuc_args(),
+            ["tile", "resize", "horizontal", "increase"]
+        );
+        assert_eq!(
+            Action::FocusCycle(Order::Previous).wakuc_args(),
+            ["tile", "focus", "previous"]
+        );
         assert_eq!(
             Action::Notifications.wakuc_args(),
             ["call", "aeos", "toggle", "notifications"]

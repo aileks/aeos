@@ -1,5 +1,9 @@
-use crate::{Result, identity};
-use aeos_agent_core::keys::{self, Action, Held, Modifier};
+use crate::{Result, drag, floats, identity};
+use aeos_agent_core::{
+    Change, Features, HOOK_CHANGES,
+    drag::Point,
+    keys::{self, Action, Held, Modifier, SwitcherStep},
+};
 use serde_json::{Value, json};
 use std::{
     cell::RefCell,
@@ -9,7 +13,7 @@ use std::{
     process::Command,
     sync::{
         Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
         mpsc::{Sender, channel},
     },
     thread,
@@ -33,6 +37,21 @@ const MASK_KEY: u16 = 0xE8;
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static MODIFIER: Mutex<Modifier> = Mutex::new(Modifier::Win);
+/// The hook changes that are on, as `Features` bits. The journal is their only source.
+static FEATURES: AtomicU32 = AtomicU32::new(0);
+
+/// Whether the hook handles input. Recovery and the crash guard turn it off.
+pub fn is_active() -> bool {
+    ACTIVE.load(Ordering::SeqCst)
+}
+
+pub fn features() -> Features {
+    Features(FEATURES.load(Ordering::SeqCst))
+}
+
+pub fn set_feature(change: Change, on: bool) {
+    FEATURES.store(features().with(change, on).0, Ordering::SeqCst);
+}
 
 enum Message {
     Run(Action),
@@ -41,10 +60,15 @@ enum Message {
 
 struct HookState {
     sender: Sender<Message>,
+    drags: Sender<drag::Message>,
     /// Keys whose key-down the hook swallowed, so their key-up is swallowed too.
     swallowed: [bool; 256],
     /// A binding fired while a modifier was held, so its release must not reach apps alone.
     combined: bool,
+    /// The button-up message that ends the current Super+drag.
+    drag_release: Option<u32>,
+    /// Alt+Tab opened the switcher, so releasing Alt switches windows.
+    switcher_open: bool,
 }
 
 thread_local! {
@@ -81,7 +105,7 @@ pub fn reload() -> Value {
 }
 
 pub fn status() -> Value {
-    let bindings: Vec<Value> = keys::describe(modifier())
+    let bindings: Vec<Value> = keys::describe(modifier(), features())
         .into_iter()
         .map(|(keys, action)| json!({"keys":keys, "action":action}))
         .collect();
@@ -89,7 +113,7 @@ pub fn status() -> Value {
         "recovery":"Win+Ctrl+Alt+Backspace", "bindings":bindings})
 }
 
-fn wakuc(args: &[String]) -> Result<String> {
+pub(crate) fn wakuc(args: &[String]) -> Result<String> {
     let folder = local_app_data()?;
     let output = Command::new(folder.join(r"Microsoft\WindowsApps\wakuc.exe"))
         .arg("--config-home")
@@ -120,11 +144,14 @@ fn held() -> Held {
 }
 
 fn key_input(key: u16, up: bool) -> INPUT {
+    // Some apps read scan codes rather than virtual keys.
+    let scan = unsafe { MapVirtualKeyW(u32::from(key), MAPVK_VK_TO_VSC) } as u16;
     INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
                 wVk: VIRTUAL_KEY(key),
+                wScan: scan,
                 dwFlags: if up {
                     KEYEVENTF_KEYUP
                 } else {
@@ -148,9 +175,22 @@ fn release_masked(key: u16) {
     }
 }
 
+pub(crate) fn send_key(key: u16, up: bool) {
+    unsafe {
+        SendInput(&[key_input(key, up)], size_of::<INPUT>() as i32);
+    }
+}
+
 impl HookState {
     /// Handles one key event and returns true when it must not reach Windows or apps.
     fn handle(&mut self, down: bool, key: u16) -> bool {
+        if key == keys::VK_CAPITAL
+            && let Some(target) = keys::caps_lock_target(features())
+        {
+            // The hook skips injected input, so the sent key can't loop back here.
+            send_key(target, !down);
+            return true;
+        }
         let virtual_key = VIRTUAL_KEY(key);
         let is_win = virtual_key == VK_LWIN || virtual_key == VK_RWIN;
         let is_modifier = is_win
@@ -167,6 +207,12 @@ impl HookState {
             ]
             .contains(&virtual_key);
         if is_modifier {
+            let is_alt = [VK_MENU, VK_LMENU, VK_RMENU].contains(&virtual_key);
+            if !down && is_alt && std::mem::take(&mut self.switcher_open) {
+                let _ = self
+                    .sender
+                    .send(Message::Run(Action::Switcher(SwitcherStep::Commit)));
+            }
             // With Win as the modifier a lone Win tap does nothing; Ctrl+Esc still opens Start.
             if !down && ((is_win && modifier() == Modifier::Win) || self.combined) {
                 self.combined = false;
@@ -182,7 +228,14 @@ impl HookState {
         let held = held();
         let message = if keys::is_recovery(held, key) {
             Message::Recover
-        } else if let Some(action) = keys::action(modifier(), held, key) {
+        } else if let Some(action) =
+            keys::switcher_action(features(), held, key, self.switcher_open)
+                .or_else(|| keys::action(modifier(), held, key))
+                .or_else(|| keys::windows_key_action(modifier(), features(), held, key))
+        {
+            if let Action::Switcher(step) = action {
+                self.switcher_open = step != SwitcherStep::Cancel;
+            }
             Message::Run(action)
         } else {
             return false;
@@ -193,6 +246,32 @@ impl HookState {
         }
         self.swallowed[index] = true;
         self.combined = true;
+        true
+    }
+
+    /// Handles one mouse event and returns true when it must not reach Windows or apps.
+    fn handle_mouse(&mut self, message: u32, point: Point) -> bool {
+        if let Some(release) = self.drag_release {
+            if message == WM_MOUSEMOVE {
+                let _ = self.drags.send(drag::Message::Move(point));
+            } else if message == release {
+                self.drag_release = None;
+                let _ = self.drags.send(drag::Message::End);
+                return true;
+            }
+            return false;
+        }
+        let pressed = message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN;
+        if !pressed
+            || !features().contains(Change::SuperDrag)
+            || !keys::modifier_held(modifier(), held())
+        {
+            return false;
+        }
+        let resize = message == WM_RBUTTONDOWN;
+        self.drag_release = Some(if resize { WM_RBUTTONUP } else { WM_LBUTTONUP });
+        self.combined = true;
+        let _ = self.drags.send(drag::Message::Begin { point, resize });
         true
     }
 }
@@ -217,35 +296,67 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
     unsafe { CallNextHookEx(None, code, wparam, lparam) }
 }
 
-fn install() -> Result<HHOOK> {
+unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code == HC_ACTION as i32 && ACTIVE.load(Ordering::SeqCst) {
+        let info = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
+        if info.flags & LLMHF_INJECTED == 0 {
+            let point = Point {
+                x: info.pt.x,
+                y: info.pt.y,
+            };
+            let swallow = HOOK.with(|state| {
+                state
+                    .borrow_mut()
+                    .as_mut()
+                    .is_some_and(|state| state.handle_mouse(wparam.0 as u32, point))
+            });
+            if swallow {
+                return LRESULT(1);
+            }
+        }
+    }
+    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+}
+
+/// Installs the keyboard and mouse hooks on the calling thread.
+fn install() -> Result<[HHOOK; 2]> {
     unsafe {
         let module = GetModuleHandleW(None)?;
-        Ok(SetWindowsHookExW(
-            WH_KEYBOARD_LL,
-            Some(hook_proc),
-            Some(module.into()),
-            0,
-        )?)
+        let keyboard = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook_proc), Some(module.into()), 0)?;
+        match SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_proc), Some(module.into()), 0) {
+            Ok(mouse) => Ok([keyboard, mouse]),
+            Err(error) => {
+                let _ = UnhookWindowsHookEx(keyboard);
+                Err(error.into())
+            }
+        }
     }
 }
 
-fn run_hook(sender: Sender<Message>) -> Result<()> {
+fn run_hook(sender: Sender<Message>, drags: Sender<drag::Message>) -> Result<()> {
     HOOK.with(|state| {
         *state.borrow_mut() = Some(HookState {
             sender,
+            drags,
             swallowed: [false; 256],
             combined: false,
+            drag_release: None,
+            switcher_open: false,
         })
     });
-    let mut hook = install()?;
+    let mut hooks = install()?;
+    // Out of context, so it runs on this thread's message loop.
+    let _focus = floats::watch();
     unsafe {
         SetTimer(None, 0, REINSTALL_MS, None);
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).as_bool() {
             if message.message == WM_TIMER {
                 let next = install()?;
-                let _ = UnhookWindowsHookEx(hook);
-                hook = next;
+                for hook in hooks {
+                    let _ = UnhookWindowsHookEx(hook);
+                }
+                hooks = next;
             }
         }
     }
@@ -255,6 +366,9 @@ fn run_hook(sender: Sender<Message>) -> Result<()> {
 fn run_actions(receiver: std::sync::mpsc::Receiver<Message>) {
     for message in receiver {
         let _ = match message {
+            Message::Run(Action::Float) => wakuc(&Action::Float.wakuc_args()).inspect(|answer| {
+                floats::record_answer(unsafe { GetForegroundWindow() }, answer);
+            }),
             Message::Run(action) => wakuc(&action.wakuc_args()),
             Message::Recover => {
                 ACTIVE.store(false, Ordering::SeqCst);
@@ -298,6 +412,11 @@ fn watch_shell_start(failures: u32) {
 
 pub fn start() {
     reload();
+    if let Ok(state) = crate::journal::State::load() {
+        for change in HOOK_CHANGES {
+            set_feature(change, state.entries.contains_key(&change));
+        }
+    }
     let failures = failed_starts();
     thread::spawn(move || watch_shell_start(failures));
     if failures >= GUARD_LIMIT {
@@ -305,9 +424,11 @@ pub fn start() {
     }
     let (sender, receiver) = channel();
     thread::spawn(move || run_actions(receiver));
+    let (drags, drag_receiver) = channel();
+    thread::spawn(move || drag::run(drag_receiver));
     ACTIVE.store(true, Ordering::SeqCst);
     thread::spawn(move || {
-        if run_hook(sender).is_err() {
+        if run_hook(sender, drags).is_err() {
             ACTIVE.store(false, Ordering::SeqCst);
         }
     });

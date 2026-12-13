@@ -1,5 +1,6 @@
-use aeos_agent_core::{Change, Request};
+use aeos_agent_core::{Change, Group, Request};
 use clap::{Parser, Subcommand};
+use serde::de::DeserializeOwned;
 use serde_json::json;
 use std::process::ExitCode;
 
@@ -25,22 +26,35 @@ enum Command {
         #[arg(value_parser=["reload"])]
         verb: Option<String>,
     },
-    Apply {
-        #[arg(value_parser=parse_change)]
-        change: Change,
-    },
-    Revert {
-        #[arg(value_parser=parse_change)]
-        change: Change,
-    },
+    /// Turn on one change, or every change in an optional group.
+    Apply(Target),
+    /// Turn off one change, or every change in an optional group.
+    Revert(Target),
     RevertAll {
         #[arg(long)]
         offline: bool,
     },
 }
 
-fn parse_change(name: &str) -> Result<Change, String> {
+#[derive(clap::Args)]
+#[group(required = true, multiple = false)]
+struct Target {
+    #[arg(value_parser=parse_name::<Change>)]
+    change: Option<Change>,
+    #[arg(long, value_parser=parse_name::<Group>)]
+    group: Option<Group>,
+}
+
+fn parse_name<T: DeserializeOwned>(name: &str) -> Result<T, String> {
     serde_json::from_value(json!(name)).map_err(|e| e.to_string())
+}
+
+fn request(target: Target, one: fn(Change) -> Request, all: fn(Group) -> Request) -> Request {
+    match (target.change, target.group) {
+        (Some(change), _) => one(change),
+        (None, Some(group)) => all(group),
+        (None, None) => unreachable!("clap requires a change or a group"),
+    }
 }
 
 fn main() -> ExitCode {
@@ -51,8 +65,12 @@ fn main() -> ExitCode {
         Command::Notifications => aeos_agent::send(Request::Notifications),
         Command::Keys { verb: None } => aeos_agent::send(Request::Keys),
         Command::Keys { verb: Some(_) } => aeos_agent::send(Request::ReloadKeys),
-        Command::Apply { change } => aeos_agent::send(Request::Apply(change)),
-        Command::Revert { change } => aeos_agent::send(Request::Revert(change)),
+        Command::Apply(target) => {
+            aeos_agent::send(request(target, Request::Apply, Request::ApplyGroup))
+        }
+        Command::Revert(target) => {
+            aeos_agent::send(request(target, Request::Revert, Request::RevertGroup))
+        }
         Command::RevertAll { offline: false } => aeos_agent::send(Request::RevertAll),
         Command::RevertAll { offline: true } => aeos_agent::offline_revert(),
     }

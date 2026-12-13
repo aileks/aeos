@@ -34,14 +34,16 @@ Weather is off until you choose a location. Submitting a search sends the city o
 
 ### Optional Tweaks
 
-These planned options are unavailable in the current installer. They will start unchecked.
+These start unchecked. The first four groups are in the installer and in Settings > Windows. The rest are planned.
 
 | Area | What Aeos can change |
 | --- | --- |
+| Keyboard remaps | Caps Lock sends Escape or acts as Ctrl; the Copilot key opens the launcher. |
+| Mouse and pointer | Focus follows the mouse without raising windows; turn off mouse acceleration and the Sticky Keys and Filter Keys shortcut prompts. |
+| Window behavior | Move and resize windows with the modifier key and a mouse drag, which makes the agent watch mouse input too. A window moved this way floats and stays above tiled windows; turn off Aero Shake and arranging at screen edges; limit Windows' own Alt+Tab to windows. |
+| Aeos panels | Alt+Tab, and with Win as the keys modifier Win+A, Win+N, Win+X, and Win+Tab, open Aeos's own panels; show the full right-click menu after you sign in again. Planned: hide Windows' volume and brightness pop-up. |
 | Built-in features | Turn off and remove Copilot, Recall, Click to Do, Widgets, OneDrive and AI features in built-in apps; turn off ads, suggestions and web results in search. |
 | Privacy | Set Windows' diagnostic data policy to its lowest level and turn off tracking settings such as the advertising ID. |
-| Keyboard and mouse | Remap keys such as Caps Lock; change mouse and focus behavior; move and resize windows with Win+drag; turn off Aero Shake and snapping at screen edges. |
-| Windows' own interface | Replace Alt+Tab, Task View, the Win+X menu and the quick settings, notification and search panels; hide Windows' volume and brightness pop-up; show the classic right-click menu; limit Windows' own Alt+Tab to windows. |
 | Look | Sync Windows dark/light mode, accent color, wallpaper, and lock screen with the theme; color window borders with the theme; turn off transparency. |
 | Sign-in | Skip the lock screen and sign in automatically. |
 | Code injection (after 1.0) | Load code into Explorer and other programs to change window corners, title bars and similar details. |

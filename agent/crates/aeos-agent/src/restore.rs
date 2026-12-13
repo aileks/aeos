@@ -12,7 +12,24 @@ pub fn before_change(change: Change) -> Result<()> {
         | Change::SnapAssist
         | Change::Animations
         | Change::Wallpaper
-        | Change::Shortcuts => false,
+        | Change::Shortcuts
+        | Change::FocusFollowsMouse
+        | Change::MouseAcceleration
+        | Change::StickyKeysPrompt
+        | Change::FilterKeysPrompt
+        | Change::AeroShake
+        | Change::EdgeArrange
+        | Change::AltTabTabs
+        | Change::CapsEscape
+        | Change::CapsCtrl
+        | Change::CopilotKey
+        | Change::SuperDrag
+        | Change::QuickSettingsKey
+        | Change::NotificationsKey
+        | Change::PowerUserKey
+        | Change::ClassicMenu
+        | Change::SwitcherKey
+        | Change::OverviewKey => false,
     };
     if !machine_wide || RESTORED.get().is_some() {
         return Ok(());

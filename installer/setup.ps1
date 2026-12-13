@@ -3,7 +3,10 @@ param(
     [ValidateSet('Win','Alt','CtrlAlt')][string]$Modifier = 'Win',
     # Quotes, backslashes and control characters would break the scheduled task's command line.
     [ValidatePattern('^[^"\\\x00-\x1f]{1,100}$')][string]$Font = 'Iosevka NF',
-    [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepWallpaper, [switch]$DeleteSettings
+    [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepWallpaper, [switch]$DeleteSettings,
+    # Comma-separated optional groups, as the agent names them. user.ps1 checks the same list.
+    [ValidatePattern('^((remaps|pointer|window-behavior|panels)(,|$))*$')][string]$Groups = '',
+    [ValidatePattern('^((remaps|pointer|window-behavior|panels)(,|$))*$')][string]$KeepGroups = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,6 +22,10 @@ function Invoke-UserSetup {
     $argsList = "-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ""$PSScriptRoot\user.ps1"" -Mode $Mode -Modifier $Modifier -Font ""$Font"""
     foreach ($option in 'KeepSnap','KeepAnimations','KeepWallpaper','DeleteSettings') {
         if (Get-Variable -Name $option -ValueOnly) { $argsList += " -$option" }
+    }
+    foreach ($option in 'Groups','KeepGroups') {
+        $value = Get-Variable -Name $option -ValueOnly
+        if ($value) { $argsList += " -$option $value" }
     }
     $action = New-ScheduledTaskAction -Execute "$PSHOME\powershell.exe" -Argument $argsList
     $principal = New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Limited

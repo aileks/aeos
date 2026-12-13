@@ -9,6 +9,7 @@ dependencies = [
  "aeos-agent-core",
  "clap",
  "interprocess",
+ "serde",
  "serde_json",
  "widestring",
  "windows",

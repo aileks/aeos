@@ -2,7 +2,9 @@ param(
     [Parameter(Mandatory)][ValidateSet('Install','Upgrade','Remove')][string]$Mode,
     [ValidateSet('Win','Alt','CtrlAlt')][string]$Modifier = 'Win',
     [ValidatePattern('^[^"\\\x00-\x1f]{1,100}$')][string]$Font = 'Iosevka NF',
-    [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepWallpaper, [switch]$DeleteSettings
+    [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepWallpaper, [switch]$DeleteSettings,
+    [ValidatePattern('^((remaps|pointer|window-behavior|panels)(,|$))*$')][string]$Groups = '',
+    [ValidatePattern('^((remaps|pointer|window-behavior|panels)(,|$))*$')][string]$KeepGroups = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -28,9 +30,16 @@ function Save-Receipt {
     [IO.File]::WriteAllText($receipt, ($state | ConvertTo-Json), $utf8)
 }
 
-function Invoke-Agent([string]$Verb, [string]$Change) {
-    & "$PSScriptRoot\aeosctl.exe" $Verb $Change --json | Out-Null
-    if ($LASTEXITCODE) { throw "Could not $Verb $Change. Check aeosctl status." }
+# The optional groups the agent knows, in the order the installer lists them.
+$optionalGroups = 'remaps','pointer','window-behavior','panels'
+
+function Invoke-Agent {
+    & "$PSScriptRoot\aeosctl.exe" @args --json | Out-Null
+    if ($LASTEXITCODE) { throw "Could not $($args -join ' '). Check aeosctl status." }
+}
+
+function Split-Groups([string]$List) {
+    @($List -split ',' | Where-Object { $_ })
 }
 
 # keys.unavailable is obsolete since the agent's keyboard hook took over the bindings.
@@ -160,6 +169,10 @@ function Remove-Shell {
     if (!$KeepWallpaper) { Invoke-Agent revert wallpaper }
     if (!$KeepAnimations) { Invoke-Agent revert animations }
     Invoke-Agent revert shortcuts
+    $kept = Split-Groups $KeepGroups
+    foreach ($group in $optionalGroups) {
+        if ($group -notin $kept) { Invoke-Agent revert --group $group }
+    }
     $installed = Get-Receipt
     if (!$installed) { return }
     if ($installed.startup) {
@@ -208,6 +221,8 @@ try {
         'Upgrade' { Update-Shell }
         'Remove' { Remove-Shell }
     }
+    # Unchecked groups stay as they are, so an upgrade keeps what Settings turned on or off.
+    foreach ($group in Split-Groups $Groups) { Invoke-Agent apply --group $group }
 } catch {
     Set-Content -LiteralPath "$folder\setup.log" -Value $_.Exception.Message
     exit 1

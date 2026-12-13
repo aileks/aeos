@@ -12,6 +12,8 @@ The agent owns workspaces and tiling, so Aeos no longer depends on Windows' virt
 - Each monitor has its own fixed set of workspaces, 1 to 9, matching Mod+1-9. Empty workspaces hide in the bar.
 - **Layouts:** BSP, main and stack, monocle, and columns. Each workspace keeps its own layout.
 - **App rules:** an app opens on its assigned workspace. The existing float and ignore rules carry over.
+- **Floating windows stay above tiled ones.** The agent knows every floating window, including ones floated by a rule or a title-bar drag, and replaces phase 4's partial fix.
+- **Admin windows are tiled too.** The agent runs elevated, so it can move, resize, and close elevated windows, which waku can't.
 - The bar's workspaces widget reads the agent instead of `S.Workspaces`. Windows' virtual desktops are no longer used.
 - Monitors being added and removed, sleep and resume, and session lock and unlock are handled (`WM_DISPLAYCHANGE`, `WM_DEVICECHANGE`, `WM_POWERBROADCAST`, `WTS_SESSION_LOCK`).
 

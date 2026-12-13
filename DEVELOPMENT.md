@@ -4,7 +4,7 @@ Where Aeos stands: what is built, what has been checked on Windows, and what sti
 
 ## Status
 
-Development build. Phases 0 through 3.5 are built, along with the agent and its keyboard hook. Phases 4 through 9 lead to 1.0. Aeos targets the waku release in [`WAKU_VERSION`](WAKU_VERSION).
+Development build. Phases 0 through 4 are built, along with the agent and its keyboard and mouse hooks. Phases 5 through 9 lead to 1.0. Aeos targets the waku release in [`WAKU_VERSION`](WAKU_VERSION).
 
 ## Phases
 
@@ -15,7 +15,7 @@ Development build. Phases 0 through 3.5 are built, along with the agent and its 
 | [Phase 2: Polish](docs/phase-2.md) | Built |
 | [Phase 3: Extras](docs/phase-3.md) | Built |
 | [Phase 3.5: Shell Polish](docs/phase-3.5.md) | Built |
-| [Phase 4: Keys, Mouse, and Windows Panels](docs/phase-4.md) | Planned |
+| [Phase 4: Keys, Mouse, and Windows Panels](docs/phase-4.md) | Built, except hiding Windows' volume flyout |
 | [Phase 5: Debloat and Privacy](docs/phase-5.md) | Planned |
 | [Phase 6: Theme Sync, Focus Border, and Wallpapers](docs/phase-6.md) | Planned. Dustveil's wallpaper is in the repo. |
 | [Phase 7: Sign-In](docs/phase-7.md) | Planned |
@@ -23,10 +23,12 @@ Development build. Phases 0 through 3.5 are built, along with the agent and its 
 | [Phase 9: Hardening](docs/phase-9.md) | Planned. Ends with 1.0. |
 | [After 1.0](docs/os-changes.md#after-10) | Injection, shell mode, and research items |
 
-The agent's parts are in [docs/os-changes.md](docs/os-changes.md): [agent foundations](docs/os-changes.md#agent-foundations), built with phase 1, and the [keyboard hook](docs/os-changes.md#keyboard-hook), built with phase 2.
+The agent's parts are in [docs/os-changes.md](docs/os-changes.md): [agent foundations](docs/os-changes.md#agent-foundations), built with phase 1, the [keyboard hook](docs/os-changes.md#keyboard-hook), built with phase 2, and the mouse hook and optional groups, built with [phase 4](docs/phase-4.md).
 
 ## Verified
 
+- Phase 4 installed on Windows 11 x64 as an upgrade, with all four groups picked in the installer. `aeosctl revert-all` and the recovery hotkey worked. The tiler bindings, Caps Lock, the Copilot key, Mod+drag, Win+A, Win+N, Win+X, Win+Tab, Alt+Tab with Shift+Tab and Esc, the full right-click menu, focus follows the mouse, and the pointer and Sticky Keys and Filter Keys changes worked. Over an admin window, focus keys worked; see Known Issues.
+- Phase 4 on Windows 11 x64 (build 26300) with waku 0.13.4, in isolated trials. `wakuc` opened the power-user menu and Settings > Windows. The Alt+Tab switcher opened with live thumbnails, icons, and titles of 4 windows, stepped, and closed on cancel. The Win+Tab overview opened with live thumbnails, took keyboard focus, accepted arrow keys, and closed on Esc. Dragging a window from another workspace moved it without Windows' workspace slide. The agent read every new setting through its pipe. `aeosctl` rejected a change name together with `--group`, and unknown groups.
 - The new bar defaults in an isolated trial on Windows 11 x64: media right of the workspaces and cut at 180 px, the window title in the center, and no running apps. The weather widget stayed hidden without a location, showed the temperature with one, and `toggle home` opened Central Command on Home.
 - Phase 3.5 on Windows 11 x64 with waku 0.13.4. An isolated trial scrolled through 20 sample notifications, showed the empty state, and opened the popup with the bell hidden. The agent's `wakuc` command toggled the popup. Qt clicks on sample messages separated dismiss from open.
 - Popup and page transitions ran with motion on and opened immediately with it off. Changing formats during a task edit preserved February 29, 2028, at 14:30. Format and motion preferences survived a reload. Qt tests cover US, UK, Canadian French, Taiwanese Chinese, and Egyptian Arabic formats.
@@ -39,6 +41,9 @@ The agent's parts are in [docs/os-changes.md](docs/os-changes.md): [agent founda
 
 ## Known Issues
 
+- Only windows that Aeos floats, through Mod+drag and Mod+Shift+Space, stay above tiled windows. Windows that waku floats on its own, through float rules or a title-bar drag, can still end up behind tiled windows. Phase 8 covers them.
+- In admin windows, focus keys work, but keys that change the window itself (close, move, float, and resize) don't. waku runs without admin rights, and Windows stops it from moving or closing an elevated window. Phase 8 moves this to the agent.
+- Hiding Windows' volume and brightness flyout is not built. No flyout window was found on build 26300.
 - Reinstalling or upgrading overwrites your settings in `%LOCALAPPDATA%\aeos\settings.json`. It should keep them. Deferred.
 
 ## Needs Testing
@@ -47,9 +52,13 @@ The agent's parts are in [docs/os-changes.md](docs/os-changes.md): [agent founda
 - Mod+Shift+N with the installed agent, multiple bars, and opening, dismissing, and clearing real Windows notifications.
 - Real keyboard and clipboard use, timer audio, sleep and resume, multiple monitors, and display scaling.
 - A new installation, including the font page.
-- Every key binding, including over an admin window.
-- A lone Win tap, Ctrl+Esc, and the recovery hotkey.
+- A lone Win tap and Ctrl+Esc.
 - The crash guard.
 - The popups on the installed shell: quick settings, the clock popup, the tray chevron, the OSD, and the launcher's actions and run commands.
 - An installation on ARM64.
+- Phase 4 with the installed agent: each optional change turned off again, the groups in Settings, and the uninstall questions.
+- With Alt or Ctrl+Alt as the modifier, Win+A, Win+N, Win+X, and Win+Tab stay with Windows.
+- Mod+right-drag on a tiled window: it should resize inside the layout without floating, and whether the pointer jumps to the corner when the resize starts.
+- Windows floated with Mod+drag or Mod+Shift+Space staying above tiled windows that take the focus.
+- Alt+Tab to a window on another workspace.
 - Full-day use.

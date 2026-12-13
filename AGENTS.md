@@ -46,7 +46,7 @@ modules/Aeos/Bar/          bar widgets
 modules/Aeos/Settings/     settings, widget selection, and date and time formats
 modules/Aeos/Services/     tasks, notes, timer, weather, wallpaper, and local storage
 modules/Aeos/Ui/           shared controls, the month grid, and transitions
-modules/Aeos/Overlays/     launcher, power menu, notification center, toasts, and Central Command
+modules/Aeos/Overlays/     launcher, power menus, notification center, toasts, Central Command, window switcher, and workspace overview
 defaults.json              shipped settings
 wallpapers/<family>/       wallpapers that ship with Aeos (Dustveil's lives here; the rest are downloaded at build time)
 tools/dev.sh               development tasks: trial run, checks, installer build

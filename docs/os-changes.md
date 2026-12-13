@@ -116,7 +116,7 @@ Built with [phase 1](phase-1.md#installer).
 
 ## Keyboard Hook
 
-Built alongside [phase 2](phase-2.md). The agent installs a low-level keyboard hook ([LowLevelKeyboardProc](https://learn.microsoft.com/en-us/windows/win32/winmsg/lowlevelkeyboardproc)), which `wakukeys` doesn't have ([keymap: open points](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/keymap/design.md#open-points)). Remaps, the mouse hook, and Windows' own panels come in [phase 4](phase-4.md).
+Built alongside [phase 2](phase-2.md). The agent installs a low-level keyboard hook ([LowLevelKeyboardProc](https://learn.microsoft.com/en-us/windows/win32/winmsg/lowlevelkeyboardproc)), which `wakukeys` doesn't have ([keymap: open points](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/keymap/design.md#open-points)). [Phase 4](phase-4.md) added remaps, a `WH_MOUSE_LL` hook on the same thread for Super+drag, and Aeos panels on Windows' keys. Each is an optional change recorded in the journal. The hook thread also watches focus changes (`SetWinEventHook`), so windows Aeos floats stay above tiled ones.
 
 **Scope**
 
@@ -154,7 +154,6 @@ Built alongside [phase 2](phase-2.md). The agent installs a low-level keyboard h
 
 Each phase below has its own doc with scope, APIs, and decisions.
 
-- [Phase 4: Keys, Mouse, and Windows Panels](phase-4.md): remaps, the mouse hook, pointer settings, window behavior, and Aeos panels on Windows' keys.
 - [Phase 5: Debloat and Privacy](phase-5.md): AI, ads, web and cloud features, and tracking.
 - [Phase 6: Theme Sync, Focus Border, and Wallpapers](phase-6.md): Windows' mode, accent, wallpaper, and lock screen follow the theme.
 - [Phase 7: Sign-In](phase-7.md): skip the lock screen, automatic sign-in, and a themed sign-in screen.

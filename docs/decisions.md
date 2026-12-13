@@ -69,6 +69,8 @@ Reason: splitting by readiness means aeos becomes usable as early as possible. P
 - **Recovery hotkey:** Win+Ctrl+Alt+Backspace. Reason: hard to press by accident, and Windows doesn't use it.
 - **The default bindings are listed in [KEYS.md](KEYS.md)**, updated with every change to a binding.
 - Modifier+Shift+N opens notifications, Modifier+Shift+E opens power and Modifier+Shift+R reloads the shell. Leave unavailable keys unbound.
+- **Tiler bindings** (phase 4): Mod+Shift+Space float, Mod+Space cycle layout, Mod+Minus and Mod+Equals for the main area, Mod+] and Mod+[ for next and previous focus. Aeos takes Win+Space, Win+Minus and Win+Plus. Reason: i3-style keys; Win+N and Win+P stay free for the notification popup and projection.
+- **No scratchpad** until the agent's tiler in phase 8. Reason: waku's tiler has none.
 
 ## Notifications
 
@@ -119,10 +121,11 @@ Shared rules and the agent are in [os-changes.md](os-changes.md). Each change is
 - **No duplicate system panels.** Startup apps, Windows Update, power and default apps get buttons that open Windows Settings.
 - **Safety nets:** revert all, a System Restore point before the first machine-wide change in a session, a crash guard that turns off the UI replacements after repeated failed starts, and a recovery hotkey.
 - **Phase 4 changes are all opt-in**, in four groups: keyboard remaps, mouse and pointer, window behavior, and Aeos panels. Each group is one installer checkbox, with a toggle per change in Settings. Phase 5 uses the same model.
-- **Aeos panels:** Win+A, Win+N, Win+S, Win+X, Alt+Tab and Win+Tab open aeos's own panels; Windows' volume and brightness flyout is hidden; the classic context menu is on. File Explorer stays the file manager.
+- **Aeos panels:** Alt+Tab opens aeos's window switcher. With Win as the keys modifier, Win+A, Win+N, Win+X and Win+Tab open aeos's own panels; with Alt or Ctrl+Alt, Windows keeps those keys. The launcher stays on Mod+D, so Win+S stays with Windows; the classic context menu is on. Hiding Windows' volume and brightness flyout stays planned: no flyout window was found on build 26300, so it waits for a way to find it. File Explorer stays the file manager.
 - **Win+X** holds Windows' admin tools, Aeos tools (reload, agent status, revert all, Settings), and Windows Settings shortcuts. Power actions stay in the power menu.
-- **Alt+Tab** lists windows most recently used first, across all workspaces. **Win+Tab** shows a grid of every workspace with live thumbnails.
-- **Caps Lock** becomes Escape or Ctrl. **Super+drag** on a tiled window floats it.
+- **Alt+Tab** lists windows most recently used first, across all workspaces, as live thumbnails. Hold Alt to cycle, release to switch. **Win+Tab** shows a grid of every workspace with live thumbnails, and dragging a thumbnail to another workspace moves the window.
+- **Caps Lock** becomes Escape or Ctrl; the installer picks Escape. **Super+drag** uses the keys modifier. A move floats a tiled window, and a resize keeps it tiled. **Windows Aeos floats stay on top** of other windows: the agent raises them when another window takes the focus. **Focus follows the mouse** without raising.
+- **Hook-only changes** (remaps, Super+drag, panel keys) are journal entries. Reason: the elevated agent keeps reading only the modifier from the untrusted settings file.
 - **App removal** (phase 5) is for the current user only. Reverting reinstalls the app through the agent. OneDrive is one setting: stop it starting, or uninstall it.
 - **Theme sync:** Windows' dark/light mode, accent color, wallpaper and lock screen follow the aeos theme; transparency off. The lock screen uses the desktop image. Square corners, themed title bars and hidden title bars wait for injection, unless phase 6 finds DWM settings that work on other apps' windows.
 - **Focus border:** `DWMWA_BORDER_COLOR` in the theme's `accent` on the focused window and its `border` role on the others. Reason: Windows draws it, so no extra windows have to track every move.

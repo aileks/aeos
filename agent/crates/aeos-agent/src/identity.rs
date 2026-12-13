@@ -45,6 +45,22 @@ pub fn check_client(pid: u32) -> Result<()> {
     Ok(())
 }
 
+/// The full path of a process's executable.
+pub fn image_path(pid: u32) -> Result<String> {
+    let process = Owned(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)? });
+    let mut buffer = [0u16; 1024];
+    let mut length = buffer.len() as u32;
+    unsafe {
+        QueryFullProcessImageNameW(
+            process.0,
+            PROCESS_NAME_WIN32,
+            PWSTR(buffer.as_mut_ptr()),
+            &mut length,
+        )?;
+    }
+    Ok(String::from_utf16_lossy(&buffer[..length as usize]))
+}
+
 fn account(process: HANDLE) -> Result<String> {
     unsafe {
         let mut token = HANDLE::default();

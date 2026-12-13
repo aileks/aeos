@@ -39,12 +39,31 @@ ShellRoot {
         function toggle(name: string): void {
             Surfaces.toggle(name);
         }
+        // The agent's keyboard hook drives Alt+Tab: next, previous, commit, or cancel.
+        function switcher(step: string): void {
+            switcherWindow.step(step);
+        }
+        // Super+drag focuses the window first, because waku floats only the focused window.
+        function focusWindow(hwnd: string): void {
+            const handle = Number(hwnd);
+            if (Number.isInteger(handle) && handle > 0)
+                S.WindowControl.activate(handle);
+        }
     }
     AppLauncher {
         id: launcher
     }
     PowerMenu {
         id: power
+    }
+    PowerUserMenu {
+        id: powerUser
+    }
+    WindowSwitcher {
+        id: switcherWindow
+    }
+    WorkspaceOverview {
+        id: overview
     }
     ToastWindow {
         id: toasts
@@ -64,7 +83,13 @@ ShellRoot {
                 settings.openPage(name);
                 return;
             }
-            for (const surface of [launcher, power]) {
+            // Settings > Windows shows the agent's state and every Windows change.
+            if (name === "windows") {
+                settings.page = "windows";
+                settings.openPage(settings.name);
+                return;
+            }
+            for (const surface of [launcher, power, powerUser, overview]) {
                 if (surface.name === name)
                     surface.toggle();
                 else
@@ -83,6 +108,8 @@ ShellRoot {
         background: Colors.bar
         content: ConfiguredBar {
             id: panelBar
+            // Keys open bar popups on the primary bar, or the first one.
+            preferred: QsWindow.window?.screen === (bars.model.find(screen => screen.primary) ?? bars.model[0])
             onBellClicked: notifications.toggle()
             Item {
                 id: endAnchor
@@ -100,8 +127,7 @@ ShellRoot {
                         notifications.close();
                         return;
                     }
-                    const preferred = bars.model.find(screen => screen.primary) ?? bars.model[0];
-                    if (panelBar.QsWindow.window?.screen === preferred)
+                    if (panelBar.preferred)
                         notifications.toggle();
                     else
                         notifications.close();

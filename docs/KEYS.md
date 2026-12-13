@@ -19,12 +19,35 @@ The default key bindings. Mod is the keys modifier (<kbd>Win</kbd> by default). 
 | Mod+Shift+1-9 | move the focused window to workspace 1-9 |
 | Mod+H/J/K/L, Mod+arrows | focus the window to the left, below, above or to the right |
 | Mod+Shift+H/J/K/L, Mod+Shift+arrows | move the focused window left, down, up or right |
+| Mod+Shift+Space | float or tile the focused window |
+| Mod+Space | switch to the next layout |
+| Mod+Minus, Mod+Equals | shrink or grow the main area |
+| Mod+], Mod+[ | focus the next or previous tiled window |
 
 ## Windows Keys
 
 - Win+L stays with Windows and locks the PC. With Win as the modifier, use Mod+Right to focus right.
+- With Win as the modifier, Aeos takes Win+Space (input language switch), Win+Minus and Win+Plus (Magnifier). Alt+Shift or Ctrl+Shift still switch input languages if they are turned on in Windows.
 - Ctrl+Esc opens Start. With Win as the modifier, tapping Win alone does nothing.
 - Win+Ctrl+Alt+Backspace turns Aeos's keys off and shows the Windows taskbar, until you sign in again.
+
+## Optional Keys
+
+These work only while their change is on in Settings > Windows, or after picking their group in the installer. Win+A, Win+N, Win+X, and Win+Tab work only with Win as the modifier. With Alt or Ctrl+Alt, Windows keeps them.
+
+| Keys | Action | Group |
+| --- | --- | --- |
+| Caps Lock | sends Escape, or acts as Ctrl | Keyboard remaps |
+| Copilot key | open the launcher | Keyboard remaps |
+| Mod+left-drag | move the window under the pointer (floats a tiled window, which then stays above tiled windows) | Window behavior |
+| Mod+right-drag | resize the window from the corner nearest the pointer (a tiled window stays tiled) | Window behavior |
+| Win+A | toggle quick settings | Aeos panels |
+| Win+N | toggle the notification popup | Aeos panels |
+| Win+X | toggle the power-user menu | Aeos panels |
+| Alt+Tab | open the window switcher, or move to the next window; release Alt to switch | Aeos panels |
+| Alt+Shift+Tab | open the window switcher, or move to the previous window | Aeos panels |
+| Esc (switcher open) | close the window switcher without switching | Aeos panels |
+| Win+Tab | toggle the workspace overview: click or Enter picks a window or workspace, and dragging a window onto a workspace moves it there | Aeos panels |
 
 ## How Keys Are Handled
 

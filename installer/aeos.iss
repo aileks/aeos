@@ -17,6 +17,15 @@ Compression=lzma2
 SolidCompression=yes
 UninstallDisplayName=Aeos
 CloseApplications=no
+; Optional groups start unchecked on every run, so an upgrade never turns a group back on.
+UsePreviousTasks=no
+
+; Each task name maps to an agent group in SelectedGroups. setup.ps1 and user.ps1 list the same groups.
+[Tasks]
+Name: "remaps"; Description: "Keyboard remaps: Caps Lock becomes Escape (Ctrl is a choice in Settings), and the Copilot key opens the launcher"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
+Name: "pointer"; Description: "Mouse and pointer: focus follows the mouse, no mouse acceleration, no Sticky Keys or Filter Keys prompts"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
+Name: "windowbehavior"; Description: "Window behavior: drag with the modifier key to move or resize windows, no Aero Shake, no arranging at screen edges, Alt+Tab without Edge tabs"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
+Name: "panels"; Description: "Aeos panels: Alt+Tab, and with Win as the modifier Win+A, Win+N, Win+X, and Win+Tab, open Aeos's own panels, and Windows 11 shows the full right-click menu"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
 
 [InstallDelete]
 ; Files removed from the shell must not survive an upgrade.
@@ -129,12 +138,27 @@ begin
     MsgBox('Aeos setup could not finish. Check the setup log in the Aeos installation folder. Resolve the error before retrying.', mbError, MB_OK);
 end;
 
+function SelectedGroups(): String;
+begin
+  Result := '';
+  if WizardIsTaskSelected('remaps') then
+    Result := Result + ',remaps';
+  if WizardIsTaskSelected('pointer') then
+    Result := Result + ',pointer';
+  if WizardIsTaskSelected('windowbehavior') then
+    Result := Result + ',window-behavior';
+  if WizardIsTaskSelected('panels') then
+    Result := Result + ',panels';
+  if Result <> '' then
+    Result := ' -Groups ' + Copy(Result, 2, Length(Result));
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Key: String;
 begin
   if (CurStep = ssPostInstall) and Upgrade then begin
-    if not Configure('-Mode Upgrade') then
+    if not Configure('-Mode Upgrade' + SelectedGroups()) then
       RaiseException('The Aeos upgrade did not finish. Run the installer again, or use the uninstaller.');
   end else if CurStep = ssPostInstall then begin
     case Modifier.SelectedValueIndex of
@@ -142,7 +166,7 @@ begin
       2: Key := 'CtrlAlt';
       else Key := 'Win';
     end;
-    if not Configure('-Mode Install -Modifier ' + Key + ' -Font "' + FontList.Text + '"') then begin
+    if not Configure('-Mode Install -Modifier ' + Key + ' -Font "' + FontList.Text + '"' + SelectedGroups()) then begin
       if not Configure('-Mode Remove') then
         RaiseException('Recovery did not finish. Use the Aeos uninstaller to retry.');
       RaiseException('Aeos setup failed. Windows changes have been reverted.');
@@ -152,7 +176,7 @@ end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  Args: String;
+  Args, Keep: String;
 begin
   if CurUninstallStep <> usUninstall then exit;
   Args := '-Mode Remove';
@@ -162,6 +186,17 @@ begin
     Args := Args + ' -KeepAnimations';
   if MsgBox('Keep the current desktop wallpaper?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
     Args := Args + ' -KeepWallpaper';
+  Keep := '';
+  if MsgBox('Keep the keyboard remaps?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    Keep := Keep + ',remaps';
+  if MsgBox('Keep the mouse and pointer changes?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    Keep := Keep + ',pointer';
+  if MsgBox('Keep the window behavior changes?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    Keep := Keep + ',window-behavior';
+  if MsgBox('Keep the Aeos panels on Windows keys and the full right-click menu?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    Keep := Keep + ',panels';
+  if Keep <> '' then
+    Args := Args + ' -KeepGroups ' + Copy(Keep, 2, Length(Keep));
   if MsgBox('Delete your Aeos settings file?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
     Args := Args + ' -DeleteSettings';
   if not Configure(Args) then

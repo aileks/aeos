@@ -13,3 +13,8 @@ CalendarPage 1.0 CalendarPage.qml
 TimerPage 1.0 TimerPage.qml
 WeatherSettings 1.0 WeatherSettings.qml
 WallpaperPage 1.0 WallpaperPage.qml
+PowerUserMenu 1.0 PowerUserMenu.qml
+WindowSwitcher 1.0 WindowSwitcher.qml
+WindowList 1.0 WindowList.qml
+WindowTile 1.0 WindowTile.qml
+WorkspaceOverview 1.0 WorkspaceOverview.qml

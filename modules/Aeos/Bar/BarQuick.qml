@@ -3,13 +3,26 @@ import QtQuick
 import QtQuick.Controls.Basic
 import waku.services as S
 import Aeos.Theme
+import Aeos.Settings
 import Aeos.Ui
 
 Segment {
     id: root
     glyph: ""
     hint: "Quick settings"
+    property bool preferred: false
     onClicked: popup.toggle()
+
+    // Win+A opens quick settings on the preferred bar only.
+    Connections {
+        target: Surfaces
+        function onToggle(name: string): void {
+            if (name === "quick" && root.preferred)
+                popup.toggle();
+            else
+                popup.close();
+        }
+    }
 
     component Heading: Caption {
         color: Colors.textMuted

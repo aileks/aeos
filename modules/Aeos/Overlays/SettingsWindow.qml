@@ -9,6 +9,7 @@ import Aeos.Ui
 import "../Settings/settings.js" as Settings
 import "../Settings/formats.js" as Formats
 import "../Theme/themes.js" as Themes
+import "windowsTools.js" as WindowsTools
 
 FloatingWindow {
     id: root
@@ -719,15 +720,66 @@ FloatingWindow {
         Column {
             id: windows
             spacing: Tokens.pillSpacing
+            // Each label names what Aeos does, so "On" always means Aeos's change is in place.
             readonly property var labels: ({
-                    "snap-flyout": "Snap Layouts flyout",
-                    "snap-bar": "Snap bar",
-                    "snap-assist": "Snap Assist",
-                    "animations": "Window animations",
-                    "shortcuts": "Explorer Win shortcuts"
+                    "snap-flyout": "No Snap Layouts flyout",
+                    "snap-bar": "No Snap bar",
+                    "snap-assist": "No Snap Assist",
+                    "animations": "No window animations",
+                    "shortcuts": "No Explorer Win shortcuts",
+                    "focus-follows-mouse": "Focus follows the mouse",
+                    "mouse-acceleration": "No mouse acceleration",
+                    "sticky-keys-prompt": "No Sticky Keys prompt",
+                    "filter-keys-prompt": "No Filter Keys prompt",
+                    "aero-shake": "No Aero Shake",
+                    "edge-arrange": "No arranging at screen edges",
+                    "alt-tab-tabs": "Alt+Tab without Edge tabs",
+                    "super-drag": "Mod+drag moves and resizes windows",
+                    "quick-settings-key": "Win+A opens quick settings",
+                    "notifications-key": "Win+N opens notifications",
+                    "power-user-key": "Win+X opens the power-user menu",
+                    "switcher-key": "Alt+Tab opens the Aeos window switcher",
+                    "overview-key": "Win+Tab opens the Aeos workspace overview",
+                    "classic-menu": "Full right-click menu (after you sign in again)",
+                    "caps-escape": "Caps Lock",
+                    "copilot-key": "Copilot key opens the launcher"
                 })
+            // A null group holds the changes every installation makes.
+            readonly property var groups: [
+                {
+                    group: null,
+                    title: ""
+                },
+                {
+                    group: "remaps",
+                    title: "Keyboard Remaps"
+                },
+                {
+                    group: "pointer",
+                    title: "Mouse and Pointer"
+                },
+                {
+                    group: "window-behavior",
+                    title: "Window Behavior"
+                },
+                {
+                    group: "panels",
+                    title: "Aeos Panels"
+                }
+            ]
             property var changes: []
+            // Aeos takes Windows' own Win keys only with Win as the keys modifier.
+            readonly property bool winModifier: Preferences.current?.keys.modifier === "win"
             property string failure: ""
+            // Caps Lock is two exclusive changes in the agent, shown here as one choice.
+            readonly property string capsChoice: changes.some(c => c.change === "caps-ctrl" && c.applied) ? "ctrl" : changes.some(c => c.change === "caps-escape" && c.applied) ? "escape" : "off"
+
+            function setCaps(choice: string): void {
+                if (choice === "off")
+                    run(["revert", capsChoice === "ctrl" ? "caps-ctrl" : "caps-escape"]);
+                else
+                    run(["apply", choice === "ctrl" ? "caps-ctrl" : "caps-escape"]);
+            }
 
             function run(args: var): void {
                 if (agent.running)
@@ -782,29 +834,92 @@ FloatingWindow {
                 wrapMode: Text.Wrap
             }
             Repeater {
-                model: windows.changes
-                delegate: Row {
-                    id: changeRow
+                model: windows.groups
+                delegate: Column {
+                    id: section
                     required property var modelData
+                    readonly property var members: windows.changes.filter(change => change.group === section.modelData.group && change.change !== "caps-ctrl" && (!change.windowsKey || windows.winModifier))
+                    readonly property bool allOn: members.every(change => change.change === "caps-escape" ? windows.capsChoice !== "off" : change.applied)
+                    visible: members.length > 0
                     spacing: Tokens.pillSpacing
-                    height: Tokens.rowHeight
-                    Caption {
-                        width: Tokens.popupWidth * 2 / 3
-                        height: parent.height
-                        text: windows.labels[changeRow.modelData.change] ?? changeRow.modelData.change
+
+                    Row {
+                        visible: section.modelData.group !== null
+                        spacing: Tokens.pillSpacing
+                        height: Tokens.rowHeight
+                        Caption {
+                            width: Tokens.popupWidth
+                            height: parent.height
+                            text: section.modelData.title
+                            font.bold: true
+                        }
+                        Segment {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: section.allOn ? "Turn all off" : "Turn all on"
+                            enabled: Preferences.installed && !agent.running
+                            onClicked: windows.run([section.allOn ? "revert" : "apply", "--group", section.modelData.group])
+                        }
                     }
-                    Caption {
-                        width: Tokens.popupWidth / 3
-                        height: parent.height
-                        // Every change in the catalog turns a Windows setting off.
-                        text: changeRow.modelData.applied ? "Disabled" : "Enabled"
-                        color: Colors.textMuted
-                    }
-                    Segment {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: changeRow.modelData.applied ? "Enable" : "Disable"
-                        enabled: Preferences.installed && !agent.running
-                        onClicked: windows.run([changeRow.modelData.recorded ? "revert" : "apply", changeRow.modelData.change])
+                    Repeater {
+                        model: section.members
+                        delegate: Row {
+                            id: changeRow
+                            required property var modelData
+                            // Windows can already match Aeos's value without a recorded change. Aeos
+                            // only reverts what it recorded, so that row has nothing to turn off.
+                            readonly property bool fromWindows: modelData.applied && !modelData.recorded
+                            readonly property bool isCaps: modelData.change === "caps-escape"
+                            spacing: Tokens.pillSpacing
+                            height: Tokens.rowHeight
+                            Caption {
+                                width: Tokens.popupWidth * 2 / 3
+                                height: parent.height
+                                text: windows.labels[changeRow.modelData.change] ?? changeRow.modelData.change
+                            }
+                            Row {
+                                visible: changeRow.isCaps
+                                spacing: Tokens.pillSpacing
+                                anchors.verticalCenter: parent.verticalCenter
+                                Repeater {
+                                    model: [
+                                        {
+                                            value: "off",
+                                            label: "Off"
+                                        },
+                                        {
+                                            value: "escape",
+                                            label: "Escape"
+                                        },
+                                        {
+                                            value: "ctrl",
+                                            label: "Ctrl"
+                                        }
+                                    ]
+                                    delegate: Choice {
+                                        required property var modelData
+                                        value: modelData.value
+                                        chosen: windows.capsChoice
+                                        text: modelData.label
+                                        enabled: Preferences.installed && !agent.running
+                                        onChosenClicked: choice => windows.setCaps(choice)
+                                    }
+                                }
+                            }
+                            Caption {
+                                visible: !changeRow.isCaps
+                                width: Tokens.popupWidth / 3
+                                height: parent.height
+                                text: changeRow.fromWindows ? "Set in Windows" : changeRow.modelData.applied ? "On" : "Off"
+                                color: Colors.textMuted
+                            }
+                            Segment {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: !changeRow.fromWindows && !changeRow.isCaps
+                                text: changeRow.modelData.applied ? "Turn off" : "Turn on"
+                                enabled: Preferences.installed && !agent.running
+                                onClicked: windows.run([changeRow.modelData.recorded ? "revert" : "apply", changeRow.modelData.change])
+                            }
+                        }
                     }
                 }
             }
@@ -821,28 +936,11 @@ FloatingWindow {
                 width: parent.width
                 spacing: Tokens.pillSpacing
                 Repeater {
-                    model: [
-                        {
-                            label: "Startup apps",
-                            uri: "ms-settings:startupapps"
-                        },
-                        {
-                            label: "Windows Update",
-                            uri: "ms-settings:windowsupdate"
-                        },
-                        {
-                            label: "Power",
-                            uri: "ms-settings:powersleep"
-                        },
-                        {
-                            label: "Default apps",
-                            uri: "ms-settings:defaultapps"
-                        }
-                    ]
+                    model: WindowsTools.settingsPages
                     delegate: Segment {
                         required property var modelData
                         text: modelData.label
-                        onClicked: S.Shell.open(modelData.uri)
+                        onClicked: S.Shell.open(modelData.target)
                     }
                 }
             }

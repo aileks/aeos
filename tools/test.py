@@ -22,6 +22,8 @@ import "modules/Aeos/Settings/formats.js" as Formats
 import "modules/Aeos/Theme/themes.js" as Themes
 import "modules/Aeos/Bar/calendar.js" as Calendar
 import "modules/Aeos/Overlays/launcher.js" as Launcher
+import "modules/Aeos/Overlays/switcher.js" as Switcher
+import "modules/Aeos/Overlays/overview.js" as Overview
 
 QtObject {
     function sample(locale: string, dateFormat: string, timeFormat: string): string {
@@ -84,6 +86,23 @@ QtObject {
     }
     function entryNames(apps: var, query: string): string {
         return Launcher.entries(apps.map(name => ({ name: name })), query).map(entry => entry.name).join(",");
+    }
+    function switcherOrder(history: var, windows: var): string {
+        return Switcher.order(history, windows.map(hwnd => ({ hwnd: hwnd }))).map(window => window.hwnd).join(",");
+    }
+    function remember(history: var, hwnd: double): string {
+        return Switcher.remember(history, hwnd).join(",");
+    }
+    function switcherStep(index: int, count: int, delta: int): int {
+        return Switcher.step(index, count, delta);
+    }
+    function overviewEntries(desktops: var, windows: var): string {
+        return Overview.entries(desktops.map(list => ({ windows: list })), windows.map(hwnd => ({ hwnd: hwnd })))
+            .map(entry => entry.desktop + ":" + (entry.window?.hwnd ?? "-")).join(",");
+    }
+    function desktopStep(desktops: var, index: int, delta: int): int {
+        const listed = Overview.entries(desktops.map(list => ({ windows: list })), [{ hwnd: 1 }, { hwnd: 2 }, { hwnd: 3 }]);
+        return Overview.desktopStep(listed, index, delta, desktops.length);
     }
 }
 """, QUrl.fromLocalFile(str(ROOT / "Test.qml")))
@@ -259,6 +278,30 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(logic.entryNames(["Admin tools"], "aeos"), "Aeos settings,Admin tools")
         self.assertEqual(logic.entryNames([], "menu"), "Power menu")
         self.assertEqual(logic.entryNames([], "central command"), "Central Command")
+
+
+class SwitcherTests(unittest.TestCase):
+    def test_recent_windows_come_first(self):
+        self.assertEqual(logic.remember([3, 1, 2], 2), "2,3,1")
+        self.assertEqual(logic.remember([], 5), "5")
+        self.assertEqual(logic.switcherOrder([2, 9, 1], [1, 3, 2, 4]), "2,1,3,4")
+
+    def test_selection_wraps(self):
+        self.assertEqual(logic.switcherStep(0, 3, -1), 2)
+        self.assertEqual(logic.switcherStep(2, 3, 1), 0)
+        self.assertEqual(logic.switcherStep(0, 0, 1), -1)
+
+
+class OverviewTests(unittest.TestCase):
+    def test_empty_workspaces_get_an_entry(self):
+        self.assertEqual(logic.overviewEntries([[2, 9], [], [1]], [1, 2, 3]), "0:2,1:-,2:1")
+
+    def test_up_and_down_jump_to_a_workspace(self):
+        desktops = [[1, 2], [], [3]]
+        self.assertEqual(logic.desktopStep(desktops, 1, 1), 2)
+        self.assertEqual(logic.desktopStep(desktops, 3, 1), 0)
+        self.assertEqual(logic.desktopStep(desktops, 0, -1), 3)
+        self.assertEqual(logic.desktopStep(desktops, 9, 1), -1)
 
 
 if __name__ == "__main__":
