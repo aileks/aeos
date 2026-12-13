@@ -83,11 +83,11 @@ Each theme ships its main dark variant, plus its light variant where one exists.
 | `rose-pine`, `rose-pine-dawn` | Rosé Pine, Rosé Pine Dawn | [palette](https://rosepinetheme.com/palette/ingredients/) | iris |
 | `tokyo-night`, `tokyo-night-day` | Tokyo Night Night, Day | [tokyonight.nvim extras](https://github.com/folke/tokyonight.nvim/tree/main/extras/lua) | blue |
 | `gruvbox-dark`, `gruvbox-light` | Gruvbox Dark, Light (medium contrast) | [gruvbox.vim](https://github.com/morhetz/gruvbox/blob/master/colors/gruvbox.vim) | yellow |
-| `dracula`, `alucard` | Dracula, Alucard | [Dracula spec](https://draculatheme.com/spec) | purple |
+| `dracula` | Dracula | [Dracula spec](https://draculatheme.com/spec) | purple |
 
 How each theme's palette maps to the roles:
 
-- `bar`: the theme's secondary or status-line background where it has one (Catppuccin mantle, Tokyo Night bg_dark, Gruvbox hard/soft background, Dracula Background Dark). Otherwise its main background. Alucard uses its main background, because its darker backgrounds are almost the same as its selection color.
+- `bar`: the theme's secondary or status-line background where it has one (Catppuccin mantle, Tokyo Night bg_dark, Gruvbox hard/soft background, Dracula Background Dark). Otherwise its main background.
 - `surface`: the theme's popup or main background.
 - `hover` and `selection`: the next steps up the theme's highlight or surface scale, so both show on the bar and on a surface.
 - `border`: the theme's inactive-border or divider color.

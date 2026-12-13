@@ -175,23 +175,6 @@ var themes = {
             warning: "#ffb86c",
             success: "#50fa7b"
         }
-    },
-    "alucard": {
-        name: "Alucard",
-        colors: {
-            bar: "#fffbeb",
-            surface: "#efeddc",
-            hover: "#dedccf",
-            selection: "#cfcfde",
-            border: "#ceccc0",
-            text: "#1f1f1f",
-            textMuted: "#6c664b",
-            accent: "#644ac9",
-            textOnAccent: "#fffbeb",
-            error: "#cb3a2a",
-            warning: "#a34d14",
-            success: "#14710a"
-        }
     }
 };
 
