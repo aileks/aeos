@@ -10,7 +10,7 @@ Bring daily tools and settings together in a single movable window.
 
 ### Central Command
 
-Central Command replaces the standalone Settings window and floats by default. Mod+Shift+C, the button beside Launcher, and the Central Command launcher entry toggle the last page. A reload starts on Home. Mod+Comma, the quick settings cog, and the Settings launcher entry open Settings directly. A customized bar section keeps its existing order.
+Central Command replaces the standalone Settings window and floats by default. Mod+Shift+C, the button beside Launcher, and the Central Command launcher entry toggle the last page. A reload starts on Home. Mod+Comma and the Settings launcher entry open Settings directly. A customized bar section keeps its existing order.
 
 Home uses a centered grid with equal columns, matching heights in each row, and a full-width final card when the count is odd. A narrow window shows one column. The default order is Profile, Clock, Up next, Weather, Media, Audio and display, Resource usage, System, and Shortcuts.
 

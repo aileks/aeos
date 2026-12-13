@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import waku.services as S
-import Aeos.Settings
 import Aeos.Theme
 import Aeos.Ui
 
@@ -22,41 +21,26 @@ Segment {
         anchor.item: root
         onOpened: Levels.brightnessQuietUntil = Levels.quietUntil(true)
         onClosed: Levels.brightnessQuietUntil = Levels.quietUntil(false)
-        Item {
+        Flow {
             width: Tokens.popupWidth
-            height: toggles.height
-            Flow {
-                id: toggles
-                width: parent.width - cog.width - Tokens.pillSpacing
-                spacing: Tokens.pillSpacing
-                Segment {
-                    visible: S.ControlCenter.available
-                    text: "Do Not Disturb"
-                    selected: S.ControlCenter.dndActive
-                    onClicked: S.ControlCenter.toggleDnd()
-                }
-                Segment {
-                    visible: S.ControlCenter.available
-                    text: "Dark mode"
-                    selected: S.ControlCenter.darkMode
-                    onClicked: S.ControlCenter.toggleTheme()
-                }
-                Segment {
-                    text: "Keep awake"
-                    hint: "Keep the PC from sleeping or turning off the screen"
-                    selected: KeepAwake.enabled
-                    onClicked: KeepAwake.enabled = !KeepAwake.enabled
-                }
+            spacing: Tokens.pillSpacing
+            Segment {
+                visible: S.ControlCenter.available
+                text: "Do Not Disturb"
+                selected: S.ControlCenter.dndActive
+                onClicked: S.ControlCenter.toggleDnd()
             }
             Segment {
-                id: cog
-                anchors.right: parent.right
-                glyph: "\ue713"
-                hint: "Settings"
-                onClicked: {
-                    popup.toggle();
-                    Surfaces.toggle("settings");
-                }
+                visible: S.ControlCenter.available
+                text: "Dark mode"
+                selected: S.ControlCenter.darkMode
+                onClicked: S.ControlCenter.toggleTheme()
+            }
+            Segment {
+                text: "Keep awake"
+                hint: "Keep the PC from sleeping or turning off the screen"
+                selected: KeepAwake.enabled
+                onClicked: KeepAwake.enabled = !KeepAwake.enabled
             }
         }
         Heading {
