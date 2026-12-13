@@ -112,8 +112,10 @@ These apply to the [Windows track](docs/windows.md) and the agent.
 
 ## Git
 
-- Don't commit, push, amend, rebase or create branches unless asked.
+- Don't commit, push, amend, rebase or create branches unless asked. The branch for a new phase or stage is the one exception.
+- Start each new phase or stage on its own branch. Name it after the overall goal or feature, in lowercase kebab-case, with no mention of the phase, slice or stage (`settings-window`, not `phase-2`).
 - Commit messages: one line, lowercase, no prefix, short and descriptive.
+- Once Aeos has a feature-complete version, prefix every commit with its type (`feat`, `fix`, `docs`, and so on), for example `feat: add ability to drag and drop widgets`.
 - When asked to push, push to every configured remote (`git remote -v`).
 - Never commit secrets, tokens or personal data.
 - Aeos is GPL-3.0. Only copy or vendor code whose license is compatible with GPL-3.0, and keep its notices.
