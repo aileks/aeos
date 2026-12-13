@@ -57,6 +57,6 @@ Each image is listed by its URL at a pinned commit, with the SHA-256 the build s
 
 ## Decisions at Phase Start
 
-- Settled: the border uses `DWMWA_BORDER_COLOR`. Unfocused windows use the `border` role. Wallpaper sync is automatic. The lock screen uses the desktop image. Images are bundled at build time, one per theme. Each family has a dark and a light image, except Dracula, which has no light theme.
+- Settled: the border uses `DWMWA_BORDER_COLOR`. Unfocused windows use the `border` role. Wallpaper sync is automatic. The lock screen uses the desktop image. Images are bundled at build time, one per theme. Each family has a dark and a light image, except Dustveil and Dracula, which have no light theme.
 - Still to settle:
   - Whether `DWMWA_WINDOW_CORNER_PREFERENCE` and `DWMWA_CAPTION_COLOR` work on other apps' windows. If they do, square corners and themed title bars move here from [injection](os-changes.md#injection).
