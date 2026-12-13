@@ -1,4 +1,4 @@
-"""Run the settings and theme logic in Qt without starting waku."""
+"""Run the settings, theme, and calendar logic in Qt without starting waku."""
 
 import json
 import unittest
@@ -15,6 +15,7 @@ component.setData(b"""
 import QtQml
 import "modules/Aeos/Settings/settings.js" as Settings
 import "modules/Aeos/Theme/themes.js" as Themes
+import "modules/Aeos/Bar/calendar.js" as Calendar
 
 QtObject {
     function resolve(base: string, overrides: string): string {
@@ -35,6 +36,18 @@ QtObject {
     }
     function screens(current: var, choice: string): string {
         return Settings.toggleScreen(current, choice).join(",");
+    }
+    function isoWeek(year: int, month: int, day: int): int {
+        return Calendar.isoWeek(new Date(year, month, day));
+    }
+    function monthWeeks(year: int, month: int, firstDay: int): string {
+        return JSON.stringify(Calendar.monthWeeks(year, month, firstDay));
+    }
+    function dayProgress(year: int, month: int, day: int, hour: int, minute: int): real {
+        return Calendar.dayProgress(new Date(year, month, day, hour, minute));
+    }
+    function greeting(hour: int, name: string): string {
+        return Calendar.greeting(hour, name);
     }
 }
 """, QUrl.fromLocalFile(str(ROOT / "Test.qml")))
@@ -96,6 +109,36 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(logic.screens(["DISPLAY1"], "DISPLAY2"), "DISPLAY1,DISPLAY2")
         self.assertEqual(logic.screens(["DISPLAY1"], "DISPLAY1"), "all")
         self.assertEqual(logic.screens(["DISPLAY1"], "primary"), "primary")
+
+
+class CalendarTests(unittest.TestCase):
+    def test_iso_week_at_year_edges(self):
+        # 2026-01-01 is a Thursday, so it starts week 1; 2027-01-01 is a Friday in week 53.
+        cases = [((2026, 0, 1), 1), ((2025, 11, 29), 1), ((2026, 11, 31), 53), ((2027, 0, 3), 53),
+                 ((2027, 0, 4), 1), ((2026, 11, 12), 50)]
+        for (year, month, day), week in cases:
+            with self.subTest(date=(year, month, day)):
+                self.assertEqual(logic.isoWeek(year, month, day), week)
+
+    def test_month_grid_starts_on_the_first_day_of_the_week(self):
+        monday = json.loads(logic.monthWeeks(2026, 11, 1))
+        self.assertEqual(monday[0]["days"][0], {"year": 2026, "month": 10, "day": 30, "inMonth": False})
+        self.assertEqual(monday[0]["days"][1]["day"], 1)
+        self.assertEqual([row["week"] for row in monday], [49, 50, 51, 52, 53])
+        sunday = json.loads(logic.monthWeeks(2026, 11, 0))
+        self.assertEqual(sunday[0]["days"][0]["day"], 29)
+        self.assertEqual(sunday[0]["days"][2]["day"], 1)
+
+    def test_month_grid_has_only_the_rows_it_needs(self):
+        # February 2027 starts on a Monday; August 2026 starts on a Saturday and has 31 days.
+        self.assertEqual(len(json.loads(logic.monthWeeks(2027, 1, 1))), 4)
+        self.assertEqual(len(json.loads(logic.monthWeeks(2026, 7, 1))), 6)
+
+    def test_day_progress_and_greeting(self):
+        self.assertEqual(logic.dayProgress(2026, 11, 12, 0, 0), 0)
+        self.assertAlmostEqual(logic.dayProgress(2026, 11, 12, 18, 0), 0.75)
+        self.assertEqual(logic.greeting(9, "Kieran"), "Good morning, Kieran")
+        self.assertEqual(logic.greeting(23, ""), "Good evening")
 
 
 if __name__ == "__main__":

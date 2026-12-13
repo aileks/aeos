@@ -48,7 +48,7 @@ A small overlay that shows the level for 1.5 seconds when volume or brightness c
 
 ### Clock Popup
 
-A greeting with your name (`S.ControlCenter.userName`), a large time, an analog clock, the month view, the ISO week number and how much of the day has passed. Day notes come in phase 3. Reference: [Clock.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/clock/qml/Clock.qml), [Calendar.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/clock/qml/Calendar.qml).
+A greeting with your name (`S.ControlCenter.userName`), a large time, an analog clock, the month view, the ISO week number and how much of the day has passed. Day notes come in phase 3. The month view starts on the locale's first day of the week, shows only the rows the month needs, and labels each row with its ISO week. Arrows change the month, and the month name returns to the current one. The date math is in `modules/Aeos/Bar/calendar.js`, tested by `tools/test.py`. Reference: [Clock.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/clock/qml/Clock.qml), [Calendar.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/clock/qml/Calendar.qml).
 
 ### Bar Extras
 
