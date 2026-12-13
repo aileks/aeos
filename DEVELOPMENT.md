@@ -41,6 +41,10 @@ Development build. Phases 0 through 3.5 are written, along with the agent and it
 - The installers have compiled for x64 and ARM64.
 - An upgrade from the first version has run on x64. It kept the settings and Windows changes, removed `keys.conf` and `wakukeys`, and started the agent's keyboard hook.
 
+## Known Issues
+
+- Reinstalling or upgrading overwrites your settings in `%LOCALAPPDATA%\aeos\settings.json`. It should keep them. Deferred.
+
 ## Needs Testing
 
 - Live revert-all, the Phase 3.5 upgrade, manual wallpaper apply, recovery, and uninstall on a restorable desktop.

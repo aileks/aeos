@@ -110,7 +110,7 @@ Use a disposable Windows 11 VM for installer tests. Build with stable Rust MSVC,
 
 Install as the signed-in administrator. Close waku and wakukeys first. A new install stops if it finds existing waku startup tasks or a different waku version. The shell starts at the next sign-in.
 
-Running a newer installer over an existing Aeos upgrades it. It stops the agent and the shell, replaces both, and starts them again. It keeps your settings and the Windows changes. Upgrading from the first version also undoes the Explorer shortcut changes and removes `keys.conf` and its `wakukeys` task, because the agent now handles the keys.
+Running a newer installer over an existing Aeos upgrades it. It stops the agent and the shell, replaces both, and starts them again. It keeps the Windows changes. It currently overwrites your settings, a [known issue](DEVELOPMENT.md#known-issues). Upgrading from the first version also undoes the Explorer shortcut changes and removes `keys.conf` and its `wakukeys` task, because the agent now handles the keys.
 
 ## License
 
