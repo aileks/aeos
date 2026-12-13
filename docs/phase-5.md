@@ -24,6 +24,8 @@ Four groups, toggled the same way as [Phase 4](phase-4.md#scope): one installer 
 - **Privacy:**
   - The `AllowTelemetry` policy is set to 0 ([Policy CSP: System](https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-system)). Every edition accepts it. Home and Pro treat it as "Required". Enterprise and Education turn diagnostic data off.
   - Tailored experiences, the advertising ID, activity history, and feedback prompts off.
+- **Misc:**
+  - Fix the layout widget/indicator to be proper human-readable text.
 
 Settings > Windows also keeps "revert all" and the buttons that open Windows Settings for startup apps, Windows Update, power, and default apps. Windows blocks setting default apps from code, so that one can only be a button.
 
