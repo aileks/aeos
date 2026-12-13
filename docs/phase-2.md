@@ -52,7 +52,7 @@ A greeting with your name (`S.ControlCenter.userName`), a large time, an analog 
 
 ### Bar Extras
 
-These are off by default. The settings window adds them.
+These are off by default. The settings window adds them. Each hides itself when it has nothing to show: media when nothing plays, the tiler layout when tiling is off, and the title when no window has focus. CPU and memory update every 2 seconds, waku's default. A click on the tiler layout moves to the next layout until the shell reloads.
 
 | Widget | Data source | waku reference |
 | --- | --- | --- |
