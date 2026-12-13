@@ -1,6 +1,6 @@
 # Decisions
 
-Choices made while planning aeos (2026-12-10, Windows track 2026-12-12), with the reason for each. When a decision changes, edit it here and in the phase doc it affects.
+Choices made while planning aeos (2026-12-10, Windows track 2026-12-12, phase 2 2026-12-12), with the reason for each. When a decision changes, edit it here and in the phase doc it affects.
 
 ## Phases
 
@@ -24,10 +24,10 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 - **Colors are named by role** (`bar`, `surface`, `hover`, `selection`, `text`, `accent`...), and every theme sets every role. Reason: themes can be swapped, and a role can be overridden on its own. The list is in [phase-0.md](phase-0.md#color-roles).
 - **The color singleton is `Colors`**, not `Theme`. Reason: `Theme` is waku's own singleton, and two types with one name clash in any file that imports both.
 - **Built-in themes:** Dustveil (the default), Catppuccin, Rosé Pine, Tokyo Night, Gruvbox and Dracula. Each ships its main dark variant, plus its light variant where one exists (Latte, Dawn, Day, Gruvbox Light, Alucard). No more than five themes besides Dustveil. They live in `modules/Aeos/Theme/themes.js`, with values from each theme's official palette.
-- **Custom colors** (phase 2): pick a built-in theme, override single roles, and save the result as a named custom theme. Reset returns to the theme's colors. The theme data is in place from phase 0; the picker and custom colors come with the phase 2 settings overlay.
+- **Custom colors** (phase 2): pick a built-in theme, override single roles, and save the result as a named custom theme. Reset returns to the theme's colors. The theme data is in place from phase 0; the picker and custom colors come with the phase 2 settings window. Custom colors are edited as hex values with a swatch.
 - **Sizes are waku's own defaults** (ThemeSpec and Panel), kept in `Tokens.qml`. Reason: themes define none, and waku's defaults are documented values rather than new ones.
 - **Bar background:** the theme's `bar` role, opaque, no Windows backdrop. In Dustveil it is a shade darker than the main background, so the bar stands apart from the wallpaper.
-- **Text font:** Iosevka NF. Qt treats plain Iosevka as a separate family and may fall back to Tahoma. Font selection comes later.
+- **Text font:** Iosevka NF by default. Qt treats plain Iosevka as a separate family and may fall back to Tahoma. The settings window (phase 2) and the installer let you pick any installed font.
 - **Icons:** Segoe Fluent Icons, waku's default icon font ([Microsoft docs](https://learn.microsoft.com/en-us/windows/apps/design/style/segoe-fluent-icons-font)). Reason: ships with Windows 11; nothing to install.
 - **Monitors:** a setting. Default: a bar on every monitor.
 - **Maximized windows:** keep waku's auto-hide with no excluded applications. Start with its mainStack layout, default gap of 8 px, 0.5 ratio and no extra rules.
@@ -42,7 +42,8 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
   - Right: tray, status icons, clock, notification bell, power button.
 - **Running apps:** one icon per app (grouped), only windows on the current virtual desktop and this monitor, window title in a tooltip.
 - **Stubs:** a planned widget that isn't built yet shows a shared "Not implemented yet" placeholder. This starts in phase 1. Reason: the bar can list everything planned from the start, and each widget is filled in later.
-- **Widgets can be turned on and off** in settings (phase 2) and from the central command (phase 3).
+- **Widgets can be turned on and off** in settings (phase 2) and from the central command (phase 3). In the settings window they are arranged with buttons, not drag and drop.
+- **Quick settings** (phase 2) is its own bar widget, `quick`. The volume, network and Bluetooth popups stay separate.
 
 ## Keys
 
@@ -51,6 +52,11 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 - **Tapping Win alone does nothing** (Windows track stage 2). Start stays reachable with Ctrl+Esc.
 - **One generator for `keys.conf`.** aeos writes `keys.conf` from its settings. The installer only stores the chosen modifier in settings. Reason: a single place builds the bindings, so the installer and the settings window cannot disagree.
 - **One owner for keys from stage 2:** the agent's keyboard hook takes over every binding and waku runs with `--no-keys`. Reason: the hook can override Windows' own Win shortcuts and do what `wakukeys` can't (remaps, Win tap, Alt+Tab, Super+drag).
+- **The hook is required** once stage 2's keyboard core ships, and its keyboard core is built alongside phase 2. Reason: Windows owns many Win shortcuts that `RegisterHotKey` can't take, and one setup is simpler to keep working than two.
+- **The binding table lives in the agent** (`aeos-agent-core`) from stage 2. The agent reads only the modifier from settings. `keys.conf`, `wakukeys` and `aeosctl check-keys` are retired then. Reason: one generator, and the elevated agent parses as little untrusted input as possible.
+- **aeos writes its own hook** instead of using win-hotkeys. Reason: win-hotkeys doesn't cover remaps, Super+drag or the recovery hotkey, and two hooks in one process compete.
+- **Recovery hotkey:** Win+Ctrl+Alt+Backspace. Reason: hard to press by accident, and Windows doesn't use it.
+- **The default bindings are listed in [keys.md](keys.md)**, updated with every change to a binding.
 - In a development clone, the generated `keys.conf` is ignored by git.
 - Modifier+Shift+N opens notifications, Modifier+Shift+E opens power and Modifier+Shift+R reloads the shell. Leave unavailable keys unbound.
 
@@ -63,7 +69,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 ## Launcher
 
 - Phase 1: installed apps only.
-- Phase 2: shell actions (power, settings, and so on) and a run-command prefix.
+- Phase 2: shell actions (power, settings, and so on) and a run command. `>` runs the rest of the line hidden through `S.Shell.command`; `>>` runs it in Windows Terminal.
 - Phase 3: a calculator.
 
 ## Settings and Data
@@ -71,8 +77,8 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 - **Defaults** are a JSON file committed in the repo.
 - **Your changes** are stored as overrides in `%LOCALAPPDATA%\aeos\settings.json`, outside git.
 - **Reset to defaults** deletes the overrides. Reason for the split: defaults stay versioned, and reset is simple.
-- **One settings model** backs both the settings overlay (phase 2) and the central command (phase 3).
-- **The settings window** is a centered overlay, like the launcher. It may become a normal window later.
+- **One settings model** backs both the settings window (phase 2) and the central command (phase 3).
+- **The settings window** is a normal window (waku's `FloatingWindow`). Changes apply right away. Reason: an overlay closes when it loses focus, which gets in the way while changing settings.
 - **Tasks, day notes and timer state** are aeos JSON files in `%LOCALAPPDATA%\aeos\`.
 - **Calendar:** aeos tasks and notes only. No outside calendar feed.
 - **App shortcuts and links** are edited in the settings UI and stored with the settings.
@@ -97,7 +103,7 @@ Details in [windows.md](windows.md).
 - **The agent runs elevated as you**, started at sign-in by a scheduled task with highest privileges. Not a SYSTEM service. Reason: services run in session 0 and can't hook your keyboard, manage your windows or change your per-user settings; elevated, the agent's hooks also work over admin windows.
 - **The agent never launches your apps**; launches go through waku. Reason: anything it starts would run elevated.
 - **The agent lives in `%ProgramFiles%\aeos`** and accepts only its fixed catalog of changes. Reason: an elevated program must not be replaceable or steerable by ordinary user-level code.
-- **Toggles live in the aeos settings overlay.** No separate settings app.
+- **Toggles live in the aeos settings window.** No separate settings app.
 - **No duplicate system panels.** Startup apps, Windows Update, power and default apps get buttons that open Windows Settings.
 - **Safety nets:** revert all, a System Restore point before the first machine-wide change in a session, a crash guard that turns off the UI replacements after repeated failed starts, and a recovery hotkey.
 - **Replacing Explorer's UI:** Win+A, Win+N, Win+S, Win+X, Alt+Tab and Win+Tab open aeos's own panels; Windows' volume and brightness flyout is hidden; the classic context menu is the default. File Explorer stays the file manager.
@@ -128,8 +134,8 @@ Details in [windows.md](windows.md).
 
 ## Placed by Claude
 
-You didn't name a phase for these, so they were placed by fit. Move them if you prefer:
+You didn't name a phase for this, so it was placed by fit. Move it if you prefer:
 
-- Volume and brightness OSD: phase 2.
-- Caffeine toggle (keep the machine awake): phase 2, in quick settings.
 - Wallpaper (one that matches the theme, plus a picker): phase 3.
+
+Confirmed for phase 2: the volume and brightness OSD (below the bar on the right, over toasts) and the caffeine toggle in quick settings.

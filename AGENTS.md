@@ -9,7 +9,7 @@ Rules and orientation for AI agents working on Aeos. Read this before you change
 
 Aeos is a desktop shell for **Windows 11 only**, written in QML on [waku](https://github.com/JanDeDobbeleer/waku), a Quickshell-compatible shell runtime for Windows. It is built in phases toward a full desktop replacement. The current status is the "Status" line in the [README](README.md).
 
-Windows 11 is available for development. Use the trial flags in the README. Reserve bar space during interactive tests to avoid covering window titles. Stop trial instances afterward. Keep permanent changes and installer tests in a disposable Windows environment.
+Windows 11 is available for development. Use the trial flags in the README. Reserve bar space during interactive tests to avoid covering window titles. Stop trial instances afterward. Installer and keyboard hook tests run on the development machine. `aeosctl revert-all` and the recovery hotkey are the safety net, so check both still work before testing anything else.
 
 ## Project Layout
 
@@ -22,8 +22,9 @@ Windows 11 is available for development. Use the trial flags in the README. Rese
 | [docs/decisions.md](docs/decisions.md) | Every decision made so far, with its reason. Check here before proposing something that might already be settled. |
 | [docs/phase-0.md](docs/phase-0.md) | Repo structure and module rules, colors, themes and tokens, the waku facts Aeos relies on, and how to lint. |
 | [docs/phase-1.md](docs/phase-1.md) | Daily driver: bar widgets, overlays, settings model, keys, installer. |
-| [docs/phase-2.md](docs/phase-2.md) | Polish: settings overlay, theme picker and custom colors, quick settings, bar extras. |
+| [docs/phase-2.md](docs/phase-2.md) | Polish: settings window, theme picker and custom colors, quick settings, OSD, clock popup, bar extras, launcher additions. |
 | [docs/phase-3.md](docs/phase-3.md) | Extras: central command, tasks, timer, day notes, weather, wallpaper. |
+| [docs/keys.md](docs/keys.md) | The default key bindings. Update it whenever a binding changes. |
 | [docs/windows.md](docs/windows.md) | The Windows track: opt-in changes to Windows itself and the Rust agent that makes them, in stages 0-7, with the APIs and prior art for each stage. |
 
 ### Code
@@ -86,6 +87,7 @@ These apply to the [Windows track](docs/windows.md) and the agent.
 - `tools/dev.sh run`, `status` and `stop` start, check and stop a trial bar from the clone.
 - Build installers with `tools/dev.sh installer`, or `tools/dev.sh installer arm64` for ARM64. Generated packages and downloaded dependencies stay in the ignored `installer/build/` folder.
 - Check that every link you add in a doc resolves, including anchors.
+- When you add, remove or change a key binding, update [docs/keys.md](docs/keys.md) in the same change.
 - If you couldn't verify something (anything that needs Windows), say so. Don't claim it works.
 
 ## Docs Style

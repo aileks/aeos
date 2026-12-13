@@ -21,7 +21,7 @@ A centered overlay, toggled by a key or a bar button, that closes on Escape or a
 - **CPU, RAM and disk** bars: `Cpu`, `Memory`, `Disks` from `waku.services`.
 - **App shortcuts and links**, edited in the settings UI.
 - **Up next**: open tasks and today's notes.
-- **Settings page**: the same settings model and widget toggles as the phase 2 overlay.
+- **Settings page**: the same settings model and widget toggles as the phase 2 settings window.
 
 ### Tasks
 

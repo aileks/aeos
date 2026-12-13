@@ -21,7 +21,8 @@ These happen as part of a normal install:
 - Windows are tiled automatically by waku's tiler.
 - waku and Iosevka NF are installed, and Aeos starts when you sign in.
 - A helper program runs with administrator rights. It is installed in `%ProgramFiles%\aeos` and started at every sign-in by a scheduled task, without a UAC prompt. It applies and undoes the changes Aeos makes to Windows.
-- The agent turns off Snap Layouts, Snap Assist, and window minimize and restore animations. If you choose Win, it requests Explorer shortcut changes. Some changes may need a new sign-in. Windows notification banners stay on until we verify that Aeos can receive notifications without them.
+- The agent turns off Snap Layouts, Snap Assist, and window minimize and restore animations. If you choose Win, it requests Explorer shortcut changes. Some changes may need a new sign-in.
+- Planned for the next version: the agent watches all keyboard input to provide Aeos's shortcuts, and tapping the Windows key alone no longer opens Start. Ctrl+Esc still opens Start. This replaces the Explorer shortcut changes. Windows notification banners stay on until we verify that Aeos can receive notifications without them.
 - The current agent changes settings for your account only. It does not create a restore point for those changes. Future system-wide changes require a restore point first. If System Protection is off, the agent pauses that change.
 
 ### Optional Tweaks
@@ -32,7 +33,7 @@ These planned options are unavailable in the current installer. They will start 
 | --- | --- |
 | Built-in features | Turn off and remove Copilot, Recall, Click to Do, Widgets, OneDrive and AI features in built-in apps; turn off ads, suggestions and web results in search. |
 | Privacy | Set Windows' diagnostic data policy to its lowest level and turn off tracking settings such as the advertising ID. |
-| Keyboard and mouse | Watch all keyboard input to provide shortcuts and remaps; stop the Windows key from opening Start; change mouse and focus behavior. |
+| Keyboard and mouse | Remap keys such as Caps Lock; change mouse and focus behavior. |
 | Windows' own interface | Replace Alt+Tab, Task View, the Win+X menu and the quick settings, notification and search panels; hide Windows' volume and brightness pop-up. |
 | Look | Change Windows' dark/light mode, accent color, wallpaper, lock screen and transparency. |
 | Sign-in | Skip the lock screen and sign in automatically. |
@@ -55,7 +56,7 @@ These planned options are unavailable in the current installer. They will start 
 - Run `& "$env:ProgramFiles\aeos\aeosctl.exe" revert-all` to undo recorded changes. If the agent is stopped, use an elevated terminal and append `--offline`. Safe Mode recovery is untested. The agent leaves settings changed by another program alone.
 - To use a restore point, open System Restore (`rstrui.exe`). Restoring system settings, the registry, and installed programs also undoes changes other programs made since that point.
 - Uninstalling asks which groups of changes to keep and undoes the rest.
-- The crash guard and recovery hotkey are planned. They are unavailable in this build.
+- The crash guard and the recovery hotkey (Win+Ctrl+Alt+Backspace) are planned. They are unavailable in this build.
 
 > [!IMPORTANT]
 > Undoing is best effort. If Windows, you, or another program change the same setting after Aeos does, Aeos may not be able to restore the original value. Reverting an app removal reinstalls the app where possible, but not its earlier settings or data.

@@ -51,7 +51,7 @@ The data flows one way:
 - `Tokens` → aeos components.
 - `Colors` and `Tokens` → `theme.qml` → waku's `Theme`, which styles waku's own drawing: the error pill after a failed reload, tooltips and `waku.PopupWindow`.
 
-aeos components read `Colors` and `Tokens`, never waku's `Theme`. `Colors` picks the active theme from `themes.js`. In phase 0 that is always the default theme, Dustveil. The theme picker and custom colors come in [phase 2](phase-2.md#settings-overlay).
+aeos components read `Colors` and `Tokens`, never waku's `Theme`. `Colors` picks the active theme from `themes.js`. In phase 0 that is always the default theme, Dustveil. The theme picker and custom colors come in [phase 2](phase-2.md#settings-window).
 
 `theme.qml` must have a `ThemeSpec` at its root. waku copies only ThemeSpec's own properties into `Theme`, so aeos-specific values cannot live there ([theme.h](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/host/qml/theme.h), [Customization](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/Customization.md#set-a-theme)). On a reload waku clears QML singletons before it applies the theme, so edits to `Colors`, `themes.js` and `Tokens` are picked up.
 

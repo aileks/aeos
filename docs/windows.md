@@ -107,7 +107,7 @@ Lands with [phase 1](phase-1.md#installer).
 
 ## Stage 1: Debloat and Privacy
 
-Needs stage 0. The settings toggles need the [phase 2 settings overlay](phase-2.md#settings-overlay); until then the installer and the command line apply them.
+Needs stage 0. The settings toggles need the [phase 2 settings window](phase-2.md#settings-window); until then the installer and the command line apply them.
 
 **Scope** (one checkbox per group)
 
@@ -130,48 +130,42 @@ Needs stage 0. The settings toggles need the [phase 2 settings overlay](phase-2.
 
 ## Stage 2: Keys and Input
 
-Needs stage 0. The agent installs a low-level keyboard hook ([LowLevelKeyboardProc](https://learn.microsoft.com/en-us/windows/win32/winmsg/lowlevelkeyboardproc)), which `wakukeys` doesn't have ([keymap: open points](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/keymap/design.md#open-points)).
+Needs stage 0. The agent installs a low-level keyboard hook ([LowLevelKeyboardProc](https://learn.microsoft.com/en-us/windows/win32/winmsg/lowlevelkeyboardproc)), which `wakukeys` doesn't have ([keymap: open points](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/keymap/design.md#open-points)). The stage has two parts. The keyboard core is built alongside [phase 2](phase-2.md). The rest follows later.
 
-**Scope**
+**Scope: Keyboard Core**
 
+- **One owner for keys.** The agent's hook handles every binding, and waku runs with `--no-keys`. The hook is a required install change. It can override Windows' own Win shortcuts without an Explorer restart. The actions still go through `wakuc` and the shell.
+- **The bindings** are the i3/Sway-style defaults listed in [keys.md](keys.md). The binding table lives in `aeos-agent-core`. The agent reads only the keys modifier from the settings JSON.
 - **The Win key alone does nothing.** Tapping it no longer opens Start. Start stays reachable with Ctrl+Esc.
-- **Default bindings, i3/Sway style** (Super is the Win key):
+- **Crash guard:** if aeos fails to start 3 times in a row at sign-in, the agent turns off its key handling, so Windows stays usable.
+- **Recovery hotkey:** Win+Ctrl+Alt+Backspace, handled by the agent, restores Explorer's taskbar and Start and stops aeos's key handling.
+- **Retired with this part:** `keys.conf`, `wakukeys` and its sign-in task, `aeosctl check-keys`, and the `shortcuts` change. An upgrade reverts `shortcuts` through the journal before removing it from the catalog.
 
-  | Keys | Action |
-  | --- | --- |
-  | Super+Enter | terminal |
-  | Super+D | launcher |
-  | Super+Q | close the window |
-  | Super+1-9 | go to workspace |
-  | Super+Shift+1-9 | move the window to a workspace |
-  | Super+H/J/K/L, Super+arrows | focus left/down/up/right |
-  | Super+Shift+H/J/K/L, Super+Shift+arrows | move the window |
-  | Super+F | fullscreen (waku's monocle) |
+**Scope: Later**
 
-  Phase 1 already ships these through `keys.conf` and `wakukeys`, where Windows lets `RegisterHotKey` take them.
-- **One owner for keys.** In this stage the agent takes over every binding, and waku runs with `--no-keys`. The hook can override Windows' own Win shortcuts without an Explorer restart. The actions still go through `wakuc` and the shell.
 - **Remaps**, done live by the hook (no reboot): Caps Lock to Escape or to Ctrl (one setting), and the Copilot key (it sends Win+Shift+F23) to the launcher.
 - **Pointer and keyboard settings:** focus follows the mouse (Windows' "X-Mouse", `SPI_SETACTIVEWINDOWTRACKING` in [SystemParametersInfo](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfow)), mouse acceleration off, no Sticky Keys and Filter Keys prompts.
 - **Window behavior:** Super+left-drag moves a window and Super+right-drag resizes it, from anywhere in the window; Aero Shake off; Windows' Alt+Tab shows windows only (no Edge tabs) until stage 3 replaces it; no maximizing or arranging when a window is dragged to a screen edge.
-- **Crash guard:** if aeos fails to start several times in a row at sign-in, the agent turns off the UI replacements and its key handling, so Windows stays usable.
-- **Recovery hotkey:** a fixed key combination, handled by the agent, that restores Explorer's taskbar and Start and stops aeos's key handling.
 
 **How**
 
-- One `WH_KEYBOARD_LL` hook and one `WH_MOUSE_LL` hook (`SetWindowsHookExW`, `CallNextHookEx`) on the hook thread. Remaps use `SendInput`, the pointer settings `SystemParametersInfoW`, and Super+drag `SetWindowPos`.
-- Windows silently removes a low-level hook that takes longer than `LowLevelHooksTimeout` (at most 1000 ms), and the program can't tell. From this stage the hook owns every binding, so each decision in the hook stays far below that limit. win-hotkeys, for example, waits at most 250 ms.
+- aeos writes its own hook. win-hotkeys doesn't cover remaps, Super+drag or the recovery hotkey, and two low-level keyboard hooks in one process compete.
+- One `WH_KEYBOARD_LL` hook (`SetWindowsHookExW`, `CallNextHookEx`) on the hook thread. The later part adds a `WH_MOUSE_LL` hook. Remaps use `SendInput`, the pointer settings `SystemParametersInfoW`, and Super+drag `SetWindowPos`.
+- The hook callback only matches the key and queues the action. A worker thread runs `wakuc` with fixed arguments. The terminal starts through `wakuc call aeos`, because the agent never launches apps.
+- Windows silently removes a low-level hook that takes longer than `LowLevelHooksTimeout` (at most 1000 ms), and the program can't tell. From this stage the hook owns every binding, so each decision in the hook stays far below that limit. win-hotkeys, for example, waits at most 250 ms. The hook thread also installs the hook again on a timer and after the session is unlocked or resumes.
 - After a Win combination, the hook sends the unassigned virtual key `0xE8`, so Start doesn't open when Win is released.
 - Prior art: GlazeWM's [keyboard_hook.rs](https://github.com/glzr-io/glazewm/blob/5709ad0a3c7c386bbc3e38166a865ffc12937515/packages/wm-platform/src/platform_impl/windows/keyboard_hook.rs) and [win-hotkeys](https://github.com/iholston/win-hotkeys).
 
 **Done When**
 
-- Every default binding works, including over an admin window.
-- Turning the stage off returns every key to Windows' behavior.
+- Every binding in [keys.md](keys.md) works, including over an admin window.
+- A Win tap does nothing, and Ctrl+Esc opens Start.
+- The recovery hotkey returns every key to Windows' behavior.
 
 **Decisions at Stage Start**
 
-- The recovery hotkey and the crash-guard threshold.
-- Write aeos's own hook, or extend or fork win-hotkeys. Two low-level keyboard hooks in one process compete, and win-hotkeys doesn't cover remaps, Super+drag or the recovery hotkey.
+- Settled for the keyboard core: aeos's own hook, the recovery hotkey Win+Ctrl+Alt+Backspace, a crash-guard threshold of 3 failed starts, and a required hook.
+- How often the hook thread installs the hook again.
 - How a lone Win tap is made to do nothing.
 - The rest of the key map (scratchpad and layout keys, if any).
 
@@ -199,7 +193,7 @@ Needs stage 2 and the panels from phases 1 and 2.
 
 ## Stage 4: Theme Sync and Focus Border
 
-Needs stage 0 and the [phase 2 theme picker](phase-2.md#settings-overlay).
+Needs stage 0 and the [phase 2 theme picker](phase-2.md#settings-window).
 
 **Scope**
 
