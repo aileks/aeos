@@ -7,28 +7,62 @@ function locations(response) {
                 longitude: place.longitude
             }));
 }
-function conditions(code) {
+// Weather Icons from the bundled Iosevka Nerd Font.
+function conditions(code, daylight) {
     if (code === 0)
-        return "Clear";
+        return {
+            summary: "Clear",
+            glyph: daylight === 0 ? "\ue32b" : "\ue30d"
+        };
     if (code === 1)
-        return "Mostly clear";
+        return {
+            summary: "Mostly clear",
+            glyph: daylight === 0 ? "\ue379" : "\ue30c"
+        };
     if (code === 2)
-        return "Partly cloudy";
+        return {
+            summary: "Partly cloudy",
+            glyph: daylight === 0 ? "\ue37e" : "\ue302"
+        };
     if (code === 3)
-        return "Overcast";
+        return {
+            summary: "Overcast",
+            glyph: "\ue312"
+        };
     if (code === 45 || code === 48)
-        return "Fog";
+        return {
+            summary: "Fog",
+            glyph: "\ue313"
+        };
     if (code >= 51 && code <= 57)
-        return "Drizzle";
+        return {
+            summary: "Drizzle",
+            glyph: "\ue31b"
+        };
     if (code >= 61 && code <= 67)
-        return "Rain";
+        return {
+            summary: "Rain",
+            glyph: "\ue318"
+        };
     if (code >= 71 && code <= 77 || code === 85 || code === 86)
-        return "Snow";
+        return {
+            summary: "Snow",
+            glyph: "\ue31a"
+        };
     if (code >= 80 && code <= 82)
-        return "Showers";
+        return {
+            summary: "Showers",
+            glyph: "\ue319"
+        };
     if (code >= 95 && code <= 99)
-        return "Thunderstorms";
-    return "Unknown";
+        return {
+            summary: "Thunderstorms",
+            glyph: "\ue31d"
+        };
+    return {
+        summary: "Unknown",
+        glyph: "\ue374"
+    };
 }
 function forecast(response) {
     const c = response.current, d = response.daily, h = response.hourly;
@@ -39,20 +73,19 @@ function forecast(response) {
     for (let i = 0; i < h.time.length && hours.length < 6; i++) {
         const time = h.time[i];
         if (typeof time === "string" && time > c.time && Number.isFinite(h.temperature_2m[i]))
-            hours.push({
+            hours.push(Object.assign(conditions(h.weather_code?.[i], h.is_day?.[i]), {
                 time: time.slice(11, 16),
                 temperature: Math.round(h.temperature_2m[i])
-            });
+            }));
     }
     if (!hours.length)
         throw new Error("Missing forecast");
-    return {
+    return Object.assign(conditions(c.weather_code, c.is_day), {
         temperature: Math.round(values[0]),
         wind: Math.round(values[1]),
         humidity: values[2],
-        summary: conditions(values[3]),
         high: Math.round(values[4]),
         low: Math.round(values[5]),
         hours: hours
-    };
+    });
 }

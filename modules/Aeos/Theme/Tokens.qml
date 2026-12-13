@@ -6,7 +6,8 @@ import QtQuick
 import Aeos.Settings
 
 QtObject {
-    readonly property string fontFamily: Preferences.current?.look.font ?? "Iosevka NF"
+    readonly property string nerdFontFamily: "Iosevka NF"
+    readonly property string fontFamily: Preferences.current?.look.font ?? nerdFontFamily
     // Fades and slides: about 150 ms when motion is on (docs/decisions.md), none when it is off.
     readonly property int motionDuration: Preferences.current?.look.motion === false ? 0 : 150
     readonly property string iconFamily: "Segoe Fluent Icons"

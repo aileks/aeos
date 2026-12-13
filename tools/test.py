@@ -210,10 +210,14 @@ class AgendaTests(unittest.TestCase):
 class WeatherTests(unittest.TestCase):
     def test_hourly_forecast_excludes_past_hours(self):
         response = dict(current=dict(time="2026-01-01T23:15", temperature_2m=10, relative_humidity_2m=60,
-                                     weather_code=3, wind_speed_10m=8),
+                                     weather_code=0, is_day=0, wind_speed_10m=8),
                         daily=dict(temperature_2m_max=[15], temperature_2m_min=[2]),
-                        hourly=dict(time=["2026-01-01T23:00", "2026-01-02T00:00"], temperature_2m=[10, 9]))
-        self.assertEqual(json.loads(logic.forecast(json.dumps(response)))["hours"], [{"time": "00:00", "temperature": 9}])
+                        hourly=dict(time=["2026-01-01T23:00", "2026-01-02T00:00"], temperature_2m=[10, 9],
+                                    weather_code=[3, 0], is_day=[0, 0]))
+        forecast = json.loads(logic.forecast(json.dumps(response)))
+        self.assertEqual(forecast["hours"], [{"time": "00:00", "temperature": 9, "summary": "Clear", "glyph": forecast["glyph"]}])
+        response["current"]["is_day"] = 1
+        self.assertNotEqual(json.loads(logic.forecast(json.dumps(response)))["glyph"], forecast["glyph"])
         response["current"]["temperature_2m"] = None
         self.assertEqual(logic.forecast(json.dumps(response)), "invalid")
 

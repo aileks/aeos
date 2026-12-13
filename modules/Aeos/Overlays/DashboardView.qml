@@ -68,6 +68,7 @@ Flickable {
                     spacing: Tokens.padding
                     Caption {
                         anchors.horizontalCenter: parent.horizontalCenter
+                        visible: card.modelData !== "weather" || !WeatherFeed.forecast
                         text: Settings.cardNames[card.modelData]
                         color: Colors.accent
                         font.bold: true
@@ -88,45 +89,8 @@ Flickable {
     }
     Component {
         id: weather
-        Column {
-            id: outlook
-            readonly property var reading: WeatherFeed.forecast
-            spacing: Tokens.pillSpacing
-            Segment {
-                text: WeatherFeed.settings.location || "Choose a location"
-                width: outlook.width
-                onClicked: root.navigate("weather")
-            }
-            Caption {
-                text: WeatherFeed.problem || (WeatherFeed.endpoint && !outlook.reading ? "Loading..." : "")
-                visible: !!text
-                color: Colors.textMuted
-            }
-            Caption {
-                text: outlook.reading ? outlook.reading.temperature + (WeatherFeed.imperial ? "°F" : "°C") + "   " + outlook.reading.summary + "   H " + outlook.reading.high + "°  L " + outlook.reading.low + "°" : ""
-                visible: !!text
-                font.bold: true
-            }
-            Caption {
-                text: outlook.reading ? "Humidity " + outlook.reading.humidity + "%   Wind " + outlook.reading.wind + (WeatherFeed.imperial ? " mph" : " km/h") : ""
-                visible: !!text
-            }
-            Flow {
-                width: outlook.width
-                spacing: Tokens.padding
-                Repeater {
-                    model: outlook.reading?.hours ?? []
-                    delegate: Caption {
-                        required property var modelData
-                        text: Preferences.displayWallTime(modelData.time) + "  " + modelData.temperature + "°"
-                    }
-                }
-            }
-            Segment {
-                visible: !!WeatherFeed.endpoint
-                text: outlook.reading ? "Open-Meteo  " + Preferences.displayDate(WeatherFeed.updated, Locale.ShortFormat) + "  " + Preferences.displayTime(WeatherFeed.updated) : "Open-Meteo"
-                onClicked: S.Shell.open("https://open-meteo.com/")
-            }
+        WeatherCard {
+            onLocationClicked: root.navigate("weather")
         }
     }
     Component {
