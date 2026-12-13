@@ -13,8 +13,8 @@ Development build. Phases 0 through 3.5 are written, along with the agent and it
 | [Phase 0: Structure and Docs](docs/phase-0.md) | Built |
 | [Phase 1: Daily Driver](docs/phase-1.md) | Built |
 | [Phase 2: Polish](docs/phase-2.md) | Built |
-| [Phase 3: Extras](docs/phase-3.md) | Built. Installed verification pending. |
-| [Phase 3.5: Shell Polish](docs/phase-3.5.md) | Built. Installed verification pending. |
+| [Phase 3: Extras](docs/phase-3.md) | Built |
+| [Phase 3.5: Shell Polish](docs/phase-3.5.md) | Built |
 
 ## Windows Track
 
