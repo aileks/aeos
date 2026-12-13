@@ -1,4 +1,4 @@
-use aeos_agent_core::{Change, Group, Request};
+use aeos_agent_core::{Change, Group, Request, theme::Theme};
 use clap::{Parser, Subcommand};
 use serde::de::DeserializeOwned;
 use serde_json::json;
@@ -15,9 +15,12 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     Status,
-    /// Record a wallpaper choice before the unelevated shell applies it.
+    /// Record a wallpaper for every virtual desktop before the unelevated shell applies it.
     PrepareWallpaper {
         path: String,
+        /// Also record the lock screen, which the shell sets to the same image.
+        #[arg(long)]
+        lock_screen: bool,
     },
     ConfirmWallpaper,
     Notifications,
@@ -35,6 +38,23 @@ enum Command {
     },
     /// Turn off one change, or every change in an optional group.
     Revert(Target),
+    /// Give every recorded Theme Sync change the shell's theme. Colors are RRGGBB.
+    Theme {
+        /// The theme is light, so Windows uses light mode.
+        #[arg(long)]
+        light: bool,
+        #[arg(long, value_parser = parse_color)]
+        accent: u32,
+        /// The border of windows without the focus.
+        #[arg(long, value_parser = parse_color)]
+        border: u32,
+        /// Title bars.
+        #[arg(long, value_parser = parse_color)]
+        bar: u32,
+        /// Title bar text.
+        #[arg(long, value_parser = parse_color)]
+        text: u32,
+    },
     RevertAll {
         #[arg(long)]
         offline: bool,
@@ -60,6 +80,14 @@ fn parse_name<T: DeserializeOwned>(name: &str) -> Result<T, String> {
     serde_json::from_value(json!(name)).map_err(|e| e.to_string())
 }
 
+fn parse_color(text: &str) -> Result<u32, String> {
+    let hex = text.trim_start_matches('#');
+    if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Expected a color as RRGGBB".into());
+    }
+    u32::from_str_radix(hex, 16).map_err(|e| e.to_string())
+}
+
 fn request(target: Target, one: fn(Change) -> Request, all: fn(Group) -> Request) -> Request {
     match (target.change, target.group) {
         (Some(change), _) => one(change),
@@ -70,7 +98,9 @@ fn request(target: Target, one: fn(Change) -> Request, all: fn(Group) -> Request
 
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
-        Command::PrepareWallpaper { path } => aeos_agent::send(Request::PrepareWallpaper(path)),
+        Command::PrepareWallpaper { path, lock_screen } => {
+            aeos_agent::send(Request::PrepareWallpaper { path, lock_screen })
+        }
         Command::ConfirmWallpaper => aeos_agent::send(Request::ConfirmWallpaper),
         Command::Status => aeos_agent::send(Request::Status),
         Command::Notifications => aeos_agent::send(Request::Notifications),
@@ -94,6 +124,19 @@ fn main() -> ExitCode {
         Command::Revert(target) => {
             aeos_agent::send(request(target, Request::Revert, Request::RevertGroup))
         }
+        Command::Theme {
+            light,
+            accent,
+            border,
+            bar,
+            text,
+        } => aeos_agent::send(Request::Theme(Theme {
+            light,
+            accent,
+            border,
+            bar,
+            text,
+        })),
         Command::RevertAll { offline: false } => aeos_agent::send(Request::RevertAll),
         Command::RevertAll { offline: true } => aeos_agent::offline_revert(),
     }

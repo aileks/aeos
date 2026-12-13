@@ -1,6 +1,6 @@
 # Phase 3: Extras
 
-Status: built. See [development](../DEVELOPMENT.md) for Windows checks.
+Status: built. See [development](DEVELOPMENT.md) for Windows checks.
 
 ## Goal
 
@@ -45,7 +45,7 @@ Arithmetic appears ahead of app matches. Enter copies the result. Supports paren
 
 ### Wallpaper
 
-Settings > Wallpaper remembers a local image per theme and shows other images from the same folder. Apply changes the current desktop only. Restore the original on that desktop before changing another. Development runs only preview images. Automatic changes and the lock screen belong to [phase 6](phase-6.md).
+Settings > Wallpaper shows the chosen local image and other images from the same folder. [Phase 6](phase-6.md) replaced the image remembered per theme with each theme's bundled image. Apply changes the current desktop only. Restore the original on that desktop before changing another. Development runs only preview images. Automatic changes and the lock screen belong to [phase 6](phase-6.md).
 
 ## APIs Used
 

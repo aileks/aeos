@@ -2,12 +2,15 @@
 
 // The built-in color themes, keyed by id. Every theme sets every role that Colors.qml declares.
 // Values come from each theme's official palette; docs/phase-0.md lists the sources.
+// light: Windows' mode for the theme. wallpaper: its bundled image, under the wallpapers folder.
 
 var defaultTheme = "dustveil";
 
 var themes = {
     "dustveil": {
         name: "Dustveil",
+        light: false,
+        wallpaper: "dustveil/dunes.png",
         colors: {
             bar: "#171717",
             surface: "#232323",
@@ -25,6 +28,8 @@ var themes = {
     },
     "catppuccin-mocha": {
         name: "Catppuccin Mocha",
+        light: false,
+        wallpaper: "catppuccin/catppuccin-mocha.png",
         colors: {
             bar: "#181825",
             surface: "#1e1e2e",
@@ -42,6 +47,8 @@ var themes = {
     },
     "catppuccin-latte": {
         name: "Catppuccin Latte",
+        light: true,
+        wallpaper: "catppuccin/catppuccin-latte.png",
         colors: {
             bar: "#e6e9ef",
             surface: "#eff1f5",
@@ -59,6 +66,8 @@ var themes = {
     },
     "rose-pine": {
         name: "Rosé Pine",
+        light: false,
+        wallpaper: "rose-pine/rose-pine.png",
         colors: {
             bar: "#191724",
             surface: "#1f1d2e",
@@ -76,6 +85,8 @@ var themes = {
     },
     "rose-pine-dawn": {
         name: "Rosé Pine Dawn",
+        light: true,
+        wallpaper: "rose-pine/rose-pine-dawn.png",
         colors: {
             bar: "#faf4ed",
             surface: "#fffaf3",
@@ -93,6 +104,8 @@ var themes = {
     },
     "tokyo-night": {
         name: "Tokyo Night",
+        light: false,
+        wallpaper: "tokyo-night/tokyo-night.png",
         colors: {
             bar: "#16161e",
             surface: "#16161e",
@@ -110,6 +123,8 @@ var themes = {
     },
     "tokyo-night-day": {
         name: "Tokyo Night Day",
+        light: true,
+        wallpaper: "tokyo-night/tokyo-night-day.png",
         colors: {
             bar: "#d0d5e3",
             surface: "#d0d5e3",
@@ -127,6 +142,8 @@ var themes = {
     },
     "gruvbox-dark": {
         name: "Gruvbox Dark",
+        light: false,
+        wallpaper: "gruvbox/gruvbox-dark.png",
         colors: {
             bar: "#1d2021",
             surface: "#282828",
@@ -144,6 +161,8 @@ var themes = {
     },
     "gruvbox-light": {
         name: "Gruvbox Light",
+        light: true,
+        wallpaper: "gruvbox/gruvbox-light.png",
         colors: {
             bar: "#f2e5bc",
             surface: "#fbf1c7",
@@ -161,6 +180,8 @@ var themes = {
     },
     "dracula": {
         name: "Dracula",
+        light: false,
+        wallpaper: "dracula/dracula.png",
         colors: {
             bar: "#21222c",
             surface: "#282a36",
@@ -180,6 +201,13 @@ var themes = {
 
 // The color roles, in the order the settings window lists them.
 var roles = Object.keys(themes[defaultTheme].colors);
+
+// The built-in theme a theme id stands for: itself, or a custom theme's base.
+function builtIn(id, customThemes) {
+    const custom = customThemes && Object.prototype.hasOwnProperty.call(customThemes, id) ? customThemes[id] : null;
+    const key = custom ? custom.base : id;
+    return Object.prototype.hasOwnProperty.call(themes, key) ? themes[key] : themes[defaultTheme];
+}
 
 function palette(id, customThemes) {
     const custom = customThemes && Object.prototype.hasOwnProperty.call(customThemes, id) ? customThemes[id] : null;

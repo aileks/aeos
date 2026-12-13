@@ -1,6 +1,6 @@
 # Phase 3.5: Shell Polish
 
-Status: built. See [development](../DEVELOPMENT.md) for Windows checks.
+Status: built. See [development](DEVELOPMENT.md) for Windows checks.
 
 ## Goal
 

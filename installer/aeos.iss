@@ -69,6 +69,15 @@ Name: "privacy\tailoredexperiences"; Description: "No tailored experiences"; Fla
 Name: "privacy\advertisingid"; Description: "No advertising ID"; Flags: unchecked
 Name: "privacy\feedbackprompts"; Description: "No feedback prompts"; Flags: unchecked
 Name: "privacy\activityhistory"; Description: "No activity history (all accounts)"; Flags: unchecked
+Name: "themesync"; Description: "Theme Sync"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
+Name: "themesync\windowsmode"; Description: "Windows' dark or light mode follows the theme"; Flags: unchecked
+Name: "themesync\accentcolor"; Description: "Windows' accent color follows the theme"; Flags: unchecked
+Name: "themesync\transparency"; Description: "No transparency effects"; Flags: unchecked
+Name: "themesync\focusborder"; Description: "Focus border in the theme's colors"; Flags: unchecked
+Name: "themesync\squarecorners"; Description: "Square window corners"; Flags: unchecked
+Name: "themesync\themedtitlebars"; Description: "Title bars in the theme's colors"; Flags: unchecked
+Name: "themesync\wallpapersync"; Description: "Theme switches set the theme's wallpaper on every desktop"; Flags: unchecked
+Name: "themesync\lockscreensync"; Description: "The lock screen uses the same wallpaper"; Flags: unchecked
 
 [InstallDelete]
 ; Files removed from the shell must not survive an upgrade.
@@ -87,6 +96,8 @@ Source: "..\WAKU_VERSION"; DestDir: "{app}"
 Source: "..\shell.qml"; DestDir: "{app}\shell"
 Source: "..\theme.qml"; DestDir: "{app}\shell"
 Source: "..\defaults.json"; DestDir: "{app}\shell"
+Source: "..\wallpapers\*"; DestDir: "{app}\shell\wallpapers"; Flags: recursesubdirs
+Source: "build\wallpapers\*"; DestDir: "{app}\shell\wallpapers"; Flags: recursesubdirs
 Source: "..\modules\Aeos\*.qml"; DestDir: "{app}\shell\modules\Aeos"; Flags: recursesubdirs
 Source: "..\modules\Aeos\*.js"; DestDir: "{app}\shell\modules\Aeos"; Flags: recursesubdirs
 Source: "..\modules\Aeos\qmldir"; DestDir: "{app}\shell\modules\Aeos"; Flags: recursesubdirs
@@ -182,7 +193,7 @@ begin
 end;
 
 const
-  TaskCount = 38;
+  TaskCount = 46;
 
 function TaskName(Index: Integer): String;
 begin
@@ -225,10 +236,19 @@ begin
     35: Result := 'privacy\advertisingid';
     36: Result := 'privacy\feedbackprompts';
     37: Result := 'privacy\activityhistory';
+    38: Result := 'themesync\windowsmode';
+    39: Result := 'themesync\accentcolor';
+    40: Result := 'themesync\transparency';
+    41: Result := 'themesync\focusborder';
+    42: Result := 'themesync\squarecorners';
+    43: Result := 'themesync\themedtitlebars';
+    44: Result := 'themesync\wallpapersync';
+    45: Result := 'themesync\lockscreensync';
   end;
 end;
 
-// The agent's name for each child task. user.ps1 runs OneDrive's uninstall itself.
+// The agent's name for each child task. user.ps1 runs OneDrive's uninstall itself and writes the
+// two wallpaper settings.
 function ChangeName(Index: Integer): String;
 begin
   case Index of
@@ -270,6 +290,14 @@ begin
     35: Result := 'advertising-id';
     36: Result := 'feedback-prompts';
     37: Result := 'activity-history';
+    38: Result := 'windows-mode';
+    39: Result := 'accent-color';
+    40: Result := 'transparency';
+    41: Result := 'focus-border';
+    42: Result := 'square-corners';
+    43: Result := 'themed-title-bars';
+    44: Result := 'wallpaper-sync';
+    45: Result := 'lock-screen-sync';
   end;
 end;
 
@@ -349,7 +377,7 @@ begin
     Args := Args + ' -KeepSnap';
   if MsgBox('Keep window animations disabled?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
     Args := Args + ' -KeepAnimations';
-  if MsgBox('Keep the current desktop wallpaper?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+  if MsgBox('Keep the current wallpaper and lock screen?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
     Args := Args + ' -KeepWallpaper';
   Keep := '';
   if MsgBox('Keep the keyboard remaps?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
@@ -368,6 +396,8 @@ begin
     Keep := Keep + ',web-and-cloud';
   if MsgBox('Keep the privacy changes?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
     Keep := Keep + ',privacy';
+  if MsgBox('Keep the Theme Sync changes to mode, accent, transparency, and window frames?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    Keep := Keep + ',theme-sync';
   if Keep <> '' then
     Args := Args + ' -KeepGroups ' + Copy(Keep, 2, Length(Keep));
   if MsgBox('Delete your Aeos settings file?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then

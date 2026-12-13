@@ -1,5 +1,5 @@
 use crate::{Result, catalog, identity, restore};
-use aeos_agent_core::{Change, Journal, Step, Value, revert};
+use aeos_agent_core::{Change, Journal, Step, Value, revert_change};
 use std::{
     fs,
     io::{ErrorKind, Write},
@@ -74,41 +74,61 @@ impl State {
         Ok(())
     }
 
-    pub fn prepare_wallpaper(&mut self, path: &str) -> Result<String> {
+    /// Records the image every desktop shows, and the lock screen if asked, before the shell
+    /// sets the new image.
+    pub fn prepare_wallpaper(&mut self, path: &str, lock_screen: bool) -> Result<String> {
+        if self.entries.contains_key(&Change::Wallpaper) {
+            return Err("Restore the original wallpaper in Settings > Wallpaper first".into());
+        }
         let target = crate::wallpaper::local_image(path)?;
-        let Value::Wallpaper {
-            desktop,
-            path: current,
-        } = crate::wallpaper::current()?
-        else {
-            unreachable!()
-        };
-        let change = Change::Wallpaper;
+        let current = crate::wallpaper::current_synced()?;
+        let change = Change::AllDesktopsWallpaper;
         let Step::Apply(entry) = aeos_agent_core::prepare_wallpaper(
-            Value::Wallpaper {
-                desktop,
-                path: current.clone(),
-            },
-            Value::Wallpaper {
-                desktop,
-                path: target,
+            current.clone(),
+            Value::AllDesktops {
+                all_desktops: target.clone(),
             },
             self.entries.get(&change),
         ) else {
-            return Err("Return to the original virtual desktop and check that the wallpaper has not changed".into());
+            return Err("The wallpaper changed outside Aeos, left untouched".into());
         };
-        if let Value::Wallpaper { path: original, .. } = &entry.original
-            && !std::path::Path::new(original).is_file()
+        if let Value::AllDesktops { all_desktops } = &entry.original
+            && !Path::new(all_desktops).is_file()
         {
             return Err("The original wallpaper is missing".into());
         }
         self.entries.insert(change, entry);
+        if lock_screen && !self.entries.contains_key(&Change::LockScreen) {
+            let original = crate::lock_screen::current()?;
+            self.entries.insert(
+                Change::LockScreen,
+                aeos_agent_core::Entry {
+                    original,
+                    applied: Value::LockScreen {
+                        lock_image: target,
+                        spotlight: None,
+                    },
+                    previous: None,
+                },
+            );
+        }
         self.save()?;
-        Ok(current)
+        let Value::AllDesktops { all_desktops } = current else {
+            unreachable!()
+        };
+        Ok(all_desktops)
     }
 
+    /// Confirms whichever wallpaper change is waiting for the shell.
     pub fn confirm_wallpaper(&mut self) -> Result<()> {
-        let change = Change::Wallpaper;
+        let change = [Change::AllDesktopsWallpaper, Change::Wallpaper]
+            .into_iter()
+            .find(|change| {
+                self.entries
+                    .get(change)
+                    .is_some_and(|entry| entry.previous.is_some())
+            })
+            .ok_or("No wallpaper change pending")?;
         let current = catalog::read(change)?;
         let entry = self
             .entries
@@ -134,6 +154,11 @@ impl State {
         if !self.entries.contains_key(&change) {
             return Ok(());
         }
+        if change == Change::LockScreen {
+            // Windows can't report the picture in a comparable form, so restore without comparing.
+            let original = self.entries[&change].original.clone();
+            return self.change(change, Step::Restore(original));
+        }
         let current = catalog::read(change)?;
         if let Value::Wallpaper { desktop, .. } = &current
             && let Value::Wallpaper {
@@ -143,7 +168,10 @@ impl State {
         {
             return Err("Return to the virtual desktop where you applied the wallpaper".into());
         }
-        self.change(change, revert(current, self.entries.get(&change)))
+        self.change(
+            change,
+            revert_change(change, current, self.entries.get(&change)),
+        )
     }
     pub fn change(&mut self, change: Change, step: Step) -> Result<()> {
         match step {
@@ -152,7 +180,9 @@ impl State {
                 self.entries.insert(change, entry);
                 self.save()?;
                 let entry = &self.entries[&change];
-                if catalog::read(change)? != entry.original {
+                // A theme switch starts from the previous theme's values, not the original.
+                let expected = entry.previous.as_ref().unwrap_or(&entry.original);
+                if catalog::read(change)? != *expected {
                     return Err("Setting changed during apply".into());
                 }
                 catalog::write(change, &entry.applied)?;

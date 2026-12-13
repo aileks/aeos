@@ -7,7 +7,7 @@ Rules and orientation for AI agents working on Aeos. Read this before you change
 
 ## About Aeos
 
-Aeos is a desktop shell for **Windows 11 only**, written in QML on [waku](https://github.com/JanDeDobbeleer/waku), a Quickshell-compatible shell runtime for Windows. It is built in phases toward a full desktop replacement. The current status is in [DEVELOPMENT.md](DEVELOPMENT.md).
+Aeos is a desktop shell for **Windows 11 only**, written in QML on [waku](https://github.com/JanDeDobbeleer/waku), a Quickshell-compatible shell runtime for Windows. It is built in phases toward a full desktop replacement.
 
 Windows 11 is available for development. Use the trial flags in the README. Reserve bar space during interactive tests to avoid covering window titles. Stop trial instances afterward. Installer and keyboard hook tests run on the development machine. `aeosctl revert-all` and the recovery hotkey are the safety net, so check both still work before testing anything else.
 
@@ -18,7 +18,7 @@ Windows 11 is available for development. Use the trial flags in the README. Rese
 | File | What it holds |
 | --- | --- |
 | [README.md](README.md) | What Aeos is, the **disclaimer** about the changes Aeos makes to Windows, and the manual first run on Windows. |
-| [DEVELOPMENT.md](DEVELOPMENT.md) | Development status: which phases are built, what has been verified on Windows, known issues, and what still needs testing. Update it when a phase or test result changes. |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Development status: which phases are built, what has been verified on Windows, known issues, and what still needs testing. Update it when a phase or test result changes. |
 | [LICENSE](LICENSE) | GPL-3.0, which covers all of Aeos. |
 | [docs/decisions.md](docs/decisions.md) | Every decision made so far, with its reason. Check here before proposing something that might already be settled. |
 | [docs/phase-0.md](docs/phase-0.md) | Repo structure and module rules, colors, themes and tokens, the waku facts Aeos relies on, and how to lint. |
@@ -87,7 +87,7 @@ These apply to every [Windows change](docs/os-changes.md) and the agent.
 
 - **Record and reverse Windows changes.** The user accepts the required changes by installing Aeos. Optional groups start unchecked. Development runs never apply the installer changes.
 - **Changes go through the agent's fixed catalog.** The agent never runs arbitrary commands, writes arbitrary paths, or launches the user's apps. Launches go through waku.
-- **Wallpaper changes** use the agent's prepare and confirm commands with waku's lock-screen sync off. Preview only in development. See [manual wallpaper](docs/os-changes.md#manual-wallpaper).
+- **Wallpaper changes** use the agent's prepare and confirm commands. waku's lock-screen sync is on only when the agent recorded the lock screen. Preview only in development. See [manual wallpaper](docs/os-changes.md#manual-wallpaper).
 - **Code injection only after 1.0**, with aeos's own Rust injector. Prefer documented APIs and settings, then undocumented ones listed with the Windows build they were verified on.
 - **Prior art is for ideas only.** GlazeWM can be read freely. komorebi is read only: never copy it, translate it line by line, or depend on it, because its license forbids works based on it.
 - **Keep the README disclaimer in step** with [docs/os-changes.md](docs/os-changes.md). If you add, remove or change what Aeos does to Windows, update both.
@@ -104,7 +104,7 @@ These apply to every [Windows change](docs/os-changes.md) and the agent.
 
 ## Docs Style
 
-- Key docs use all-uppercase file names (`README.md`, `AGENTS.md`, `CLAUDE.md`, `DEVELOPMENT.md`, `LICENSE`, `docs/KEYS.md`). Planning docs (the phase docs, `os-changes.md` and `decisions.md`) use lowercase names.
+- Key docs use all-uppercase file names (`README.md`, `AGENTS.md`, `CLAUDE.md`, `LICENSE`, `docs/DEVELOPMENT.md`, `docs/KEYS.md`). Planning docs (the phase docs, `os-changes.md` and `decisions.md`) use lowercase names.
 - **US English.** Plain words, short sentences, one idea per sentence.
 - **No em dashes or en dashes.** Use hyphens, commas or new sentences.
 - Don't invent terms or named concepts. Describe things literally.
@@ -115,7 +115,7 @@ These apply to every [Windows change](docs/os-changes.md) and the agent.
 - Phase docs keep the same sections: Goal, Scope, the APIs used, design notes, Done When, and Decisions at Phase Start.
 - Only change the README when the task needs it.
 - Update AGENTS.md (and CLAUDE.md if needed) whenever the layout, docs or rules it describes change.
-- After 1.0, the phase docs are cleared from `docs/`, a single planned-features doc tracks what comes next, and DEVELOPMENT.md moves to `docs/`.
+- After 1.0, the phase docs are cleared from `docs/`, and a single planned-features doc tracks what comes next.
 
 ## Maintainer Preferences
 

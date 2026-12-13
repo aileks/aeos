@@ -62,6 +62,9 @@ function validShortcut(entry) {
 var dateFormats = ["auto", "yyyy-MM-dd", "MM/dd/yyyy", "dd/MM/yyyy", "dd.MM.yyyy", "d MMM yyyy", "MMM d, yyyy"];
 var timeFormats = ["auto", "h:mm AP", "HH:mm"];
 var sections = ["start", "center", "end"];
+// Settings older versions wrote. Reading skips them, and writing their section drops them.
+// look.wallpapers held Phase 3's image per theme.
+var retired = ["wallpapers"];
 
 function merge(defaults, overrides) {
     if (Array.isArray(defaults)) {
@@ -78,14 +81,12 @@ function merge(defaults, overrides) {
         throw new Error("Expected a settings object");
     const result = Object.assign({}, defaults);
     for (const key of Object.keys(overrides)) {
-        if (!Object.prototype.hasOwnProperty.call(defaults, key))
+        if (!Object.prototype.hasOwnProperty.call(defaults, key)) {
+            if (retired.includes(key))
+                continue;
             throw new Error("Unknown setting " + key);
-        if (key === "wallpapers") {
-            const paths = overrides[key];
-            if (!isObject(paths) || !Object.values(paths).every(localImage))
-                throw new Error("Expected local wallpaper images");
-            result[key] = paths;
-        } else if (key === "shortcuts") {
+        }
+        if (key === "shortcuts") {
             const shortcuts = overrides[key];
             if (!Array.isArray(shortcuts) || !shortcuts.every(validShortcut))
                 throw new Error("Invalid shortcuts");
@@ -160,6 +161,8 @@ function widgets(ids, disabled) {
 function withSection(overrides, section, changes) {
     const result = Object.assign({}, overrides);
     result[section] = Object.assign({}, overrides[section], changes);
+    for (const key of retired)
+        delete result[section][key];
     return result;
 }
 

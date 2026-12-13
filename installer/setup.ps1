@@ -7,7 +7,7 @@ param(
     # Comma-separated optional changes and groups, as the agent names them. user.ps1 checks the
     # change names against the agent's list.
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Changes = '',
-    [ValidatePattern('^((remaps|pointer|window-behavior|panels|ai|ads|web-and-cloud|privacy)(,|$))*$')][string]$KeepGroups = ''
+    [ValidatePattern('^((remaps|pointer|window-behavior|panels|ai|ads|web-and-cloud|privacy|theme-sync)(,|$))*$')][string]$KeepGroups = ''
 )
 
 $ErrorActionPreference = 'Stop'

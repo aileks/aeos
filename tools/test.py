@@ -67,6 +67,16 @@ QtObject {
     function palette(id: string, custom: string): string {
         return JSON.stringify(Themes.palette(id, JSON.parse(custom)));
     }
+    function themeSync(id: string, custom: string): string {
+        const theme = Themes.builtIn(id, JSON.parse(custom));
+        return JSON.stringify({ light: theme.light, wallpaper: theme.wallpaper });
+    }
+    function builtInThemes(): string {
+        return JSON.stringify(Themes.themes);
+    }
+    function withSection(overrides: string, section: string, changes: string): string {
+        return JSON.stringify(Settings.withSection(JSON.parse(overrides), section, JSON.parse(changes)));
+    }
     function screens(current: var, choice: string): string {
         return Settings.toggleScreen(current, choice).join(",");
     }
@@ -192,6 +202,21 @@ class SettingsTests(unittest.TestCase):
         mine = json.loads(logic.palette("mine", custom))
         self.assertEqual(mine, {**dracula, "accent": "#123abc"})
         self.assertEqual(json.loads(logic.palette("missing", custom)), json.loads(logic.palette("dustveil", "{}")))
+
+    def test_every_theme_has_a_mode_and_a_bundled_wallpaper(self):
+        for theme_id, theme in json.loads(logic.builtInThemes()).items():
+            with self.subTest(theme=theme_id):
+                self.assertIsInstance(theme["light"], bool)
+                self.assertRegex(theme["wallpaper"], r"^[a-z-]+/[a-z-]+\.png$")
+        custom = json.dumps({"mine": {"base": "gruvbox-light", "colors": {}}})
+        self.assertEqual(json.loads(logic.themeSync("mine", custom)),
+                         {"light": True, "wallpaper": "gruvbox/gruvbox-light.png"})
+
+    def test_old_per_theme_wallpapers_still_load_and_are_dropped_on_write(self):
+        old = {"look": {"theme": "dracula", "wallpapers": {"dracula": "C:/a.png"}}}
+        self.assertEqual(json.loads(logic.resolve(defaults, json.dumps(old)))["look"]["theme"], "dracula")
+        self.assertEqual(json.loads(logic.withSection(json.dumps(old), "look", json.dumps({"motion": False}))),
+                         {"look": {"theme": "dracula", "motion": False}})
 
     def test_screens(self):
         self.assertEqual(logic.screens(["all"], "DISPLAY1"), "DISPLAY1")

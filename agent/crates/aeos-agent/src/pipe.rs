@@ -65,6 +65,9 @@ pub fn serve() -> Result<()> {
     let _lock = identity::single_instance()?;
     let listener = listener(name()?)?;
     crate::keys::start();
+    if let Ok(state) = crate::journal::State::load() {
+        crate::frames::start(&state.entries);
+    }
     // Each request gets its own thread, so status checks answer while a slow change runs.
     for client in listener.incoming() {
         let mut stream = client?;

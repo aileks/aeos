@@ -2,9 +2,7 @@
 
 A desktop shell for Windows, built on [waku](https://github.com/JanDeDobbeleer/waku).
 
-Aeos is a development build. What is built and what still needs testing are in [DEVELOPMENT.md](DEVELOPMENT.md).
-
-Aeos targets the waku release in [`WAKU_VERSION`](WAKU_VERSION) (currently [v0.13.4](https://github.com/JanDeDobbeleer/waku/releases/tag/v0.13.4)).
+Aeos is in active development with constant breaking changes. Clone and build at your own risk. Current status is in [DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Disclaimer
 
@@ -28,13 +26,13 @@ These happen as part of a normal install:
 
 ### Wallpaper and Weather
 
-Settings > Wallpaper remembers one local image per theme. Apply changes the current desktop on all monitors. Aeos needs one restorable background image and a known virtual desktop. Return to that desktop to restore the original. Keep the original file available. Planned: Aeos will ship wallpapers for the built-in themes, and switching themes will change the desktop and lock screen wallpaper.
+Aeos ships a wallpaper for each built-in theme. Settings > Wallpaper's Apply sets an image on every virtual desktop, and on the lock screen if you turn that on. Every desktop must show the same restorable background image first. Keep the original file available. With wallpaper sync on, switching themes sets the theme's wallpaper.
 
 Weather is off until you choose a location. Submitting a search sends the city or postal code to Open-Meteo. Forecasts use the selected coordinates every 30 minutes. Clear the location to stop them.
 
 ### Optional Tweaks
 
-These start unchecked. The first eight groups are in the installer, with a checkbox for each change, and in Settings > Windows. The rest are planned. Changes marked "all accounts" affect everyone who uses the PC.
+These start unchecked. The first nine groups are in the installer, with a checkbox for each change, and in Settings > Windows. The rest are planned. Changes marked "all accounts" affect everyone who uses the PC.
 
 | Area | What Aeos can change |
 | --- | --- |
@@ -46,9 +44,9 @@ These start unchecked. The first eight groups are in the installer, with a check
 | Ads and suggestions | Turn off Start recommendations, suggestions in Settings, setup reminders, Windows tips, and tips on the lock screen. |
 | Web and cloud | Turn off web results in Search, Widgets and its news feed, and Edge's prompts and background running; remove Widgets for your account; stop OneDrive starting, or uninstall it. Uninstalling OneDrive can interrupt sync and access to files that are only online, and Aeos can't reinstall it. |
 | Privacy | Set Windows' diagnostic data policy to its lowest level, and turn off tailored experiences, the advertising ID, feedback prompts, and activity history. |
-| Look | Sync Windows dark/light mode, accent color, wallpaper, and lock screen with the theme; color window borders with the theme; turn off transparency. |
+| Theme sync | Windows' dark or light mode and accent color follow the theme; color the focus border and title bars with the theme; square window corners; turn off transparency; switching themes sets the theme's wallpaper on every desktop, and on the lock screen. If you change one of these in Windows, Aeos leaves it alone. Window frames stay as they are if the agent stops, until those windows close. |
 | Sign-in | Skip the lock screen and sign in automatically. |
-| Code injection (after 1.0) | Load code into Explorer and other programs to change window corners, title bars and similar details. |
+| Code injection (after 1.0) | Load code into Explorer and other programs to hide title bars and change similar details. |
 | Shell replacement (after 1.0) | Run Aeos instead of Explorer as your Windows shell. |
 
 ### Risks

@@ -2,17 +2,18 @@ use crate::Result;
 use aeos_agent_core::{
     Change, HOOK_CHANGES, Value,
     debloat::{self, Hive, RegistryValue},
+    theme,
 };
 use std::ffi::c_void;
 use windows::{
     Win32::{
-        Foundation::ERROR_FILE_NOT_FOUND,
+        Foundation::{ERROR_FILE_NOT_FOUND, LPARAM, WPARAM},
         UI::{
             Accessibility::{FILTERKEYS, STICKYKEYS, STICKYKEYS_FLAGS},
             WindowsAndMessaging::*,
         },
     },
-    core::BOOL,
+    core::{BOOL, w},
 };
 use windows_registry::{CURRENT_USER, Key, LOCAL_MACHINE, Type};
 
@@ -212,6 +213,71 @@ fn write_dwords(values: &[RegistryValue], value: &Value) -> Result<()> {
     Ok(())
 }
 
+fn read_accent() -> Result<Value> {
+    let found = match CURRENT_USER.open(theme::PALETTE_KEY) {
+        Ok(key) => key.get_bytes(theme::PALETTE_NAME),
+        Err(e) => Err(e),
+    };
+    let palette = match found {
+        Ok(bytes) => bytes,
+        Err(e) if is_not_found(&e) => vec![],
+        Err(e) => return Err(e.into()),
+    };
+    let Value::Dwords { dwords } = read_dwords(&theme::ACCENT_VALUES)? else {
+        unreachable!()
+    };
+    Ok(Value::Accent { palette, dwords })
+}
+
+fn write_accent(value: &Value) -> Result<()> {
+    let Value::Accent { palette, dwords } = value else {
+        return Err("Invalid value for the accent color".into());
+    };
+    if palette.is_empty() {
+        match CURRENT_USER
+            .options()
+            .read()
+            .write()
+            .open(theme::PALETTE_KEY)
+        {
+            Ok(key) => match key.remove_value(theme::PALETTE_NAME) {
+                Err(e) if !is_not_found(&e) => return Err(e.into()),
+                _ => (),
+            },
+            Err(e) if is_not_found(&e) => (),
+            Err(e) => return Err(e.into()),
+        }
+    } else {
+        CURRENT_USER.create(theme::PALETTE_KEY)?.set_bytes(
+            theme::PALETTE_NAME,
+            Type::Bytes,
+            palette,
+        )?;
+    }
+    write_dwords(
+        &theme::ACCENT_VALUES,
+        &Value::Dwords {
+            dwords: dwords.clone(),
+        },
+    )
+}
+
+/// Tells open windows that Windows' colors changed, as Windows Settings does. Undocumented:
+/// on build 26300 Explorer and apps redraw after it.
+fn broadcast_colors() {
+    unsafe {
+        let _ = SendMessageTimeoutW(
+            HWND_BROADCAST,
+            WM_SETTINGCHANGE,
+            WPARAM(0),
+            LPARAM(w!("ImmersiveColorSet").as_ptr() as isize),
+            SMTO_ABORTIFHUNG,
+            1000,
+            None,
+        );
+    }
+}
+
 fn read_onedrive_startup() -> Result<Value> {
     let found = match CURRENT_USER.open(debloat::ONEDRIVE_STARTUP_KEY) {
         Ok(key) => key.get_bytes(debloat::ONEDRIVE_STARTUP_NAME),
@@ -242,6 +308,16 @@ fn write_onedrive_startup(value: &Value) -> Result<()> {
 }
 
 pub fn read(change: Change) -> Result<Value> {
+    match change {
+        Change::WindowsMode => return read_dwords(&theme::MODE),
+        Change::AccentColor => return read_accent(),
+        Change::FocusBorder | Change::ThemedTitleBars | Change::SquareCorners => {
+            return Ok(crate::frames::read(change));
+        }
+        Change::AllDesktopsWallpaper => return crate::wallpaper::current_synced(),
+        Change::LockScreen => return crate::lock_screen::current(),
+        _ => (),
+    }
     let values = debloat::registry_values(change);
     if !values.is_empty() {
         return read_dwords(values);
@@ -294,11 +370,24 @@ pub fn read(change: Change) -> Result<Value> {
 }
 
 pub fn write(change: Change, value: &Value) -> Result<()> {
-    if change == Change::Wallpaper {
-        return crate::wallpaper::restore(value);
+    match change {
+        Change::Wallpaper | Change::AllDesktopsWallpaper => {
+            return crate::wallpaper::restore(value);
+        }
+        Change::LockScreen => return crate::lock_screen::restore(value),
+        _ => (),
     }
     let values = debloat::registry_values(change);
-    if !values.is_empty() {
+    if change == Change::WindowsMode {
+        write_dwords(&theme::MODE, value)?;
+    } else if change == Change::AccentColor {
+        write_accent(value)?;
+    } else if matches!(
+        change,
+        Change::FocusBorder | Change::ThemedTitleBars | Change::SquareCorners
+    ) {
+        crate::frames::write(change, value)?;
+    } else if !values.is_empty() {
         write_dwords(values, value)?;
     } else if let Some(family) = debloat::package_family(change) {
         match value {
@@ -320,6 +409,12 @@ pub fn write(change: Change, value: &Value) -> Result<()> {
         write_registry(change, name, value)?;
     } else {
         write_system_setting(change, value)?;
+    }
+    if matches!(
+        change,
+        Change::WindowsMode | Change::AccentColor | Change::Transparency
+    ) {
+        broadcast_colors();
     }
     if read(change)? != *value {
         return Err("Windows did not retain the change".into());

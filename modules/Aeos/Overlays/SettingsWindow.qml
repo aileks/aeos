@@ -597,10 +597,7 @@ FloatingWindow {
                     onClicked: {
                         const themes = Object.assign({}, look.custom);
                         delete themes[look.settings.theme];
-                        const wallpapers = Object.assign({}, look.settings.wallpapers);
-                        delete wallpapers[look.settings.theme];
                         Preferences.change("look", {
-                            wallpapers: wallpapers,
                             customThemes: themes,
                             theme: look.base
                         });
@@ -760,7 +757,13 @@ FloatingWindow {
                     "tailored-experiences": "No tailored experiences",
                     "advertising-id": "No advertising ID",
                     "feedback-prompts": "No feedback prompts",
-                    "activity-history": "No activity history"
+                    "activity-history": "No activity history",
+                    "windows-mode": "Windows' dark or light mode follows the theme",
+                    "accent-color": "Windows' accent color follows the theme",
+                    "transparency": "No transparency effects",
+                    "focus-border": "Focus border in the theme's colors",
+                    "square-corners": "Square window corners",
+                    "themed-title-bars": "Title bars in the theme's colors"
                 })
             // A null group holds the changes every installation makes.
             readonly property var groups: [
@@ -799,6 +802,10 @@ FloatingWindow {
                 {
                     group: "privacy",
                     title: "Privacy"
+                },
+                {
+                    group: "theme-sync",
+                    title: "Theme Sync"
                 }
             ]
             property var changes: []
@@ -872,6 +879,8 @@ FloatingWindow {
                         windows.changes = result.changes;
                         windows.diagnosticDataOff = result.diagnosticDataOff;
                     } else {
+                        // A Theme Sync change just turned on takes the theme's colors.
+                        ThemeSync.send();
                         windows.run(["status"]);
                     }
                 }
@@ -1033,6 +1042,13 @@ FloatingWindow {
                                 onClicked: changeRow.modelData.recorded ? windows.run(["revert", changeRow.modelData.change]) : windows.confirmFirst(["apply", changeRow.modelData.change], changeRow.modelData.confirm ? [changeRow.modelData] : [])
                             }
                         }
+                    }
+                    Caption {
+                        visible: section.modelData.group === "theme-sync"
+                        width: windows.width
+                        wrapMode: Text.Wrap
+                        color: ThemeSync.message ? Colors.warning : Colors.textMuted
+                        text: ThemeSync.message || "Wallpaper and lock screen sync are in Settings > Wallpaper."
                     }
                 }
             }

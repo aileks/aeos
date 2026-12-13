@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 pub mod debloat;
 pub mod drag;
 pub mod keys;
+pub mod theme;
 
 use debloat::{Hive, package_family, registry_values};
 
@@ -58,6 +59,17 @@ pub enum Change {
     AdvertisingId,
     FeedbackPrompts,
     ActivityHistory,
+    WindowsMode,
+    AccentColor,
+    Transparency,
+    FocusBorder,
+    SquareCorners,
+    ThemedTitleBars,
+    /// A wallpaper on every virtual desktop. `Wallpaper` is Phase 3's record for one desktop,
+    /// which older versions made and which still reverts.
+    AllDesktopsWallpaper,
+    /// The lock screen picture wallpaper sync replaces.
+    LockScreen,
 }
 
 /// The optional groups. In the installer each is a checkbox over one checkbox per change.
@@ -72,6 +84,7 @@ pub enum Group {
     Ads,
     WebAndCloud,
     Privacy,
+    ThemeSync,
 }
 
 /// Changes to what the agent's hook does. They change no Windows setting: the journal entry
@@ -155,6 +168,12 @@ pub const CATALOG: &[Change] = &[
     Change::AdvertisingId,
     Change::FeedbackPrompts,
     Change::ActivityHistory,
+    Change::WindowsMode,
+    Change::AccentColor,
+    Change::Transparency,
+    Change::FocusBorder,
+    Change::SquareCorners,
+    Change::ThemedTitleBars,
 ];
 
 /// The hotkey flag in STICKYKEYS and FILTERKEYS (`SKF_HOTKEYACTIVE`, `FKF_HOTKEYACTIVE`).
@@ -199,11 +218,19 @@ impl Change {
             | Change::AdvertisingId
             | Change::FeedbackPrompts
             | Change::ActivityHistory => Some(Group::Privacy),
+            Change::WindowsMode
+            | Change::AccentColor
+            | Change::Transparency
+            | Change::FocusBorder
+            | Change::SquareCorners
+            | Change::ThemedTitleBars => Some(Group::ThemeSync),
             Change::SnapFlyout
             | Change::SnapBar
             | Change::SnapAssist
             | Change::Animations
             | Change::Wallpaper
+            | Change::AllDesktopsWallpaper
+            | Change::LockScreen
             | Change::Shortcuts => None,
         }
     }
@@ -240,10 +267,22 @@ impl Change {
             | Change::PowerUserKey
             | Change::ClassicMenu
             | Change::SwitcherKey
-            | Change::OverviewKey => Value::Number(1),
+            | Change::OverviewKey
+            | Change::SquareCorners => Value::Number(1),
             Change::OneDriveStartup => debloat::startup_disabled(current),
             _ => current.clone(),
         }
+    }
+
+    /// Changes whose target comes from the theme the shell sends (`theme::target`).
+    pub fn themed(self) -> bool {
+        matches!(
+            self,
+            Change::WindowsMode
+                | Change::AccentColor
+                | Change::FocusBorder
+                | Change::ThemedTitleBars
+        )
     }
 
     /// Whether the change reaches every account on the PC, not just the current one.
@@ -292,6 +331,21 @@ pub enum Value {
         desktop: [u8; 16],
         path: String,
     },
+    /// One image on every virtual desktop.
+    AllDesktops {
+        all_desktops: String,
+    },
+    /// The lock screen picture, empty when it isn't a local file, and Spotlight's value.
+    LockScreen {
+        lock_image: String,
+        spotlight: Option<u32>,
+    },
+    /// The accent palette and the DWORDs in `theme::ACCENT_VALUES`. An empty palette is a
+    /// missing value. Listed before `Dwords`, which would otherwise match it and drop the palette.
+    Accent {
+        palette: Vec<u8>,
+        dwords: Vec<Option<u32>>,
+    },
     /// Several DWORDs, in the order `debloat::registry_values` lists them. None is a missing value.
     Dwords {
         dwords: Vec<Option<u32>>,
@@ -322,9 +376,15 @@ pub enum Request {
     Keys,
     ReloadKeys,
     RestartKeys,
-    PrepareWallpaper(String),
+    /// Record a wallpaper for every virtual desktop, and the lock screen if asked.
+    PrepareWallpaper {
+        path: String,
+        lock_screen: bool,
+    },
     ConfirmWallpaper,
     Apply(Change),
+    /// The shell's theme, for every recorded theme change.
+    Theme(theme::Theme),
     /// Apply a change that removes something, after the user confirmed it.
     ConfirmedApply(Change),
     Revert(Change),
@@ -344,8 +404,19 @@ pub enum Step {
     Done,
 }
 
-/// Plans turning a switch on. Wallpaper is chosen separately.
+/// Plans turning a switch on. Wallpaper is chosen separately. A theme change starts with
+/// nothing changed, and the next theme request gives it a target.
 pub fn apply(change: Change, current: Value, recorded: Option<&Entry>) -> Step {
+    if change.themed() {
+        return match recorded {
+            Some(_) => Step::Done,
+            None => Step::Apply(Entry {
+                original: current.clone(),
+                applied: current,
+                previous: None,
+            }),
+        };
+    }
     if let Some(entry) = recorded {
         if current == entry.applied {
             return Step::Done;
@@ -375,6 +446,15 @@ pub fn prepare_wallpaper(current: Value, target: Value, recorded: Option<&Entry>
         applied: target,
         previous: Some(current),
     })
+}
+
+/// Plans turning a change off. A theme change set to another value in Windows is forgotten,
+/// keeping that value, so it can be turned on again.
+pub fn revert_change(change: Change, current: Value, recorded: Option<&Entry>) -> Step {
+    match revert(current, recorded) {
+        Step::Conflict if change.themed() => Step::Forget,
+        step => step,
+    }
 }
 
 pub fn revert(current: Value, recorded: Option<&Entry>) -> Step {
@@ -556,6 +636,81 @@ mod tests {
             CATALOG
                 .iter()
                 .all(|change| change.group().is_some() || !change.needs_confirmation())
+        );
+    }
+
+    #[test]
+    fn theme_changes_start_unchanged_and_forget_outside_changes() {
+        let current = Value::Dwords {
+            dwords: vec![Some(0), Some(0)],
+        };
+        let Step::Apply(entry) = apply(Change::WindowsMode, current.clone(), None) else {
+            panic!()
+        };
+        assert_eq!(entry.applied, current);
+        assert_eq!(
+            apply(Change::WindowsMode, current.clone(), Some(&entry)),
+            Step::Done
+        );
+        let outside = Value::Dwords {
+            dwords: vec![Some(1), Some(0)],
+        };
+        assert_eq!(
+            revert_change(Change::WindowsMode, outside.clone(), Some(&entry)),
+            Step::Forget
+        );
+        assert_eq!(
+            revert_change(Change::Transparency, outside, Some(&entry)),
+            Step::Conflict
+        );
+        assert_eq!(Change::FocusBorder.group(), Some(Group::ThemeSync));
+        assert!(
+            serde_json::from_str::<Request>(
+                r#"{"theme":{"light":true,"accent":1,"border":2,"bar":3,"text":4}}"#
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn accent_values_keep_their_palette_through_the_journal() {
+        let entry = Entry {
+            original: Value::Accent {
+                palette: vec![1; 32],
+                dwords: vec![Some(2), None],
+            },
+            applied: Value::Dwords {
+                dwords: vec![Some(2), None],
+            },
+            previous: None,
+        };
+        let text = serde_json::to_string(&entry).unwrap();
+        assert_eq!(serde_json::from_str::<Entry>(&text).unwrap(), entry);
+    }
+
+    #[test]
+    fn wallpaper_values_keep_their_shape_through_the_journal() {
+        for value in [
+            Value::Wallpaper {
+                desktop: [1; 16],
+                path: "a.png".into(),
+            },
+            Value::AllDesktops {
+                all_desktops: "a.png".into(),
+            },
+            Value::LockScreen {
+                lock_image: String::new(),
+                spotlight: Some(1),
+            },
+        ] {
+            let text = serde_json::to_string(&value).unwrap();
+            assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), value);
+        }
+        assert!(
+            serde_json::from_str::<Request>(
+                r#"{"prepare-wallpaper":{"path":"C:/a.png","lock_screen":true}}"#
+            )
+            .is_ok()
         );
     }
 

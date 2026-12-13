@@ -77,7 +77,78 @@ pub fn current() -> Result<Value> {
     })
 }
 
+const DESKTOPS: &str =
+    r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops\Desktops";
+
+/// Checks that no virtual desktop has an image of its own other than `path`. A desktop with its
+/// own image has a `Wallpaper` value under its key, which is undocumented (build 26300).
+fn desktops_agree(path: &str) -> Result<()> {
+    let desktops = match CURRENT_USER.open(DESKTOPS) {
+        Ok(key) => key,
+        Err(_) => return Ok(()),
+    };
+    for name in desktops.keys()? {
+        let Ok(image) = desktops
+            .open(&name)
+            .and_then(|key| key.get_string("Wallpaper"))
+        else {
+            continue;
+        };
+        if !image.is_empty() && !image.replace('/', "\\").eq_ignore_ascii_case(path) {
+            return Err(
+                "Virtual desktops show different wallpapers. Give them one image first".into(),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The one image every virtual desktop shows.
+pub fn current_synced() -> Result<Value> {
+    let Value::Wallpaper { path, .. } = current()? else {
+        unreachable!()
+    };
+    desktops_agree(&path)?;
+    Ok(Value::AllDesktops { all_desktops: path })
+}
+
+/// Sets the image on every desktop through the shell, which owns waku's all-desktops call. With
+/// the shell stopped, only the current desktop gets it.
+fn restore_synced(path: &str) -> Result<()> {
+    let path = local_image(path)?;
+    if !Path::new(&path).is_file() {
+        return Err("The original wallpaper file is missing".into());
+    }
+    let _ = crate::keys::wakuc(&[
+        "call".into(),
+        "aeos".into(),
+        "restoreWallpaper".into(),
+        path.clone(),
+    ]);
+    if current_synced()?
+        == (Value::AllDesktops {
+            all_desktops: path.clone(),
+        })
+    {
+        return Ok(());
+    }
+    with_desktop(|desktop| {
+        unsafe { desktop.SetWallpaper(PCWSTR::null(), &HSTRING::from(&path))? }
+        Ok(())
+    })?;
+    let Value::Wallpaper { path: shown, .. } = current()? else {
+        unreachable!()
+    };
+    if !shown.eq_ignore_ascii_case(&path) {
+        return Err("Windows did not restore the wallpaper".into());
+    }
+    Ok(())
+}
+
 pub fn restore(value: &Value) -> Result<()> {
+    if let Value::AllDesktops { all_desktops } = value {
+        return restore_synced(all_desktops);
+    }
     let Value::Wallpaper { desktop, path } = value else {
         return Err("Expected a wallpaper".into());
     };

@@ -1,32 +1,33 @@
 # Development
 
-Where Aeos stands: what is built, what has been checked on Windows, and what still needs testing. The plans themselves are in [docs/](docs/).
+Where Aeos stands: what is built, what has been checked on Windows, and what still needs testing. The plans themselves are in this folder.
 
 ## Status
 
-Development build. Phases 0 through 4 are built, along with the agent and its keyboard and mouse hooks. Phase 5 is built and not yet tested on Windows. Phases 6 through 9 lead to 1.0. Aeos targets the waku release in [`WAKU_VERSION`](WAKU_VERSION).
+Development build. Phases 0 through 4 are built, along with the agent and its keyboard and mouse hooks. Phases 5 and 6 are built and not yet fully tested on Windows. Phases 7 through 9 lead to 1.0. Aeos targets the waku release in [`WAKU_VERSION`](../WAKU_VERSION).
 
 ## Phases
 
 | Phase | State |
 | --- | --- |
-| [Phase 0: Structure and Docs](docs/phase-0.md) | Built |
-| [Phase 1: Daily Driver](docs/phase-1.md) | Built |
-| [Phase 2: Polish](docs/phase-2.md) | Built |
-| [Phase 3: Extras](docs/phase-3.md) | Built |
-| [Phase 3.5: Shell Polish](docs/phase-3.5.md) | Built |
-| [Phase 4: Keys, Mouse, and Windows Panels](docs/phase-4.md) | Built, except hiding Windows' volume flyout |
-| [Phase 5: Debloat and Privacy](docs/phase-5.md) | Built, not yet tested on Windows |
-| [Phase 6: Theme Sync, Focus Border, and Wallpapers](docs/phase-6.md) | Planned. Dustveil's wallpaper is in the repo. |
-| [Phase 7: Sign-In](docs/phase-7.md) | Planned |
-| [Phase 8: Aeos Workspaces and Tiler](docs/phase-8.md) | Planned |
-| [Phase 9: Hardening](docs/phase-9.md) | Planned. Ends with 1.0. |
-| [After 1.0](docs/os-changes.md#after-10) | Injection, shell mode, and research items |
+| [Phase 0: Structure and Docs](phase-0.md) | Built |
+| [Phase 1: Daily Driver](phase-1.md) | Built |
+| [Phase 2: Polish](phase-2.md) | Built |
+| [Phase 3: Extras](phase-3.md) | Built |
+| [Phase 3.5: Shell Polish](phase-3.5.md) | Built |
+| [Phase 4: Keys, Mouse, and Windows Panels](phase-4.md) | Built, except hiding Windows' volume flyout |
+| [Phase 5: Debloat and Privacy](phase-5.md) | Built, not yet tested on Windows |
+| [Phase 6: Theme Sync, Focus Border, and Wallpapers](phase-6.md) | Built, not yet tested on Windows |
+| [Phase 7: Sign-In](phase-7.md) | Planned |
+| [Phase 8: Aeos Workspaces and Tiler](phase-8.md) | Planned |
+| [Phase 9: Hardening](phase-9.md) | Planned. Ends with 1.0. |
+| [After 1.0](os-changes.md#after-10) | Injection, shell mode, and research items |
 
-The agent's parts are in [docs/os-changes.md](docs/os-changes.md): [agent foundations](docs/os-changes.md#agent-foundations), built with phase 1, the [keyboard hook](docs/os-changes.md#keyboard-hook), built with phase 2, and the mouse hook and optional groups, built with [phase 4](docs/phase-4.md).
+The agent's parts are in [os-changes.md](os-changes.md): [agent foundations](os-changes.md#agent-foundations), built with phase 1, the [keyboard hook](os-changes.md#keyboard-hook), built with phase 2, and the mouse hook and optional groups, built with [phase 4](phase-4.md).
 
 ## Verified
 
+- Phase 6 on Windows 11 Education x64 (build 26300), before installation: from an unelevated process, the border, title bar, title text, and corner DWM attributes changed another program's window and reset. The installer build downloaded the nine theme wallpapers with matching hashes. An isolated trial started without QML errors.
 - Phase 5 installed as an upgrade on Windows 11 Education x64 (build 26300), which an earlier debloat tool had already changed. The 16 recorded Phase 4 changes survived. Click to Do, the setup reminders, and lock-screen tips applied and reverted to their exact original values, including missing ones. Paint AI, web results in Search, and activity history went into `changes-machine.json` and reverted the same way. The first change for all accounts made a restore point. Group apply and revert reported each change as done or skipped, and `apply widgets-app` without `--confirm-removal` and `apply recall` on a PC without Recall were refused. With `--confirm-removal`, Remove Widgets took the Windows Web Experience Pack away for this account in about a second, and reverting registered the same version (526.28801.60.0) again. An existing policy greys out the lock-screen tips checkbox in Windows Settings here, so Windows' own toggle couldn't confirm that value.
 - Phase 5 on Windows 11 Education x64 (build 26300), before installation: the agent's status read every new change. It found no Recall, Edge, OneDrive, or Copilot app, and marked those changes unavailable. The x64 and ARM64 installers compiled with a checkbox per change. An isolated trial showed the launcher's search text in full.
 - In an isolated waku 0.13.4 trial, the dropdown and Home both showed humidity and wind. Home rendered all five daily forecasts with sample dates crossing New Year's Day. Qt previews covered the single-column and two-column card widths.
@@ -53,6 +54,7 @@ The agent's parts are in [docs/os-changes.md](docs/os-changes.md): [agent founda
 
 ## Needs Testing
 
+- Phase 6 with the installed agent: each Theme Sync change on and off, switching between a dark and a light theme, Start and Settings picking up the accent, the focus border over an admin window, the wallpaper on every virtual desktop, the lock screen and its revert, a setting changed in Windows being left alone, uninstall's keep choices, and reboot persistence. Spotlight restore on a PC that uses Spotlight, desktops that already show different images, and ARM64.
 - Phase 5 with the installed agent on a clean install: apply and revert each change, removals, the removal confirmation in Settings and the installer, uninstall's keep choices, revert-all, and reboot persistence. Each per-user ads and privacy value against Windows' own toggle. Whether the policies work on Home and Pro. Recall on a PC that has it, Edge's managed notice, Win+W with Widgets off, Copilot removed and registered again, the Store page when Windows no longer holds a removed app, OneDrive's startup entry and uninstall, and the readable tiling layout names on the bar.
 - Repeated physical Win+2 and Win+1 presses with Win held across desktop switches, automatic restart after a real crash, and recovery staying active after a process restart until the next sign-in.
 - Live revert-all, the Phase 3.5 upgrade, manual wallpaper apply, recovery, and uninstall on a restorable desktop.

@@ -1,4 +1,5 @@
-//! Phase 5's registry values, packages, and the rules for when a change is offered.
+//! Phase 5's registry values, packages, and the rules for when a change is offered. Phase 6's
+//! fixed transparency change uses the same registry table.
 
 use crate::{Change, Value};
 
@@ -17,7 +18,7 @@ pub struct RegistryValue {
     pub target: u32,
 }
 
-const fn user(key: &'static str, name: &'static str, target: u32) -> RegistryValue {
+pub(crate) const fn user(key: &'static str, name: &'static str, target: u32) -> RegistryValue {
     RegistryValue {
         hive: Hive::CurrentUser,
         key,
@@ -192,6 +193,9 @@ pub fn registry_values(change: Change) -> &'static [RegistryValue] {
                     machine(ACTIVITY, "UploadUserActivities", 0),
                 ]
             }
+        }
+        Change::Transparency => {
+            const { &[user(crate::theme::PERSONALIZE, "EnableTransparency", 0)] }
         }
         _ => &[],
     }

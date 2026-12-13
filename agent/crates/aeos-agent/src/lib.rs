@@ -2,15 +2,17 @@ mod catalog;
 mod drag;
 mod floats;
 mod found;
+mod frames;
 mod identity;
 mod journal;
 mod keys;
+mod lock_screen;
 mod packages;
 mod pipe;
 mod restore;
 mod wallpaper;
 
-use aeos_agent_core::{CATALOG, Change, Group, Request, debloat};
+use aeos_agent_core::{CATALOG, Change, Group, Request, debloat, theme};
 use serde_json::{Value, json};
 use std::{
     error::Error,
@@ -21,6 +23,8 @@ pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 /// Held while a request changes Windows, so changes run one at a time.
 static CHANGING: Mutex<()> = Mutex::new(());
+/// The theme the shell sent last, so a theme change turned on later can follow it at once.
+static THEME: Mutex<Option<theme::Theme>> = Mutex::new(None);
 
 pub use pipe::{send, serve};
 
@@ -36,8 +40,9 @@ fn execute(request: Request) -> Result<Value> {
     };
     let mut state = journal::State::load()?;
     match request {
-        Request::PrepareWallpaper(path) => {
-            return Ok(json!({"ok":true,"current":state.prepare_wallpaper(&path)?}));
+        Request::PrepareWallpaper { path, lock_screen } => {
+            let current = state.prepare_wallpaper(&path, lock_screen)?;
+            return Ok(json!({"ok":true,"current":current}));
         }
         Request::ConfirmWallpaper => state.confirm_wallpaper()?,
         Request::Status => return status(&state),
@@ -50,6 +55,20 @@ fn execute(request: Request) -> Result<Value> {
         Request::ReloadKeys => return Ok(keys::reload()),
         Request::RestartKeys => return keys::restart(),
         Request::Apply(change) => apply(&mut state, change, false)?,
+        Request::Theme(theme) => {
+            if !theme.valid() {
+                return Err("Colors must be 0xRRGGBB".into());
+            }
+            *THEME
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(theme);
+            let recorded = CATALOG
+                .iter()
+                .copied()
+                .filter(|change| change.themed() && state.entries.contains_key(change))
+                .collect();
+            return Ok(results(recorded, |change| sync(&mut state, change, &theme)));
+        }
         Request::ConfirmedApply(change) => apply(&mut state, change, true)?,
         Request::Revert(change) => state.undo(change)?,
         Request::ApplyGroup(group) => return Ok(apply_group(&mut state, group, false)),
@@ -98,12 +117,15 @@ fn status(state: &journal::State) -> Result<Value> {
             "restart":change.needs_restart(),
             "unavailable":debloat::unavailable(change, found, &value, recorded.is_some()),
             "recorded":recorded.is_some(),
-            "applied":recorded.map_or(change.target(&value) == value,
+            // A theme change is on while it is recorded. Its target comes from the theme.
+            "applied":recorded.map_or(!change.themed() && change.target(&value) == value,
                 |entry| entry.applied == value)}));
     }
     Ok(json!({"ok":true,"changes":changes,
         "diagnosticDataOff":found::diagnostic_data_can_be_off(),
-        "wallpaperRecorded":state.entries.contains_key(&Change::Wallpaper)}))
+        "wallpaperRecorded":state.entries.contains_key(&Change::Wallpaper),
+        "allDesktopsWallpaperRecorded":state.entries.contains_key(&Change::AllDesktopsWallpaper),
+        "lockScreenRecorded":state.entries.contains_key(&Change::LockScreen)}))
 }
 
 fn apply(state: &mut journal::State, change: Change, confirmed: bool) -> Result<()> {
@@ -117,7 +139,32 @@ fn apply(state: &mut journal::State, change: Change, confirmed: bool) -> Result<
         state.undo(other)?;
     }
     let step = aeos_agent_core::apply(change, catalog::read(change)?, state.entries.get(&change));
-    state.change(change, step)
+    state.change(change, step)?;
+    let theme = *THEME
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    match theme {
+        Some(theme) if change.themed() => sync(state, change, &theme).map(|_| ()),
+        _ => Ok(()),
+    }
+}
+
+/// Gives a recorded theme change the theme's colors. A value changed in Windows is skipped.
+fn sync(
+    state: &mut journal::State,
+    change: Change,
+    theme: &theme::Theme,
+) -> Result<Option<&'static str>> {
+    let step = theme::sync(
+        change,
+        theme,
+        catalog::read(change)?,
+        state.entries.get(&change),
+    );
+    if step == aeos_agent_core::Step::Conflict {
+        return Ok(Some("Changed outside Aeos"));
+    }
+    state.change(change, step).map(|()| None)
 }
 
 /// Why a change in a request is left alone: it is missing here, or it removes something and

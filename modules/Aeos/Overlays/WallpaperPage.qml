@@ -7,11 +7,15 @@ import Aeos.Theme
 import Aeos.Ui
 import Aeos.Settings
 import "../Settings/settings.js" as Settings
+import "../Theme/themes.js" as Themes
 
 Column {
     id: root
     spacing: Tokens.padding
+    readonly property var look: Preferences.current?.look ?? null
     readonly property string path: WallpaperChoice.selected.replace(/\\/g, "/")
+    // The bundled image of every built-in theme, one entry per file.
+    readonly property var bundled: Object.keys(Themes.themes).map(id => Preferences.configHome + "/wallpapers/" + Themes.themes[id].wallpaper).filter((file, i, all) => all.indexOf(file) === i)
     function localUrl(file: string): string {
         if (!Settings.localImage(file))
             return "";
@@ -26,14 +30,74 @@ Column {
     }
     onPathChanged: refresh()
     Component.onCompleted: refresh()
+
+    component Strip: ListView {
+        id: strip
+        width: root.width
+        height: Tokens.popupWidth / 3
+        orientation: ListView.Horizontal
+        spacing: Tokens.padding
+        clip: true
+        ScrollBar.horizontal: ScrollBar {}
+        delegate: Image {
+            required property var modelData
+            readonly property string file: typeof modelData === "string" ? modelData : modelData.path
+            // A bundled image missing from a development run takes no room.
+            width: status === Image.Error ? 0 : Tokens.popupWidth / 2
+            visible: status !== Image.Error
+            height: strip.height - Tokens.padding
+            sourceSize.width: Tokens.popupWidth
+            asynchronous: true
+            fillMode: Image.PreserveAspectCrop
+            source: root.localUrl(file)
+            TapHandler {
+                enabled: !WallpaperChoice.busy
+                onTapped: WallpaperChoice.choose(parent.file)
+            }
+        }
+    }
+    component Toggle: Segment {
+        required property string setting
+        text: root.look?.[setting] ? "On" : "Off"
+        selected: root.look?.[setting] ?? false
+        enabled: Preferences.installed && !WallpaperChoice.busy
+        onClicked: {
+            const changes = {};
+            changes[setting] = !root.look[setting];
+            Preferences.change("look", changes);
+        }
+    }
+
     Caption {
         width: parent.width
-        text: "Wallpaper for " + Colors.themeId
+        text: "Wallpaper"
         color: Colors.accent
+    }
+    Row {
+        spacing: Tokens.pillSpacing
+        Caption {
+            width: Tokens.popupWidth
+            height: Tokens.pillHeight
+            text: "Theme switches set the theme's wallpaper"
+        }
+        Toggle {
+            setting: "wallpaperSync"
+        }
+    }
+    Row {
+        spacing: Tokens.pillSpacing
+        Caption {
+            width: Tokens.popupWidth
+            height: Tokens.pillHeight
+            text: "The lock screen uses the same image"
+        }
+        Toggle {
+            setting: "lockScreenSync"
+        }
     }
     Caption {
         width: parent.width
-        text: root.path || "Choose an image to see others in the same folder."
+        text: root.path || "Choose a bundled image, or your own to see others in the same folder."
     }
     Image {
         id: preview
@@ -56,19 +120,24 @@ Column {
         Segment {
             text: "Apply"
             enabled: Preferences.installed && WallpaperChoice.supported && preview.status === Image.Ready
-            onClicked: WallpaperChoice.apply()
+            onClicked: WallpaperChoice.apply(root.path)
         }
         Segment {
             text: "Restore original"
             enabled: Preferences.installed
-            onClicked: WallpaperChoice.run(["revert", "wallpaper"])
+            onClicked: WallpaperChoice.restore()
+        }
+        Segment {
+            visible: WallpaperChoice.lockScreenHelp
+            text: "Lock screen settings"
+            onClicked: S.Shell.open("ms-settings:lockscreen")
         }
     }
     Caption {
         width: parent.width
         wrapMode: Text.Wrap
         color: Colors.textMuted
-        text: !Preferences.installed ? "Preview only in development runs." : !WallpaperChoice.supported ? "Windows wallpaper or virtual desktop access is unavailable." : "Apply changes this desktop only. Restore the original here before changing another desktop."
+        text: !Preferences.installed ? "Preview only in development runs." : !WallpaperChoice.supported ? "Windows wallpaper access is unavailable." : "Apply sets every virtual desktop. With wallpaper sync on, the next theme switch replaces it."
     }
     Caption {
         width: parent.width
@@ -76,28 +145,23 @@ Column {
         visible: !!text
         text: preview.status === Image.Error ? "Cannot load this image." : WallpaperChoice.message
     }
-    ListView {
-        id: strip
+    Caption {
         width: parent.width
-        height: Tokens.popupWidth / 3
-        visible: root.path !== "" && count > 0
-        orientation: ListView.Horizontal
-        spacing: Tokens.padding
-        clip: true
-        ScrollBar.horizontal: ScrollBar {}
+        text: "Bundled with Aeos"
+        color: Colors.textMuted
+    }
+    Strip {
+        model: root.bundled
+    }
+    Caption {
+        width: parent.width
+        visible: userStrip.visible
+        text: "In the same folder"
+        color: Colors.textMuted
+    }
+    Strip {
+        id: userStrip
+        visible: root.path !== "" && count > 0 && !root.bundled.includes(root.path)
         model: S.Wallpapers.files
-        delegate: Image {
-            required property var modelData
-            width: Tokens.popupWidth / 2
-            height: strip.height - Tokens.padding
-            sourceSize.width: Tokens.popupWidth
-            asynchronous: true
-            fillMode: Image.PreserveAspectCrop
-            source: root.localUrl(modelData.path)
-            TapHandler {
-                enabled: !WallpaperChoice.busy
-                onTapped: WallpaperChoice.choose(parent.modelData.path)
-            }
-        }
     }
 }

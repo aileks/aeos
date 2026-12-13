@@ -4,7 +4,7 @@ param(
     [ValidatePattern('^[^"\\\x00-\x1f]{1,100}$')][string]$Font = 'Iosevka NF',
     [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepWallpaper, [switch]$DeleteSettings,
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Changes = '',
-    [ValidatePattern('^((remaps|pointer|window-behavior|panels|ai|ads|web-and-cloud|privacy)(,|$))*$')][string]$KeepGroups = ''
+    [ValidatePattern('^((remaps|pointer|window-behavior|panels|ai|ads|web-and-cloud|privacy|theme-sync)(,|$))*$')][string]$KeepGroups = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,7 +31,7 @@ function Save-Receipt {
 }
 
 # The optional groups the agent knows, in the order the installer lists them.
-$optionalGroups = 'remaps','pointer','window-behavior','panels','ai','ads','web-and-cloud','privacy'
+$optionalGroups = 'remaps','pointer','window-behavior','panels','ai','ads','web-and-cloud','privacy','theme-sync'
 # Removed apps that Windows may no longer hold. Failing to register one again doesn't stop uninstall.
 $packageChanges = 'copilot-app','widgets-app'
 
@@ -64,12 +64,30 @@ function Set-Changes([string[]]$Requested) {
     if ($LASTEXITCODE) { throw 'Could not read the agent status' }
     foreach ($change in $Requested) {
         if ($change -eq 'onedrive-uninstall') { Uninstall-OneDrive; continue }
+        if ($change -eq 'wallpaper-sync') { Set-LookOn wallpaperSync; continue }
+        if ($change -eq 'lock-screen-sync') { Set-LookOn lockScreenSync; continue }
         if ($change -eq 'onedrive-startup' -and 'onedrive-uninstall' -in $Requested) { continue }
         $entry = $status.changes | Where-Object { $_.change -eq $change }
         if (!$entry) { throw "Unknown change $change" }
         if ($entry.unavailable) { continue }
         if ($entry.confirm) { Invoke-Agent apply $change --confirm-removal } else { Invoke-Agent apply $change }
     }
+}
+
+# Wallpaper and lock-screen sync are shell settings; the shell records the originals through the
+# agent before it sets an image.
+function Set-LookOn([string]$Name) {
+    $overrides = [pscustomobject]@{}
+    if (Test-Path -LiteralPath $settings) {
+        $overrides = Get-Content -Raw -Encoding UTF8 -LiteralPath $settings | ConvertFrom-Json
+        if ($overrides -isnot [pscustomobject]) { throw 'Invalid settings.json' }
+    }
+    if (!$overrides.PSObject.Properties['look']) { $overrides | Add-Member look ([pscustomobject]@{}) }
+    if ($overrides.look -isnot [pscustomobject]) { throw 'Invalid look settings' }
+    $overrides.look | Add-Member $Name $true -Force
+    $temp = Join-Path $folder ([IO.Path]::GetRandomFileName())
+    [IO.File]::WriteAllText($temp, ($overrides | ConvertTo-Json -Depth 64), $utf8)
+    Move-Item -LiteralPath $temp -Destination $settings -Force
 }
 
 function Split-Groups([string]$List) {
@@ -183,7 +201,7 @@ function Update-Shell {
     & $client --config-home $config quit | Out-Null
     Remove-Keys
     # The config home holds only Aeos's own files; settings live in %LOCALAPPDATA%\aeos.
-    foreach ($item in 'modules\Aeos','shell.qml','theme.qml','defaults.json') {
+    foreach ($item in 'modules\Aeos','shell.qml','theme.qml','defaults.json','wallpapers') {
         $path = Join-Path $config $item
         if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse }
     }
@@ -201,7 +219,11 @@ function Remove-Shell {
     if (!$KeepSnap) {
         foreach ($change in 'snap-assist','snap-bar','snap-flyout') { Invoke-Agent revert $change }
     }
-    if (!$KeepWallpaper) { Invoke-Agent revert wallpaper }
+    if (!$KeepWallpaper) {
+        foreach ($change in 'wallpaper','all-desktops-wallpaper') { Invoke-Agent revert $change }
+        # A lock screen Windows won't restore doesn't stop uninstall. Settings > Lock screen fixes it.
+        & "$PSScriptRoot\aeosctl.exe" revert lock-screen --json | Out-Null
+    }
     if (!$KeepAnimations) { Invoke-Agent revert animations }
     Invoke-Agent revert shortcuts
     $kept = Split-Groups $KeepGroups

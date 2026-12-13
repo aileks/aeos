@@ -1,6 +1,6 @@
 # Phase 6: Theme Sync, Focus Border, and Wallpapers
 
-Status: planned. See [development](../DEVELOPMENT.md).
+Status: planned. See [development](DEVELOPMENT.md).
 
 ## Goal
 
@@ -8,16 +8,24 @@ Make Windows follow the Aeos theme, and ship wallpapers for each built-in theme.
 
 ## Scope
 
-- Windows' dark and light mode follow the theme's variant. `themes.js` gets a `light` flag per theme for this.
-- Windows' accent color follows the theme's `accent`.
-- Windows' transparency effects off.
-- **Focus border:** the focused window's border uses the theme's `accent`. Unfocused windows use the theme's `border` role.
-- **Wallpaper sync:** switching themes sets the wallpaper to that theme's default image. The lock screen uses the same image.
-- **Bundled wallpapers:** each theme family ships its own images. Settings > Wallpaper lists them beside the user's own.
+One group, Theme Sync. Each change is its own checkbox in the installer, under the group's checkbox, and its own control in Settings > Windows. Every change affects only your account.
+
+| Change | What it does |
+| --- | --- |
+| Windows mode | Windows' dark or light mode follows the theme. `themes.js` gets a `light` flag per theme. Custom themes use their base theme's flag. |
+| Accent color | Windows' accent color follows the theme's `accent`. |
+| Transparency | Windows' transparency effects are off. |
+| Focus border | The focused window's border uses the theme's `accent`. Other windows use the `border` role. |
+| Square corners | Windows' rounded corners are square. |
+| Themed title bars | Title bars use the theme's `bar` role, with `text` for the title. Apps that draw their own title bars keep them. |
+| Wallpaper sync | A theme switch sets the theme's wallpaper on every virtual desktop. |
+| Lock screen sync | The lock screen uses the same image. Windows shows it on the sign-in screen too. |
+
+The bundled wallpapers come with every install. Settings > Wallpaper lists them beside the user's own images.
 
 ### Wallpapers
 
-The build script downloads each image from a pinned commit, checks its SHA-256, and keeps it in `installer/build/`, the same way it handles the waku MSIX. The installer copies them to `%LOCALAPPDATA%\Programs\aeos\wallpapers\<family>\`. Dustveil's image lives in the repo at `wallpapers/dustveil/`, because it is Aeos's own.
+The build script downloads each image from a pinned commit, checks its SHA-256, and keeps it in `installer/build/wallpapers/`, the same way it handles the waku MSIX. The installer copies them to `%LOCALAPPDATA%\Programs\aeos\wallpapers\<family>\<theme>.png`. Dustveil's image lives in the repo at `wallpapers/dustveil/dunes.png`, because it is Aeos's own.
 
 Each image is listed by its URL at a pinned commit, with the SHA-256 the build script checks.
 
@@ -36,27 +44,67 @@ Each image is listed by its URL at a pinned commit, with the SHA-256 the build s
 
 ## APIs Used
 
-- Mode and accent are registry values, followed by a `WM_SETTINGCHANGE` broadcast with `SendMessageTimeoutW`.
-- The border uses `DwmSetWindowAttribute` with `DWMWA_BORDER_COLOR` on each window. Windows draws it at its own width.
-- waku's `S.Wallpapers` can set the desktop and the lock screen ([wakuc: wallpaper](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#wallpaper)). The agent's [manual wallpaper](os-changes.md#manual-wallpaper) commands still record the original.
-- Prior art for the border: GlazeWM's [native_window.rs](https://github.com/glzr-io/glazewm/blob/5709ad0a3c7c386bbc3e38166a865ffc12937515/packages/wm-platform/src/platform_impl/windows/native_window.rs), and komorebi's [window.rs](https://github.com/LGUG2Z/komorebi/blob/72aa4c97ade72b802a008bdba4bf59cca04df665/komorebi/src/window.rs) and [border_manager](https://github.com/LGUG2Z/komorebi/tree/72aa4c97ade72b802a008bdba4bf59cca04df665/komorebi/src/border_manager) (read only).
+- **Mode:** `AppsUseLightTheme` and `SystemUsesLightTheme` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`. **Transparency:** `EnableTransparency` = 0 under the same key.
+- **Accent:** `AccentPalette`, `AccentColorMenu` and `StartColorMenu` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent`, and `AccentColor`, `ColorizationColor` and `ColorizationAfterglow` under `HKCU\Software\Microsoft\Windows\DWM`. Microsoft's [MS-RDPERP](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdperp/bc6975ee-c630-4414-ba10-04eecbb6fccc) spec describes `AccentPalette` and `AccentColorMenu`. The palette holds eight colors: three lighter shades, the accent, three darker shades, and one more that Aeos leaves as Windows had it. Aeos computes the shades itself.
+- After a mode, accent, or transparency change, the agent broadcasts `WM_SETTINGCHANGE` with "ImmersiveColorSet" through `SendMessageTimeoutW`.
+- **Window frames:** `DwmSetWindowAttribute` with `DWMWA_BORDER_COLOR`, `DWMWA_WINDOW_CORNER_PREFERENCE` (`DWMWCP_DONOTROUND`), `DWMWA_CAPTION_COLOR`, and `DWMWA_TEXT_COLOR`, on each top-level window ([DWMWINDOWATTRIBUTE](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute), Windows 11 build 22000 and later). `DWMWA_COLOR_DEFAULT` and `DWMWCP_DEFAULT` restore Windows' own frame. Windows draws the border at its own width.
+- **Wallpaper:** waku's `S.Wallpapers.setWallpaperAllDesktops` sets every virtual desktop ([waku wallpapers](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/wallpapers/design.md)). With `setLockScreen` on, waku also sets the lock screen through `LockScreen.SetImageFileAsync`, after Windows confirms the wallpaper. The agent's [manual wallpaper](os-changes.md#manual-wallpaper) commands still record the original.
+- **Lock screen original:** `LockScreen.OriginalImageFile` ([Windows.System.UserProfile](https://learn.microsoft.com/en-us/uwp/api/windows.system.userprofile.lockscreen)) and Spotlight's `RotatingLockScreenEnabled` under `HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager`.
+- **Per-desktop wallpapers:** a virtual desktop with its own image has a `Wallpaper` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops\Desktops\{id}`.
+- Prior art for the frame: GlazeWM's [native_window.rs](https://github.com/glzr-io/glazewm/blob/5709ad0a3c7c386bbc3e38166a865ffc12937515/packages/wm-platform/src/platform_impl/windows/native_window.rs), and komorebi's [window.rs](https://github.com/LGUG2Z/komorebi/blob/72aa4c97ade72b802a008bdba4bf59cca04df665/komorebi/src/window.rs) and [border_manager](https://github.com/LGUG2Z/komorebi/tree/72aa4c97ade72b802a008bdba4bf59cca04df665/komorebi/src/border_manager) (read only).
+
+### Undocumented
+
+Checked on Windows 11 Education build 26300.
+
+| What | What happens if it fails |
+| --- | --- |
+| Mode, transparency, and the accent values | Windows keeps its own look until the next sign-in or keeps it entirely. Status shows the change as not applied. |
+| The "ImmersiveColorSet" broadcast making open apps redraw | Apps pick up the change when they restart. |
+| `RotatingLockScreenEnabled` bringing Spotlight back | Settings opens Settings > Lock screen. |
+| `VirtualDesktops\Desktops\{id}\Wallpaper` | Aeos can't tell that desktops have different images, and a revert sets one image on all of them. |
 
 ## Design Notes
 
-- Each theme has one default image, listed above. Switching themes always sets the desktop and lock screen to the new theme's default, even if the user picked another image before. Settings > Wallpaper can still set any image until the next theme switch. This replaces Phase 3's per-theme memory.
+### The Agent and the Shell
+
+- The theme's colors depend on the theme, and only the shell can resolve custom themes. So the shell sends them: `aeosctl theme` carries the light flag and the `accent`, `border`, `bar`, and `text` colors. The shell sends it at startup and after every theme switch.
+- The agent applies the theme to every recorded Theme Sync change. A change that is on keeps its original and gets new applied values. If a change is turned on before the shell has sent a theme, the record starts with nothing changed and the next theme fills it in.
+- **Changed outside Aeos:** if you change one of these settings in Windows yourself, a theme switch leaves it alone and Settings says so. Turning the change off and on again records your value as the new original.
+- The window frame changes run on their own agent thread, with WinEvent hooks for focus changes and newly shown windows. When one turns on, the agent sets every shown top-level window. Focus changes set the border, and newly shown windows get the frame. Their colors are saved in the record, so they survive an agent restart.
+- Turning a frame change off returns every shown window to Windows' frame. The recovery hotkey leaves frames alone, since they don't affect input. If the agent stops, the frames stay until those windows close.
+
+### Wallpaper
+
+- Each theme has one default image, listed above. Switching themes sets the desktop, and the lock screen if lock-screen sync is on, to the new theme's default. This happens even if the user picked another image before. Settings > Wallpaper can still set any image until the next theme switch. This replaces Phase 3's per-theme memory.
+- Turning wallpaper sync on in Settings sets the theme's image at once. Turned on in the installer, it takes effect at the first theme switch.
+- Settings > Wallpaper's Apply also sets every desktop, and the lock screen with lock-screen sync on. Both use the same record. See [manual wallpaper](os-changes.md#manual-wallpaper).
+- Wallpaper sync covers every virtual desktop. The agent records one original for all of them. Sync starts only while every desktop shows the same image. If they differ, Settings says so.
+- Reverting while the shell runs restores the original on every desktop through waku. Revert-all with the shell stopped restores the current desktop only.
+- A Phase 3 record for a single desktop still reverts as before.
 - Turning sync off returns to Phase 3's manual Apply.
-- The lock screen change is recorded and reverted like the desktop change.
 - The bundled images are part of the install. Uninstall removes them, and a wallpaper still set from them keeps Windows' own cached copy.
+
+### Lock Screen
+
+- The agent records the lock screen's original image and Spotlight's value before the first change.
+- Revert restores a plain picture with `LockScreen.SetImageFileAsync`, then writes Spotlight's value back. Windows can't report the picture it shows in a form Aeos can compare, so this revert doesn't check the current value first.
+- If Spotlight doesn't come back, or the original picture is missing, Settings > Wallpaper says why and offers a button for Settings > Lock screen.
+- Turning lock-screen sync off restores the original lock screen.
 
 ## Done When
 
-- Switching the Aeos theme updates Windows' mode, accent, wallpaper, lock screen, and the border without signing out.
+- Switching the Aeos theme updates Windows' mode, accent, wallpaper on every desktop, lock screen, and window frames without signing out.
 - Each change turns off on its own and restores Windows' values.
 - The installer ships every listed image, and each one matches its SHA-256.
 - `tools/dev.sh check` passes.
 
 ## Decisions at Phase Start
 
-- Settled: the border uses `DWMWA_BORDER_COLOR`. Unfocused windows use the `border` role. Wallpaper sync is automatic. The lock screen uses the desktop image. Images are bundled at build time, one per theme. Each family has a dark and a light image, except Dustveil and Dracula, which have no light theme.
-- Still to settle:
-  - Whether `DWMWA_WINDOW_CORNER_PREFERENCE` and `DWMWA_CAPTION_COLOR` work on other apps' windows. If they do, square corners and themed title bars move here from [injection](os-changes.md#injection).
+- Settled:
+  - The border uses `DWMWA_BORDER_COLOR`. Unfocused windows use the `border` role.
+  - Wallpaper sync is automatic and covers every virtual desktop. The lock screen uses the desktop image.
+  - Images are bundled at build time, one per theme. Each family has a dark and a light image, except Dustveil and Dracula, which have no light theme.
+  - Lock-screen revert writes Spotlight's value back, and opens Settings > Lock screen if that fails.
+  - A setting changed outside Aeos is skipped, not overwritten.
+- Settled at phase start: `DWMWA_WINDOW_CORNER_PREFERENCE`, `DWMWA_CAPTION_COLOR`, `DWMWA_TEXT_COLOR` and `DWMWA_BORDER_COLOR` work on other apps' windows. On build 26300 an unelevated process set all four on Character Map's window, and each call returned `S_OK`. So square corners and themed title bars moved here from [injection](os-changes.md#injection). Hidden title bars still wait for injection.

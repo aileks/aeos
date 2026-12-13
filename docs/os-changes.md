@@ -82,12 +82,16 @@ Other Windows tools solve the same problems. Read them for ideas. aeos writes it
 
 ## Manual Wallpaper
 
-[Phase 3](phase-3.md#wallpaper) adds an optional manual wallpaper change. The installer never applies it. The gallery and picker run in the shell. The agent accepts a wallpaper choice separately from the installer switches.
+[Phase 3](phase-3.md#wallpaper) added an optional manual wallpaper change, and [phase 6](phase-6.md#wallpaper) made it cover every virtual desktop and the lock screen. The gallery and picker run in the shell. The agent accepts a wallpaper choice separately from the installer switches.
 
-- `aeosctl prepare-wallpaper <path>` checks the choice and records the original and intended images. The agent reads the current wallpaper through `IDesktopWallpaper`. It requires one restorable local image across all monitors. Slideshows and mixed backgrounds are unsupported.
-- The agent reads the 16-byte `CurrentVirtualDesktop` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops`. This undocumented value was readable on Windows 11 build 26300. An unknown desktop blocks the change.
-- The shell disables waku's lock-screen sync, checks the desktop and image again, and applies the picture. `aeosctl confirm-wallpaper` verifies the result. The journal keeps the previous image during the change in case the shell exits.
-- `aeosctl revert wallpaper`, revert-all, and uninstall restore the original only on the recorded desktop and only when the image still matches. Uninstall offers to keep the wallpaper. The agent never writes to the selected file.
+- `aeosctl prepare-wallpaper <path> [--lock-screen]` checks the choice and records the original and intended images in the `all-desktops-wallpaper` record. The agent reads the current wallpaper through `IDesktopWallpaper`. It requires one restorable local image across all monitors. Slideshows and mixed backgrounds are unsupported.
+- Every virtual desktop must show the same image. A desktop with its own image has a `Wallpaper` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops\Desktops\{id}`. This undocumented value was checked on Windows 11 build 26300. A differing image blocks the change.
+- With `--lock-screen`, the agent also records the lock screen's picture (`LockScreen.OriginalImageFile`) and Spotlight's `RotatingLockScreenEnabled` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager`, in the `lock-screen` record. The Spotlight value is undocumented and was readable on build 26300.
+- The shell checks the image again and sets it on every desktop with waku's `setWallpaperAllDesktops`. waku's lock-screen sync is on only with lock-screen sync on. `aeosctl confirm-wallpaper` verifies the result. The journal keeps the previous image during the change in case the shell exits.
+- `aeosctl revert all-desktops-wallpaper` restores the original through the shell's `restoreWallpaper` IPC call, which sets every desktop, and only when the image still matches. If the shell isn't running, the agent restores the current desktop only.
+- `aeosctl revert lock-screen` puts the original picture back with `LockScreen.SetImageFileAsync` and writes Spotlight's value back. Windows can't report the lock screen's picture in a form Aeos can compare, so this revert is the one that doesn't check the current value first. If Spotlight doesn't come back or the picture is missing, Settings offers Settings > Lock screen.
+- A Phase 3 `wallpaper` record covers one desktop. It still reverts as before, only on the recorded desktop, and blocks a new wallpaper change until it is restored.
+- Uninstall offers to keep the wallpaper and lock screen. A lock screen Windows won't restore doesn't stop uninstall. The agent never writes to the selected file.
 
 ## Agent Foundations
 
@@ -156,7 +160,7 @@ Built alongside [phase 2](phase-2.md). The agent installs a low-level keyboard h
 Each phase below has its own doc with scope, APIs, and decisions.
 
 - [Phase 5: Debloat and Privacy](phase-5.md): AI, ads, web and cloud features, and tracking.
-- [Phase 6: Theme Sync, Focus Border, and Wallpapers](phase-6.md): Windows' mode, accent, wallpaper, and lock screen follow the theme.
+- [Phase 6: Theme Sync, Focus Border, and Wallpapers](phase-6.md): Windows' mode, accent, window frames, wallpaper, and lock screen follow the theme.
 - [Phase 7: Sign-In](phase-7.md): skip the lock screen, automatic sign-in, and a themed sign-in screen.
 - [Phase 8: Aeos Workspaces and Tiler](phase-8.md): the agent owns workspaces and tiling.
 
@@ -166,9 +170,7 @@ Not scheduled. After 1.0 these move to the planned-features doc ([Phase 9](phase
 
 ### Injection
 
-- Square window corners instead of Windows 11's rounded ones.
-- Title bars of other apps in the theme's colors.
-- Hide title bars where an app allows it.
+- Hide title bars where an app allows it. Square corners and themed title bars moved to [phase 6](phase-6.md), which sets them with DWM attributes.
 - Anything the phases couldn't do cleanly.
 - **How:** aeos's own injector. The mod DLLs are Rust `cdylib`s, so no runtime is loaded into the target process, and they use a detour crate such as [retour](https://crates.io/crates/retour).
 - **To settle first:** the detour crate (retour 0.4 is an alpha release, and 0.3.1 is the last stable one), how the injector loads the DLLs, and how antivirus software reacts to it.

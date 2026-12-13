@@ -1,6 +1,6 @@
 # Phase 9: Hardening
 
-Status: planned. See [development](../DEVELOPMENT.md).
+Status: planned. See [development](DEVELOPMENT.md).
 
 ## Goal
 
@@ -8,8 +8,8 @@ Prove that everything built so far works on real hardware, then release 1.0, the
 
 ## Scope
 
-- Verify every item in the [Needs Testing](../DEVELOPMENT.md#needs-testing) list on x64 and ARM64.
-- Fix every [known issue](../DEVELOPMENT.md#known-issues), including reinstalls and upgrades overwriting user settings.
+- Verify every item in the [Needs Testing](DEVELOPMENT.md#needs-testing) list on x64 and ARM64.
+- Fix every [known issue](DEVELOPMENT.md#known-issues), including reinstalls and upgrades overwriting user settings.
 - Turn Windows notification banners off once Aeos toasts are shown to receive every notification.
 - Test `aeosctl revert-all --offline` in Safe Mode.
 - Set up GitHub CI to build and publish the releases.
@@ -30,7 +30,6 @@ Prove that everything built so far works on real hardware, then release 1.0, the
 - CI runs the same checks as `tools/dev.sh check` before it builds a release.
 - After 1.0:
   - The phase docs are cleared from `docs/`. A single planned-features doc tracks what comes next.
-  - DEVELOPMENT.md moves to `docs/`.
   - Every commit gets a type prefix (`feat`, `fix`, `docs`, and so on).
 
 ## Done When

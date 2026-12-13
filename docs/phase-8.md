@@ -1,6 +1,6 @@
 # Phase 8: Aeos Workspaces and Tiler
 
-Status: planned. See [development](../DEVELOPMENT.md).
+Status: planned. See [development](DEVELOPMENT.md).
 
 ## Goal
 

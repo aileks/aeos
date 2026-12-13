@@ -16,7 +16,7 @@ Choices made while planning Aeos through 1.0 (2026-12-13), with the reason for e
 - **Phase 8: Aeos workspaces and tiler.** See [phase-8.md](phase-8.md).
 - **Phase 9: hardening.** See [phase-9.md](phase-9.md).
 - **1.0** is the feature-complete version, released at the end of phase 9. It goes out as a beta, then a release candidate, then 1.0. The beta is used full time for a week. The release candidate follows that week and gets a second week. 1.0 ships once every bug found is fixed. Commits get type prefixes after it.
-- **After 1.0** the phase docs are cleared from `docs/`, a planned-features doc tracks what comes next, and DEVELOPMENT.md moves to `docs/`. Injection, shell mode, and the research items wait until then ([os-changes.md](os-changes.md#after-10)).
+- **After 1.0** the phase docs are cleared from `docs/`, and a planned-features doc tracks what comes next. Injection, shell mode, and the research items wait until then ([os-changes.md](os-changes.md#after-10)).
 
 Reason: splitting by readiness means aeos becomes usable as early as possible. Phases 4 to 8 used to be stages of a separate Windows track. One numbered sequence shows the whole path to 1.0 in one place.
 
@@ -131,7 +131,8 @@ Shared rules and the agent are in [os-changes.md](os-changes.md). Each change is
 - **Recall** is turned off with its `AllowRecallEnablement` policy, not DISM. Reason: it is documented, removes Recall's files, and avoids long servicing inside the agent.
 - **Phase 5 methods:** ads use the per-user values Windows Settings writes, because Microsoft's ad and Spotlight policies only work on Enterprise and Education. Policies are written on every edition, Home included, and each is listed with the build it was verified on. Edge changes are offered only when Edge is installed.
 - **Changes that affect all accounts** are recorded once, in `%ProgramFiles%\aeos\changes-machine.json`. Reason: per-account records could hold different originals for the same setting.
-- **Theme sync:** Windows' dark/light mode, accent color, wallpaper and lock screen follow the aeos theme; transparency off. The lock screen uses the desktop image. Square corners, themed title bars and hidden title bars wait for injection, unless phase 6 finds DWM settings that work on other apps' windows.
+- **Theme sync:** Windows' dark/light mode, accent color, wallpaper and lock screen follow the aeos theme; transparency off. The lock screen uses the desktop image. Square corners and themed title bars use DWM attributes, which work on other apps' windows (checked on build 26300). Hidden title bars wait for injection.
+- **The shell sends the theme** to the agent (`aeosctl theme`), because only the shell can resolve custom themes. The agent applies it to every recorded Theme Sync change and keeps each original. A setting changed in Windows is skipped, not overwritten. Reason: the same rule as every other revert, which only restores what still matches the record.
 - **Focus border:** `DWMWA_BORDER_COLOR` in the theme's `accent` on the focused window and its `border` role on the others. Reason: Windows draws it, so no extra windows have to track every move.
 - **Sign-in:** skipping the lock screen and automatic sign-in are both opt-in. Automatic sign-in keeps its security warning.
 - **Workspaces:** waku's tiler and Windows' virtual desktops until phase 8; then the agent owns workspaces and tiling. Each monitor has workspaces 1 to 9, hidden windows are cloaked, and the layouts are BSP, main and stack, monocle, and columns, with app rules and per-workspace layouts. Reason: virtual desktops are clunky, but waku's tiler works today.
@@ -161,8 +162,10 @@ Shared rules and the agent are in [os-changes.md](os-changes.md). Each change is
 
 ## Wallpaper
 
-Phase 3 remembers a local image per theme. Apply is manual so a palette change leaves Windows alone. The agent records the original for recovery. Automatic sync and lock-screen changes wait for [phase 6](phase-6.md).
+Phase 3 added a manual Apply. The agent records the original for recovery. [Phase 6](phase-6.md) adds automatic sync and the lock screen.
 
 - **Bundled wallpapers** (phase 6): one image per theme, so a dark and a light image per family, except Dustveil and Dracula, which have no light theme. They come from sources published for download. Only their URLs are kept; no license notices. The build script downloads them from pinned commits and checks each SHA-256, like the waku MSIX. They install to `%LOCALAPPDATA%\Programs\aeos\wallpapers\<family>\`. Reason: offline installs, and a broken source can't break an install.
 - **Dustveil's wallpaper** is Aeos's own and lives in the repo at `wallpapers/dustveil/`.
-- **Switching themes resets the wallpaper to the theme's default** once phase 6 lands, and the lock screen uses the same image. The user can still pick any image in Settings > Wallpaper, but the next theme switch replaces it. Phase 3's per-theme memory goes away. Reason: a theme switch should always look right, as in Omarchy.
+- **Switching themes resets the wallpaper to the theme's default** on every virtual desktop when wallpaper sync is on, and the lock screen uses the same image. The user can still pick any image in Settings > Wallpaper, but the next theme switch replaces it. Phase 3's per-theme memory goes away. Reason: a theme switch should always look right, as in Omarchy.
+- **Wallpaper sync starts only while every virtual desktop shows the same image**, so one recorded original covers them all. Revert-all with the shell stopped restores the current desktop only, because setting every desktop goes through waku.
+- **Lock-screen revert** restores a plain picture, or writes Spotlight's value back. If Spotlight doesn't return, Settings opens Settings > Lock screen. Reason: no single file brings Spotlight or a slideshow back.

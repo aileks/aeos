@@ -1,6 +1,6 @@
 # Phase 7: Sign-In
 
-Status: planned. See [development](../DEVELOPMENT.md).
+Status: planned. See [development](DEVELOPMENT.md).
 
 ## Goal
 

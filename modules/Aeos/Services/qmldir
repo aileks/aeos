@@ -5,3 +5,4 @@ singleton Agenda 1.0 Agenda.qml
 singleton FocusTimer 1.0 FocusTimer.qml
 singleton WeatherFeed 1.0 WeatherFeed.qml
 singleton WallpaperChoice 1.0 WallpaperChoice.qml
+singleton ThemeSync 1.0 ThemeSync.qml

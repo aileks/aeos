@@ -5,7 +5,9 @@ import waku.services as S
 import Aeos.Theme
 import Aeos.Bar
 import Aeos.Settings
+import Aeos.Services
 import Aeos.Overlays
+import "modules/Aeos/Settings/settings.js" as Settings
 
 ShellRoot {
     id: root
@@ -23,6 +25,9 @@ ShellRoot {
     }
 
     // The agent reads the modifier from settings; tell it when the modifier changes.
+    // Created here, so the theme reaches the agent from startup.
+    readonly property string themeSyncMessage: ThemeSync.message
+
     readonly property string modifier: Preferences.current?.keys.modifier ?? ""
     onModifierChanged: if (modifier && Preferences.installed)
         reloadKeys.running = true
@@ -48,6 +53,14 @@ ShellRoot {
             const handle = Number(hwnd);
             if (Number.isInteger(handle) && handle > 0)
                 S.WindowControl.activate(handle);
+        }
+        // The agent restores a recorded wallpaper on every desktop through waku. It checks the
+        // result itself.
+        function restoreWallpaper(path: string): string {
+            if (!Settings.localImage(path))
+                return "invalid";
+            S.Wallpapers.setLockScreen = false;
+            return S.Wallpapers.setWallpaperAllDesktops(path) ? "ok" : "failed";
         }
     }
     AppLauncher {
