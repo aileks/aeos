@@ -8,5 +8,10 @@ BarTray 1.0 BarTray.qml
 BarVolume 1.0 BarVolume.qml
 BarNetwork 1.0 BarNetwork.qml
 BarQuick 1.0 BarQuick.qml
+BarMedia 1.0 BarMedia.qml
+BarTitle 1.0 BarTitle.qml
+BarCpu 1.0 BarCpu.qml
+BarMemory 1.0 BarMemory.qml
+BarTiler 1.0 BarTiler.qml
 singleton KeepAwake 1.0 KeepAwake.qml
 BarBluetooth 1.0 BarBluetooth.qml

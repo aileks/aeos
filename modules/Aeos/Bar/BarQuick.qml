@@ -6,8 +6,8 @@ import Aeos.Settings
 import Aeos.Theme
 import Aeos.Ui
 
-// Quick settings: Do Not Disturb, dark mode, keep awake, brightness, power mode, audio output, and
-// a way into the settings window.
+// Quick settings: Do Not Disturb, dark mode, keep awake, brightness, power mode and audio output,
+// with a cog that opens the settings window.
 Segment {
     id: root
     glyph: ""
@@ -24,6 +24,19 @@ Segment {
         anchor.item: root
         onOpened: Levels.brightnessQuietUntil = Levels.quietUntil(true)
         onClosed: Levels.brightnessQuietUntil = Levels.quietUntil(false)
+        Item {
+            width: Tokens.popupWidth
+            height: Tokens.pillHeight
+            Segment {
+                anchors.right: parent.right
+                glyph: "\ue713"
+                hint: "Settings"
+                onClicked: {
+                    popup.toggle();
+                    Surfaces.toggle("settings");
+                }
+            }
+        }
         Flow {
             width: Tokens.popupWidth
             spacing: Tokens.pillSpacing
@@ -90,14 +103,6 @@ Segment {
                 text: modelData.name
                 selected: modelData.id === S.AudioOutput.defaultDevice
                 onClicked: S.AudioOutput.setDefaultDevice(modelData.id)
-            }
-        }
-        Segment {
-            glyph: "\ue713"
-            text: "Settings"
-            onClicked: {
-                popup.toggle();
-                Surfaces.toggle("settings");
             }
         }
     }

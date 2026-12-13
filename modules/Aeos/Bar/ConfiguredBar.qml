@@ -20,7 +20,12 @@ BarSections {
             quick: quick,
             clock: clock,
             notifications: bell,
-            power: power
+            power: power,
+            media: media,
+            title: title,
+            cpu: cpu,
+            memory: memory,
+            tiler: tiler
         })
 
     component Widgets: Repeater {
@@ -105,6 +110,26 @@ BarSections {
     Component {
         id: quick
         BarQuick {}
+    }
+    Component {
+        id: media
+        BarMedia {}
+    }
+    Component {
+        id: title
+        BarTitle {}
+    }
+    Component {
+        id: cpu
+        BarCpu {}
+    }
+    Component {
+        id: memory
+        BarMemory {}
+    }
+    Component {
+        id: tiler
+        BarTiler {}
     }
     Component {
         id: clock
