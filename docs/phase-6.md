@@ -1,6 +1,6 @@
 # Phase 6: Theme Sync, Focus Border, and Wallpapers
 
-Status: planned. See [development](DEVELOPMENT.md).
+Status: finished. Some changes still need testing on Windows. See [development](DEVELOPMENT.md).
 
 ## Goal
 

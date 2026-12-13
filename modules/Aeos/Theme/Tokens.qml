@@ -8,7 +8,7 @@ import Aeos.Settings
 QtObject {
     readonly property string nerdFontFamily: "Iosevka NF"
     readonly property string fontFamily: Preferences.current?.look.font ?? nerdFontFamily
-    // Fades and slides: about 150 ms when motion is on (docs/decisions.md), none when it is off.
+    // Fades and slides: about 150 ms when motion is on (docs/DECISIONS.md), none when it is off.
     readonly property int motionDuration: Preferences.current?.look.motion === false ? 0 : 150
     readonly property string iconFamily: "Segoe Fluent Icons"
     readonly property int iconSize: 16
@@ -19,7 +19,7 @@ QtObject {
     readonly property int fontPixelSize: 13
     readonly property int smallFontPixelSize: 12
 
-    // The maintainer's choice, not waku's default of 40 (docs/decisions.md).
+    // The maintainer's choice, not waku's default of 40 (docs/DECISIONS.md).
     readonly property int barHeight: 30
     readonly property int pillHeight: 24
     // The gap between pills in one widget (waku's Workspaces uses 4).

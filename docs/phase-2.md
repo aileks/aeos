@@ -1,6 +1,6 @@
 # Phase 2: Polish
 
-Status: built. Phase 3 moves the settings window into Central Command.
+Status: finished. Phase 3 moved the settings window into Central Command.
 
 ## Goal
 

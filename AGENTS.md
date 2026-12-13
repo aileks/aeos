@@ -18,9 +18,9 @@ Windows 11 is available for development. Use the trial flags in the README. Rese
 | File | What it holds |
 | --- | --- |
 | [README.md](README.md) | What Aeos is, the **disclaimer** about the changes Aeos makes to Windows, and the manual first run on Windows. |
-| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Development status: which phases are built, what has been verified on Windows, known issues, and what still needs testing. Update it when a phase or test result changes. |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Development status: which phases are finished, with notes, what has been verified on Windows, known issues, and what still needs testing. Update it when a phase or test result changes. Each phase note is also in DECISIONS.md with its reason. |
 | [LICENSE](LICENSE) | GPL-3.0, which covers all of Aeos. |
-| [docs/decisions.md](docs/decisions.md) | Every decision made so far, with its reason. Check here before proposing something that might already be settled. |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Every decision made so far, with its reason. Check here before proposing something that might already be settled. |
 | [docs/phase-0.md](docs/phase-0.md) | Repo structure and module rules, colors, themes and tokens, the waku facts Aeos relies on, and how to lint. |
 | [docs/phase-1.md](docs/phase-1.md) | Daily driver: bar widgets, overlays, settings model, keys, installer. |
 | [docs/phase-2.md](docs/phase-2.md) | Polish: settings window, theme picker and custom colors, quick settings, OSD, clock popup, bar extras, launcher additions. |
@@ -104,14 +104,14 @@ These apply to every [Windows change](docs/os-changes.md) and the agent.
 
 ## Docs Style
 
-- Key docs use all-uppercase file names (`README.md`, `AGENTS.md`, `CLAUDE.md`, `LICENSE`, `docs/DEVELOPMENT.md`, `docs/KEYS.md`). Planning docs (the phase docs, `os-changes.md` and `decisions.md`) use lowercase names.
+- Key docs use all-uppercase file names (`README.md`, `AGENTS.md`, `CLAUDE.md`, `LICENSE`, `docs/DEVELOPMENT.md`, `docs/DECISIONS.md`, `docs/KEYS.md`). Planning docs (the phase docs and `os-changes.md`) use lowercase names.
 - **US English.** Plain words, short sentences, one idea per sentence.
 - **No em dashes or en dashes.** Use hyphens, commas or new sentences.
 - Don't invent terms or named concepts. Describe things literally.
 - Headings use Title Case and are short titles, not sentences ("Optional Tweaks", not "What changes only if you turn it on").
 - In the README, don't bold words. Use italics only for the few points that really matter.
 - Link waku docs and sources at the pinned tag (`v<WAKU_VERSION>`), not `main`.
-- When a decision changes, update [docs/decisions.md](docs/decisions.md) and every phase doc and os-changes.md section it affects, so no two docs disagree.
+- When a decision changes, update [docs/DECISIONS.md](docs/DECISIONS.md) and every phase doc and os-changes.md section it affects, so no two docs disagree.
 - Phase docs keep the same sections: Goal, Scope, the APIs used, design notes, Done When, and Decisions at Phase Start.
 - Only change the README when the task needs it.
 - Update AGENTS.md (and CLAUDE.md if needed) whenever the layout, docs or rules it describes change.

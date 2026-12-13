@@ -1,6 +1,6 @@
 # Phase 1: Daily Driver
 
-Status: in development. The configurable bar and overlays load on Windows. Daily use, hardware controls and installation still need acceptance testing.
+Status: finished. Windows notification banners stay on until Aeos's notification delivery is verified. See [development](DEVELOPMENT.md) for Windows checks.
 
 ## Goal
 
@@ -26,7 +26,7 @@ Build these first; every widget below uses them.
 
 ### Bar
 
-Layout from [decisions.md](decisions.md#bar). waku's built-in widgets are the reference for each data source; aeos writes its own widgets and does not import `waku.widgets`.
+Layout from [DECISIONS.md](DECISIONS.md#bar). waku's built-in widgets are the reference for each data source; aeos writes its own widgets and does not import `waku.widgets`.
 
 | Widget | Data source | waku reference |
 | --- | --- | --- |
@@ -65,7 +65,7 @@ The launcher and power menu are named `PanelWindow` overlays with `layer: WlrLay
 
 ### Installer
 
-An Inno Setup `.exe` ([Inno Setup help](https://jrsoftware.org/ishelp/)), running as admin because it installs the elevated agent. Scope and reasons are in [decisions.md](decisions.md#installer). Steps:
+An Inno Setup `.exe` ([Inno Setup help](https://jrsoftware.org/ishelp/)), running as admin because it installs the elevated agent. Scope and reasons are in [DECISIONS.md](DECISIONS.md#installer). Steps:
 
 1. Install the bundled waku MSIX for `WAKU_VERSION` (`Add-AppxPackage`). Stop if a different version is already installed ([Installation](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/Installation.md)).
 2. Install Iosevka NF for the current user if missing.
@@ -78,7 +78,7 @@ An Inno Setup `.exe` ([Inno Setup help](https://jrsoftware.org/ishelp/)), runnin
    - Snap Layouts and Snap Assist off (waku's tiler does not suppress Snap; a mouse snap floats the window, see [wakuc: window tiling](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#window-tiling));
    - window animations off;
    - free the Win-key combinations the bindings use.
-8. Offer the optional [Windows change](os-changes.md#planned-changes) groups as unchecked boxes when implemented. None are available yet.
+8. Offer the optional [Windows change](os-changes.md#changes-by-phase) groups as unchecked boxes when implemented. Phases 4 to 6 added them.
 
 Uninstall runs `wakuc startup disable`, asks per group which Windows changes to keep, has the agent revert the rest, and removes the agent and its task. It keeps `%LOCALAPPDATA%\aeos` unless you ask to remove it.
 

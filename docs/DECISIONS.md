@@ -5,18 +5,18 @@ Choices made while planning Aeos through 1.0 (2026-12-13), with the reason for e
 ## Phases
 
 - **Phase 0: structure and docs.** Repo layout, theme wiring, a minimal bar, lint, these docs. See [phase-0.md](phase-0.md).
-- **Phase 1: daily driver.** The minimum to replace the Windows taskbar day to day. See [phase-1.md](phase-1.md).
-- **Phase 2: polish.** Settings UI and the gaps phase 1 leaves. See [phase-2.md](phase-2.md).
-- **Phase 3: extras.** Nice-to-haves. See [phase-3.md](phase-3.md).
+- **Phase 1: daily driver.** The minimum to replace the Windows taskbar day to day. See [phase-1.md](phase-1.md). Windows notification banners stay on until Aeos's notification delivery is verified. Reason: turning the banners off might stop waku's notification listener from receiving notifications ([Notifications](#notifications)).
+- **Phase 2: polish.** Settings UI and the gaps phase 1 leaves. See [phase-2.md](phase-2.md). Phase 3 moved the settings window into Central Command. Reason: one movable window keeps editing possible while switching apps.
+- **Phase 3: extras.** Nice-to-haves. See [phase-3.md](phase-3.md). Phase 6 replaced the wallpaper remembered per theme with a bundled wallpaper per theme. Reason: a theme switch should always look right ([Wallpaper](#wallpaper)).
 - **Phase 3.5: shell polish.** Regional formats, the notification popup, and motion. See [phase-3.5.md](phase-3.5.md).
-- **Phase 4: keys, mouse, and Windows panels.** See [phase-4.md](phase-4.md).
+- **Phase 4: keys, mouse, and Windows panels.** See [phase-4.md](phase-4.md). Hiding Windows' volume and brightness flyout is not built. Reason: no flyout window was found on build 26300, so it waits for a way to find it.
 - **Phase 5: debloat and privacy.** See [phase-5.md](phase-5.md).
-- **Phase 6: theme sync, focus border, and wallpapers.** See [phase-6.md](phase-6.md).
+- **Phase 6: theme sync, focus border, and wallpapers.** See [phase-6.md](phase-6.md). Square corners and themed title bars moved here from code injection. Hiding title bars still waits for injection. Reason: DWM attributes change corners and title bar colors on other apps' windows (checked on build 26300), but none hides a title bar.
 - **Phase 7: sign-in.** See [phase-7.md](phase-7.md).
 - **Phase 8: Aeos workspaces and tiler.** See [phase-8.md](phase-8.md).
-- **Phase 9: hardening.** See [phase-9.md](phase-9.md).
+- **Phase 9: hardening.** See [phase-9.md](phase-9.md). It ends with the 1.0 release. Reason: phase 9 proves that everything built so far works on real hardware, so 1.0 ships tested and feature-complete.
 - **1.0** is the feature-complete version, released at the end of phase 9. It goes out as a beta, then a release candidate, then 1.0. The beta is used full time for a week. The release candidate follows that week and gets a second week. 1.0 ships once every bug found is fixed. Commits get type prefixes after it.
-- **After 1.0** the phase docs are cleared from `docs/`, and a planned-features doc tracks what comes next. Injection, shell mode, and the research items wait until then ([os-changes.md](os-changes.md#after-10)).
+- **After 1.0** the phase docs are cleared from `docs/`, and a planned-features doc tracks what comes next. Code injection, shell mode, and the research items wait until then ([os-changes.md](os-changes.md#after-10)). Reason: documented and registry-based changes survive Windows updates better, so they come first, and shell mode needs phase 8's workspaces, because waku reads virtual desktops from Explorer.
 
 Reason: splitting by readiness means aeos becomes usable as early as possible. Phases 4 to 8 used to be stages of a separate Windows track. One numbered sequence shows the whole path to 1.0 in one place.
 
@@ -133,7 +133,7 @@ Shared rules and the agent are in [os-changes.md](os-changes.md). Each change is
 - **Changes that affect all accounts** are recorded once, in `%ProgramFiles%\aeos\changes-machine.json`. Reason: per-account records could hold different originals for the same setting.
 - **Theme sync:** Windows' dark/light mode, accent color, wallpaper and lock screen follow the aeos theme; transparency off. The lock screen uses the desktop image. Square corners and themed title bars use DWM attributes, which work on other apps' windows (checked on build 26300). Hidden title bars wait for injection.
 - **The shell sends the theme** to the agent (`aeosctl theme`), because only the shell can resolve custom themes. The agent applies it to every recorded Theme Sync change and keeps each original. A setting changed in Windows is skipped, not overwritten. Reason: the same rule as every other revert, which only restores what still matches the record.
-- **Focus border:** `DWMWA_BORDER_COLOR` in the theme's `accent` on the focused window and its `border` role on the others. Reason: Windows draws it, so no extra windows have to track every move.
+- **Focus border:** `DWMWA_BORDER_COLOR` in the theme's `accent` on the focused window and its `border` role on the others. Reason: Windows draws it, so no extra windows have to track every move. The agent sets both windows again four times in the 600 ms after a focus change. Reason: some apps, such as Electron apps, reset their own border about 20 ms after gaining or losing focus (seen on build 26300).
 - **Sign-in:** skipping the lock screen and automatic sign-in are both opt-in. Automatic sign-in keeps its security warning.
 - **Workspaces:** waku's tiler and Windows' virtual desktops until phase 8; then the agent owns workspaces and tiling. Each monitor has workspaces 1 to 9, hidden windows are cloaked, and the layouts are BSP, main and stack, monocle, and columns, with app rules and per-workspace layouts. Reason: virtual desktops are clunky, but waku's tiler works today.
 - **Shell mode** (aeos instead of Explorer) comes after 1.0.

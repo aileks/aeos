@@ -9,7 +9,7 @@ Aeos is in active development with constant breaking changes. Clone and build at
 > [!CAUTION]
 > **Aeos changes how Windows works.** It replaces parts of the Windows desktop and can change system settings, remove built-in apps, create System Restore points, run a helper with administrator rights and, in later versions, inject code into Explorer and other programs. Read this section before you install it. Use it at your own risk.
 
-Aeos is in early development. Most of the changes below are planned and not built yet. This section describes what Aeos does or will do, so you can decide before it does any of it.
+Aeos is in early development. Some of the changes below are planned and not built yet. This section describes what Aeos does or will do, so you can decide before it does any of it.
 
 ### Default Changes
 

@@ -1,12 +1,12 @@
 # Windows Changes
 
-Status: the agent, client, and installer build for x64 and ARM64. The local pipe and read-only status request have been tested on x64. System changes and recovery need a disposable Windows installation.
+Status: the agent, client, and installer build for x64 and ARM64. The agent's changes, revert-all, and the recovery hotkey have been tested on Windows 11 x64. See [development](DEVELOPMENT.md) for what still needs testing.
 
 ## Goal
 
 Turn aeos from a bar into a full Windows desktop replacement, one opt-in change at a time. The changes reach core parts of Windows: keys and input, Explorer's own UI, AI, ads and cloud features, privacy, theming, sign-in, workspaces, and after 1.0 window decoration and even the shell itself.
 
-This doc holds what every Windows change shares: the rules, the agent, and the parts already built. The changes themselves are planned in [phases 4 to 8](#planned-changes). The choices behind them are in [decisions.md](decisions.md#windows-changes).
+This doc holds what every Windows change shares: the rules, the agent, and the parts already built. The changes themselves are planned in [phases 4 to 8](#changes-by-phase). The choices behind them are in [DECISIONS.md](DECISIONS.md#windows-changes).
 
 The README's [disclaimer](../README.md#disclaimer) explains these changes and their risks for people installing Aeos. Keep it in step with this doc.
 
@@ -155,14 +155,15 @@ Built alongside [phase 2](phase-2.md). The agent installs a low-level keyboard h
 - Recovery turns the hook's handling off and runs `wakuc taskbar show`. Key handling returns at the next sign-in.
 - The crash guard counts a start as failed when `wakuc status` doesn't report `error=none` within 120 seconds of the agent starting.
 
-## Planned Changes
+## Changes by Phase
 
-Each phase below has its own doc with scope, APIs, and decisions.
+Each phase below has its own doc with scope, APIs, and decisions. [DEVELOPMENT.md](DEVELOPMENT.md#phases) has each phase's state.
 
-- [Phase 5: Debloat and Privacy](phase-5.md): AI, ads, web and cloud features, and tracking.
-- [Phase 6: Theme Sync, Focus Border, and Wallpapers](phase-6.md): Windows' mode, accent, window frames, wallpaper, and lock screen follow the theme.
-- [Phase 7: Sign-In](phase-7.md): skip the lock screen, automatic sign-in, and a themed sign-in screen.
-- [Phase 8: Aeos Workspaces and Tiler](phase-8.md): the agent owns workspaces and tiling.
+- [Phase 4: Keys, Mouse, and Windows Panels](phase-4.md) (finished): keyboard remaps, mouse and pointer, window behavior, and Aeos panels on Windows' keys.
+- [Phase 5: Debloat and Privacy](phase-5.md) (finished): AI, ads, web and cloud features, and tracking.
+- [Phase 6: Theme Sync, Focus Border, and Wallpapers](phase-6.md) (finished): Windows' mode, accent, window frames, wallpaper, and lock screen follow the theme.
+- [Phase 7: Sign-In](phase-7.md) (planned): skip the lock screen, automatic sign-in, and a themed sign-in screen.
+- [Phase 8: Aeos Workspaces and Tiler](phase-8.md) (planned): the agent owns workspaces and tiling.
 
 ## After 1.0
 

@@ -1,6 +1,6 @@
 # Phase 3: Extras
 
-Status: built. See [development](DEVELOPMENT.md) for Windows checks.
+Status: finished. See [development](DEVELOPMENT.md) for Windows checks.
 
 ## Goal
 

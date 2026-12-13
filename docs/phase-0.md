@@ -1,6 +1,6 @@
 # Phase 0: Structure and Docs
 
-Status: the minimal bar passed lint and the Windows first-run checks on Windows 11 build 26300.10253 with one display and two virtual desktops.
+Status: finished. The minimal bar passed lint and the Windows first-run checks on Windows 11 build 26300.10253 with one display and two virtual desktops.
 
 ## Goal
 
@@ -13,7 +13,7 @@ Set up the repo so later phases have a fixed place for everything. Put the built
 - `theme.qml`, so what waku draws itself matches aeos.
 - A top bar on every screen: workspaces on the left, clock on the right.
 - `tools/lint.sh` for checking the QML and JavaScript.
-- These docs, [decisions.md](decisions.md), and the [README](../README.md).
+- These docs, [DECISIONS.md](DECISIONS.md), and the [README](../README.md).
 
 ## Layout
 
@@ -32,7 +32,7 @@ modules/Aeos/Bar/          module Aeos.Bar
   BarClock.qml             date and time
   BarWorkspaces.qml        Windows virtual desktops as pills
 tools/lint.sh              qmlformat and qmllint against waku's type files
-docs/                      one file per phase, plus decisions.md
+docs/                      one file per phase, plus DECISIONS.md
 ```
 
 ## Structure Rules

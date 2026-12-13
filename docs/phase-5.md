@@ -1,6 +1,6 @@
 # Phase 5: Debloat and Privacy
 
-Status: built, not yet tested on Windows. See [development](DEVELOPMENT.md).
+Status: finished. Some changes still need testing on Windows. See [development](DEVELOPMENT.md).
 
 ## Goal
 
