@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Common Aeos development tasks. Run from an MSYS2 or Git Bash shell on Windows.
+set -euo pipefail
+
+usage() {
+    cat >&2 <<'EOF'
+usage: tools/dev.sh <task>
+  run                start a trial bar from this clone; it leaves the taskbar, tray, keys and tiler alone
+  status             show whether the trial bar runs; exit code 2 means it doesn't
+  stop               stop the trial bar
+  check              lint, the pure logic tests, and the agent's fmt, clippy and tests
+  installer [arm64]  build the installer under installer/build/<architecture> (default x64)
+EOF
+    exit 2
+}
+
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+home=$(cygpath -w "$repo")
+manifest=$(cygpath -w "$repo/agent/Cargo.toml")
+
+step() {
+    echo "== $1"
+    shift
+    "$@"
+}
+
+case ${1:-} in
+run)
+    exec waku --config-home "$home" --watch --keep-taskbar --no-tray --no-keys --no-tiling --log-file "$LOCALAPPDATA\\Temp\\waku.log"
+    ;;
+status) exec wakuc --config-home "$home" status ;;
+stop) exec wakuc --config-home "$home" quit ;;
+check)
+    step lint "$repo/tools/lint.sh"
+    step tests "$(cygpath -u "$LOCALAPPDATA")/aeos-dev/qt/Scripts/python.exe" "$(cygpath -w "$repo/tools/test.py")"
+    step "cargo fmt" cargo fmt --manifest-path "$manifest" --check
+    step "cargo clippy" cargo clippy --manifest-path "$manifest" --workspace --all-targets -- -D warnings
+    step "cargo test" cargo test --manifest-path "$manifest" --workspace
+    ;;
+installer)
+    exec powershell.exe -NoProfile -File "$(cygpath -w "$repo/installer/build.ps1")" -Architecture "${2:-x64}"
+    ;;
+*) usage ;;
+esac

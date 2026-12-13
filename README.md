@@ -84,6 +84,8 @@ Use PowerShell to try the shell without installing the agent. References: [waku 
    waku --config-home $HOME\src\aeos --watch --keep-taskbar --no-tray --no-keys --no-tiling --log-file $env:TEMP\waku.log
    ```
 
+   From MSYS2 or Git Bash in the clone, `tools/dev.sh run` starts the same trial. `tools/dev.sh status` and `tools/dev.sh stop` do steps 8 and 10.
+
 8. In a second terminal: `wakuc --config-home $HOME\src\aeos status`. Exit code 0 means the bar runs, and the output shows any shell error. Exit code 2 means no bar is running.
 9. Check:
    - a bar on every monitor, in the theme's colors, with Iosevka NF text;
@@ -95,7 +97,7 @@ Use PowerShell to try the shell without installing the agent. References: [waku 
 
 ## Installer Builds
 
-Use a disposable Windows 11 VM for installer tests. Build with stable Rust MSVC, Visual Studio C++ Build Tools, and Inno Setup 6. From the repo root, run `.\installer\build.ps1 -Architecture x64`. For ARM64, add the ARM64 MSVC tools and Rust target and use `-Architecture arm64`. The script checks the waku and font downloads and writes the installer under `installer\build\<architecture>`.
+Use a disposable Windows 11 VM for installer tests. Build with stable Rust MSVC, Visual Studio C++ Build Tools, and Inno Setup 6. From the repo root, run `.\installer\build.ps1 -Architecture x64`, or `tools/dev.sh installer` from MSYS2 or Git Bash. For ARM64, add the ARM64 MSVC tools and Rust target and use `-Architecture arm64` (or `tools/dev.sh installer arm64`). The script checks the waku and font downloads and writes the installer under `installer\build\<architecture>`.
 
 Install as the signed-in administrator. Close waku and wakukeys first. Setup stops if it finds existing waku startup tasks, a different waku version, or an existing Aeos installation. The shell starts at the next sign-in. Check `wakukeys status | Out-String` for conflicts. Setup records unavailable shortcuts under `keys.unavailable` in `%LOCALAPPDATA%\aeos\settings.json`. Remove individual entries to retry those shortcuts after signing in.
 

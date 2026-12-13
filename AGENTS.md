@@ -38,6 +38,7 @@ modules/Aeos/Settings/     settings, widget selection and shortcut generation
 modules/Aeos/Ui/           shared controls
 modules/Aeos/Overlays/     launcher, power menu, notification center and toasts
 defaults.json              shipped settings
+tools/dev.sh               development tasks: trial run, checks, installer build
 tools/test.py              PySide6 tests for settings and shortcuts
 tools/lint.sh              qmlformat and qmllint against waku's type files
 agent/                     Rust workspace for aeos-agent-core, aeos-agent and aeosctl
@@ -80,10 +81,10 @@ These apply to the [Windows track](docs/windows.md) and the agent.
 
 ## Verification
 
-- Run `tools/lint.sh`. It must exit 0. It needs Qt 6 QML tools; set `QT_BIN` as described in [docs/phase-0.md](docs/phase-0.md#lint). PySide6 6.12 matches waku's Qt version.
-- Run `& "$env:LOCALAPPDATA\aeos-dev\qt\Scripts\python.exe" tools/test.py` for the pure logic.
-- In `agent/` on Windows, run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`.
-- Build installers with `.\installer\build.ps1 -Architecture x64` or `arm64`. Generated packages and downloaded dependencies stay in the ignored `installer/build/` folder.
+- Run `tools/dev.sh check` from MSYS2 or Git Bash. It must exit 0. It runs `tools/lint.sh`, `tools/test.py`, and the agent's `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`, and stops at the first failure.
+- Lint needs Qt 6 QML tools; set up PySide6 or `QT_BIN` as described in [docs/phase-0.md](docs/phase-0.md#lint). PySide6 6.12 matches waku's Qt version.
+- `tools/dev.sh run`, `status` and `stop` start, check and stop a trial bar from the clone.
+- Build installers with `tools/dev.sh installer`, or `tools/dev.sh installer arm64` for ARM64. Generated packages and downloaded dependencies stay in the ignored `installer/build/` folder.
 - Check that every link you add in a doc resolves, including anchors.
 - If you couldn't verify something (anything that needs Windows), say so. Don't claim it works.
 
