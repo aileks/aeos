@@ -99,7 +99,7 @@ Some light variants have lower text contrast than the dark ones. That is how tho
 
 ### Type and Sizes
 
-`fontFamily` is Iosevka NF. The sizes are waku's own `ThemeSpec` and `Panel` defaults: `fontPixelSize` 13, `smallFontPixelSize` 12, `barHeight` 40, `pillHeight` 24, `pillSpacing` 4 (waku's Workspaces gap), `radius` 12 (half the pill height, waku's fully rounded look), `padding` 10, `spacing` 12.
+`fontFamily` is Iosevka NF. The sizes are waku's own `ThemeSpec` and `Panel` defaults: `fontPixelSize` 13, `smallFontPixelSize` 12, `pillHeight` 24, `pillSpacing` 4 (waku's Workspaces gap), `radius` 12 (half the pill height, waku's fully rounded look), `padding` 10, `spacing` 12. The one exception is `barHeight`: 30, chosen by the maintainer, where waku's default is 40.
 
 The icon size (16) comes from waku's Taskbar. Overlay dimensions (640 by 420) and row height (36) come from its launcher example. Popup width (360) comes from its ControlCenter.
 

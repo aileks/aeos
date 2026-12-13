@@ -18,7 +18,8 @@ QtObject {
     readonly property int fontPixelSize: 13
     readonly property int smallFontPixelSize: 12
 
-    readonly property int barHeight: 40
+    // The maintainer's choice, not waku's default of 40 (docs/decisions.md).
+    readonly property int barHeight: 30
     readonly property int pillHeight: 24
     // The gap between pills in one widget (waku's Workspaces uses 4).
     readonly property int pillSpacing: 4
