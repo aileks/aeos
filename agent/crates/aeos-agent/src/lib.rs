@@ -1,6 +1,7 @@
 mod catalog;
 mod identity;
 mod journal;
+mod keys;
 mod pipe;
 mod restore;
 
@@ -29,9 +30,14 @@ fn execute(request: Request) -> Result<Value> {
                 json!({"ok":true, "bannersDisabled":false, "durationMs":catalog::message_duration_ms()?}),
             );
         }
+        Request::Keys => return Ok(keys::status()),
+        Request::ReloadKeys => return Ok(keys::reload()),
+        Request::Apply(change) if !CATALOG.contains(&change) => {
+            return Err("This change is retired and can only be reverted".into());
+        }
         Request::Apply(change) => state.change(
             change,
-            aeos_agent_core::apply(change, catalog::read(change)?, state.entries.get(&change)),
+            aeos_agent_core::apply(catalog::read(change)?, state.entries.get(&change)),
         )?,
         Request::Revert(change) => state.undo(change)?,
         Request::RevertAll => {

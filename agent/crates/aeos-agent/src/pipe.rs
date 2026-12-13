@@ -57,6 +57,7 @@ pub fn serve() -> Result<()> {
     }
     let _lock = identity::single_instance()?;
     let listener = listener(name()?)?;
+    crate::keys::start();
     for client in listener.incoming() {
         let mut stream = client?;
         let result =
