@@ -12,8 +12,8 @@ PanelWindow {
     // Changes during the first moment after loading are the services reporting their state.
     property bool armed: false
 
-    function show(glyph: string, level: int): void {
-        if (!armed)
+    function show(glyph: string, level: int, quietUntil: real): void {
+        if (!armed || Date.now() < quietUntil)
             return;
         root.glyph = glyph;
         root.level = level;
@@ -47,16 +47,16 @@ PanelWindow {
     Connections {
         target: S.AudioOutput
         function onVolumeChanged(): void {
-            root.show(S.AudioOutput.muted ? "" : "", S.AudioOutput.volume);
+            root.show(S.AudioOutput.muted ? "" : "", S.AudioOutput.volume, Levels.volumeQuietUntil);
         }
         function onMutedChanged(): void {
-            root.show(S.AudioOutput.muted ? "" : "", S.AudioOutput.muted ? 0 : S.AudioOutput.volume);
+            root.show(S.AudioOutput.muted ? "" : "", S.AudioOutput.muted ? 0 : S.AudioOutput.volume, Levels.volumeQuietUntil);
         }
     }
     Connections {
         target: S.ControlCenter
         function onBrightnessChanged(): void {
-            root.show("", S.ControlCenter.brightness);
+            root.show("", S.ControlCenter.brightness, Levels.brightnessQuietUntil);
         }
     }
     Row {

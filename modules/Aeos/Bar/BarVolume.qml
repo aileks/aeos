@@ -16,6 +16,8 @@ Segment {
     BarPopup {
         id: popup
         anchor.item: root
+        onOpened: Levels.volumeQuietUntil = Levels.quietUntil(true)
+        onClosed: Levels.volumeQuietUntil = Levels.quietUntil(false)
         Caption {
             text: root.hint
         }

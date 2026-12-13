@@ -2,10 +2,12 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import waku.services as S
+import Aeos.Settings
 import Aeos.Theme
 import Aeos.Ui
 
-// Quick settings: Do Not Disturb, dark mode, keep awake, brightness, power mode and audio output.
+// Quick settings: Do Not Disturb, dark mode, keep awake, brightness, power mode, audio output, and
+// a way into the settings window.
 Segment {
     id: root
     glyph: ""
@@ -20,6 +22,8 @@ Segment {
     BarPopup {
         id: popup
         anchor.item: root
+        onOpened: Levels.brightnessQuietUntil = Levels.quietUntil(true)
+        onClosed: Levels.brightnessQuietUntil = Levels.quietUntil(false)
         Flow {
             width: Tokens.popupWidth
             spacing: Tokens.pillSpacing
@@ -86,6 +90,14 @@ Segment {
                 text: modelData.name
                 selected: modelData.id === S.AudioOutput.defaultDevice
                 onClicked: S.AudioOutput.setDefaultDevice(modelData.id)
+            }
+        }
+        Segment {
+            glyph: "\ue713"
+            text: "Settings"
+            onClicked: {
+                popup.toggle();
+                Surfaces.toggle("settings");
             }
         }
     }

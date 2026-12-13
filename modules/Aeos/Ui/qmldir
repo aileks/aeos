@@ -3,3 +3,4 @@ Segment 1.0 Segment.qml
 BarPopup 1.0 BarPopup.qml
 Notice 1.0 Notice.qml
 Caption 1.0 Caption.qml
+singleton Levels 1.0 Levels.qml
