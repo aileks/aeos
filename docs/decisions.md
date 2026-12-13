@@ -156,6 +156,6 @@ Shared rules and the agent are in [os-changes.md](os-changes.md). Each change is
 
 Phase 3 remembers a local image per theme. Apply is manual so a palette change leaves Windows alone. The agent records the original for recovery. Automatic sync and lock-screen changes wait for [phase 6](phase-6.md).
 
-- **Bundled wallpapers** (phase 6): 2 images per theme family, from sources whose license allows redistribution. The build script downloads them from pinned commits and checks each SHA-256, like the waku MSIX. They install to `%LOCALAPPDATA%\Programs\aeos\wallpapers\<family>\`. Reason: offline installs, and a broken source can't break an install.
+- **Bundled wallpapers** (phase 6): 2 images per theme family, from sources published for download. Gruvbox's source has no license; the maintainer chose to use it anyway. The build script downloads them from pinned commits and checks each SHA-256, like the waku MSIX. They install to `%LOCALAPPDATA%\Programs\aeos\wallpapers\<family>\`. Reason: offline installs, and a broken source can't break an install.
 - **Dustveil's wallpaper** is Aeos's own and lives in the repo at `wallpapers/dustveil/`.
 - **Switching themes resets the wallpaper to the theme's default** once phase 6 lands, and the lock screen uses the same image. The user can still pick any image in Settings > Wallpaper, but the next theme switch replaces it. Phase 3's per-theme memory goes away. Reason: a theme switch should always look right, as in Omarchy.

@@ -132,4 +132,4 @@ These apply to every [Windows change](docs/os-changes.md) and the agent.
 - After 1.0, the feature-complete version at the end of [phase 9](docs/phase-9.md), prefix every commit with its type (`feat`, `fix`, `docs`, and so on), for example `feat: add ability to drag and drop widgets`.
 - When asked to push, push to every configured remote (`git remote -v`).
 - Never commit secrets, tokens or personal data.
-- Aeos is GPL-3.0. Only copy or vendor code whose license is compatible with GPL-3.0, and keep its notices. Bundled wallpapers need a license that allows redistribution, and keep their notices too.
+- Aeos is GPL-3.0. Only copy or vendor code whose license is compatible with GPL-3.0, and keep its notices. Bundled wallpapers come from sources published for download, and keep any notices they have.
