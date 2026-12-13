@@ -208,18 +208,31 @@ class AgendaTests(unittest.TestCase):
 
 
 class WeatherTests(unittest.TestCase):
-    def test_hourly_forecast_excludes_past_hours(self):
-        response = dict(current=dict(time="2026-01-01T23:15", temperature_2m=10, relative_humidity_2m=60,
-                                     weather_code=0, is_day=0, wind_speed_10m=8),
-                        daily=dict(temperature_2m_max=[15], temperature_2m_min=[2]),
-                        hourly=dict(time=["2026-01-01T23:00", "2026-01-02T00:00"], temperature_2m=[10, 9],
-                                    weather_code=[3, 0], is_day=[0, 0]))
-        forecast = json.loads(logic.forecast(json.dumps(response)))
-        self.assertEqual(forecast["hours"], [{"time": "00:00", "temperature": 9, "summary": "Clear", "glyph": forecast["glyph"]}])
-        response["current"]["is_day"] = 1
-        self.assertNotEqual(json.loads(logic.forecast(json.dumps(response)))["glyph"], forecast["glyph"])
-        response["current"]["temperature_2m"] = None
-        self.assertEqual(logic.forecast(json.dumps(response)), "invalid")
+    def setUp(self):
+        self.response = dict(
+            current=dict(temperature_2m=7, relative_humidity_2m=70, weather_code=0, is_day=0, wind_speed_10m=9),
+            daily=dict(time=["2026-12-31"] + [f"2027-01-0{i}" for i in range(1, 7)],
+                       temperature_2m_max=[10, 8.6, 7, 6, 5, 4, 3],
+                       temperature_2m_min=[2, -1.8, -2, -3, -4, -5, -6],
+                       weather_code=[3, 61, 2, 1, 3, 71, 0]))
+
+    def test_five_days_after_today_keep_the_city_dates_and_conditions(self):
+        forecast = json.loads(logic.forecast(json.dumps(self.response)))
+        self.assertEqual(forecast["high"], 10)
+        days = forecast["days"]
+        self.assertEqual([day["date"] for day in days], self.response["daily"]["time"][1:6])
+        self.assertEqual((days[0]["high"], days[0]["low"], days[0]["summary"]), (9, -2, "Rain"))
+        self.assertEqual(days[-1]["summary"], "Snow")
+
+    def test_clear_icon_changes_at_night(self):
+        night = json.loads(logic.forecast(json.dumps(self.response)))
+        self.response["current"]["is_day"] = 1
+        day = json.loads(logic.forecast(json.dumps(self.response)))
+        self.assertNotEqual(day["glyph"], night["glyph"])
+
+    def test_reject_incomplete_forecasts(self):
+        self.response["daily"]["temperature_2m_min"][3] = None
+        self.assertEqual(logic.forecast(json.dumps(self.response)), "invalid")
 
 
 class TimerTests(unittest.TestCase):

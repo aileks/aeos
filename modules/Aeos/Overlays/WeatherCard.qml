@@ -14,12 +14,45 @@ Column {
     readonly property var reading: WeatherFeed.forecast
     spacing: Tokens.pillSpacing
 
-    component Icon: Caption {
-        Layout.preferredWidth: font.pixelSize
-        font.family: Tokens.nerdFontFamily
-        font.pixelSize: Tokens.iconSize
-        color: Colors.accent
-        horizontalAlignment: Text.AlignHCenter
+    component ForecastDay: Item {
+        id: cell
+        required property var modelData
+        implicitHeight: details.implicitHeight
+        readonly property date date: new Date(modelData.date + "T12:00:00")
+        Column {
+            id: details
+            width: cell.width
+            spacing: Tokens.pillSpacing
+            Caption {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: Qt.locale().dayName(cell.date.getDay(), Locale.ShortFormat)
+                font.pixelSize: Tokens.smallFontPixelSize
+                color: Colors.textMuted
+            }
+            Caption {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: cell.modelData.glyph
+                font.family: Tokens.nerdFontFamily
+                font.pixelSize: Tokens.pillHeight
+                color: Colors.accent
+                Accessible.name: cell.modelData.summary
+            }
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: Tokens.pillSpacing
+                Caption {
+                    text: cell.modelData.high + "°"
+                    font.bold: true
+                }
+                Caption {
+                    text: cell.modelData.low + "°"
+                    color: Colors.textMuted
+                }
+            }
+        }
+        Tooltip {
+            text: Preferences.displayDay(cell.modelData.date) + "\n" + cell.modelData.summary + "   High " + cell.modelData.high + "°   Low " + cell.modelData.low + "°"
+        }
     }
 
     Segment {
@@ -35,95 +68,24 @@ Column {
         anchors.horizontalCenter: parent.horizontalCenter
         color: Colors.textMuted
     }
-    RowLayout {
-        visible: !!root.reading
-        anchors.horizontalCenter: parent.horizontalCenter
-        spacing: Tokens.spacing
-        Icon {
-            text: root.reading?.glyph ?? ""
-            font.pixelSize: 2 * Tokens.pillHeight
-        }
-        Caption {
-            text: root.reading ? root.reading.temperature + (WeatherFeed.imperial ? "°F" : "°C") : ""
-            font.pixelSize: Tokens.rowHeight
-            font.bold: true
-        }
-        Column {
-            spacing: Tokens.pillSpacing
-            Caption {
-                text: root.reading?.summary ?? ""
-                font.bold: true
-            }
-            Caption {
-                text: root.reading ? "↑" + root.reading.high + "°  ↓" + root.reading.low + "°" : ""
-                color: Colors.textMuted
-                Accessible.name: root.reading ? "High " + root.reading.high + "°, low " + root.reading.low + "°" : ""
-            }
-        }
-    }
-    RowLayout {
-        visible: !!root.reading
-        anchors.horizontalCenter: parent.horizontalCenter
-        spacing: Tokens.padding
-        Icon {
-            text: "\ue373"
-        }
-        Caption {
-            text: root.reading ? "Humidity " + root.reading.humidity + "%" : ""
-            Layout.rightMargin: Tokens.spacing
-        }
-        Icon {
-            text: "\ue34b"
-        }
-        Caption {
-            text: root.reading ? "Wind " + root.reading.wind + (WeatherFeed.imperial ? " mph" : " km/h") : ""
-        }
+    CurrentWeather {
+        width: root.width
     }
     Rectangle {
         visible: !!root.reading
         width: root.width
-        height: hours.implicitHeight + 2 * Tokens.padding
+        height: forecast.implicitHeight + 2 * Tokens.padding
         radius: Tokens.radius
         color: Colors.surface
-        Grid {
-            id: hours
+        Row {
+            id: forecast
             anchors.centerIn: parent
             width: parent.width
-            rowSpacing: Tokens.spacing
-            columns: width >= 6 * (timeMetrics.advanceWidth + Tokens.padding) ? 6 : 3
-            TextMetrics {
-                id: timeMetrics
-                font.family: Tokens.fontFamily
-                font.pixelSize: Tokens.smallFontPixelSize
-                text: Preferences.displayWallTime("22:00")
-            }
             Repeater {
-                model: root.reading?.hours ?? []
-                delegate: Column {
-                    id: hour
-                    required property var modelData
-                    width: hours.width / hours.columns
-                    spacing: Tokens.pillSpacing
-                    Caption {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: Preferences.displayWallTime(hour.modelData.time)
-                        font.pixelSize: Tokens.smallFontPixelSize
-                        color: Colors.textMuted
-                    }
-                    Icon {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: hour.modelData.glyph
-                        font.pixelSize: Tokens.pillHeight
-                        Accessible.name: hour.modelData.summary
-                    }
-                    Caption {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: hour.modelData.temperature + "°"
-                        font.bold: true
-                    }
-                    Tooltip {
-                        text: hour.modelData.summary
-                    }
+                id: days
+                model: root.reading?.days ?? []
+                delegate: ForecastDay {
+                    width: forecast.width / days.count
                 }
             }
         }

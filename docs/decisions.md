@@ -100,7 +100,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible. P
 
 ## Outside Services
 
-- **Weather.** [Open-Meteo](https://open-meteo.com/en/docs) is the only outside service. Search on submission only. No IP lookup. Refresh every 30 minutes after selection. Default to locale units with an override. The bar opens a compact forecast. Home keeps the configurable card with hourly details. Both use the same request.
+- **Weather.** [Open-Meteo](https://open-meteo.com/en/docs) is the only outside service. Search on submission only. No IP lookup. Refresh every 30 minutes after selection. Default to locale units with an override. The bar popup and Home card share current conditions, including humidity and wind. Only Home shows the next five days. Both use the same request.
 
 ## Windows Changes
 

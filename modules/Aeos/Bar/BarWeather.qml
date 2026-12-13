@@ -20,31 +20,12 @@ Segment {
         Caption {
             width: Tokens.popupWidth
             text: WeatherFeed.settings?.location ?? ""
+            horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
             font.bold: true
         }
-        Row {
-            spacing: Tokens.spacing
-            Caption {
-                id: temperature
-                text: root.text
-                color: Colors.accent
-                font.pixelSize: Tokens.rowHeight
-                font.bold: true
-                anchors.verticalCenter: parent.verticalCenter
-            }
-            Column {
-                width: Tokens.popupWidth - temperature.width - Tokens.spacing
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: Tokens.pillSpacing
-                Caption {
-                    text: root.reading?.summary ?? ""
-                }
-                Caption {
-                    text: root.reading ? "High " + root.reading.high + "°   Low " + root.reading.low + "°" : ""
-                    color: Colors.textMuted
-                }
-            }
+        CurrentWeather {
+            width: Tokens.popupWidth
         }
         Caption {
             visible: !!text

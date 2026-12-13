@@ -65,27 +65,27 @@ function conditions(code, daylight) {
     };
 }
 function forecast(response) {
-    const c = response.current, d = response.daily, h = response.hourly;
-    const values = [c.temperature_2m, c.wind_speed_10m, c.relative_humidity_2m, c.weather_code, d.temperature_2m_max[0], d.temperature_2m_min[0]];
-    if (!values.every(Number.isFinite) || typeof c.time !== "string" || !Number.isInteger(h.time?.length) || h.time.length !== h.temperature_2m?.length)
+    const c = response.current, d = response.daily;
+    if (![c.temperature_2m, c.wind_speed_10m, c.relative_humidity_2m, c.weather_code, d.temperature_2m_max[0], d.temperature_2m_min[0]].every(Number.isFinite))
         throw new Error("Missing conditions");
-    const hours = [];
-    for (let i = 0; i < h.time.length && hours.length < 6; i++) {
-        const time = h.time[i];
-        if (typeof time === "string" && time > c.time && Number.isFinite(h.temperature_2m[i]))
-            hours.push(Object.assign(conditions(h.weather_code?.[i], h.is_day?.[i]), {
-                time: time.slice(11, 16),
-                temperature: Math.round(h.temperature_2m[i])
-            }));
+    const days = [];
+    // Today's high and low are already shown with the current conditions.
+    for (let i = 1; i <= 5; i++) {
+        const high = d.temperature_2m_max[i], low = d.temperature_2m_min[i], code = d.weather_code[i];
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(d.time[i]) || ![high, low, code].every(Number.isFinite))
+            throw new Error("Missing daily forecast");
+        days.push(Object.assign(conditions(code, 1), {
+            date: d.time[i],
+            high: Math.round(high),
+            low: Math.round(low)
+        }));
     }
-    if (!hours.length)
-        throw new Error("Missing forecast");
     return Object.assign(conditions(c.weather_code, c.is_day), {
-        temperature: Math.round(values[0]),
-        wind: Math.round(values[1]),
-        humidity: values[2],
-        high: Math.round(values[4]),
-        low: Math.round(values[5]),
-        hours: hours
+        temperature: Math.round(c.temperature_2m),
+        wind: Math.round(c.wind_speed_10m),
+        humidity: c.relative_humidity_2m,
+        high: Math.round(d.temperature_2m_max[0]),
+        low: Math.round(d.temperature_2m_min[0]),
+        days: days
     });
 }

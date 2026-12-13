@@ -12,7 +12,7 @@ Follow Windows regional formats, keep notifications close to the bell, and give 
 
 Central Command > Settings > Look has separate Date format and Time format controls. System follows Windows. Pick one of six date examples or choose a 12-hour or 24-hour clock. Changes apply immediately.
 
-The bar, tasks, calendar, weather, and notifications use short dates. The clock popup and Home use long dates when set to System. Home also shows seconds. The task editor accepts the displayed format, 24-hour input, and English AM or PM. The forecast keeps the selected city's local hours. The update time uses the computer's clock.
+The bar, tasks, calendar, weather, and notifications use short dates. The clock popup and Home use long dates when set to System. Home also shows seconds. The task editor accepts the displayed format, 24-hour input, and English AM or PM. The forecast uses the selected city's dates. The update time uses the computer's clock.
 
 ### Notifications
 

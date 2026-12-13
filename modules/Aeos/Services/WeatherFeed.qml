@@ -7,7 +7,7 @@ QtObject {
     id: root
     readonly property var settings: Preferences.current?.weather
     readonly property bool imperial: settings?.units === "Imperial" || (settings?.units === "Auto" && Qt.locale().measurementSystem === Locale.ImperialUSSystem)
-    readonly property string endpoint: settings?.location ? "https://api.open-meteo.com/v1/forecast?latitude=" + settings.latitude + "&longitude=" + settings.longitude + "&timezone=auto&forecast_days=2&current=temperature_2m,weather_code,is_day,relative_humidity_2m,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&hourly=temperature_2m,weather_code,is_day" + (imperial ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "") : ""
+    readonly property string endpoint: settings?.location ? "https://api.open-meteo.com/v1/forecast?latitude=" + settings.latitude + "&longitude=" + settings.longitude + "&timezone=auto&forecast_days=6&current=temperature_2m,weather_code,is_day,relative_humidity_2m,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,weather_code" + (imperial ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "") : ""
     property var forecast: null
     property date updated
     property string problem: ""

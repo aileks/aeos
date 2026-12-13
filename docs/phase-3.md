@@ -35,9 +35,9 @@ The default cycle has four 25-minute focus periods, 5-minute short breaks, and a
 
 ### Weather
 
-Submit a city or postal code in Settings > Weather. Choose a result to save the location and start forecasts. Auto uses the Windows locale. Metric and Imperial override it. The card shows current conditions, high, low, humidity, wind, and the last update time. The next six hours show local times, temperatures, and weather icons. Hover over an hour for its conditions. Day and night icons follow the selected location. Refresh every 30 minutes. Keep the previous reading on a failed refresh until the shell closes or the location or units change.
+Submit a city or postal code in Settings > Weather. Choose a result to save the location and start forecasts. Auto uses the Windows locale. Metric and Imperial override it. The Home card shows current conditions, today's high and low, humidity, wind, and the last update time. The next five days start tomorrow in the selected city. Each day shows a weather icon, high, and low. Hover over a day for its date and conditions. Refresh every 30 minutes. Keep the previous reading on a failed refresh until the shell closes or the location or units change.
 
-The weather widget sits before the clock by default. It stays hidden until the chosen location has a reading. Click the temperature to see the location, current conditions, high, low, and a link to Settings > Weather. The popup and Home card share one forecast.
+The weather widget sits before the clock by default. It stays hidden until the chosen location has a reading. Click the temperature to see the location, current conditions, high, low, humidity, wind, and a link to Settings > Weather. The popup and Home card share one forecast.
 
 ### Launcher Calculator
 
