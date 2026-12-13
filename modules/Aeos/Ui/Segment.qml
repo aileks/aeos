@@ -10,12 +10,19 @@ Rectangle {
     property string hint: ""
     property url image
     property bool selected: false
+    // Qt.AlignLeft for rows in a list; buttons keep their content centered.
+    property int alignment: Qt.AlignHCenter
     signal clicked
 
     implicitWidth: label.implicitWidth + 2 * Tokens.padding + (glyph || image.toString() ? Tokens.iconSize + (text ? Tokens.pillSpacing : 0) : 0)
     implicitHeight: Tokens.pillHeight
     radius: Tokens.radius
     color: tap.pressed || selected || activeFocus ? Colors.selection : hover.hovered ? Colors.hover : "transparent"
+    Behavior on color {
+        ColorAnimation {
+            duration: Tokens.motionDuration
+        }
+    }
     opacity: enabled ? 1 : 0.5
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
@@ -26,7 +33,8 @@ Rectangle {
 
     Row {
         id: content
-        anchors.centerIn: parent
+        anchors.verticalCenter: parent.verticalCenter
+        x: root.alignment === Qt.AlignLeft ? Tokens.padding : (root.width - width) / 2
         spacing: Tokens.pillSpacing
         Image {
             source: root.image

@@ -9,6 +9,7 @@ QtObject {
     readonly property string folder: S.Shell.env("LOCALAPPDATA") + "/aeos"
     // waku 0.13.4's Shell.configHome ignores --config-home.
     readonly property string configHome: decodeURIComponent(Qt.resolvedUrl("../../../").toString().replace(/^file:\/\/\//, "").replace(/\/$/, ""))
+    readonly property string aeosctl: S.Shell.env("ProgramFiles") + "/aeos/aeosctl.exe"
     readonly property bool installed: configHome.toLowerCase() === (S.Shell.env("LOCALAPPDATA") + "/Programs/aeos").replace(/\\/g, "/").toLowerCase()
     property var defaults: null
     property var current: defaults

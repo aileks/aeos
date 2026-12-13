@@ -43,9 +43,16 @@ ShellRoot {
     ToastWindow {
         id: toasts
     }
+    SettingsWindow {
+        id: settings
+    }
     Connections {
         target: Surfaces
         function onToggle(name: string): void {
+            if (name === settings.name) {
+                settings.toggle();
+                return;
+            }
             for (const surface of [launcher, power, notifications]) {
                 if (surface.name === name)
                     surface.toggle();

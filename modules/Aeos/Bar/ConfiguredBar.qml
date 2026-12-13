@@ -19,18 +19,12 @@ BarSections {
             battery: battery,
             clock: clock,
             notifications: bell,
-            power: power,
-            media: null,
-            title: null,
-            cpu: null,
-            memory: null,
-            tiler: null,
-            tasks: null
+            power: power
         })
 
     component Widgets: Repeater {
         required property var widgets
-        model: Settings.widgets(widgets, root.layout.disabled, root.registry)
+        model: Settings.widgets(widgets, root.layout.disabled)
         delegate: Item {
             id: slot
             required property string modelData

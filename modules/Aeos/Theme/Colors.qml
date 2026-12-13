@@ -3,11 +3,13 @@
 pragma Singleton
 
 import QtQuick
+import Aeos.Settings
 import "themes.js" as Themes
 
 QtObject {
-    readonly property string themeId: Themes.defaultTheme
-    readonly property var active: Themes.themes[themeId].colors
+    readonly property var look: Preferences.current?.look ?? null
+    readonly property string themeId: look?.theme ?? Themes.defaultTheme
+    readonly property var active: Themes.palette(themeId, look?.customThemes ?? {})
 
     // The bar's background.
     readonly property color bar: active.bar

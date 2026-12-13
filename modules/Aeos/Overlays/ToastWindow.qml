@@ -27,7 +27,7 @@ PanelWindow {
 
     S.Process {
         running: Preferences.installed
-        command: [S.Shell.env("ProgramFiles") + "/aeos/aeosctl.exe", "notifications", "--json"]
+        command: [Preferences.aeosctl, "notifications", "--json"]
         stdout: S.SplitParser {
             onRead: line => {
                 const state = JSON.parse(line);

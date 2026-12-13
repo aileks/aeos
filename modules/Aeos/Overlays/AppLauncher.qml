@@ -67,6 +67,7 @@ ShellOverlay {
                 required property var modelData
                 required property int index
                 width: results.width
+                alignment: Qt.AlignLeft
                 height: Tokens.rowHeight
                 text: modelData.name
                 image: modelData.icon

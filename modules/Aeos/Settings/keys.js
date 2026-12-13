@@ -14,6 +14,7 @@ function generate(modifier, unavailable) {
     bind("shift + n", "waku:surface toggle notifications");
     bind("shift + e", "waku:surface toggle power");
     bind("shift + r", "waku:reload");
+    bind("oem_comma", "waku:surface toggle settings");
     bind("q", "wakuc tile close");
     bind("f", "wakuc tile monocle");
     for (let n = 1; n <= 9; ++n) {

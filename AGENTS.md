@@ -37,7 +37,7 @@ modules/Aeos/Theme/        Colors.qml (active theme by role), themes.js (built-i
 modules/Aeos/Bar/          bar widgets
 modules/Aeos/Settings/     settings, widget selection and shortcut generation
 modules/Aeos/Ui/           shared controls
-modules/Aeos/Overlays/     launcher, power menu, notification center and toasts
+modules/Aeos/Overlays/     launcher, power menu, notification center, toasts and the settings window
 defaults.json              shipped settings
 tools/dev.sh               development tasks: trial run, checks, installer build
 tools/test.py              PySide6 tests for settings and shortcuts

@@ -28,8 +28,8 @@ A sidebar holds four sections:
   - Theme: pick a built-in theme from `themes.js` or a saved custom theme. `Colors` reads the chosen theme id from settings instead of always using the default.
   - Custom colors: override single color roles on the chosen theme with a hex field and a color swatch per role, and save the result as a named custom theme. Custom themes are stored with the settings. Reset returns to the theme's own colors. The roles are listed in [phase-0.md](phase-0.md#color-roles).
   - Text font, chosen from the installed fonts (`Qt.fontFamilies()`).
-  - Motion: on or off and speed (default subtle).
-- **Keys.** The keys modifier, and the list of bindings for reference. The agent reads the modifier from settings.
+  - Motion: on or off. On means the subtle default from [decisions.md](decisions.md#theme-and-look), about 150 ms.
+- **Keys.** The keys modifier, and the list of bindings for reference once the agent provides it. The agent reads the modifier from settings.
 - **Windows.** For the [Windows track](windows.md): the opt-in group checkboxes and other changes that exist so far, "revert all", and buttons that open Windows Settings for startup apps, Windows Update, power and default apps. The agent does the work.
 
 A settings change that only affects QML bindings applies at once. waku does not reload the shell when a JSON file changes ([shells.md](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/shells.md#singleton-transformwatcher-and-name-shadowing)), so aeos reacts to its own `FileView` signals.
