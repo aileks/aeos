@@ -1,0 +1,4 @@
+module Aeos.Settings
+singleton Preferences 1.0 Preferences.qml
+singleton Surfaces 1.0 Surfaces.qml
+KeyBindings 1.0 KeyBindings.qml

@@ -1,0 +1,11 @@
+{
+    "bar": {
+        "screens": ["all"],
+        "start": ["launcher", "workspaces"],
+        "center": ["apps"],
+        "end": ["tray", "volume", "wifi", "bluetooth", "battery", "clock", "notifications", "power"],
+        "disabled": []
+    },
+    "keys": { "modifier": "win", "unavailable": [] },
+    "tiling": { "layout": "mainStack", "gap": 8, "ratio": 0.5, "rules": [] }
+}

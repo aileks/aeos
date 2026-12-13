@@ -1,0 +1,4 @@
+/keys.conf
+/agent/target/
+/installer/build/
+__pycache__/

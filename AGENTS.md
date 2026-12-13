@@ -34,10 +34,14 @@ theme.qml                  ThemeSpec for what waku draws itself, filled from Col
 WAKU_VERSION               the waku release Aeos targets
 modules/Aeos/Theme/        Colors.qml (active theme by role), themes.js (built-in themes), Tokens.qml (type and sizes)
 modules/Aeos/Bar/          bar widgets
+modules/Aeos/Settings/     settings, widget selection and shortcut generation
+modules/Aeos/Ui/           shared controls
+defaults.json              shipped settings
+tools/test.py              PySide6 tests for settings and shortcuts
 tools/lint.sh              qmlformat and qmllint against waku's type files
 ```
 
-The repo root is the waku config home. waku puts `<config home>/modules` on the QML import path, so all Aeos code lives in named modules under `modules/Aeos/<Area>/`, each with a `qmldir`. Planned areas: `Ui`, `Settings`, `Services`, `Overlays`. The Rust agent will live in `agent/`, a Cargo workspace with `aeos-agent-core` (no Windows calls) and `aeos-agent` (`aeos-agent.exe` and the `aeosctl.exe` client); see [docs/windows.md](docs/windows.md#the-agent).
+The repo root is the waku config home. waku puts `<config home>/modules` on the QML import path. Aeos uses named modules under `modules/Aeos/<Area>/`, each with a `qmldir`. Use `Preferences.configHome` for paths. On the pinned release `S.Shell.configHome` can ignore the CLI flag.
 
 ### waku References
 
@@ -74,7 +78,7 @@ These apply to the [Windows track](docs/windows.md) and the agent.
 ## Verification
 
 - Run `tools/lint.sh`. It must exit 0. It needs Qt 6 QML tools; set `QT_BIN` as described in [docs/phase-0.md](docs/phase-0.md#lint). PySide6 6.12 matches waku's Qt version.
-- For pure logic, load it in a Qt QML engine (for example with PySide6) and check the values.
+- Run `& "$env:LOCALAPPDATA\aeos-dev\qt\Scripts\python.exe" tools/test.py` for the pure logic.
 - For the agent, once `agent/` exists (on Windows only): `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` must pass.
 - Check that every link you add in a doc resolves, including anchors.
 - If you couldn't verify something (anything that needs Windows), say so. Don't claim it works.
