@@ -2,7 +2,7 @@
 [Setup]
 AppId=Aeos
 AppName=Aeos
-AppVersion=0.2.0
+AppVersion=DEV
 DefaultDirName={commonpf64}\aeos
 UsePreviousAppDir=no
 DisableDirPage=yes
