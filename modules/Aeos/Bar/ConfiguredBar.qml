@@ -17,6 +17,7 @@ BarSections {
             network: network,
             bluetooth: bluetooth,
             battery: battery,
+            quick: quick,
             clock: clock,
             notifications: bell,
             power: power
@@ -100,6 +101,10 @@ BarSections {
             hint: source.charging ? "Charging" : "Battery"
             onClicked: S.Shell.open("ms-settings:powersleep")
         }
+    }
+    Component {
+        id: quick
+        BarQuick {}
     }
     Component {
         id: clock

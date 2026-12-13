@@ -36,7 +36,7 @@ A settings change that only affects QML bindings applies at once. waku does not 
 
 ### Quick Settings
 
-A new bar widget, `quick`, with its own icon and popup. The volume, network and Bluetooth popups stay as they are.
+A new bar widget, `quick`, with its own icon and popup, on by default before the clock. The volume, network and Bluetooth popups stay as they are. Keep awake is one switch shared by every monitor's bar, and it turns off when the shell reloads.
 
 - Do Not Disturb, brightness, power mode, Windows dark or light mode: `S.ControlCenter` (`toggleDnd`, `setBrightness`, `setPowerMode`, `toggleTheme`). Reference: [ControlCenter.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/control_center/qml/ControlCenter.qml).
 - Audio output device: `S.AudioOutput.devices` and `setDefaultDevice`.
@@ -44,7 +44,7 @@ A new bar widget, `quick`, with its own icon and popup. The volume, network and 
 
 ### Volume and Brightness OSD
 
-A small overlay that shows the level for a moment when volume or brightness changes. It doesn't take focus. It appears below the bar on the right of the primary monitor, over any toast.
+A small overlay that shows the level for 1.5 seconds when volume or brightness changes. It doesn't take focus. It appears below the bar on the right of the primary monitor, over any toast. Changes in the first second after the shell loads don't show it, because those are the services reporting their state.
 
 ### Clock Popup
 

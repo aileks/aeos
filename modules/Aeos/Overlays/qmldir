@@ -5,3 +5,4 @@ PowerMenu 1.0 PowerMenu.qml
 NotificationCenter 1.0 NotificationCenter.qml
 ToastWindow 1.0 ToastWindow.qml
 SettingsWindow 1.0 SettingsWindow.qml
+LevelOsd 1.0 LevelOsd.qml

@@ -7,4 +7,6 @@ BarApps 1.0 BarApps.qml
 BarTray 1.0 BarTray.qml
 BarVolume 1.0 BarVolume.qml
 BarNetwork 1.0 BarNetwork.qml
+BarQuick 1.0 BarQuick.qml
+singleton KeepAwake 1.0 KeepAwake.qml
 BarBluetooth 1.0 BarBluetooth.qml

@@ -11,6 +11,7 @@ var widgetNames = {
     network: "Network",
     bluetooth: "Bluetooth",
     battery: "Battery",
+    quick: "Quick settings",
     clock: "Clock",
     notifications: "Notifications",
     power: "Power",

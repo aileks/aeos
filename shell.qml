@@ -52,6 +52,7 @@ ShellRoot {
     SettingsWindow {
         id: settings
     }
+    LevelOsd {}
     Connections {
         target: Surfaces
         function onToggle(name: string): void {
