@@ -1,6 +1,6 @@
 # Phase 0: Structure and Docs
 
-Status: written and linted. Not yet run on Windows.
+Status: the minimal bar passed lint and the Windows first-run checks on Windows 11 build 26300.10253 with one display and two virtual desktops.
 
 ## Goal
 
@@ -99,7 +99,9 @@ Some light variants have lower text contrast than the dark ones. That is how tho
 
 ### Type and Sizes
 
-`fontFamily` is Iosevka. The sizes are waku's own `ThemeSpec` and `Panel` defaults: `fontPixelSize` 13, `smallFontPixelSize` 12, `barHeight` 40, `pillHeight` 24, `pillSpacing` 4 (waku's Workspaces gap), `radius` 12 (half the pill height, waku's fully rounded look), `padding` 10, `spacing` 12.
+`fontFamily` is Iosevka NF. The sizes are waku's own `ThemeSpec` and `Panel` defaults: `fontPixelSize` 13, `smallFontPixelSize` 12, `barHeight` 40, `pillHeight` 24, `pillSpacing` 4 (waku's Workspaces gap), `radius` 12 (half the pill height, waku's fully rounded look), `padding` 10, `spacing` 12.
+
+The icon size (16) comes from waku's Taskbar. Overlay dimensions (640 by 420) and row height (36) come from its launcher example. Popup width (360) comes from its ControlCenter.
 
 ### theme.qml Mappings
 
@@ -111,7 +113,7 @@ It leaves ThemeSpec's `onAccent` alone. In QML a name that starts with `on` and 
 
 `shell.qml` declares one `Panel` on the top edge of every screen. `exclusive: true` reserves its height in the work area: `Panel` defaults to `false` ([QML reference](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/QML-reference.md#common-types)). waku sizes a window's content to the window, so `BarSections` sets no size of its own.
 
-- `BarClock`: `Qt.formatDateTime` of a waku `SystemClock` at minute precision, in waku's default clock format.
+- `BarClock` uses a Qt timer aligned to the next minute with the same 20 ms allowance as waku's Clock. The waku SystemClock missed the rollover during Windows testing.
 - `BarWorkspaces`: the `S.Workspaces` service. Virtual desktops belong to no monitor, so the service lists one entry with handle 0 that every bar shows ([workspaces design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/workspaces/design.md)). A `ScriptModel` keyed by `id` updates the pills in place. A click calls `S.Workspaces.focus`, the wheel calls `focusNext` and `focusPrevious`. Modeled on waku's built-in [Workspaces.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/workspaces/qml/Workspaces.qml).
 
 ## Facts About waku
@@ -149,12 +151,19 @@ What was checked in phase 0, with Qt 6.12.1 from PySide6:
 - Deliberate typos are flagged: a token name, a `SystemClock` enum value, an `S.Workspaces` method, and a `Panel` property.
 - `Aeos.Theme` loads in a QML engine with the expected values, and every built-in theme sets every role with a valid color.
 
-What lint can't check: data from Windows services (typed `var`), work-area reservation, DPI, fonts, and whether `theme.qml` resolves `import Aeos.Theme` at runtime. That is the first Windows run.
+On Windows, use Git Bash. The script detects PySide6 in the environment below. It uses Windows tar when unzip is missing and ignores line-ending differences in formatter output.
+
+```powershell
+$venv = "$env:LOCALAPPDATA\aeos-dev\qt"
+python -m venv $venv
+& "$venv\Scripts\python.exe" -m pip install PySide6-Essentials==6.12.1
+& "$env:ProgramFiles\Git\bin\bash.exe" tools/lint.sh
+```
 
 ## Done When
 
 - `tools/lint.sh` passes. (Done.)
-- The [first run on Windows](../README.md#first-run) in the README passes every check listed there.
+- The [first run on Windows](../README.md#first-run) passes. Checked the font and colors, clock rollover, desktop clicks and wheel, reload, themed error pill, recovery and quit. Multiple displays remain untested.
 
 ## Links
 

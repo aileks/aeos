@@ -9,7 +9,7 @@ Rules and orientation for AI agents working on Aeos. Read this before you change
 
 Aeos is a desktop shell for **Windows 11 only**, written in QML on [waku](https://github.com/JanDeDobbeleer/waku), a Quickshell-compatible shell runtime for Windows. It is built in phases toward a full desktop replacement. The current status is the "Status" line in the [README](README.md).
 
-Windows isn't available for development yet, so **nothing can be run for real**. QML is checked with lint and, for pure logic, with a Qt runtime. Say plainly what you could and couldn't verify.
+Windows 11 is available for development. Use the trial flags in the README. Reserve bar space during interactive tests to avoid covering window titles. Stop trial instances afterward. Keep permanent changes and installer tests in a disposable Windows environment.
 
 ## Project Layout
 

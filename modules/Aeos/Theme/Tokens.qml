@@ -5,7 +5,13 @@ pragma Singleton
 import QtQuick
 
 QtObject {
-    readonly property string fontFamily: "Iosevka"
+    readonly property string fontFamily: "Iosevka NF"
+    readonly property string iconFamily: "Segoe Fluent Icons"
+    readonly property int iconSize: 16
+    readonly property int overlayWidth: 640
+    readonly property int overlayHeight: 420
+    readonly property int popupWidth: 360
+    readonly property int rowHeight: 36
     readonly property int fontPixelSize: 13
     readonly property int smallFontPixelSize: 12
 

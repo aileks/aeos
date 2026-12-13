@@ -27,7 +27,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 - **Custom colors** (phase 2): pick a built-in theme, override single roles, and save the result as a named custom theme. Reset returns to the theme's colors. The theme data is in place from phase 0; the picker and custom colors come with the phase 2 settings overlay.
 - **Sizes are waku's own defaults** (ThemeSpec and Panel), kept in `Tokens.qml`. Reason: themes define none, and waku's defaults are documented values rather than new ones.
 - **Bar background:** the theme's `bar` role, opaque, no Windows backdrop. In Dustveil it is a shade darker than the main background, so the bar stands apart from the wallpaper.
-- **Text font:** Iosevka at first. Phase 2 adds a font choice in the installer and in settings, from the fonts installed on the machine (`Qt.fontFamilies()`).
+- **Text font:** Iosevka NF. Qt treats plain Iosevka as a separate family and may fall back to Tahoma. Font selection comes later.
 - **Icons:** Segoe Fluent Icons, waku's default icon font ([Microsoft docs](https://learn.microsoft.com/en-us/windows/apps/design/style/segoe-fluent-icons-font)). Reason: ships with Windows 11; nothing to install.
 - **Monitors:** a setting. Default: a bar on every monitor.
 - **Motion:** a setting. Default: subtle, about 150 ms fades and slides.
@@ -108,7 +108,7 @@ Details in [windows.md](windows.md).
 - **An Inno Setup `.exe`**, built in phase 1 ([Inno Setup](https://jrsoftware.org/isinfo.php)). Its compiler runs on Windows. It runs as admin, because it installs the elevated agent.
 - **What it does:**
   - Installs the waku MSIX for `WAKU_VERSION`. The MSIX is bundled and its SHA-256 checked when the installer is built.
-  - Installs Iosevka for the current user.
+  - Installs Iosevka NF for the current user if missing.
   - Copies the shell to `%LOCALAPPDATA%\Programs\aeos`, which becomes the config home, and runs `wakuc startup enable --config-home` there ([wakuc: startup](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#startup)).
   - Installs the agent to `%ProgramFiles%\aeos` and registers its sign-in task.
   - Asks for the keys modifier.
