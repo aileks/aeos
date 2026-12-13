@@ -2,6 +2,8 @@
 
 The default key bindings. Mod is the keys modifier (<kbd>Win</kbd> by default). Update this file whenever a binding changes.
 
+Mod+Shift+C, Mod+Shift+N, Mod+Shift+E, and Mod+Shift+R use Shift because Windows owns Win+C, Win+N, Win+E, and Win+R. With the Aeos panels change on, Win+N also opens the notification popup.
+
 ## Bindings
 
 | Keys | Action |
@@ -26,7 +28,7 @@ The default key bindings. Mod is the keys modifier (<kbd>Win</kbd> by default). 
 
 ## Windows Keys
 
-- Win+L stays with Windows and locks the PC. With Win as the modifier, use Mod+Right to focus right.
+- Win+L stays with Windows and locks the PC. With Win as the modifier, use Mod+Right to focus right. [focus-keys.md](focus-keys.md) has research on taking Win+L.
 - With Win as the modifier, Aeos takes Win+Space (input language switch), Win+Minus and Win+Plus (Magnifier). Alt+Shift or Ctrl+Shift still switch input languages if they are turned on in Windows.
 - Ctrl+Esc opens Start. With Win as the modifier, tapping Win alone does nothing.
 - Win+Ctrl+Alt+Backspace turns Aeos's keys off and shows the Windows taskbar, until you sign in again.
@@ -41,7 +43,7 @@ These work only while their change is on in Settings > Windows, or after picking
 | Copilot key | open the launcher | Keyboard remaps |
 | Mod+left-drag | move the window under the pointer (floats a tiled window, which then stays above tiled windows) | Window behavior |
 | Mod+right-drag | resize the window from the corner nearest the pointer (a tiled window stays tiled) | Window behavior |
-| Win+A | toggle quick settings | Aeos panels |
+| Win+A | toggle quick settings; needs the quick settings widget on the bar | Aeos panels |
 | Win+N | toggle the notification popup | Aeos panels |
 | Win+X | toggle the power-user menu | Aeos panels |
 | Alt+Tab | open the window switcher, or move to the next window; release Alt to switch | Aeos panels |
