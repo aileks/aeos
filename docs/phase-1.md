@@ -1,6 +1,6 @@
 # Phase 1: Daily Driver
 
-Status: planned.
+Status: in development. The configurable bar and overlays load on Windows. Daily use, hardware controls and installation still need acceptance testing.
 
 ## Goal
 
@@ -18,7 +18,7 @@ Build these first; every widget below uses them.
   - The "Not implemented yet" placeholder. A planned widget id renders it until the widget exists. A click shows the notice.
 - **`Aeos.Settings`**: the settings model.
   - Defaults: a JSON file committed in the repo.
-  - Overrides: `%LOCALAPPDATA%\aeos\settings.json`, read and written with waku's `FileView` and `JsonAdapter` (in `waku.services`; same API as [Quickshell's FileView](https://quickshell.org/docs/types/Quickshell.Io/FileView/) and [JsonAdapter](https://quickshell.org/docs/types/Quickshell.Io/JsonAdapter/)). Find the folder with `S.Shell.env("LOCALAPPDATA")`.
+  - Overrides live in `%LOCALAPPDATA%\aeos\settings.json`. Read and write sparse JSON with `S.FileView` so absent keys stay absent. Objects merge and arrays replace defaults. Invalid overrides leave the last valid settings active. Reset removes the file.
   - Merging defaults and overrides is a pure `.js` function with unit tests. Reset deletes the overrides file.
   - The installer writes the keys modifier here.
 - **A bar built from settings.** Each bar section is a list of widget ids in settings. A small registry maps ids to Components. Ids turned off are skipped; planned ids show the placeholder. Phase 0's direct placement in `shell.qml` moves into the defaults JSON.
@@ -61,14 +61,14 @@ Each overlay is a named `PanelWindow` with `layer: WlrLayer.Overlay`, `keyboardF
 - **Tiler**: `shell.qml` sets `S.Tiling.layout`, `gap`, `ratio` and `rules` (each `{ process | class | title, action: "float" | "ignore" }`) ([tiling design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/tiling/design.md), [wakuc: window tiling](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#window-tiling)).
 - **`keys.conf`**: aeos generates it from settings, with the i3/Sway-style defaults (Super is the Win key; table in [windows.md](windows.md#stage-2-keys-and-input)). It covers `wakuc tile ...`, `wakuc desktop goto|move N`, `waku:reload`, and `waku:surface toggle` for each overlay. Keys Windows won't give up stay unbound until the agent's keyboard hook takes over all bindings in Windows track stage 2. `wakukeys` watches the file and reloads it. Syntax: [wakukeys](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakukeys.md), [keymap design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/keymap/design.md#syntax), [sample keys.conf](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/examples/config/keys.conf).
 - Add the generated `keys.conf` to `.gitignore` so a development clone doesn't commit it.
-- Decide on `ShellRoot.maximizedAutoHideEnabled` and `maximizedAutoHideExcludedApps` ([QML reference](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/QML-reference.md#common-types)).
+- Keep waku's default auto-hide on maximize and leave the exclusion list empty.
 
 ### Installer
 
 An Inno Setup `.exe` ([Inno Setup help](https://jrsoftware.org/ishelp/)), running as admin because it installs the elevated agent. Scope and reasons are in [decisions.md](decisions.md#installer). Steps:
 
 1. Install the bundled waku MSIX for `WAKU_VERSION` (`Add-AppxPackage`). Warn if a newer waku is already installed ([Installation](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/Installation.md)).
-2. Install Iosevka for the current user.
+2. Install Iosevka NF for the current user if missing.
 3. Copy the shell to `%LOCALAPPDATA%\Programs\aeos`.
 4. Install the agent to `%ProgramFiles%\aeos` and register its sign-in task ([Windows track: the agent](windows.md#the-agent)).
 5. Ask for the keys modifier (default Win) and write it to the settings overrides.
@@ -103,8 +103,7 @@ Unit tests for the pure logic in this phase: settings merge, the widget id regis
 
 ## Decisions at Phase Start
 
-- The key bindings beyond the i3/Sway defaults.
-- The tiler's default layout and float rules.
-- How long toasts stay up and where they appear.
-- The QML test runner: `qmltestrunner`, or a small PySide6 script ([Qt Quick Test](https://doc.qt.io/qt-6/qtquicktest-index.html)).
-- How `tools/lint.sh`, a bash script, runs on Windows.
+- Keep the documented bindings. Modifier+Shift+N opens notifications, Modifier+Shift+E opens power and Modifier+Shift+R reloads. Leave Win+L to Windows. Put unavailable combinations in `keys.unavailable`, for example `["win + d"]`. In a clone, call `wakuc --config-home $PWD.Path call aeos generateKeys` to generate keys explicitly.
+- Use waku's mainStack layout, 8 px gap, 0.5 ratio and no extra float rules.
+- Use the Windows notification duration. Show toasts under the top right of the primary bar only after verifying banner suppression.
+- Run `tools/test.py` with PySide6 and `tools/lint.sh` with Git Bash.

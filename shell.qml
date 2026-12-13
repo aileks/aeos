@@ -1,22 +1,67 @@
-// aeos: one top bar per screen. Start waku with --config-home pointing at this folder.
+import QtQuick
 import waku
+import waku.services as S
 import Aeos.Theme
 import Aeos.Bar
+import Aeos.Settings
+import Aeos.Overlays
 
 ShellRoot {
+    id: root
+    maximizedAutoHideEnabled: true
+    readonly property var tiling: Preferences.current?.tiling ?? null
+    onTilingChanged: {
+        if (!tiling)
+            return;
+        S.Tiling.layout = tiling.layout;
+        S.Tiling.gap = tiling.gap;
+        S.Tiling.ratio = tiling.ratio;
+        S.Tiling.rules = tiling.rules;
+    }
+
+    KeyBindings {
+        id: bindings
+    }
+    IpcHandler {
+        target: "aeos"
+        function generateKeys(): string {
+            return bindings.generate();
+        }
+        function toggle(name: string): void {
+            Surfaces.toggle(name);
+        }
+    }
+    AppLauncher {
+        id: launcher
+    }
+    PowerMenu {
+        id: power
+    }
+    NotificationCenter {
+        id: notifications
+    }
+    ToastWindow {
+        id: toasts
+    }
+    Connections {
+        target: Surfaces
+        function onToggle(name: string): void {
+            for (const surface of [launcher, power, notifications]) {
+                if (surface.name === name)
+                    surface.toggle();
+                else
+                    surface.hide();
+            }
+        }
+    }
+
     Panel {
-        screens: ["all"]
+        screens: Preferences.current?.bar.screens ?? []
+        enabled: Preferences.current !== null
         edge: Panel.Top
         thickness: Tokens.barHeight
         exclusive: true
         background: Colors.bar
-        content: BarSections {
-            start: [
-                BarWorkspaces {}
-            ]
-            end: [
-                BarClock {}
-            ]
-        }
+        content: ConfiguredBar {}
     }
 }

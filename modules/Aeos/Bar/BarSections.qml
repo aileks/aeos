@@ -6,6 +6,8 @@ import QtQuick
 import Aeos.Theme
 
 Item {
+    id: root
+    readonly property real centerSpace: Math.max(0, width - 2 * (Math.max(startRow.width, endRow.width) + Tokens.padding + Tokens.spacing))
     property alias start: startRow.data
     property alias center: centerRow.data
     property alias end: endRow.data
@@ -19,11 +21,17 @@ Item {
         spacing: Tokens.spacing
     }
 
-    Row {
-        id: centerRow
-
+    Flickable {
+        width: Math.min(root.centerSpace, centerRow.width)
+        height: centerRow.height
+        contentWidth: centerRow.width
         anchors.centerIn: parent
-        spacing: Tokens.spacing
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        Row {
+            id: centerRow
+            spacing: Tokens.spacing
+        }
     }
 
     Row {

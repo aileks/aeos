@@ -36,6 +36,7 @@ modules/Aeos/Theme/        Colors.qml (active theme by role), themes.js (built-i
 modules/Aeos/Bar/          bar widgets
 modules/Aeos/Settings/     settings, widget selection and shortcut generation
 modules/Aeos/Ui/           shared controls
+modules/Aeos/Overlays/     launcher, power menu, notification center and toasts
 defaults.json              shipped settings
 tools/test.py              PySide6 tests for settings and shortcuts
 tools/lint.sh              qmlformat and qmllint against waku's type files

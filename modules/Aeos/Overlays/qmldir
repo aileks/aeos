@@ -1,0 +1,6 @@
+module Aeos.Overlays
+ShellOverlay 1.0 ShellOverlay.qml
+AppLauncher 1.0 AppLauncher.qml
+PowerMenu 1.0 PowerMenu.qml
+NotificationCenter 1.0 NotificationCenter.qml
+ToastWindow 1.0 ToastWindow.qml

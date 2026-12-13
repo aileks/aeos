@@ -30,6 +30,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 - **Text font:** Iosevka NF. Qt treats plain Iosevka as a separate family and may fall back to Tahoma. Font selection comes later.
 - **Icons:** Segoe Fluent Icons, waku's default icon font ([Microsoft docs](https://learn.microsoft.com/en-us/windows/apps/design/style/segoe-fluent-icons-font)). Reason: ships with Windows 11; nothing to install.
 - **Monitors:** a setting. Default: a bar on every monitor.
+- **Maximized windows:** keep waku's auto-hide with no excluded applications. Start with its mainStack layout, default gap of 8 px, 0.5 ratio and no extra rules.
 - **Motion:** a setting. Default: subtle, about 150 ms fades and slides.
 - **The look of reference screenshots is not copied**; only the ideas behind them are used.
 
@@ -51,11 +52,13 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 - **One generator for `keys.conf`.** aeos writes `keys.conf` from its settings. The installer only stores the chosen modifier in settings. Reason: a single place builds the bindings, so the installer and the settings window cannot disagree.
 - **One owner for keys from stage 2:** the agent's keyboard hook takes over every binding and waku runs with `--no-keys`. Reason: the hook can override Windows' own Win shortcuts and do what `wakukeys` can't (remaps, Win tap, Alt+Tab, Super+drag).
 - In a development clone, the generated `keys.conf` is ignored by git.
+- Modifier+Shift+N opens notifications, Modifier+Shift+E opens power and Modifier+Shift+R reloads the shell. Leave unavailable keys unbound.
 
 ## Notifications
 
 - **aeos draws its own toasts** and a notification center. The installer turns off Windows' notification banners.
 - **Risk to check in phase 1:** turning the banners off must not stop waku's notification listener from receiving notifications.
+- Keep Windows banners until delivery is verified. Aeos toasts use the Windows display duration and appear below the bar on the primary monitor at the right.
 
 ## Launcher
 
