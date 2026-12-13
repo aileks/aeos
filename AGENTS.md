@@ -35,12 +35,12 @@ theme.qml                  ThemeSpec for what waku draws itself, filled from Col
 WAKU_VERSION               the waku release Aeos targets
 modules/Aeos/Theme/        Colors.qml (active theme by role), themes.js (built-in themes), Tokens.qml (type and sizes)
 modules/Aeos/Bar/          bar widgets
-modules/Aeos/Settings/     settings, widget selection and shortcut generation
+modules/Aeos/Settings/     settings and widget selection
 modules/Aeos/Ui/           shared controls
 modules/Aeos/Overlays/     launcher, power menu, notification center, toasts and the settings window
 defaults.json              shipped settings
 tools/dev.sh               development tasks: trial run, checks, installer build
-tools/test.py              PySide6 tests for settings and shortcuts
+tools/test.py              PySide6 tests for settings and themes
 tools/lint.sh              qmlformat and qmllint against waku's type files
 agent/                     Rust workspace for aeos-agent-core, aeos-agent and aeosctl
 installer/                 Inno Setup, build script, elevated setup, and per-user setup
@@ -68,7 +68,7 @@ The repo root is the waku config home. waku puts `<config home>/modules` on the 
 - Files with delegates or inline components use `pragma ComponentBehavior: Bound`, and delegates take `modelData` through `required property`.
 - Sizes are waku's own defaults unless a doc says otherwise. Don't invent values. Use a sourced default and say where it came from.
 - **Keep foreign module folders out of the repo.** waku checks every `qmldir` under the config home before a reload, so waku's type files stay in `~/.cache/aeos/`.
-- A saved `.qml` or `qmldir` file reloads the shell only when waku runs with `--watch`. Other files (JSON, `keys.conf`) never trigger a reload.
+- A saved `.qml` or `qmldir` file reloads the shell only when waku runs with `--watch`. Other files (JSON) never trigger a reload.
 
 ## Windows Change Rules
 

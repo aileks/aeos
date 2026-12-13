@@ -1,7 +1,7 @@
 param(
-    [Parameter(Mandatory)][ValidateSet('Install','Remove')][string]$Mode,
+    [Parameter(Mandatory)][ValidateSet('Install','Upgrade','Remove')][string]$Mode,
     [ValidateSet('Win','Alt','CtrlAlt')][string]$Modifier = 'Win',
-    [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepShortcuts, [switch]$DeleteSettings
+    [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$DeleteSettings
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,9 +31,9 @@ function Invoke-Agent([string]$Verb, [string]$Change) {
     if ($LASTEXITCODE) { throw "Could not $Verb $Change. Check aeosctl status." }
 }
 
-function Set-Modifier {
-    param([string[]]$Unavailable)
-    $value = @{ Win='win'; Alt='alt'; CtrlAlt='ctrl + alt' }[$Modifier]
+# Writes the chosen modifier unless upgrading, and drops keys.unavailable, which the agent's
+# keyboard hook made obsolete.
+function Update-Settings {
     $overrides = [pscustomobject]@{}
     if (Test-Path -LiteralPath $settings) {
         $overrides = Get-Content -Raw -Encoding UTF8 -LiteralPath $settings | ConvertFrom-Json
@@ -41,11 +41,10 @@ function Set-Modifier {
     }
     if (!$overrides.PSObject.Properties['keys']) { $overrides | Add-Member keys ([pscustomobject]@{}) }
     if ($overrides.keys -isnot [pscustomobject]) { throw 'Invalid key settings' }
-    $overrides.keys | Add-Member modifier $value -Force
-    if ($Unavailable) {
-        $skipped = @($overrides.keys.unavailable) + $Unavailable | Where-Object { $_ } | Select-Object -Unique
-        $overrides.keys | Add-Member unavailable @($skipped) -Force
+    if ($Mode -eq 'Install') {
+        $overrides.keys | Add-Member modifier (@{ Win='win'; Alt='alt'; CtrlAlt='ctrl + alt' }[$Modifier]) -Force
     }
+    $overrides.keys.PSObject.Properties.Remove('unavailable')
     $temp = Join-Path $folder ([IO.Path]::GetRandomFileName())
     [IO.File]::WriteAllText($temp, ($overrides | ConvertTo-Json -Depth 64), $utf8)
     Move-Item -LiteralPath $temp -Destination $settings -Force
@@ -77,39 +76,72 @@ function Install-Shell {
     Copy-Item -LiteralPath "$PSScriptRoot\shell" -Destination $config -Recurse
     $state.shell = $true
     Save-Receipt
-    Set-Modifier
+    Update-Settings
     $trial = Start-Process -FilePath "$aliases\waku.exe" -ArgumentList "--config-home ""$config"" --keep-taskbar --no-tiling --no-keys --no-hotkeys --no-tray" -PassThru -WindowStyle Hidden
     try {
         for ($i = 0; $i -lt 30; $i++) {
             Start-Sleep -Milliseconds 500
             if ($trial.HasExited) { throw 'The shell exited unexpectedly' }
-            if (Test-Path -LiteralPath "$config\keys.conf") { break }
+            $status = & $client --config-home $config status
+            if (!$LASTEXITCODE -and $status -match 'error=none') { break }
         }
-        $status = & $client --config-home $config status
-        if ($LASTEXITCODE -or $status -notmatch 'error=none' -or !(Test-Path -LiteralPath "$config\keys.conf")) {
-            throw 'Shell or key generation failed'
-        }
-        $probe = Get-Content -LiteralPath "$config\keys.conf" | & "$PSScriptRoot\aeosctl.exe" check-keys | ConvertFrom-Json
-        if ($LASTEXITCODE -or !$probe.ok) { throw 'Could not check keyboard shortcuts' }
-        if ($probe.unavailable) {
-            Set-Modifier -Unavailable $probe.unavailable
-            for ($i = 0; $i -lt 20; $i++) {
-                Start-Sleep -Milliseconds 250
-                $bindings = Get-Content -LiteralPath "$config\keys.conf"
-                $conflicts = $bindings | Where-Object { ($_ -split ' : ')[0] -in $probe.unavailable }
-                if (!$conflicts) { break }
-            }
-            if ($conflicts) { throw 'Could not exclude unavailable shortcuts' }
-        }
+        if ($LASTEXITCODE -or $status -notmatch 'error=none') { throw 'The shell did not start' }
     } finally {
         & $client --config-home $config quit | Out-Null
     }
     foreach ($change in 'snap-assist','snap-bar','snap-flyout','animations') { Invoke-Agent apply $change }
-    if ($Modifier -eq 'Win') { Invoke-Agent apply shortcuts }
-    & $client --config-home $config startup enable
-    if ($LASTEXITCODE) { throw 'Could not enable startup' }
+    Enable-Startup
     $state.startup = $true
     Save-Receipt
+}
+
+function Enable-Startup {
+    # The agent's keyboard hook owns every binding, so waku never starts wakukeys.
+    & $client --config-home $config startup enable -- --no-keys
+    if ($LASTEXITCODE) { throw 'Could not enable startup' }
+}
+
+# Stops the wakukeys of an older Aeos install and removes the keys.conf it generated.
+function Remove-Keys {
+    $daemon = "$aliases\wakukeys.exe"
+    if (Test-Path -LiteralPath $daemon) {
+        $status = & $daemon status | Out-String
+        if ($status.Trim().EndsWith("config=$config\keys.conf", [StringComparison]::OrdinalIgnoreCase)) {
+            & $daemon stop | Out-Null
+        }
+    }
+    $keys = "$config\keys.conf"
+    if ((Test-Path -LiteralPath $keys) -and (Get-Content -LiteralPath $keys -First 1) -eq '# Generated by Aeos') {
+        Remove-Item -LiteralPath $keys
+    }
+}
+
+function Get-Receipt {
+    if (!(Test-Path -LiteralPath $receipt)) { return $null }
+    $installed = Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
+    if ($installed.id -ne $installId) { return $null }
+    $installed
+}
+
+function Update-Shell {
+    $installed = Get-Receipt
+    if (!$installed -or !$installed.shell) { throw 'No Aeos shell to upgrade' }
+    Invoke-Agent revert shortcuts
+    & $client --config-home $config quit | Out-Null
+    Remove-Keys
+    # The config home holds only Aeos's own files; settings live in %LOCALAPPDATA%\aeos.
+    foreach ($item in 'modules\Aeos','shell.qml','theme.qml','defaults.json') {
+        $path = Join-Path $config $item
+        if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse }
+    }
+    Copy-Item -Path "$PSScriptRoot\shell\*" -Destination $config -Recurse -Force
+    Update-Settings
+    if ($installed.startup) {
+        & $client --config-home $config startup disable
+        if ($LASTEXITCODE) { throw 'Could not replace the startup tasks' }
+        Enable-Startup
+        Start-ScheduledTask -TaskName 'waku'
+    }
 }
 
 function Remove-Shell {
@@ -117,10 +149,9 @@ function Remove-Shell {
         foreach ($change in 'snap-assist','snap-bar','snap-flyout') { Invoke-Agent revert $change }
     }
     if (!$KeepAnimations) { Invoke-Agent revert animations }
-    if (!$KeepShortcuts) { Invoke-Agent revert shortcuts }
-    if (!(Test-Path -LiteralPath $receipt)) { return }
-    $installed = Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
-    if ($installed.id -ne $installId) { return }
+    Invoke-Agent revert shortcuts
+    $installed = Get-Receipt
+    if (!$installed) { return }
     if ($installed.startup) {
         foreach ($task in Get-ScheduledTask -TaskName 'waku','waku keys' -ErrorAction SilentlyContinue) {
             if ($task.Actions.Arguments -notlike "*$config*") { throw 'Another waku configuration owns startup' }
@@ -130,17 +161,7 @@ function Remove-Shell {
     }
     if ($installed.shell -and (Test-Path -LiteralPath $config)) {
         & $client --config-home $config quit | Out-Null
-        $daemon = "$aliases\wakukeys.exe"
-        if (Test-Path -LiteralPath $daemon) {
-            $status = & $daemon status | Out-String
-            if ($status.Trim().EndsWith("config=$config\keys.conf", [StringComparison]::OrdinalIgnoreCase)) {
-                & $daemon stop | Out-Null
-            }
-        }
-        $keys = "$config\keys.conf"
-        if ((Test-Path -LiteralPath $keys) -and (Get-Content -LiteralPath $keys -First 1) -eq '# Generated by Aeos') {
-            Remove-Item -LiteralPath $keys
-        }
+        Remove-Keys
         foreach ($source in Get-ChildItem -LiteralPath "$PSScriptRoot\shell" -Recurse -File) {
             $path = Join-Path $config $source.FullName.Substring("$PSScriptRoot\shell\".Length)
             if ((Test-Path -LiteralPath $path) -and (Get-FileHash -LiteralPath $source.FullName).Hash -eq (Get-FileHash -LiteralPath $path).Hash) {
@@ -172,7 +193,11 @@ function Remove-Shell {
 try {
     New-Item -ItemType Directory -Path $folder -Force | Out-Null
     $state = @{id=$installId; package=$null; font=$false; shell=$false; startup=$false}
-    if ($Mode -eq 'Install') { Install-Shell } else { Remove-Shell }
+    switch ($Mode) {
+        'Install' { Install-Shell }
+        'Upgrade' { Update-Shell }
+        'Remove' { Remove-Shell }
+    }
 } catch {
     Set-Content -LiteralPath "$folder\setup.log" -Value $_.Exception.Message
     exit 1

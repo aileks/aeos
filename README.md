@@ -21,8 +21,9 @@ These happen as part of a normal install:
 - Windows are tiled automatically by waku's tiler.
 - waku and Iosevka NF are installed, and Aeos starts when you sign in.
 - A helper program runs with administrator rights. It is installed in `%ProgramFiles%\aeos` and started at every sign-in by a scheduled task, without a UAC prompt. It applies and undoes the changes Aeos makes to Windows.
-- The agent turns off Snap Layouts, Snap Assist, and window minimize and restore animations. If you choose Win, it requests Explorer shortcut changes. Some changes may need a new sign-in.
-- Planned for the next version: the agent watches all keyboard input to provide Aeos's shortcuts, and tapping the Windows key alone no longer opens Start. Ctrl+Esc still opens Start. This replaces the Explorer shortcut changes. Windows notification banners stay on until we verify that Aeos can receive notifications without them.
+- The agent turns off Snap Layouts, Snap Assist, and window minimize and restore animations. Some changes may need a new sign-in.
+- The agent watches all keyboard input to provide Aeos's shortcuts, listed in [docs/keys.md](docs/keys.md). If you choose Win as the modifier, tapping the Windows key alone no longer opens Start. Ctrl+Esc still opens Start.
+- Windows notification banners stay on until we verify that Aeos can receive notifications without them.
 - The current agent changes settings for your account only. It does not create a restore point for those changes. Future system-wide changes require a restore point first. If System Protection is off, the agent pauses that change.
 
 ### Optional Tweaks
@@ -56,7 +57,8 @@ These planned options are unavailable in the current installer. They will start 
 - Run `& "$env:ProgramFiles\aeos\aeosctl.exe" revert-all` to undo recorded changes. If the agent is stopped, use an elevated terminal and append `--offline`. Safe Mode recovery is untested. The agent leaves settings changed by another program alone.
 - To use a restore point, open System Restore (`rstrui.exe`). Restoring system settings, the registry, and installed programs also undoes changes other programs made since that point.
 - Uninstalling asks which groups of changes to keep and undoes the rest.
-- The crash guard and the recovery hotkey (Win+Ctrl+Alt+Backspace) are planned. They are unavailable in this build.
+- Win+Ctrl+Alt+Backspace turns Aeos's shortcuts off and shows the Windows taskbar until you sign in again.
+- If the shell fails to start 3 times in a row at sign-in, the agent leaves the keys to Windows.
 
 > [!IMPORTANT]
 > Undoing is best effort. If Windows, you, or another program change the same setting after Aeos does, Aeos may not be able to restore the original value. Reverting an app removal reinstalls the app where possible, but not its earlier settings or data.
@@ -100,7 +102,9 @@ Use PowerShell to try the shell without installing the agent. References: [waku 
 
 Use a disposable Windows 11 VM for installer tests. Build with stable Rust MSVC, Visual Studio C++ Build Tools, and Inno Setup 6. From the repo root, run `.\installer\build.ps1 -Architecture x64`, or `tools/dev.sh installer` from MSYS2 or Git Bash. For ARM64, add the ARM64 MSVC tools and Rust target and use `-Architecture arm64` (or `tools/dev.sh installer arm64`). The script checks the waku and font downloads and writes the installer under `installer\build\<architecture>`.
 
-Install as the signed-in administrator. Close waku and wakukeys first. Setup stops if it finds existing waku startup tasks, a different waku version, or an existing Aeos installation. The shell starts at the next sign-in. Check `wakukeys status | Out-String` for conflicts. Setup records unavailable shortcuts under `keys.unavailable` in `%LOCALAPPDATA%\aeos\settings.json`. Remove individual entries to retry those shortcuts after signing in.
+Install as the signed-in administrator. Close waku and wakukeys first. A new install stops if it finds existing waku startup tasks or a different waku version. The shell starts at the next sign-in.
+
+Running a newer installer over an existing Aeos upgrades it. It stops the agent and the shell, replaces both, and starts them again. It keeps your settings and the Windows changes. Upgrading from the first version also undoes the Explorer shortcut changes and removes `keys.conf` and its `wakukeys` task, because the agent now handles the keys.
 
 ## License
 

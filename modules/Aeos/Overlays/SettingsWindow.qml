@@ -433,6 +433,9 @@ FloatingWindow {
         id: keysPage
         Column {
             spacing: Tokens.pillSpacing
+            // Reloading also answers with the bindings, so the list follows modifier changes.
+            readonly property string modifier: root.current.keys.modifier
+            onModifierChanged: keyList.running = true
             Heading {
                 text: "Modifier"
             }
@@ -464,9 +467,44 @@ FloatingWindow {
                     }
                 }
             }
-            Caption {
-                text: "The keys are listed in docs/keys.md in the Aeos repository."
-                color: Colors.textMuted
+            Heading {
+                text: keyList.active ? "Bindings. Win+Ctrl+Alt+Backspace turns them off until you sign in again." : "Bindings. The Aeos agent isn't handling keys right now."
+                width: parent.width
+                wrapMode: Text.Wrap
+            }
+            S.Process {
+                id: keyList
+                property var bindings: []
+                property bool active: false
+                running: true
+                command: [Preferences.aeosctl, "keys", "reload", "--json"]
+                stdout: S.SplitParser {
+                    onRead: line => {
+                        try {
+                            const answer = JSON.parse(line);
+                            keyList.bindings = answer.bindings ?? [];
+                            keyList.active = answer.active === true;
+                        } catch (e) {
+                            keyList.bindings = [];
+                        }
+                    }
+                }
+            }
+            Repeater {
+                model: keyList.bindings
+                delegate: Row {
+                    id: bindingRow
+                    required property var modelData
+                    spacing: Tokens.spacing
+                    Caption {
+                        width: Tokens.popupWidth / 2
+                        text: bindingRow.modelData.keys
+                    }
+                    Caption {
+                        text: bindingRow.modelData.action
+                        color: Colors.textMuted
+                    }
+                }
             }
         }
     }

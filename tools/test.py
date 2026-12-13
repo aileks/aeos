@@ -1,4 +1,4 @@
-"""Run the settings, theme and shortcut logic in Qt without starting waku."""
+"""Run the settings and theme logic in Qt without starting waku."""
 
 import json
 import unittest
@@ -14,7 +14,6 @@ component = QQmlComponent(engine)
 component.setData(b"""
 import QtQml
 import "modules/Aeos/Settings/settings.js" as Settings
-import "modules/Aeos/Settings/keys.js" as Keys
 import "modules/Aeos/Theme/themes.js" as Themes
 
 QtObject {
@@ -36,9 +35,6 @@ QtObject {
     }
     function screens(current: var, choice: string): string {
         return Settings.toggleScreen(current, choice).join(",");
-    }
-    function bindings(modifier: string): string {
-        return Keys.generate(modifier, ["win + d"]);
     }
 }
 """, QUrl.fromLocalFile(str(ROOT / "Test.qml")))
@@ -100,17 +96,6 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(logic.screens(["DISPLAY1"], "DISPLAY2"), "DISPLAY1,DISPLAY2")
         self.assertEqual(logic.screens(["DISPLAY1"], "DISPLAY1"), "all")
         self.assertEqual(logic.screens(["DISPLAY1"], "primary"), "primary")
-
-    def test_shortcuts(self):
-        keys = logic.bindings("win").splitlines()[2:]
-        combinations = [line.split(" : ")[0] for line in keys]
-        self.assertEqual(len(combinations), len(set(combinations)))
-        self.assertNotIn("win + l", combinations)
-        self.assertNotIn("win + d", combinations)
-        self.assertIn("win + q : wakuc tile close", keys)
-        self.assertIn("win + shift + 9 : wakuc desktop move 9", keys)
-        self.assertIn("alt + l : wakuc tile focus right", logic.bindings("alt"))
-        self.assertIn("alt + d : waku:surface toggle launcher", logic.bindings("alt"))
 
 
 if __name__ == "__main__":

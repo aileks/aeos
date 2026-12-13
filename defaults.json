@@ -6,7 +6,7 @@
         "end": ["tray", "volume", "network", "bluetooth", "battery", "clock", "notifications", "power"],
         "disabled": []
     },
-    "keys": { "modifier": "win", "unavailable": [] },
+    "keys": { "modifier": "win" },
     "look": { "theme": "dustveil", "customThemes": {}, "font": "Iosevka NF", "motion": true },
     "tiling": { "layout": "mainStack", "gap": 8, "ratio": 0.5, "rules": [] }
 }

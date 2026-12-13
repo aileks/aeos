@@ -90,7 +90,7 @@ Lands with [phase 1](phase-1.md#installer).
 - The agent: single instance (`CreateMutexW`), scheduled-task autostart, the named pipe (`interprocess`, with the security descriptor from [Known Gaps](#the-agent)), a check of who connected (`GetNamedPipeClientProcessId`), `aeosctl`, the `wakuc call` bridge.
 - The change engine: catalog, journal, revert one, revert all, restore point (`SRSetRestorePointW`).
 - It handles Snap Layouts, Snap Assist, window animations, and supported Win shortcuts. Leave banners on until notification delivery has been verified.
-- Inno Setup installs the agent in Program Files and registers its elevated sign-in task. A temporary task runs the per-user setup without elevation. The installer checks the generated bindings with `aeosctl check-keys` and omits shortcuts Windows already owns. The uninstaller asks which changes to keep. Optional groups remain unavailable until implemented.
+- Inno Setup installs the agent in Program Files and registers its elevated sign-in task. A temporary task runs the per-user setup without elevation. The first installer checked the generated bindings with `aeosctl check-keys` and omitted shortcuts Windows already owned, until stage 2 retired both. The uninstaller asks which changes to keep. Optional groups remain unavailable until implemented.
 
 **Done When**
 
@@ -152,7 +152,7 @@ Needs stage 0. The agent installs a low-level keyboard hook ([LowLevelKeyboardPr
 - aeos writes its own hook. win-hotkeys doesn't cover remaps, Super+drag or the recovery hotkey, and two low-level keyboard hooks in one process compete.
 - One `WH_KEYBOARD_LL` hook (`SetWindowsHookExW`, `CallNextHookEx`) on the hook thread. The later part adds a `WH_MOUSE_LL` hook. Remaps use `SendInput`, the pointer settings `SystemParametersInfoW`, and Super+drag `SetWindowPos`.
 - The hook callback only matches the key and queues the action. A worker thread runs `wakuc` with fixed arguments. The terminal starts through `wakuc call aeos`, because the agent never launches apps.
-- Windows silently removes a low-level hook that takes longer than `LowLevelHooksTimeout` (at most 1000 ms), and the program can't tell. From this stage the hook owns every binding, so each decision in the hook stays far below that limit. win-hotkeys, for example, waits at most 250 ms. The hook thread also installs the hook again on a timer and after the session is unlocked or resumes.
+- Windows silently removes a low-level hook that takes longer than `LowLevelHooksTimeout` (at most 1000 ms), and the program can't tell. From this stage the hook owns every binding, so each decision in the hook stays far below that limit. win-hotkeys, for example, waits at most 250 ms. The hook thread also installs the hook again every 60 seconds.
 - After a Win combination, the hook sends the unassigned virtual key `0xE8`, so Start doesn't open when Win is released.
 - Prior art: GlazeWM's [keyboard_hook.rs](https://github.com/glzr-io/glazewm/blob/5709ad0a3c7c386bbc3e38166a865ffc12937515/packages/wm-platform/src/platform_impl/windows/keyboard_hook.rs) and [win-hotkeys](https://github.com/iholston/win-hotkeys).
 
@@ -165,8 +165,10 @@ Needs stage 0. The agent installs a low-level keyboard hook ([LowLevelKeyboardPr
 **Decisions at Stage Start**
 
 - Settled for the keyboard core: aeos's own hook, the recovery hotkey Win+Ctrl+Alt+Backspace, a crash-guard threshold of 3 failed starts, and a required hook.
-- How often the hook thread installs the hook again.
-- How a lone Win tap is made to do nothing.
+- The hook is installed again every 60 seconds.
+- A lone Win tap does nothing only with Win as the modifier. The hook swallows the Win key-up and sends `0xE8` before releasing Win, so Windows sees a combination instead of a tap. The same applies to Alt or Ctrl+Alt after one of their bindings, so a lone Alt release doesn't open an app's menu.
+- Recovery turns the hook's handling off and runs `wakuc taskbar show`. Key handling returns at the next sign-in.
+- The crash guard counts a start as failed when `wakuc status` doesn't report `error=none` within 120 seconds of the agent starting.
 - The rest of the key map (scratchpad and layout keys, if any).
 
 ## Stage 3: Explorer UI Replacements

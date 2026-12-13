@@ -22,10 +22,11 @@ The default key bindings. Mod is the keys modifier (<kbd>Win</kbd> by default). 
 ## Windows Keys
 
 - Win+L stays with Windows and locks the PC. With Win as the modifier, use Mod+Right to focus right.
-- Ctrl+Esc opens Start.
+- Ctrl+Esc opens Start. With Win as the modifier, tapping Win alone does nothing.
+- Win+Ctrl+Alt+Backspace turns Aeos's keys off and shows the Windows taskbar, until you sign in again.
 
 ## How Keys Are Handled
 
-Today the shell writes these bindings to `keys.conf`, and waku's `wakukeys` registers them. Windows keeps any combination it already owns, so some bindings may be missing. Setup lists them under `keys.unavailable` in `%LOCALAPPDATA%\aeos\settings.json`.
+The agent's keyboard hook handles every binding ([Windows track stage 2](windows.md#stage-2-keys-and-input)). It runs each one as a fixed `wakuc` command. The binding table is in `agent/crates/aeos-agent-core/src/keys.rs`, and `aeosctl keys` lists it. The settings window shows the same list.
 
-From [Windows track stage 2](windows.md#stage-2-keys-and-input), the agent's keyboard hook handles every binding and none are missing.
+If the shell fails to start 3 times in a row at sign-in, the agent leaves the keys to Windows.

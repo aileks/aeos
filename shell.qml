@@ -19,13 +19,19 @@ ShellRoot {
         S.Tiling.rules = tiling.rules;
     }
 
-    KeyBindings {
-        id: bindings
+    // The agent reads the modifier from settings; tell it when the modifier changes.
+    readonly property string modifier: Preferences.current?.keys.modifier ?? ""
+    onModifierChanged: if (modifier && Preferences.installed)
+        reloadKeys.running = true
+    S.Process {
+        id: reloadKeys
+        command: [Preferences.aeosctl, "keys", "reload", "--json"]
     }
     IpcHandler {
         target: "aeos"
-        function generateKeys(): string {
-            return bindings.generate();
+        // The agent's keyboard hook starts the terminal here, so it doesn't run elevated.
+        function terminal(): void {
+            S.Shell.start("wt");
         }
         function toggle(name: string): void {
             Surfaces.toggle(name);

@@ -16,7 +16,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 
 - **Windows 11 only, on waku.** aeos targets waku directly (`import waku`, `waku.services`). No other operating systems, no Quickshell compatibility, and no Windows 10.
 - **Pinned waku version.** `WAKU_VERSION` names the release; lint and the installer use it. Reason: the QML is checked against that release's type files ([waku releases](https://github.com/JanDeDobbeleer/waku/releases)).
-- **Tiler: waku's built-in tiler** until [Windows track stage 6](windows.md#stage-6-aeos-workspaces-and-tiler), driven by keys through `wakukeys` and a `keys.conf`. Reason: it is waku's default and what waku-ports use ([tiling design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/tiling/design.md), [wakukeys](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakukeys.md)).
+- **Tiler: waku's built-in tiler** until [Windows track stage 6](windows.md#stage-6-aeos-workspaces-and-tiler), driven by keys through `wakukeys` and a `keys.conf` in phase 1, and through the agent's keyboard hook from stage 2. Reason: it is waku's default and what waku-ports use ([tiling design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/tiling/design.md), [wakukeys](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakukeys.md)).
 
 ## Theme and Look
 
@@ -50,14 +50,13 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 - **Scheme:** i3/Sway-style defaults with Super (the Win key): Super+Enter terminal, Super+D launcher, Super+1-9 workspaces, Super+H/J/K/L and arrows to focus, with Shift to move. **Super+Q closes a window** (no Shift). The full table is in [windows.md](windows.md#stage-2-keys-and-input).
 - **Modifier:** Win by default. The installer asks for it (phase 1) and settings can change it (phase 2).
 - **Tapping Win alone does nothing** (Windows track stage 2). Start stays reachable with Ctrl+Esc.
-- **One generator for `keys.conf`.** aeos writes `keys.conf` from its settings. The installer only stores the chosen modifier in settings. Reason: a single place builds the bindings, so the installer and the settings window cannot disagree.
+- **One place builds the bindings.** In phase 1 the shell wrote `keys.conf` from its settings; from stage 2 the agent's table does. The installer only stores the chosen modifier in settings. Reason: the installer and the settings window cannot disagree.
 - **One owner for keys from stage 2:** the agent's keyboard hook takes over every binding and waku runs with `--no-keys`. Reason: the hook can override Windows' own Win shortcuts and do what `wakukeys` can't (remaps, Win tap, Alt+Tab, Super+drag).
 - **The hook is required** once stage 2's keyboard core ships, and its keyboard core is built alongside phase 2. Reason: Windows owns many Win shortcuts that `RegisterHotKey` can't take, and one setup is simpler to keep working than two.
 - **The binding table lives in the agent** (`aeos-agent-core`) from stage 2. The agent reads only the modifier from settings. `keys.conf`, `wakukeys` and `aeosctl check-keys` are retired then. Reason: one generator, and the elevated agent parses as little untrusted input as possible.
 - **aeos writes its own hook** instead of using win-hotkeys. Reason: win-hotkeys doesn't cover remaps, Super+drag or the recovery hotkey, and two hooks in one process compete.
 - **Recovery hotkey:** Win+Ctrl+Alt+Backspace. Reason: hard to press by accident, and Windows doesn't use it.
 - **The default bindings are listed in [keys.md](keys.md)**, updated with every change to a binding.
-- In a development clone, the generated `keys.conf` is ignored by git.
 - Modifier+Shift+N opens notifications, Modifier+Shift+E opens power and Modifier+Shift+R reloads the shell. Leave unavailable keys unbound.
 
 ## Notifications
@@ -121,7 +120,8 @@ Details in [windows.md](windows.md).
   - Copies the shell to `%LOCALAPPDATA%\Programs\aeos`, which becomes the config home, and runs `wakuc startup enable --config-home` there ([wakuc: startup](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#startup)).
   - Installs the agent to `%ProgramFiles%\aeos` and registers its sign-in task.
   - Asks for the keys modifier.
-  - Records the old values before disabling Snap Layouts, Snap Assist, and window animations. Requests changes to Explorer shortcuts for the Win modifier.
+  - Records the old values before disabling Snap Layouts, Snap Assist, and window animations.
+  - Upgrades an existing install in place, keeping settings and Windows changes.
   - Offers optional groups as unchecked boxes once they are implemented.
 - **Uninstall** removes what it installed and asks per group which Windows changes to keep; the agent reverts the rest.
 - **Development** runs from the git clone: `waku --config-home <clone> --watch`.

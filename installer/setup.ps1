@@ -1,7 +1,7 @@
 param(
-    [Parameter(Mandatory)][ValidateSet('Install','Remove')][string]$Mode,
+    [Parameter(Mandatory)][ValidateSet('Install','Upgrade','Remove')][string]$Mode,
     [ValidateSet('Win','Alt','CtrlAlt')][string]$Modifier = 'Win',
-    [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepShortcuts, [switch]$DeleteSettings
+    [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$DeleteSettings
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,7 +15,7 @@ $log = Join-Path $PSScriptRoot 'setup.log'
 
 function Invoke-UserSetup {
     $argsList = "-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ""$PSScriptRoot\user.ps1"" -Mode $Mode -Modifier $Modifier"
-    foreach ($option in 'KeepSnap','KeepAnimations','KeepShortcuts','DeleteSettings') {
+    foreach ($option in 'KeepSnap','KeepAnimations','DeleteSettings') {
         if (Get-Variable -Name $option -ValueOnly) { $argsList += " -$option" }
     }
     $action = New-ScheduledTaskAction -Execute "$PSHOME\powershell.exe" -Argument $argsList
@@ -51,9 +51,10 @@ try {
         Register-ScheduledTask -TaskName $agent -Action $action -Trigger $trigger -Principal $principal -Settings $policy | Out-Null
         Set-Content -LiteralPath $owner -Value @($sid, [guid]::NewGuid().ToString())
     } elseif (!(Test-Path -LiteralPath $owner)) {
+        if ($Mode -eq 'Upgrade') { throw 'No Aeos installation to upgrade' }
         return
     } elseif ((Get-Content -LiteralPath $owner -First 1) -ne $sid) {
-        throw 'Uninstall from the account that installed Aeos'
+        throw 'Upgrade or uninstall from the account that installed Aeos'
     }
     if ((Get-ScheduledTask -TaskName $agent).State -ne 'Running') { Start-ScheduledTask -TaskName $agent }
     for ($attempt = 0; $attempt -lt 20; $attempt++) {
@@ -65,7 +66,7 @@ try {
     if ($Mode -eq 'Remove') {
         Stop-ScheduledTask -TaskName $agent
         Unregister-ScheduledTask -TaskName $agent -Confirm:$false
-        foreach ($file in "changes-$sid.json","changes-$sid.tmp",'owner.txt','setup.log') {
+        foreach ($file in "changes-$sid.json","changes-$sid.tmp","guard-$sid.txt",'owner.txt','setup.log') {
             $path = Join-Path $PSScriptRoot $file
             if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
         }
