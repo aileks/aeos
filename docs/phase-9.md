@@ -13,6 +13,8 @@ Prove that everything built so far works on real hardware, then release 1.0, the
 - Turn Windows notification banners off once Aeos toasts are shown to receive every notification.
 - Test `aeosctl revert-all --offline` in Safe Mode.
 - Set up GitHub CI to build and publish the releases.
+- **Buttons look like buttons.** Across the shell, controls you can click are clearly different from plain text.
+- **Animations are cleaned up,** so transitions are consistent and don't stutter or jump.
 
 ### Release Schedule
 
@@ -44,4 +46,5 @@ Prove that everything built so far works on real hardware, then release 1.0, the
 ## Decisions at Phase Start
 
 - Settled: the checks above gate 1.0. Releases go beta, then release candidate, then 1.0, each built by GitHub CI.
+- Settled: buttons are made clearly different from text, and animations are cleaned up, before the beta.
 - Still to settle: version numbers and tags for the beta and the release candidate, and how the CI workflow gets the waku MSIX and the wallpapers.
