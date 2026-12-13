@@ -20,7 +20,8 @@ $aliases = "$env:LOCALAPPDATA\Microsoft\WindowsApps"
 $client = "$aliases\wakuc.exe"
 $version = (Get-Content -LiteralPath "$PSScriptRoot\WAKU_VERSION" -Raw).Trim() + '.0'
 $utf8 = [Text.UTF8Encoding]::new($false)
-$installId = Get-Content -LiteralPath "$PSScriptRoot\owner.txt" -Tail 1
+# A plain string: Get-Content adds file properties that ConvertTo-Json would save in the receipt.
+$installId = [string](Get-Content -LiteralPath "$PSScriptRoot\owner.txt" -Tail 1)
 
 function Save-Receipt {
     [IO.File]::WriteAllText($receipt, ($state | ConvertTo-Json), $utf8)
@@ -119,13 +120,17 @@ function Remove-Keys {
 function Get-Receipt {
     if (!(Test-Path -LiteralPath $receipt)) { return $null }
     $installed = Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
-    if ($installed.id -ne $installId) { return $null }
+    # The first installer saved the id with those file properties, as an object holding value.
+    $id = if ($installed.id -is [string]) { $installed.id } else { $installed.id.value }
+    if ($id -ne $installId) { return $null }
     $installed
 }
 
 function Update-Shell {
     $installed = Get-Receipt
     if (!$installed -or !$installed.shell) { throw 'No Aeos shell to upgrade' }
+    foreach ($key in 'package','font','shell','startup') { $state[$key] = $installed.$key }
+    Save-Receipt
     Invoke-Agent revert shortcuts
     & $client --config-home $config quit | Out-Null
     Remove-Keys
