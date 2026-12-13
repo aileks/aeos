@@ -54,7 +54,7 @@ Each overlay is a named `PanelWindow` with `layer: WlrLayer.Overlay`, `keyboardF
 - **Launcher**: installed apps only. `S.AppsService.search` and `launch`, ranked by waku's frecency.
 - **Power menu**: lock, sleep, hibernate, sign out, restart, shut down through `S.ControlCenter.requestAction(id)`. Lock, sleep and hibernate run at once. Sign out, restart and shut down run only after a second call with the same id; the first call sets `pendingAction`, and `cancelAction()` clears it ([control_center_service.h](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/control_center/qml/control_center_service.h)).
 - **Notification center**: `S.Notifications.items`, `dismiss`, `activate`, `clear`.
-- **Toasts**: aeos draws a toast for each new notification.
+- **Toasts**: aeos draws a toast for each new notification, but only while Windows banners are off and Do Not Disturb is off. The agent reports the banner state and the Windows display duration.
 
 ### Windows and Keys
 
