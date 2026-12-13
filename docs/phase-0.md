@@ -113,7 +113,7 @@ It leaves ThemeSpec's `onAccent` alone. In QML a name that starts with `on` and 
 
 `shell.qml` declares one `Panel` on the top edge of every screen. `exclusive: true` reserves its height in the work area: `Panel` defaults to `false` ([QML reference](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/QML-reference.md#common-types)). waku sizes a window's content to the window, so `BarSections` sets no size of its own.
 
-- `BarClock` uses a Qt timer aligned to the next minute with the same 20 ms allowance as waku's Clock. The waku SystemClock missed the rollover during Windows testing.
+- `BarClock` uses a Qt timer aligned to the next minute with the same 20 ms allowance as waku's Clock. This also lets the clock run in Qt without waku.
 - `BarWorkspaces`: the `S.Workspaces` service. Virtual desktops belong to no monitor, so the service lists one entry with handle 0 that every bar shows ([workspaces design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/workspaces/design.md)). A `ScriptModel` keyed by `id` updates the pills in place. A click calls `S.Workspaces.focus`, the wheel calls `focusNext` and `focusPrevious`. Modeled on waku's built-in [Workspaces.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/workspaces/qml/Workspaces.qml).
 
 ## Facts About waku
@@ -130,7 +130,7 @@ Checked against v0.13.4 ([release](https://github.com/JanDeDobbeleer/waku/releas
 
 ## Lint
 
-`tools/lint.sh` runs `qmlformat` (format and syntax) and `qmllint` (types) over every `.qml` and `.js` file in the repo. qmllint resolves waku's types from `waku-qml-types.zip`, which each waku release ships: `qmldir`, `.qmltypes` and the QML sources of `waku`, `waku.services`, `waku.widgets` and the `Quickshell` modules. On its first run the script downloads the zip for `WAKU_VERSION`, checks its SHA-256 against the release's `checksums.txt`, and caches it in `~/.cache/aeos/`. It needs `curl`, `unzip` and `sha256sum`. Tool docs: [qmllint](https://doc.qt.io/qt-6/qtqml-tooling-qmllint.html), [qmlformat](https://doc.qt.io/qt-6/qtqml-tooling-qmlformat.html).
+`tools/lint.sh` runs `qmlformat` and `qmllint` over every tracked or unignored `.qml` and `.js` file. On its first run the script downloads `waku-qml-types.zip` for `WAKU_VERSION`, checks its SHA-256 against the release's `checksums.txt`, and caches it in `~/.cache/aeos/`. It needs Git, Bash, curl, diff, sha256sum, and either unzip or Windows tar. See [qmllint](https://doc.qt.io/qt-6/qtqml-tooling-qmllint.html) and [qmlformat](https://doc.qt.io/qt-6/qtqml-tooling-qmlformat.html).
 
 It needs Qt 6's QML tools, `qmlformat` and `qmllint`, on `PATH` or in the folder `QT_BIN` names. PySide6 ships both in its package folder, and PySide6-Essentials 6.12.1 matches the Qt minor version waku is built with (6.12). This is what phase 0 was checked with:
 
