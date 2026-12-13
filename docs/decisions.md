@@ -158,4 +158,4 @@ Phase 3 remembers a local image per theme. Apply is manual so a palette change l
 
 - **Bundled wallpapers** (phase 6): 2 images per theme family, from sources whose license allows redistribution. The build script downloads them from pinned commits and checks each SHA-256, like the waku MSIX. They install to `%LOCALAPPDATA%\Programs\aeos\wallpapers\<family>\`. Reason: offline installs, and a broken source can't break an install.
 - **Dustveil's wallpaper** is Aeos's own and lives in the repo at `wallpapers/dustveil/`.
-- **Switching themes applies the theme's wallpaper automatically** once phase 6 lands, and the lock screen uses the same image.
+- **Switching themes resets the wallpaper to the theme's default** once phase 6 lands, and the lock screen uses the same image. The user can still pick any image in Settings > Wallpaper, but the next theme switch replaces it. Phase 3's per-theme memory goes away. Reason: a theme switch should always look right, as in Omarchy.
