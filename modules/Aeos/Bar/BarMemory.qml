@@ -1,4 +1,4 @@
-// Memory use, updated every 2 seconds (waku's Memory widget default).
+// 2000 ms is waku's Memory widget default.
 import QtQuick
 import waku.services as S
 import Aeos.Ui

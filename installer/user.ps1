@@ -33,8 +33,7 @@ function Invoke-Agent([string]$Verb, [string]$Change) {
     if ($LASTEXITCODE) { throw "Could not $Verb $Change. Check aeosctl status." }
 }
 
-# Writes the chosen modifier and font unless upgrading, and drops keys.unavailable, which the
-# agent's keyboard hook made obsolete.
+# keys.unavailable is obsolete since the agent's keyboard hook took over the bindings.
 function Update-Settings {
     $overrides = [pscustomobject]@{}
     if (Test-Path -LiteralPath $settings) {
@@ -108,7 +107,6 @@ function Enable-Startup {
     if ($LASTEXITCODE) { throw 'Could not enable startup' }
 }
 
-# Stops the wakukeys of an older Aeos install and removes the keys.conf it generated.
 function Remove-Keys {
     $daemon = "$aliases\wakukeys.exe"
     if (Test-Path -LiteralPath $daemon) {

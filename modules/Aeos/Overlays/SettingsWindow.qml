@@ -9,7 +9,6 @@ import Aeos.Ui
 import "../Settings/settings.js" as Settings
 import "../Theme/themes.js" as Themes
 
-// The settings window. Each change is saved to the overrides at once and applies right away.
 FloatingWindow {
     id: root
     name: "settings"
@@ -153,7 +152,6 @@ FloatingWindow {
             id: bar
             spacing: Tokens.pillSpacing
             readonly property var layout: root.current.bar
-            // Widgets in bar order, then those not on the bar.
             readonly property var ids: {
                 const placed = Settings.sections.reduce((all, section) => all.concat(layout[section]), []).filter(id => Object.prototype.hasOwnProperty.call(Settings.widgetNames, id));
                 return placed.concat(Object.keys(Settings.widgetNames).filter(id => !placed.includes(id)));

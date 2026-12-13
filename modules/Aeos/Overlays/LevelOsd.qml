@@ -4,7 +4,6 @@ import waku.services as S
 import Aeos.Theme
 import Aeos.Ui
 
-// Shows the volume or brightness level for a moment after it changes. It never takes focus.
 PanelWindow {
     id: root
     property string glyph: ""

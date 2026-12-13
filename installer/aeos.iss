@@ -77,7 +77,7 @@ begin
     Result := 'The Aeos agent did not stop, so it cannot be replaced.';
 end;
 
-// Fills the font list with the installed font families, plus Iosevka NF, which setup installs.
+// Iosevka NF is added even when missing, because setup installs it.
 procedure LoadFonts;
 var
   Names: TArrayOfString;

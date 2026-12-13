@@ -1,5 +1,4 @@
-//! The key bindings the agent's keyboard hook handles, and the wakuc command each one runs.
-//! docs/KEYS.md lists the same bindings for people.
+//! docs/KEYS.md lists the same bindings for people. Update both together.
 
 use serde::{Deserialize, Serialize};
 
@@ -14,7 +13,6 @@ pub enum Modifier {
     CtrlAlt,
 }
 
-/// The modifier keys held when a key goes down.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Held {
     pub win: bool,
@@ -47,7 +45,6 @@ pub enum Action {
     Move(Direction),
 }
 
-// Virtual-key codes (WinUser.h).
 pub const VK_BACK: u16 = 0x08;
 const VK_RETURN: u16 = 0x0D;
 const VK_LEFT: u16 = 0x25;
@@ -96,7 +93,7 @@ fn modifier_held(modifier: Modifier, held: Held) -> bool {
     }
 }
 
-/// The action for a key going down, if it is bound. Win+L stays with Windows, which locks the PC.
+/// Win+L stays with Windows, which locks the PC.
 pub fn action(modifier: Modifier, held: Held, key: u16) -> Option<Action> {
     if !modifier_held(modifier, held) || (modifier == Modifier::Win && key == u16::from(b'L')) {
         return None;
@@ -107,7 +104,6 @@ pub fn action(modifier: Modifier, held: Held, key: u16) -> Option<Action> {
         .map(|(_, _, action)| action)
 }
 
-/// Win+Ctrl+Alt+Backspace stops the agent's key handling and restores the Windows taskbar.
 pub fn is_recovery(held: Held, key: u16) -> bool {
     held.win && held.ctrl && held.alt && !held.shift && key == VK_BACK
 }
@@ -121,7 +117,6 @@ fn direction_name(direction: Direction) -> &'static str {
 }
 
 impl Action {
-    /// The wakuc arguments that perform the action, after `--config-home`.
     pub fn wakuc_args(self) -> Vec<String> {
         let words: Vec<String> = match self {
             Action::Terminal => vec!["call".into(), "aeos".into(), "terminal".into()],
@@ -172,7 +167,6 @@ fn key_name(key: u16) -> String {
     }
 }
 
-/// The bindings for a modifier as (keys, action) text, for `aeosctl keys`.
 pub fn describe(modifier: Modifier) -> Vec<(String, String)> {
     let prefix = match modifier {
         Modifier::Win => "Win",

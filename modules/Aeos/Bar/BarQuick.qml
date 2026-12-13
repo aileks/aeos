@@ -6,8 +6,6 @@ import Aeos.Settings
 import Aeos.Theme
 import Aeos.Ui
 
-// Quick settings: Do Not Disturb, dark mode, keep awake, brightness, power mode and audio output,
-// with a cog that opens the settings window.
 Segment {
     id: root
     glyph: ""

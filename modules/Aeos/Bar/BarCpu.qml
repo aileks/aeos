@@ -1,4 +1,4 @@
-// CPU use, updated every 2 seconds (waku's Cpu widget default).
+// 2000 ms is waku's Cpu widget default.
 import QtQuick
 import waku.services as S
 import Aeos.Ui

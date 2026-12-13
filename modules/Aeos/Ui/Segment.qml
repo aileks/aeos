@@ -10,7 +10,6 @@ Rectangle {
     property string hint: ""
     property url image
     property bool selected: false
-    // Qt.AlignLeft for rows in a list; buttons keep their content centered.
     property int alignment: Qt.AlignHCenter
     signal clicked
 

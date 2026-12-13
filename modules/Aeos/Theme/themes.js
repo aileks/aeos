@@ -198,7 +198,6 @@ var themes = {
 // The color roles, in the order the settings window lists them.
 var roles = Object.keys(themes[defaultTheme].colors);
 
-// The colors of a built-in theme, or of a custom theme laid over its base theme.
 function palette(id, customThemes) {
     const custom = customThemes && Object.prototype.hasOwnProperty.call(customThemes, id) ? customThemes[id] : null;
     if (custom)

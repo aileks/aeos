@@ -6,7 +6,6 @@ import Aeos.Theme
 import Aeos.Ui
 import "launcher.js" as Launcher
 
-// Apps and matching shell actions. A line starting with > or >> lists only a run command.
 ShellOverlay {
     id: root
     name: "launcher"

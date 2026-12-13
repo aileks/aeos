@@ -1,4 +1,3 @@
-// The tiler's current layout. A click moves to the next layout until the shell reloads.
 import QtQuick
 import waku.services as S
 import Aeos.Ui

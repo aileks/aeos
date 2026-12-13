@@ -1,5 +1,4 @@
 pragma ComponentBehavior: Bound
-// The title of the focused window.
 import QtQuick
 import waku.services as S
 import Aeos.Theme

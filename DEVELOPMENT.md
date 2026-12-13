@@ -12,7 +12,7 @@ Development build. Phases 0 to 2 are written, along with the agent and its keybo
 | --- | --- |
 | [Phase 0: Structure and Docs](docs/phase-0.md) | Built |
 | [Phase 1: Daily Driver](docs/phase-1.md) | Built |
-| [Phase 2: Polish](docs/phase-2.md) | Built. The settings window, quick settings, the OSD, the clock popup, the extra bar widgets, the collapsible tray, launcher actions, and the installer font choice. |
+| [Phase 2: Polish](docs/phase-2.md) | Built |
 | [Phase 3: Extras](docs/phase-3.md) | Planned |
 
 ## Windows Track

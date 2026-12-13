@@ -1,5 +1,3 @@
-// The date and time, redrawn once a minute. A click opens a greeting, a large time, an analog
-// clock, the month with ISO week numbers, and how much of the day has passed.
 pragma ComponentBehavior: Bound
 import QtQuick
 import waku.services as S
@@ -11,7 +9,6 @@ Text {
     id: root
 
     property date now: new Date()
-    // Months away from the current one in the popup's month view.
     property int monthShift: 0
     readonly property date shown: new Date(now.getFullYear(), now.getMonth() + monthShift, 1)
     readonly property int firstDay: Qt.locale().firstDayOfWeek % 7

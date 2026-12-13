@@ -5,7 +5,6 @@ import waku.services as S
 import Aeos.Theme
 import Aeos.Ui
 
-// Tray icons behind a chevron. They start hidden; the chevron shows them to its left.
 Row {
     id: root
     property bool expanded: false

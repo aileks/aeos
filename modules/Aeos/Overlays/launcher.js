@@ -1,7 +1,5 @@
 .pragma library
 
-// Launcher entries that aren't apps: shell actions and run commands.
-
 var actions = [
     {
         name: "Aeos settings",
@@ -62,7 +60,6 @@ function entries(apps, query) {
     return first.concat(apps, matches.filter(action => !first.includes(action)));
 }
 
-// ">command" runs hidden; ">>command" runs in Windows Terminal. Returns null for anything else.
 function parseRun(text) {
     if (text.startsWith(">>"))
         return {

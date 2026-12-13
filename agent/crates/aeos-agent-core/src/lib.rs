@@ -16,7 +16,7 @@ pub enum Change {
     Shortcuts,
 }
 
-/// The changes the agent applies. Retired changes can only be reverted.
+/// Retired changes are left out, so they can only be reverted.
 pub const CATALOG: [Change; 4] = [
     Change::SnapFlyout,
     Change::SnapBar,
@@ -46,9 +46,7 @@ pub type Journal = BTreeMap<Change, Entry>;
 pub enum Request {
     Status,
     Notifications,
-    /// The key bindings and whether the hook handles them.
     Keys,
-    /// Read the keys modifier from the settings again.
     ReloadKeys,
     Apply(Change),
     Revert(Change),

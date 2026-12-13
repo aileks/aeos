@@ -1,7 +1,3 @@
-//! The keyboard hook. It owns every Aeos binding, runs each through a fixed wakuc command, and
-//! keeps a lone Win tap from opening Start. A crash guard skips the hook after repeated failed
-//! shell starts, and Win+Ctrl+Alt+Backspace turns it off until the next sign-in.
-
 use crate::{Result, identity};
 use aeos_agent_core::keys::{self, Action, Held, Modifier};
 use serde_json::{Value, json};
@@ -280,7 +276,6 @@ fn failed_starts() -> u32 {
         .unwrap_or(0)
 }
 
-/// Waits for the shell after sign-in and counts the start as good or failed.
 fn watch_shell_start(failures: u32) {
     let deadline = Instant::now() + GUARD_WAIT;
     let started = loop {
@@ -301,7 +296,6 @@ fn watch_shell_start(failures: u32) {
     }
 }
 
-/// Starts the hook, its action worker and the crash guard, unless the guard has tripped.
 pub fn start() {
     reload();
     let failures = failed_starts();

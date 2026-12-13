@@ -1,7 +1,7 @@
 .pragma library
 .import "../Theme/themes.js" as Themes
 
-// Every bar widget id with its name in the settings window. The bar shows ids missing here as nothing.
+// The bar shows ids missing here as nothing.
 var widgetNames = {
     launcher: "Launcher",
     workspaces: "Workspaces",
@@ -94,19 +94,16 @@ function widgets(ids, disabled) {
     return ids.filter(id => !disabled.includes(id) && Object.prototype.hasOwnProperty.call(widgetNames, id));
 }
 
-// A copy of the overrides with changes laid over one section, for Preferences.save.
 function withSection(overrides, section, changes) {
     const result = Object.assign({}, overrides);
     result[section] = Object.assign({}, overrides[section], changes);
     return result;
 }
 
-// The bar section holding a widget, or "" when it isn't on the bar.
 function sectionOf(bar, id) {
     return sections.find(section => bar[section].includes(id)) ?? "";
 }
 
-// Bar changes that move a widget to the end of a section and turn it on.
 function placeWidget(bar, id, section) {
     const changes = {
         disabled: bar.disabled.filter(other => other !== id)
@@ -116,7 +113,7 @@ function placeWidget(bar, id, section) {
     return changes;
 }
 
-// Bar changes that move a widget one place within its section, or null at either end.
+// Returns null at either end.
 function shiftWidget(bar, id, offset) {
     const section = sectionOf(bar, id);
     if (!section)
@@ -133,7 +130,7 @@ function shiftWidget(bar, id, offset) {
     return changes;
 }
 
-// Bar changes that turn a widget on or off. A widget turned on that isn't on the bar goes to the end.
+// A widget turned on that isn't on the bar goes to the end of the end section.
 function setWidgetEnabled(bar, id, enabled) {
     if (!enabled)
         return {
@@ -146,7 +143,7 @@ function setWidgetEnabled(bar, id, enabled) {
     };
 }
 
-// The bar screens after a click on "all", "primary" or a screen name. Names toggle; no names means all.
+// Screen names toggle; no names means all screens.
 function toggleScreen(screens, choice) {
     if (choice === "all" || choice === "primary")
         return [choice];

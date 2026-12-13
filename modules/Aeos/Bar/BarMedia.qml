@@ -1,4 +1,3 @@
-// The playing track. A click opens the artist, title and playback buttons.
 import QtQuick
 import waku.services as S
 import Aeos.Theme
