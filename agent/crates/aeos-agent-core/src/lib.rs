@@ -210,6 +210,7 @@ pub enum Request {
     Notifications,
     Keys,
     ReloadKeys,
+    RestartKeys,
     PrepareWallpaper(String),
     ConfirmWallpaper,
     Apply(Change),

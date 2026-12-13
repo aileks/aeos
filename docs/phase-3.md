@@ -37,7 +37,7 @@ The default cycle has four 25-minute focus periods, 5-minute short breaks, and a
 
 Submit a city or postal code in Settings > Weather. Choose a result to save the location and start forecasts. Auto uses the Windows locale. Metric and Imperial override it. The card shows current conditions, high, low, humidity, wind, the next six hours, and the last update time. Refresh every 30 minutes. Keep the previous reading on a failed refresh until the shell closes or the location or units change.
 
-The bar's weather widget, on by default before the clock, shows the current temperature. Its tooltip shows the location, conditions, high, and low. A click opens Central Command on Home. It hides itself until a location is chosen and a reading arrives.
+The weather widget sits before the clock by default. It stays hidden until the chosen location has a reading. Click the temperature to see the location, current conditions, high, low, and a link to Settings > Weather. The popup and Home card share one forecast.
 
 ### Launcher Calculator
 

@@ -5,6 +5,7 @@ import waku
 import waku.services as S
 import Aeos.Theme
 import Aeos.Settings
+import Aeos.Services
 import Aeos.Ui
 import "../Settings/settings.js" as Settings
 import "../Settings/formats.js" as Formats
@@ -639,9 +640,9 @@ FloatingWindow {
         id: keysPage
         Column {
             spacing: Tokens.pillSpacing
-            // Reloading also answers with the bindings, so the list follows modifier changes.
             readonly property string modifier: root.current.keys.modifier
-            onModifierChanged: keyList.running = true
+            onModifierChanged: if (Preferences.installed)
+                keyList.check("reload")
             Heading {
                 text: "Modifier"
             }
@@ -673,28 +674,24 @@ FloatingWindow {
                     }
                 }
             }
-            Heading {
-                text: keyList.active ? "Bindings. Win+Ctrl+Alt+Backspace turns them off until you sign in again." : "Bindings. The Aeos agent isn't handling keys right now."
+            HotkeyStatus {
+                id: keyList
+                Component.onCompleted: check()
+            }
+            Caption {
+                text: keyList.message
                 width: parent.width
                 wrapMode: Text.Wrap
             }
-            S.Process {
-                id: keyList
-                property var bindings: []
-                property bool active: false
-                running: true
-                command: [Preferences.aeosctl, "keys", "reload", "--json"]
-                stdout: S.SplitParser {
-                    onRead: line => {
-                        try {
-                            const answer = JSON.parse(line);
-                            keyList.bindings = answer.bindings ?? [];
-                            keyList.active = answer.active === true;
-                        } catch (e) {
-                            keyList.bindings = [];
-                        }
-                    }
-                }
+            Segment {
+                text: "Restart hotkeys"
+                enabled: Preferences.installed && keyList.canRestart && !keyList.running
+                onClicked: keyList.check("restart")
+            }
+            Heading {
+                text: "Bindings. Win+Ctrl+Alt+Backspace turns them off until you sign in again."
+                width: parent.width
+                wrapMode: Text.Wrap
             }
             Repeater {
                 model: keyList.bindings

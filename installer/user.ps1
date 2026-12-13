@@ -49,6 +49,7 @@ function Update-Settings {
         $overrides = Get-Content -Raw -Encoding UTF8 -LiteralPath $settings | ConvertFrom-Json
         if ($overrides -isnot [pscustomobject]) { throw 'Invalid settings.json' }
     }
+    if ($Mode -eq 'Upgrade' -and (!$overrides.keys -or !$overrides.keys.PSObject.Properties['unavailable'])) { return }
     if (!$overrides.PSObject.Properties['keys']) { $overrides | Add-Member keys ([pscustomobject]@{}) }
     if ($overrides.keys -isnot [pscustomobject]) { throw 'Invalid key settings' }
     if ($Mode -eq 'Install') {

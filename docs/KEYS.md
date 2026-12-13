@@ -54,3 +54,9 @@ These work only while their change is on in Settings > Windows, or after picking
 The agent's [keyboard hook](os-changes.md#keyboard-hook) handles every binding. It runs each one as a fixed `wakuc` command. The binding table is in `agent/crates/aeos-agent-core/src/keys.rs`, and `aeosctl keys` lists it. The settings window shows the same list.
 
 If the shell fails to start 3 times in a row at sign-in, the agent leaves the keys to Windows.
+
+## Troubleshooting
+
+Open Central Command with the bar button and choose Settings > Keys. If the agent is running, Restart hotkeys reinstalls its keyboard and mouse hooks. From a terminal, use `aeosctl keys restart`. The separate `aeosctl keys reload` command only rereads the modifier.
+
+Win+X > Agent status shows a notification. Click it to open Settings > Keys. If the agent stops answering, Aeos alerts you automatically. Windows retries a crashed agent up to three times, one minute apart. If it stays down, run the Aeos agent task in Task Scheduler.

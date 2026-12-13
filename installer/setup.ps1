@@ -51,19 +51,23 @@ function Invoke-UserSetup {
 try {
     if ($PSScriptRoot -ne "$env:ProgramFiles\aeos") { throw 'Unexpected installation directory' }
     if (Get-ScheduledTask -TaskName $setup -ErrorAction SilentlyContinue) { throw 'Setup task name already in use' }
-    $policy = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
+    $settings = @{ AllowStartIfOnBatteries = $true; DontStopIfGoingOnBatteries = $true; ExecutionTimeLimit = [TimeSpan]::Zero }
+    $policy = New-ScheduledTaskSettingsSet @settings
     if ($Mode -eq 'Install') {
         if (Get-ScheduledTask -TaskName $agent -ErrorAction SilentlyContinue) { throw 'Agent task name already in use' }
-        $action = New-ScheduledTaskAction -Execute "$PSScriptRoot\aeos-agent.exe"
-        $principal = New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Highest
-        $trigger = New-ScheduledTaskTrigger -AtLogOn -User $account.Name
-        Register-ScheduledTask -TaskName $agent -Action $action -Trigger $trigger -Principal $principal -Settings $policy | Out-Null
-        Set-Content -LiteralPath $owner -Value @($sid, [guid]::NewGuid().ToString())
     } elseif (!(Test-Path -LiteralPath $owner)) {
         if ($Mode -eq 'Upgrade') { throw 'No Aeos installation to upgrade' }
         return
     } elseif ((Get-Content -LiteralPath $owner -First 1) -ne $sid) {
         throw 'Upgrade or uninstall from the account that installed Aeos'
+    }
+    if ($Mode -ne 'Remove') {
+        $agentPolicy = New-ScheduledTaskSettingsSet @settings -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+        $action = New-ScheduledTaskAction -Execute "$PSScriptRoot\aeos-agent.exe"
+        $principal = New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Highest
+        $trigger = New-ScheduledTaskTrigger -AtLogOn -User $account.Name
+        Register-ScheduledTask -TaskName $agent -Action $action -Trigger $trigger -Principal $principal -Settings $agentPolicy -Force:($Mode -eq 'Upgrade') | Out-Null
+        if ($Mode -eq 'Install') { Set-Content -LiteralPath $owner -Value @($sid, [guid]::NewGuid().ToString()) }
     }
     if ((Get-ScheduledTask -TaskName $agent).State -ne 'Running') { Start-ScheduledTask -TaskName $agent }
     for ($attempt = 0; $attempt -lt 20; $attempt++) {
@@ -75,7 +79,7 @@ try {
     if ($Mode -eq 'Remove') {
         Stop-ScheduledTask -TaskName $agent
         Unregister-ScheduledTask -TaskName $agent -Confirm:$false
-        foreach ($file in "changes-$sid.json","changes-$sid.tmp","guard-$sid.txt",'owner.txt','setup.log') {
+        foreach ($file in "changes-$sid.json","changes-$sid.tmp","guard-$sid.txt","recovery-$sid.txt",'owner.txt','setup.log') {
             $path = Join-Path $PSScriptRoot $file
             if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
         }

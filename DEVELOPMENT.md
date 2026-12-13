@@ -27,6 +27,8 @@ The agent's parts are in [docs/os-changes.md](docs/os-changes.md): [agent founda
 
 ## Verified
 
+- On Windows 11 x64, the updated installer preserved settings byte for byte and set three agent retries one minute apart. The installed `aeosctl keys restart` replaced the hooks without changing the agent process. Rust tests cover nested input, held Win and missed releases, hook installation failures, recovery, and a stalled child process.
+- An isolated waku 0.13.4 trial opened and closed the weather popup with sample conditions, opened Weather settings, and kept the Home card. The power-user menu showed live agent status. Simulated missed checks produced one alert and a successful check produced one recovery notice. The alert destination opened Settings > Keys.
 - Phase 4 installed on Windows 11 x64 as an upgrade, with all four groups picked in the installer. `aeosctl revert-all` and the recovery hotkey worked. The tiler bindings, Caps Lock, the Copilot key, Mod+drag, Win+A, Win+N, Win+X, Win+Tab, Alt+Tab with Shift+Tab and Esc, the full right-click menu, focus follows the mouse, and the pointer and Sticky Keys and Filter Keys changes worked. Over an admin window, focus keys worked; see Known Issues.
 - Phase 4 on Windows 11 x64 (build 26300) with waku 0.13.4, in isolated trials. `wakuc` opened the power-user menu and Settings > Windows. The Alt+Tab switcher opened with live thumbnails, icons, and titles of 4 windows, stepped, and closed on cancel. The Win+Tab overview opened with live thumbnails, took keyboard focus, accepted arrow keys, and closed on Esc. Dragging a window from another workspace moved it without Windows' workspace slide. The agent read every new setting through its pipe. `aeosctl` rejected a change name together with `--group`, and unknown groups.
 - The new bar defaults in an isolated trial on Windows 11 x64: media right of the workspaces and cut at 180 px, the window title in the center, and no running apps. The weather widget stayed hidden without a location, showed the temperature with one, and `toggle home` opened Central Command on Home.
@@ -44,10 +46,11 @@ The agent's parts are in [docs/os-changes.md](docs/os-changes.md): [agent founda
 - Only windows that Aeos floats, through Mod+drag and Mod+Shift+Space, stay above tiled windows. Windows that waku floats on its own, through float rules or a title-bar drag, can still end up behind tiled windows. Phase 8 covers them.
 - In admin windows, focus keys work, but keys that change the window itself (close, move, float, and resize) don't. waku runs without admin rights, and Windows stops it from moving or closing an elevated window. Phase 8 moves this to the agent.
 - Hiding Windows' volume and brightness flyout is not built. No flyout window was found on build 26300.
-- Reinstalling or upgrading overwrites your settings in `%LOCALAPPDATA%\aeos\settings.json`. It should keep them. Deferred.
+- The previous agent exited twice with `0xC0000409` during shortcut use. The new hooks pass nested input through to avoid a panic. No crash trace confirmed the cause.
 
 ## Needs Testing
 
+- Repeated physical Win+2 and Win+1 presses with Win held across desktop switches, automatic restart after a real crash, and recovery staying active after a process restart until the next sign-in.
 - Live revert-all, the Phase 3.5 upgrade, manual wallpaper apply, recovery, and uninstall on a restorable desktop.
 - Mod+Shift+N with the installed agent, multiple bars, and opening, dismissing, and clearing real Windows notifications.
 - Real keyboard and clipboard use, timer audio, sleep and resume, multiple monitors, and display scaling.

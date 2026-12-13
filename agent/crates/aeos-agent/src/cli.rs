@@ -21,10 +21,9 @@ enum Command {
     },
     ConfirmWallpaper,
     Notifications,
-    /// List the key bindings, or read the keys modifier from the settings again.
+    /// List bindings, reload the modifier, or restart the hooks.
     Keys {
-        #[arg(value_parser=["reload"])]
-        verb: Option<String>,
+        verb: Option<KeyVerb>,
     },
     /// Turn on one change, or every change in an optional group.
     Apply(Target),
@@ -34,6 +33,12 @@ enum Command {
         #[arg(long)]
         offline: bool,
     },
+}
+
+#[derive(Clone, clap::ValueEnum)]
+enum KeyVerb {
+    Reload,
+    Restart,
 }
 
 #[derive(clap::Args)]
@@ -63,8 +68,11 @@ fn main() -> ExitCode {
         Command::ConfirmWallpaper => aeos_agent::send(Request::ConfirmWallpaper),
         Command::Status => aeos_agent::send(Request::Status),
         Command::Notifications => aeos_agent::send(Request::Notifications),
-        Command::Keys { verb: None } => aeos_agent::send(Request::Keys),
-        Command::Keys { verb: Some(_) } => aeos_agent::send(Request::ReloadKeys),
+        Command::Keys { verb } => aeos_agent::send(match verb {
+            None => Request::Keys,
+            Some(KeyVerb::Reload) => Request::ReloadKeys,
+            Some(KeyVerb::Restart) => Request::RestartKeys,
+        }),
         Command::Apply(target) => {
             aeos_agent::send(request(target, Request::Apply, Request::ApplyGroup))
         }

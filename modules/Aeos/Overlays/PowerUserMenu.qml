@@ -11,6 +11,7 @@ import "windowsTools.js" as WindowsTools
 ShellOverlay {
     id: root
     name: "poweruser"
+    signal agentStatusRequested
     implicitWidth: Tokens.popupWidth
     implicitHeight: entries.implicitHeight + 2 * Tokens.spacing
     // Revert all asks for a second click, like the power menu's actions.
@@ -48,7 +49,7 @@ ShellOverlay {
         else if (entry.action === "reload")
             S.QuickshellSingleton.reload(false);
         else if (entry.action === "agent")
-            Surfaces.toggle("windows");
+            agentStatusRequested();
         else if (entry.action === "settings")
             Surfaces.toggle("settings");
         else if (entry.action === "revert")

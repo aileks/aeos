@@ -2,7 +2,11 @@ use crate::Result;
 use windows::{
     Win32::{
         Foundation::*,
-        Security::{Authorization::ConvertSidToStringSidW, *},
+        Security::{
+            Authentication::Identity::{LsaFreeReturnBuffer, LsaGetLogonSessionData},
+            Authorization::ConvertSidToStringSidW,
+            *,
+        },
         System::Threading::*,
         UI::Shell::IsUserAnAdmin,
     },
@@ -35,6 +39,29 @@ pub fn single_instance() -> Result<Owned> {
 
 pub fn sid() -> Result<String> {
     account(unsafe { GetCurrentProcess() })
+}
+
+/// The sign-in time stays the same when Task Scheduler restarts the agent.
+pub fn logon_time() -> Result<i64> {
+    unsafe {
+        let mut token = HANDLE::default();
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token)?;
+        let token = Owned(token);
+        let mut stats = TOKEN_STATISTICS::default();
+        let mut size = 0;
+        GetTokenInformation(
+            token.0,
+            TokenStatistics,
+            Some((&raw mut stats).cast()),
+            size_of::<TOKEN_STATISTICS>() as u32,
+            &mut size,
+        )?;
+        let mut session = std::ptr::null_mut();
+        LsaGetLogonSessionData(&stats.AuthenticationId, &mut session).ok()?;
+        let time = session.as_ref().ok_or("Missing logon session")?.LogonTime;
+        LsaFreeReturnBuffer(session.cast()).ok()?;
+        Ok(time)
+    }
 }
 
 pub fn check_client(pid: u32) -> Result<()> {

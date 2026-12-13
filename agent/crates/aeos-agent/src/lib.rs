@@ -44,6 +44,7 @@ fn execute(request: Request) -> Result<Value> {
         }
         Request::Keys => return Ok(keys::status()),
         Request::ReloadKeys => return Ok(keys::reload()),
+        Request::RestartKeys => return keys::restart(),
         Request::Apply(change) if !CATALOG.contains(&change) => {
             return Err("This change cannot be applied as a switch".into());
         }

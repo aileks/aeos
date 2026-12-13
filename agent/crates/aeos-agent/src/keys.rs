@@ -8,20 +8,23 @@ use serde_json::{Value, json};
 use std::{
     cell::RefCell,
     fs,
-    os::windows::process::CommandExt,
+    os::windows::{io::AsRawHandle, process::CommandExt},
     path::PathBuf,
-    process::Command,
+    process::{Command, Stdio},
     sync::{
-        Mutex,
+        Mutex, OnceLock,
         atomic::{AtomicBool, AtomicU32, Ordering},
-        mpsc::{Sender, channel},
+        mpsc::{Receiver, Sender, channel},
     },
     thread,
     time::{Duration, Instant},
 };
 use windows::Win32::{
-    Foundation::{LPARAM, LRESULT, WPARAM},
-    System::{LibraryLoader::GetModuleHandleW, Threading::CREATE_NO_WINDOW},
+    Foundation::{HANDLE, LPARAM, LRESULT, WAIT_OBJECT_0, WAIT_TIMEOUT, WPARAM},
+    System::{
+        LibraryLoader::GetModuleHandleW,
+        Threading::{CREATE_NO_WINDOW, GetCurrentThreadId, WaitForSingleObject},
+    },
     UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 };
 
@@ -32,17 +35,27 @@ const GUARD_WAIT: Duration = Duration::from_secs(120);
 /// Windows silently removes a hook that is too slow, and nothing reports it, so it is
 /// installed again this often.
 const REINSTALL_MS: u32 = 60_000;
+const RESTART_HOOKS: u32 = WM_APP + 1;
+const COMMAND_TIMEOUT_MS: u32 = 5000;
 /// An unassigned virtual key. Pressed before Win is released, it keeps Start closed.
 const MASK_KEY: u16 = 0xE8;
 
-static ACTIVE: AtomicBool = AtomicBool::new(false);
+static INSTALLED: AtomicBool = AtomicBool::new(false);
+// Neither a refresh nor a manual restart may undo recovery in this session.
+static DISABLED: OnceLock<&str> = OnceLock::new();
+const RECOVERY: &str = "Disabled by the recovery shortcut until next sign-in.";
+const CRASH_GUARD: &str = "Disabled after three failed shell starts.";
+static HOOK_ERROR: Mutex<Option<String>> = Mutex::new(None);
+static COMMAND_ERROR: Mutex<Option<String>> = Mutex::new(None);
+type RestartReply = Sender<std::result::Result<(), String>>;
+static HOOK_THREAD: OnceLock<(u32, Sender<RestartReply>)> = OnceLock::new();
 static MODIFIER: Mutex<Modifier> = Mutex::new(Modifier::Win);
 /// The hook changes that are on, as `Features` bits. The journal is their only source.
 static FEATURES: AtomicU32 = AtomicU32::new(0);
 
 /// Whether the hook handles input. Recovery and the crash guard turn it off.
 pub fn is_active() -> bool {
-    ACTIVE.load(Ordering::SeqCst)
+    INSTALLED.load(Ordering::SeqCst) && DISABLED.get().is_none()
 }
 
 pub fn features() -> Features {
@@ -53,13 +66,8 @@ pub fn set_feature(change: Change, on: bool) {
     FEATURES.store(features().with(change, on).0, Ordering::SeqCst);
 }
 
-enum Message {
-    Run(Action),
-    Recover,
-}
-
 struct HookState {
-    sender: Sender<Message>,
+    sender: Sender<(Instant, Action)>,
     drags: Sender<drag::Message>,
     /// Keys whose key-down the hook swallowed, so their key-up is swallowed too.
     swallowed: [bool; 256],
@@ -109,23 +117,60 @@ pub fn status() -> Value {
         .into_iter()
         .map(|(keys, action)| json!({"keys":keys, "action":action}))
         .collect();
-    json!({"ok":true, "active":ACTIVE.load(Ordering::SeqCst), "modifier":modifier(),
+    json!({"ok":true, "active":is_active(), "modifier":modifier(),
+        "canRestart": DISABLED.get().is_none() && HOOK_THREAD.get().is_some(),
+        "disabledReason": DISABLED.get(),
+        "hookError": *HOOK_ERROR.lock().unwrap(),
+        "commandError": *COMMAND_ERROR.lock().unwrap(),
         "recovery":"Win+Ctrl+Alt+Backspace", "bindings":bindings})
+}
+
+pub fn restart() -> Result<Value> {
+    if let Some(reason) = DISABLED.get() {
+        return Err((*reason).into());
+    }
+    let (id, requests) = HOOK_THREAD.get().ok_or("The hook thread isn't running.")?;
+    let (reply, result) = channel();
+    requests.send(reply)?;
+    unsafe { PostThreadMessageW(*id, RESTART_HOOKS, WPARAM(0), LPARAM(0))? };
+    result
+        .recv_timeout(Duration::from_secs(2))
+        .map_err(|_| "The hook thread didn't answer.")??;
+    Ok(status())
 }
 
 pub(crate) fn wakuc(args: &[String]) -> Result<String> {
     let folder = local_app_data()?;
-    let output = Command::new(folder.join(r"Microsoft\WindowsApps\wakuc.exe"))
-        .arg("--config-home")
-        .arg(folder.join(r"Programs\aeos"))
-        .args(args)
+    run_command(
+        Command::new(folder.join(r"Microsoft\WindowsApps\wakuc.exe"))
+            .arg("--config-home")
+            .arg(folder.join(r"Programs\aeos"))
+            .args(args),
+        COMMAND_TIMEOUT_MS,
+    )
+}
+
+fn run_command(command: &mut Command, timeout_ms: u32) -> Result<String> {
+    let mut child = command
         .creation_flags(CREATE_NO_WINDOW.0)
-        .output()?;
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let result = unsafe { WaitForSingleObject(HANDLE(child.as_raw_handle()), timeout_ms) };
+    if result != WAIT_OBJECT_0 {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(if result == WAIT_TIMEOUT {
+            "Shell command timed out."
+        } else {
+            "Could not wait for the shell command."
+        }
+        .into());
+    }
+    let output = child.wait_with_output()?;
     if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr)
-            .trim()
-            .to_owned()
-            .into());
+        return Err(format!("Shell command failed ({}).", output.status).into());
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
@@ -182,6 +227,47 @@ pub(crate) fn send_key(key: u16, up: bool) {
 }
 
 impl HookState {
+    fn new(sender: Sender<(Instant, Action)>, drags: Sender<drag::Message>) -> Self {
+        Self {
+            sender,
+            drags,
+            swallowed: [false; 256],
+            combined: false,
+            drag_release: None,
+            switcher_open: false,
+        }
+    }
+
+    fn reset(&mut self) {
+        if self.drag_release.take().is_some() {
+            let _ = self.drags.send(drag::Message::End);
+        }
+        if self.switcher_open {
+            self.queue(Action::Switcher(SwitcherStep::Cancel));
+        }
+        self.switcher_open = false;
+        self.combined = false;
+        self.swallowed.fill(false);
+    }
+
+    fn queue(&self, action: Action) {
+        let _ = self.sender.send((Instant::now(), action));
+    }
+
+    fn release_modifier(&mut self, key: VIRTUAL_KEY) -> bool {
+        let is_win = key == VK_LWIN || key == VK_RWIN;
+        let is_alt = [VK_MENU, VK_LMENU, VK_RMENU].contains(&key);
+        if is_alt && std::mem::take(&mut self.switcher_open) {
+            self.queue(Action::Switcher(SwitcherStep::Commit));
+        }
+        // A desktop change can cost us a key-up. Don't let a previous chord block the next one.
+        if is_win || is_alt || [VK_CONTROL, VK_LCONTROL, VK_RCONTROL].contains(&key) {
+            self.swallowed.fill(false);
+        }
+        let combined = std::mem::take(&mut self.combined);
+        combined || (is_win && modifier() == Modifier::Win)
+    }
+
     /// Handles one key event and returns true when it must not reach Windows or apps.
     fn handle(&mut self, down: bool, key: u16) -> bool {
         if key == keys::VK_CAPITAL
@@ -207,15 +293,8 @@ impl HookState {
             ]
             .contains(&virtual_key);
         if is_modifier {
-            let is_alt = [VK_MENU, VK_LMENU, VK_RMENU].contains(&virtual_key);
-            if !down && is_alt && std::mem::take(&mut self.switcher_open) {
-                let _ = self
-                    .sender
-                    .send(Message::Run(Action::Switcher(SwitcherStep::Commit)));
-            }
             // With Win as the modifier a lone Win tap does nothing; Ctrl+Esc still opens Start.
-            if !down && ((is_win && modifier() == Modifier::Win) || self.combined) {
-                self.combined = false;
+            if !down && self.release_modifier(virtual_key) {
                 release_masked(key);
                 return true;
             }
@@ -225,25 +304,30 @@ impl HookState {
         if !down {
             return std::mem::take(&mut self.swallowed[index]);
         }
-        let held = held();
-        let message = if keys::is_recovery(held, key) {
-            Message::Recover
-        } else if let Some(action) =
-            keys::switcher_action(features(), held, key, self.switcher_open)
-                .or_else(|| keys::action(modifier(), held, key))
-                .or_else(|| keys::windows_key_action(modifier(), features(), held, key))
-        {
-            if let Action::Switcher(step) = action {
-                self.switcher_open = step != SwitcherStep::Cancel;
-            }
-            Message::Run(action)
-        } else {
+        self.press(key, held())
+    }
+
+    fn press(&mut self, key: u16, held: Held) -> bool {
+        if keys::is_recovery(held, key) {
+            let _ = DISABLED.set(RECOVERY);
+            unsafe { PostQuitMessage(0) };
+            return true;
+        }
+        let index = usize::from(key & 0xFF);
+        if self.swallowed[index] {
+            return true;
+        }
+        let modifier = modifier();
+        let Some(action) = keys::switcher_action(features(), held, key, self.switcher_open)
+            .or_else(|| keys::action(modifier, held, key))
+            .or_else(|| keys::windows_key_action(modifier, features(), held, key))
+        else {
             return false;
         };
-        // A held key repeats its key-down; run the action once per press.
-        if !self.swallowed[index] {
-            let _ = self.sender.send(message);
+        if let Action::Switcher(step) = action {
+            self.switcher_open = step != SwitcherStep::Cancel;
         }
+        self.queue(action);
         self.swallowed[index] = true;
         self.combined = true;
         true
@@ -276,19 +360,24 @@ impl HookState {
     }
 }
 
+// Windows can call either hook again during SendInput. Pass nested events through
+// instead of panicking across a Win32 callback.
+fn with_hook(handle: impl FnOnce(&mut HookState) -> bool) -> bool {
+    HOOK.with(|local| {
+        let Ok(mut state) = local.try_borrow_mut() else {
+            return false;
+        };
+        state.as_mut().is_some_and(handle)
+    })
+}
+
 unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    if code == HC_ACTION as i32 && ACTIVE.load(Ordering::SeqCst) {
+    if code == HC_ACTION as i32 && is_active() {
         let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
         if (info.flags & LLKHF_INJECTED).0 == 0 {
             let message = wparam.0 as u32;
             let down = message == WM_KEYDOWN || message == WM_SYSKEYDOWN;
-            let swallow = HOOK.with(|state| {
-                state
-                    .borrow_mut()
-                    .as_mut()
-                    .is_some_and(|state| state.handle(down, info.vkCode as u16))
-            });
-            if swallow {
+            if with_hook(|state| state.handle(down, info.vkCode as u16)) {
                 return LRESULT(1);
             }
         }
@@ -297,20 +386,14 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
 }
 
 unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    if code == HC_ACTION as i32 && ACTIVE.load(Ordering::SeqCst) {
+    if code == HC_ACTION as i32 && is_active() {
         let info = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
         if info.flags & LLMHF_INJECTED == 0 {
             let point = Point {
                 x: info.pt.x,
                 y: info.pt.y,
             };
-            let swallow = HOOK.with(|state| {
-                state
-                    .borrow_mut()
-                    .as_mut()
-                    .is_some_and(|state| state.handle_mouse(wparam.0 as u32, point))
-            });
-            if swallow {
+            if with_hook(|state| state.handle_mouse(wparam.0 as u32, point)) {
                 return LRESULT(1);
             }
         }
@@ -318,68 +401,138 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
     unsafe { CallNextHookEx(None, code, wparam, lparam) }
 }
 
-/// Installs the keyboard and mouse hooks on the calling thread.
-fn install() -> Result<[HHOOK; 2]> {
+struct Hooks(Vec<HHOOK>);
+
+/// A failed mouse install also drops the new keyboard hook.
+fn install() -> Result<Hooks> {
     unsafe {
         let module = GetModuleHandleW(None)?;
         let keyboard = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook_proc), Some(module.into()), 0)?;
-        match SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_proc), Some(module.into()), 0) {
-            Ok(mouse) => Ok([keyboard, mouse]),
-            Err(error) => {
-                let _ = UnhookWindowsHookEx(keyboard);
-                Err(error.into())
+        let mut hooks = Hooks(vec![keyboard]);
+        hooks.0.push(SetWindowsHookExW(
+            WH_MOUSE_LL,
+            Some(mouse_proc),
+            Some(module.into()),
+            0,
+        )?);
+        Ok(hooks)
+    }
+}
+
+impl Drop for Hooks {
+    fn drop(&mut self) {
+        for &hook in &self.0 {
+            unsafe {
+                let _ = UnhookWindowsHookEx(hook);
             }
         }
     }
 }
 
-fn run_hook(sender: Sender<Message>, drags: Sender<drag::Message>) -> Result<()> {
-    HOOK.with(|state| {
-        *state.borrow_mut() = Some(HookState {
-            sender,
-            drags,
-            swallowed: [false; 256],
-            combined: false,
-            drag_release: None,
-            switcher_open: false,
-        })
-    });
-    let mut hooks = install()?;
-    // Out of context, so it runs on this thread's message loop.
-    let _focus = floats::watch();
-    unsafe {
-        SetTimer(None, 0, REINSTALL_MS, None);
-        let mut message = MSG::default();
-        while GetMessageW(&mut message, None, 0, 0).as_bool() {
-            if message.message == WM_TIMER {
-                let next = install()?;
-                for hook in hooks {
-                    let _ = UnhookWindowsHookEx(hook);
+fn run_hook(
+    state: HookState,
+    interval_ms: u32,
+    mut install: impl FnMut() -> Result<Hooks>,
+) -> Result<()> {
+    HOOK.with(|local| *local.borrow_mut() = Some(state));
+    let mut hooks = None;
+    let mut refresh = || {
+        if let Some(reason) = DISABLED.get() {
+            return Err((*reason).to_owned());
+        }
+        // Keep the old pair in place until both replacements are ready.
+        let result = install()
+            .map(|next| hooks = Some(next))
+            .map_err(|e| format!("Could not install hooks. Retrying automatically. {e}"));
+        INSTALLED.store(hooks.is_some(), Ordering::SeqCst);
+        *HOOK_ERROR.lock().unwrap() = result.clone().err();
+        result
+    };
+    let (requests, restarts) = channel();
+    let timer = unsafe { SetTimer(None, 0, interval_ms, None) };
+    if timer == 0 {
+        return Err("Could not start the hook refresh timer.".into());
+    }
+    let _ = HOOK_THREAD.set((unsafe { GetCurrentThreadId() }, requests));
+    let _ = refresh();
+    let mut message = MSG::default();
+    while unsafe { GetMessageW(&mut message, None, 0, 0) }.0 > 0 {
+        if message.message == WM_TIMER && message.wParam.0 == timer {
+            let _ = refresh();
+        } else if message.message == RESTART_HOOKS {
+            for reply in restarts.try_iter() {
+                let result = refresh();
+                if result.is_ok() {
+                    HOOK.with(|local| local.borrow_mut().as_mut().unwrap().reset());
                 }
-                hooks = next;
+                let _ = reply.send(result);
             }
         }
     }
-    Ok(())
+    INSTALLED.store(false, Ordering::SeqCst);
+    if DISABLED.get().is_some() {
+        return Ok(());
+    }
+    Err("Hook message loop stopped.".into())
 }
 
-fn run_actions(receiver: std::sync::mpsc::Receiver<Message>) {
-    for message in receiver {
-        let _ = match message {
-            Message::Run(Action::Float) => wakuc(&Action::Float.wakuc_args()).inspect(|answer| {
-                floats::record_answer(unsafe { GetForegroundWindow() }, answer);
-            }),
-            Message::Run(action) => wakuc(&action.wakuc_args()),
-            Message::Recover => {
-                ACTIVE.store(false, Ordering::SeqCst);
-                wakuc(&["taskbar".into(), "show".into()])
-            }
-        };
+fn run_actions(receiver: Receiver<(Instant, Action)>) {
+    let mut discard_before = None;
+    for (pressed, action) in receiver {
+        if !is_active() || discard_before.is_some_and(|cutoff| pressed < cutoff) {
+            continue;
+        }
+        let started = Instant::now();
+        let result = wakuc(&action.wakuc_args());
+        if started.elapsed() >= Duration::from_millis(COMMAND_TIMEOUT_MS.into()) {
+            discard_before = Some(Instant::now());
+        }
+        if action == Action::Float
+            && let Ok(answer) = &result
+        {
+            floats::record_answer(unsafe { GetForegroundWindow() }, answer);
+        }
+        *COMMAND_ERROR.lock().unwrap() = result.err().map(|e| e.to_string());
     }
 }
 
 fn guard_path() -> Result<PathBuf> {
     Ok(std::env::current_exe()?.with_file_name(format!("guard-{}.txt", identity::sid()?)))
+}
+
+fn recovery_path() -> Result<PathBuf> {
+    Ok(std::env::current_exe()?.with_file_name(format!("recovery-{}.txt", identity::sid()?)))
+}
+
+fn remember_disabled() -> Result<()> {
+    let reason = if DISABLED.get() == Some(&RECOVERY) {
+        "recovery"
+    } else {
+        "guard"
+    };
+    fs::write(
+        recovery_path()?,
+        format!("{} {reason}", identity::logon_time()?),
+    )?;
+    Ok(())
+}
+
+fn disabled_this_session() -> Result<Option<&'static str>> {
+    let path = recovery_path()?;
+    if !path.try_exists()? {
+        return Ok(None);
+    }
+    let saved = fs::read_to_string(&path)?;
+    let (time, reason) = saved.split_once(' ').ok_or("Invalid recovery record")?;
+    if time.parse::<i64>()? != identity::logon_time()? {
+        fs::remove_file(path)?;
+        return Ok(None);
+    }
+    Ok(Some(if reason == "recovery" {
+        RECOVERY
+    } else {
+        CRASH_GUARD
+    }))
 }
 
 fn failed_starts() -> u32 {
@@ -402,8 +555,8 @@ fn watch_shell_start(failures: u32) {
         thread::sleep(Duration::from_secs(2));
     };
     let failures = if started { 0 } else { failures + 1 };
-    if failures >= GUARD_LIMIT {
-        ACTIVE.store(false, Ordering::SeqCst);
+    if failures >= GUARD_LIMIT && DISABLED.set(CRASH_GUARD).is_ok() {
+        let _ = remember_disabled();
     }
     if let Ok(path) = guard_path() {
         let _ = fs::write(path, failures.to_string());
@@ -417,19 +570,151 @@ pub fn start() {
             set_feature(change, state.entries.contains_key(&change));
         }
     }
+    if let Some(reason) =
+        disabled_this_session().unwrap_or(Some("Could not verify the recovery state."))
+    {
+        let _ = DISABLED.set(reason);
+        return;
+    }
     let failures = failed_starts();
-    thread::spawn(move || watch_shell_start(failures));
     if failures >= GUARD_LIMIT {
+        let _ = DISABLED.set(CRASH_GUARD);
+        let _ = remember_disabled();
+    }
+    thread::spawn(move || watch_shell_start(failures));
+    if DISABLED.get().is_some() {
         return;
     }
     let (sender, receiver) = channel();
     thread::spawn(move || run_actions(receiver));
     let (drags, drag_receiver) = channel();
     thread::spawn(move || drag::run(drag_receiver));
-    ACTIVE.store(true, Ordering::SeqCst);
     thread::spawn(move || {
-        if run_hook(sender, drags).is_err() {
-            ACTIVE.store(false, Ordering::SeqCst);
+        // Out of context, so it runs on this thread's message loop.
+        let _focus = floats::watch();
+        let result = run_hook(HookState::new(sender, drags), REINSTALL_MS, install);
+        if DISABLED.get() == Some(&RECOVERY) {
+            let _ = remember_disabled();
+            let result = wakuc(&["taskbar".into(), "show".into()]);
+            *COMMAND_ERROR.lock().unwrap() = result.err().map(|e| e.to_string());
+        } else if let Err(error) = result {
+            *HOOK_ERROR.lock().unwrap() = Some(error.to_string());
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const WIN: Held = Held {
+        win: true,
+        alt: false,
+        ctrl: false,
+        shift: false,
+    };
+
+    #[test]
+    fn nested_input_passes_through_without_panicking() {
+        HOOK.with(|local| *local.borrow_mut() = Some(HookState::new(channel().0, channel().0)));
+        assert!(with_hook(|_| !with_hook(|_| true)));
+        HOOK.with(|local| local.borrow_mut().take());
+    }
+
+    #[test]
+    fn recovery_uses_a_stable_sign_in_time() {
+        let time = identity::logon_time().unwrap();
+        assert!(time > 0);
+        assert_eq!(identity::logon_time().unwrap(), time);
+    }
+
+    #[test]
+    fn successive_desktops_repeat_and_missed_release() {
+        let (sender, actions) = channel();
+        let mut state = HookState::new(sender, channel().0);
+        let one = u16::from(b'1');
+        let two = u16::from(b'2');
+        assert!(state.press(two, WIN));
+        assert!(state.press(two, WIN));
+        assert!(state.handle(false, two));
+        assert!(state.press(one, WIN));
+        // The first 1-up is missing. A fresh Win+1 still has to work.
+        assert!(state.release_modifier(VK_LWIN));
+        assert!(state.press(one, WIN));
+        assert!(state.handle(false, one));
+        assert!(state.press(two, WIN));
+        state.reset();
+        assert!(state.press(two, WIN));
+        assert_eq!(
+            actions
+                .try_iter()
+                .map(|(_, action)| action)
+                .collect::<Vec<_>>(),
+            [2, 1, 1, 2, 2].map(Action::Goto)
+        );
+    }
+
+    #[test]
+    fn timeout_terminates_the_child_and_the_next_command_can_run() {
+        let mut slow = Command::new("powershell.exe");
+        slow.args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "Start-Sleep 10",
+        ]);
+        let started = Instant::now();
+        assert_eq!(
+            run_command(&mut slow, 100).unwrap_err().to_string(),
+            "Shell command timed out."
+        );
+        assert!(started.elapsed() < Duration::from_secs(5));
+        let mut fast = Command::new("cmd.exe");
+        fast.args(["/d", "/c", "echo ready"]);
+        assert_eq!(
+            run_command(&mut fast, COMMAND_TIMEOUT_MS).unwrap().trim(),
+            "ready"
+        );
+    }
+
+    #[test]
+    fn hook_loop_retries_keeps_working_hooks_and_respects_recovery() {
+        // Use the real message loop without intercepting input on the test machine.
+        let (attempt, attempts) = channel();
+        let fail = std::sync::Arc::new(AtomicBool::new(true));
+        let failed = fail.clone();
+        let hook = thread::spawn(move || {
+            let state = HookState::new(channel().0, channel().0);
+            run_hook(state, 50, || {
+                let failure = failed.load(Ordering::SeqCst);
+                attempt.send(failure).unwrap();
+                if failure {
+                    Err("test failure".into())
+                } else {
+                    Ok(Hooks(vec![]))
+                }
+            })
+            .unwrap();
+        });
+        let tick = || attempts.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(tick());
+        assert!(tick());
+        assert!(!is_active());
+        fail.store(false, Ordering::SeqCst);
+        while tick() {}
+        assert!(!tick());
+        assert!(is_active());
+        fail.store(true, Ordering::SeqCst);
+        assert!(restart().is_err());
+        assert!(is_active());
+        assert!(status()["hookError"].is_string());
+        fail.store(false, Ordering::SeqCst);
+        assert!(restart().unwrap()["hookError"].is_null());
+        DISABLED.set(RECOVERY).unwrap();
+        assert!(restart().is_err());
+        assert!(!is_active());
+        let id = HOOK_THREAD.get().unwrap().0;
+        unsafe { PostThreadMessageW(id, WM_QUIT, WPARAM(0), LPARAM(0)).unwrap() };
+        hook.join().unwrap();
+    }
 }

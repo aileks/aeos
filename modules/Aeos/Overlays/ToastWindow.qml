@@ -12,16 +12,46 @@ PanelWindow {
     property int alertDuration: 5000
     property var previous: null
     property var queue: []
-    property var alert: null
+    property var alerts: []
+    readonly property var alert: alerts[0] ?? null
     readonly property var current: alert ?? queue[0] ?? null
+    function showAgentStatus(): void {
+        agent.requested = true;
+        agent.check();
+    }
+    Timer {
+        interval: agent.failures === 1 ? 3000 : 15000
+        running: Preferences.installed
+        repeat: true
+        onTriggered: agent.check()
+    }
+    HotkeyStatus {
+        id: agent
+        property int failures: 0
+        property bool requested: false
+        onFinished: {
+            const recovered = failures >= 2 && reachable;
+            failures = reachable ? 0 : failures + 1;
+            if (requested || recovered || failures === 2) {
+                root.alerts = root.alerts.concat({
+                    app: "Aeos",
+                    title: recovered ? "Agent reconnected" : reachable ? "Agent status" : "Agent unavailable",
+                    body: failures === 2 ? "The agent stopped responding. Hotkeys may be unavailable. Windows will retry if the agent crashed." : message,
+                    destination: "keys"
+                });
+            }
+            requested = false;
+        }
+    }
     Connections {
         target: FocusTimer
         function onFinished(period: string): void {
-            root.alert = {
+            root.alerts = root.alerts.concat({
                 app: "Aeos timer",
                 title: period + " complete",
-                body: FocusTimer.label + " is ready"
-            };
+                body: FocusTimer.label + " is ready",
+                destination: "timer"
+            });
             chime.running = true;
         }
     }
@@ -31,7 +61,7 @@ PanelWindow {
     }
     function dismiss(): void {
         if (alert)
-            alert = null;
+            alerts = alerts.slice(1);
         else
             queue = queue.slice(1);
     }
@@ -113,8 +143,9 @@ PanelWindow {
         TapHandler {
             onTapped: {
                 if (root.alert) {
+                    const destination = root.alert.destination;
                     root.dismiss();
-                    Surfaces.toggle("timer");
+                    Surfaces.toggle(destination);
                     return;
                 }
                 const id = root.current.id;

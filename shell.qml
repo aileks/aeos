@@ -58,6 +58,7 @@ ShellRoot {
     }
     PowerUserMenu {
         id: powerUser
+        onAgentStatusRequested: toasts.showAgentStatus()
     }
     WindowSwitcher {
         id: switcherWindow
@@ -83,9 +84,8 @@ ShellRoot {
                 settings.openPage(name);
                 return;
             }
-            // Settings > Windows shows the agent's state and every Windows change.
-            if (name === "windows") {
-                settings.page = "windows";
+            if (name === "windows" || name === "weather" || name === "keys") {
+                settings.page = name;
                 settings.openPage(settings.name);
                 return;
             }

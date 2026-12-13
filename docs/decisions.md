@@ -67,6 +67,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible. P
 - **The binding table lives in the agent** (`aeos-agent-core`) from phase 2. The agent reads only the modifier from settings. `keys.conf`, `wakukeys` and `aeosctl check-keys` are retired then. Reason: one generator, and the elevated agent parses as little untrusted input as possible.
 - **aeos writes its own hook** instead of using win-hotkeys. Reason: win-hotkeys doesn't cover remaps, Super+drag or the recovery hotkey, and two hooks in one process compete.
 - **Recovery hotkey:** Win+Ctrl+Alt+Backspace. Reason: hard to press by accident, and Windows doesn't use it.
+- **Agent recovery.** A shell reload cannot restart a crashed agent. Task Scheduler retries three times, one minute apart. The shell reports an outage and recovery once each. Settings > Keys can restart the hooks in a running agent. Neither restart overrides the recovery shortcut or crash guard during the same sign-in.
 - **The default bindings are listed in [KEYS.md](KEYS.md)**, updated with every change to a binding.
 - Modifier+Shift+N opens notifications, Modifier+Shift+E opens power and Modifier+Shift+R reloads the shell. Leave unavailable keys unbound.
 - **Tiler bindings** (phase 4): Mod+Shift+Space float, Mod+Space cycle layout, Mod+Minus and Mod+Equals for the main area, Mod+] and Mod+[ for next and previous focus. Aeos takes Win+Space, Win+Minus and Win+Plus. Reason: i3-style keys; Win+N and Win+P stay free for the notification popup and projection.
@@ -99,7 +100,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible. P
 
 ## Outside Services
 
-- **Weather.** [Open-Meteo](https://open-meteo.com/en/docs) is the only outside service. Search on submission only. No IP lookup. Refresh every 30 minutes after selection. Default to locale units with an override.
+- **Weather.** [Open-Meteo](https://open-meteo.com/en/docs) is the only outside service. Search on submission only. No IP lookup. Refresh every 30 minutes after selection. Default to locale units with an override. The bar opens a compact forecast. Home keeps the configurable card with hourly details. Both use the same request.
 
 ## Windows Changes
 

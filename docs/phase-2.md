@@ -30,7 +30,7 @@ A sidebar holds four sections:
   - Text font, chosen from the installed fonts (`Qt.fontFamilies()`).
   - [Phase 3.5](phase-3.5.md) adds independent date and time choices for the bar, clock popup, Central Command, and notifications.
   - Motion defaults to on. Fades and slides take about 150 ms throughout the shell.
-- **Keys.** The keys modifier, and the list of bindings for reference once the agent provides it. The agent reads the modifier from settings.
+- **Keys.** Choose the modifier, check agent status, restart hotkeys, and see the bindings. The agent reads the modifier from settings. Restarting hotkeys keeps recovery and the crash guard in effect.
 - **Windows.** For the [Windows changes](os-changes.md): the opt-in group checkboxes and other changes that exist so far, "revert all", and buttons that open Windows Settings for startup apps, Windows Update, power and default apps. The agent does the work.
 
 A settings change that only affects QML bindings applies at once. waku does not reload the shell when a JSON file changes ([shells.md](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/shells.md#singleton-transformwatcher-and-name-shadowing)), so aeos reacts to its own `FileView` signals.

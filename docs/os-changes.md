@@ -125,13 +125,15 @@ Built alongside [phase 2](phase-2.md). The agent installs a low-level keyboard h
 - **The Win key alone does nothing.** Tapping it no longer opens Start. Start stays reachable with Ctrl+Esc.
 - **Crash guard:** if aeos fails to start 3 times in a row at sign-in, the agent turns off its key handling, so Windows stays usable.
 - **Recovery hotkey:** Win+Ctrl+Alt+Backspace, handled by the agent, restores Explorer's taskbar and Start and stops aeos's key handling.
+- **Agent crashes:** the scheduled task retries up to three times at one-minute intervals. The installer updates this task on upgrade. The agent saves recovery and crash guard decisions with the sign-in time in `%ProgramFiles%\aeos\recovery-<SID>.txt`. A restart honors that decision until the next sign-in. Uninstall removes the file.
 - **Retired with the hook:** `keys.conf`, `wakukeys` and its sign-in task, `aeosctl check-keys`, and the `shortcuts` change. An upgrade reverts `shortcuts` through the journal before removing it from the catalog.
 
 **How**
 
 - aeos writes its own hook. win-hotkeys doesn't cover remaps, Super+drag or the recovery hotkey, and two low-level keyboard hooks in one process compete.
 - One `WH_KEYBOARD_LL` hook (`SetWindowsHookExW`, `CallNextHookEx`) on the hook thread.
-- The hook callback only matches the key and queues the action. A worker thread runs `wakuc` with fixed arguments. The terminal starts through `wakuc call aeos`, because the agent never launches apps.
+- The hook callback matches the key and queues the action. Nested input passes through. A worker runs `wakuc` with fixed arguments. A five-second timeout ends a stalled command and drops shortcuts queued during the stall. Recovery bypasses this queue. The terminal starts through `wakuc call aeos`, because the agent never launches apps.
+- `aeosctl keys` reports hook state and the latest hook and command errors. The agent keeps errors in memory without recording keystrokes. `keys restart` replaces both hooks and clears transient input state. `keys reload` rereads the modifier.
 - Windows silently removes a low-level hook that takes longer than `LowLevelHooksTimeout` (at most 1000 ms), and the program can't tell. The hook owns every binding, so each decision in the hook stays far below that limit. win-hotkeys, for example, waits at most 250 ms. The hook thread also installs the hook again every 60 seconds.
 - After a Win combination, the hook sends the unassigned virtual key `0xE8`, so Start doesn't open when Win is released.
 - Prior art: GlazeWM's [keyboard_hook.rs](https://github.com/glzr-io/glazewm/blob/5709ad0a3c7c386bbc3e38166a865ffc12937515/packages/wm-platform/src/platform_impl/windows/keyboard_hook.rs) and [win-hotkeys](https://github.com/iholston/win-hotkeys).
@@ -145,7 +147,7 @@ Built alongside [phase 2](phase-2.md). The agent installs a low-level keyboard h
 **Decisions**
 
 - aeos's own hook, the recovery hotkey Win+Ctrl+Alt+Backspace, a crash-guard threshold of 3 failed starts, and a required hook.
-- The hook is installed again every 60 seconds.
+- The agent retries every 60 seconds even if the first hook installation failed. It keeps the previous hooks until both replacements succeed.
 - A lone Win tap does nothing only with Win as the modifier. The hook swallows the Win key-up and sends `0xE8` before releasing Win, so Windows sees a combination instead of a tap. The same applies to Alt or Ctrl+Alt after one of their bindings, so a lone Alt release doesn't open an app's menu.
 - Recovery turns the hook's handling off and runs `wakuc taskbar show`. Key handling returns at the next sign-in.
 - The crash guard counts a start as failed when `wakuc status` doesn't report `error=none` within 120 seconds of the agent starting.

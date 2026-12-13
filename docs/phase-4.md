@@ -44,7 +44,7 @@ These are ordinary bindings, always on, like the ones in [KEYS.md](KEYS.md).
 - With Win as the keys modifier, Win+A opens quick settings and Win+N the notification popup. With Alt or Ctrl+Alt as the modifier, Windows keeps Win+A, Win+N, Win+X, and Win+Tab. The launcher stays on Mod+D, so Win+S stays with Windows.
 - Win+X opens a new power-user menu. It holds:
   - Windows' admin tools: Terminal (admin), Task Manager, Device Manager, Disk Management, Event Viewer, Computer Management, Network Connections, System, Installed apps, and Run.
-  - Aeos tools: reload the shell, agent status, revert all, and Settings.
+  - Aeos tools: reload the shell, agent status, revert all, and Settings. Agent status shows a notification with the modifier, hotkey state, and any current error. Click it to open Settings > Keys.
   - Buttons for the Windows Settings pages for startup apps, Windows Update, power, and default apps.
   - Power actions stay in the power menu.
 - Alt+Tab opens a new window switcher. Windows are listed most recently used first, across all workspaces, as a row of live thumbnails with each app's icon and title. Hold Alt and press Tab or Shift+Tab to move. Release Alt to switch, or press Esc to cancel.

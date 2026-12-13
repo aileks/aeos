@@ -20,7 +20,7 @@ These happen as part of a normal install:
 - The Windows taskbar is hidden, and the Aeos bar reserves its own space at the edge of the screen. waku, the engine Aeos runs on, does this and restores the taskbar when it exits.
 - Windows are tiled automatically by waku's tiler.
 - waku and Iosevka NF are installed, and Aeos starts when you sign in.
-- A helper program runs with administrator rights. It is installed in `%ProgramFiles%\aeos` and started at every sign-in by a scheduled task, without a UAC prompt. It applies and undoes the changes Aeos makes to Windows.
+- A helper program runs with administrator rights. It is installed in `%ProgramFiles%\aeos` and started at every sign-in by a scheduled task, without a UAC prompt. If it crashes, Windows retries up to three times, one minute apart. It applies and undoes the changes Aeos makes to Windows.
 - The agent turns off Snap Layouts, Snap Assist, and window minimize and restore animations. Some changes may need a new sign-in.
 - The agent watches all keyboard input to provide Aeos's shortcuts, listed in [docs/KEYS.md](docs/KEYS.md). If you choose Win as the modifier, tapping the Windows key alone no longer opens Start. Ctrl+Esc still opens Start.
 - Windows notification banners stay on until we verify that Aeos can receive notifications without them.
@@ -112,7 +112,7 @@ Use a disposable Windows 11 VM for installer tests. Build with stable Rust MSVC,
 
 Install as the signed-in administrator. Close waku and wakukeys first. A new install stops if it finds existing waku startup tasks or a different waku version. The shell starts at the next sign-in.
 
-Running a newer installer over an existing Aeos upgrades it. It stops the agent and the shell, replaces both, and starts them again. It keeps the Windows changes. It currently overwrites your settings, a [known issue](DEVELOPMENT.md#known-issues). Upgrading from the first version also undoes the Explorer shortcut changes and removes `keys.conf` and its `wakukeys` task, because the agent now handles the keys.
+Running a newer installer over an existing Aeos upgrades it. It stops the agent and the shell, replaces both, and starts them again. It keeps your settings and Windows changes. Upgrading from the first version also removes the obsolete `keys.unavailable` setting, undoes the Explorer shortcut changes, and removes `keys.conf` and its `wakukeys` task.
 
 ## License
 
