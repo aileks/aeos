@@ -5,7 +5,7 @@ set -euo pipefail
 usage() {
     cat >&2 <<'EOF'
 usage: tools/dev.sh <task>
-  run                start a trial bar from this clone; it leaves the taskbar, tray, keys and tiler alone
+  run                start a trial bar from this clone
   status             show whether the trial bar runs; exit code 2 means it doesn't
   stop               stop the trial bar
   check              lint, the pure logic tests, and the agent's fmt, clippy and tests
