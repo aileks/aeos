@@ -28,7 +28,7 @@ Windows 11 is available for development. Use the trial flags in the README. Rese
 | [docs/phase-3.5.md](docs/phase-3.5.md) | Shell polish: regional formats, the notification popup, and motion. |
 | [docs/phase-4.md](docs/phase-4.md) | Keys, mouse, and Windows panels: remaps, Super+drag, pointer settings, and Aeos panels on Windows' keys. |
 | [docs/phase-5.md](docs/phase-5.md) | Debloat and privacy: AI, ads, web and cloud features, and tracking. |
-| [docs/phase-6.md](docs/phase-6.md) | Theme sync, focus border, and the bundled wallpapers with their sources and licenses. |
+| [docs/phase-6.md](docs/phase-6.md) | Theme sync, focus border, and the bundled wallpapers with their URLs. |
 | [docs/phase-7.md](docs/phase-7.md) | Sign-in: skip the lock screen, automatic sign-in, and a themed sign-in screen. |
 | [docs/phase-8.md](docs/phase-8.md) | Aeos workspaces and tiler, owned by the agent. |
 | [docs/phase-9.md](docs/phase-9.md) | Hardening and the beta, release candidate, and 1.0 releases. |
@@ -132,4 +132,4 @@ These apply to every [Windows change](docs/os-changes.md) and the agent.
 - After 1.0, the feature-complete version at the end of [phase 9](docs/phase-9.md), prefix every commit with its type (`feat`, `fix`, `docs`, and so on), for example `feat: add ability to drag and drop widgets`.
 - When asked to push, push to every configured remote (`git remote -v`).
 - Never commit secrets, tokens or personal data.
-- Aeos is GPL-3.0. Only copy or vendor code whose license is compatible with GPL-3.0, and keep its notices. Bundled wallpapers come from sources published for download, and keep any notices they have.
+- Aeos is GPL-3.0. Only copy or vendor code whose license is compatible with GPL-3.0, and keep its notices. Bundled wallpapers come from sources published for download. Keep only their URLs, not license notices.
