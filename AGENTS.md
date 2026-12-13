@@ -40,6 +40,7 @@ modules/Aeos/Overlays/     launcher, power menu, notification center and toasts
 defaults.json              shipped settings
 tools/test.py              PySide6 tests for settings and shortcuts
 tools/lint.sh              qmlformat and qmllint against waku's type files
+agent/                     Rust workspace for aeos-agent-core, aeos-agent and aeosctl
 ```
 
 The repo root is the waku config home. waku puts `<config home>/modules` on the QML import path. Aeos uses named modules under `modules/Aeos/<Area>/`, each with a `qmldir`. Use `Preferences.configHome` for paths. On the pinned release `S.Shell.configHome` can ignore the CLI flag.
@@ -70,7 +71,7 @@ The repo root is the waku config home. waku puts `<config home>/modules` on the 
 
 These apply to the [Windows track](docs/windows.md) and the agent.
 
-- **Every change is opt-in, recorded and revertible.** Nothing changes until the user turns it on.
+- **Record and reverse Windows changes.** The user accepts the required changes by installing Aeos. Optional groups start unchecked. Development runs never apply the installer changes.
 - **Changes go through the agent's fixed catalog.** The agent never runs arbitrary commands, writes arbitrary paths, or launches the user's apps. Launches go through waku.
 - **Code injection only in the last stage** (stage 7), with aeos's own Rust injector. Prefer documented APIs and settings, then undocumented ones listed with the Windows build they were verified on.
 - **Prior art is for ideas only.** GlazeWM can be read freely. komorebi is read only: never copy it, translate it line by line, or depend on it, because its license forbids works based on it.
@@ -80,7 +81,7 @@ These apply to the [Windows track](docs/windows.md) and the agent.
 
 - Run `tools/lint.sh`. It must exit 0. It needs Qt 6 QML tools; set `QT_BIN` as described in [docs/phase-0.md](docs/phase-0.md#lint). PySide6 6.12 matches waku's Qt version.
 - Run `& "$env:LOCALAPPDATA\aeos-dev\qt\Scripts\python.exe" tools/test.py` for the pure logic.
-- For the agent, once `agent/` exists (on Windows only): `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` must pass.
+- In `agent/` on Windows, run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`.
 - Check that every link you add in a doc resolves, including anchors.
 - If you couldn't verify something (anything that needs Windows), say so. Don't claim it works.
 

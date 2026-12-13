@@ -1,0 +1,64 @@
+use crate::Result;
+use windows::{
+    Win32::{
+        Foundation::*,
+        Security::{Authorization::ConvertSidToStringSidW, *},
+        System::Threading::*,
+        UI::Shell::IsUserAnAdmin,
+    },
+    core::{HSTRING, PWSTR},
+};
+
+pub struct Owned(HANDLE);
+impl Drop for Owned {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = CloseHandle(self.0);
+        }
+    }
+}
+
+pub fn elevated() -> bool {
+    unsafe { IsUserAnAdmin().as_bool() }
+}
+
+pub fn single_instance() -> Result<Owned> {
+    let name = HSTRING::from(format!(r"Global\Aeos-{}", sid()?));
+    unsafe {
+        let handle = Owned(CreateMutexW(None, false, &name)?);
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            return Err("Agent already running".into());
+        }
+        Ok(handle)
+    }
+}
+
+pub fn sid() -> Result<String> {
+    account(unsafe { GetCurrentProcess() })
+}
+
+pub fn check_client(pid: u32) -> Result<()> {
+    let process = Owned(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)? });
+    if account(process.0)? != sid()? {
+        return Err("Wrong account".into());
+    }
+    Ok(())
+}
+
+fn account(process: HANDLE) -> Result<String> {
+    unsafe {
+        let mut token = HANDLE::default();
+        OpenProcessToken(process, TOKEN_QUERY, &mut token)?;
+        let token = Owned(token);
+        let mut needed = 0;
+        let _ = GetTokenInformation(token.0, TokenUser, None, 0, &mut needed);
+        let mut storage = vec![0usize; (needed as usize).div_ceil(size_of::<usize>())];
+        let user = storage.as_mut_ptr().cast::<TOKEN_USER>();
+        GetTokenInformation(token.0, TokenUser, Some(user.cast()), needed, &mut needed)?;
+        let mut text = PWSTR::null();
+        ConvertSidToStringSidW((*user).User.Sid, &mut text)?;
+        let result = text.to_string();
+        LocalFree(Some(HLOCAL(text.0.cast())));
+        Ok(result?)
+    }
+}

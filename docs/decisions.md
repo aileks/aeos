@@ -86,7 +86,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 Details in [windows.md](windows.md).
 
 - **A separate track** with stages that start when their dependencies exist, beside phases 1-3. Reason: the changes to Windows are a long project of their own and shouldn't hold up the shell.
-- **Everything is opt-in, recorded and revertible.** Groups (AI off, ads off, web and cloud off, privacy) are one checkbox each. "Revert all" works from settings and from the agent's command line.
+- **Installation includes the required shell changes.** Optional groups start unchecked. Store original and applied values in a protected per-account journal beside the agent. Leave externally modified values alone. Pause machine-wide changes if System Protection cannot provide a restore point.
 - **Methods:** anything, including code injection, but injection is the last stage. Reason: documented and registry-based changes survive Windows updates better, so they come first.
 - **Injection** (stage 7) uses aeos's own injector, with the mod DLLs written in Rust.
 - **A Rust agent** (stable Rust, Microsoft's `windows` crate) does what QML and waku can't. It arrives with the phase 1 installer, so one owner applies and reverts every Windows change from the start. Reasons for Rust: no garbage collector runs under the keyboard hook (Windows silently removes a hook that takes longer than `LowLevelHooksTimeout`, at most 1000 ms, and the program can't tell); COM works directly; injected DLLs carry no runtime into other processes; plain structs and functions fit the project's style; and the main Windows tiling window managers (GlazeWM, komorebi) are Rust, so there is prior art.

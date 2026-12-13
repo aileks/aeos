@@ -1,6 +1,6 @@
 # Windows Modification Track
 
-Status: planned.
+Status: the agent and client build for x64 and ARM64. The local pipe and read-only status request have been tested on x64. System changes and recovery need a disposable Windows installation.
 
 ## Goal
 
@@ -12,8 +12,8 @@ The README's [disclaimer](../README.md#disclaimer) explains these changes and th
 
 ## Rules for Every Change
 
-- **Opt-in.** Nothing changes until you turn it on, in the installer or in the settings overlay. Groups such as "AI off" are one checkbox each.
-- **Recorded and revertible.** Before a change, the agent saves the original values in `%LOCALAPPDATA%\aeos\changes.json`. Every change can be reverted on its own, and "revert all" undoes everything. It works from a settings button and from `aeosctl`, including in Safe Mode.
+- **Installation.** The normal install includes the required shell changes in the README. Optional groups such as "AI off" are unchecked. Running a development clone leaves those settings alone.
+- **Recorded and revertible.** Before writing, the agent saves the original and intended values in `%ProgramFiles%\aeos\changes-<SID>.json`. It only restores a setting when the current value matches the recorded change. A conflict leaves the setting and the record intact.
 - **Restore point.** Before the first machine-wide change in a session, the agent creates a System Restore point ([SRSetRestorePointW](https://learn.microsoft.com/en-us/windows/win32/api/srrestoreptapi/nf-srrestoreptapi-srsetrestorepointw)), labeled as made by Aeos. Windows allows one per 24 hours by default, so a second change the same day reuses the earlier point. Windows only creates restore points when System Protection is on for the system drive.
 - **Uninstall asks per group** which changes to keep.
 - **Windows 11 only.** Every change that relies on undocumented behavior is listed with the Windows build it was verified on and what happens if it fails, the way waku lists its [undocumented APIs](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/architecture.md).
@@ -100,9 +100,10 @@ Lands with [phase 1](phase-1.md#installer).
 
 **Decisions at Stage Start**
 
-- The journal format and how a change describes its steps.
-- How the agent detects that a recorded original value was changed by someone else in the meantime.
-- What happens when System Protection is off for the system drive: ask to turn it on, or warn and apply the change without a restore point.
+- The journal is a JSON object keyed by change name. Missing registry values are distinct from zero. The protected directory prevents ordinary processes from supplying recovery data to the elevated agent.
+- `aeosctl status --json` reports recorded and applied states. Use `apply` or `revert` with `snap-flyout`, `snap-bar`, `snap-assist`, `animations` or `shortcuts`. The first three use Explorer Advanced values EnableSnapAssistFlyout, EnableSnapBar and SnapAssist. Shortcuts extend DisabledHotkeys. Animations use SystemParametersInfo. These are per-user changes. Registry effects still need verification after sign-in. Windows banners stay on until listener delivery is verified.
+- Use `aeosctl revert-all` while the agent is running. With it stopped, run the installed `aeosctl revert-all --offline` from an elevated terminal as the same account. Test Safe Mode separately.
+- If System Protection is off, pause machine-wide changes and ask the user to enable it before retrying.
 
 ## Stage 1: Debloat and Privacy
 
