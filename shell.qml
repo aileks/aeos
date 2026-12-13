@@ -17,6 +17,8 @@ ShellRoot {
         S.Tiling.gap = tiling.gap;
         S.Tiling.ratio = tiling.ratio;
         S.Tiling.rules = tiling.rules;
+        // waku's docs turn the tiler on from the shell; without this it reports enabled=no.
+        S.Tiling.enabled = true;
     }
 
     // The agent reads the modifier from settings; tell it when the modifier changes.
