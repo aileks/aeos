@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Lint aeos's QML and JavaScript against the waku release named in WAKU_VERSION.
 #
 # Needs Qt 6's qmlformat and qmllint, on PATH or in the folder QT_BIN names. waku's type files (waku-qml-types.zip from the release) are cached outside

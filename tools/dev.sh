@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Common Aeos development tasks. Run from an MSYS2 or Git Bash shell on Windows.
 set -euo pipefail
 
@@ -13,6 +13,15 @@ usage: tools/dev.sh <task>
 EOF
     exit 2
 }
+
+case ${1:-} in
+run | status | stop | check | installer) ;;
+*) usage ;;
+esac
+if ! command -v cygpath >/dev/null; then
+    echo "tools/dev.sh needs MSYS2 or Git Bash. WSL's bash can't run it." >&2
+    exit 1
+fi
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 home=$(cygpath -w "$repo")
