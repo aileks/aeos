@@ -6,5 +6,5 @@ ConfiguredBar 1.0 ConfiguredBar.qml
 BarApps 1.0 BarApps.qml
 BarTray 1.0 BarTray.qml
 BarVolume 1.0 BarVolume.qml
-BarWifi 1.0 BarWifi.qml
+BarNetwork 1.0 BarNetwork.qml
 BarBluetooth 1.0 BarBluetooth.qml

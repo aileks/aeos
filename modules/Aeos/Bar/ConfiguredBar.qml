@@ -14,7 +14,7 @@ BarSections {
             apps: apps,
             tray: tray,
             volume: volume,
-            wifi: wifi,
+            network: network,
             bluetooth: bluetooth,
             battery: battery,
             clock: clock,
@@ -89,8 +89,8 @@ BarSections {
         BarVolume {}
     }
     Component {
-        id: wifi
-        BarWifi {}
+        id: network
+        BarNetwork {}
     }
     Component {
         id: bluetooth

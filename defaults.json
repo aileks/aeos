@@ -3,7 +3,7 @@
         "screens": ["all"],
         "start": ["launcher", "workspaces"],
         "center": ["apps"],
-        "end": ["tray", "volume", "wifi", "bluetooth", "battery", "clock", "notifications", "power"],
+        "end": ["tray", "volume", "network", "bluetooth", "battery", "clock", "notifications", "power"],
         "disabled": []
     },
     "keys": { "modifier": "win", "unavailable": [] },
