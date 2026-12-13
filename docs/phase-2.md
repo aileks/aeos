@@ -61,6 +61,10 @@ These are off by default. The settings window adds them. Each hides itself when 
 | CPU, memory | `Cpu`, `Memory` from `waku.services` | [Cpu.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/system_stats/qml/Cpu.qml), [Memory.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/system_stats/qml/Memory.qml) |
 | Tiler layout | `S.Tiling.currentLayout`, `active` | [tiling design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/tiling/design.md) |
 
+### Collapsible Tray
+
+The tray widget starts collapsed to a chevron. The chevron shows the tray icons to its left and hides them again. The state lasts until the shell reloads.
+
 ### Launcher Additions
 
 - Shell actions as entries: power actions, settings, notifications and the other overlays. Central command joins in phase 3.

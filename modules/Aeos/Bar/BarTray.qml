@@ -3,18 +3,23 @@ import QtQuick
 import waku
 import waku.services as S
 import Aeos.Theme
+import Aeos.Ui
 
+// Tray icons behind a chevron. They start hidden; the chevron shows them to its left.
 Row {
-    visible: S.Systray.available && implicitWidth > 0
+    id: root
+    property bool expanded: false
+    visible: S.Systray.available && icons.count > 0
     spacing: Tokens.pillSpacing
     Repeater {
+        id: icons
         model: S.Systray.icons
         delegate: Rectangle {
             id: icon
             required property var model
             width: Tokens.pillHeight
             height: width
-            visible: !model.hidden
+            visible: root.expanded && !model.hidden
             radius: Tokens.radius
             color: hover.hovered ? Colors.hover : "transparent"
             Image {
@@ -39,5 +44,10 @@ Row {
                 }
             }
         }
+    }
+    Segment {
+        glyph: root.expanded ? "\ue76c" : "\ue76b"
+        hint: root.expanded ? "Hide tray icons" : "Show tray icons"
+        onClicked: root.expanded = !root.expanded
     }
 }
