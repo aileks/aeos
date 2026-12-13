@@ -1,8 +1,8 @@
 {
     "bar": {
         "screens": ["all"],
-        "start": ["launcher", "central", "workspaces"],
-        "center": ["apps"],
+        "start": ["launcher", "central", "workspaces", "media"],
+        "center": ["title"],
         "end": ["tray", "volume", "network", "bluetooth", "battery", "quick", "clock", "notifications", "power"],
         "disabled": []
     },

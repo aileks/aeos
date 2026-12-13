@@ -99,7 +99,7 @@ class SettingsTests(unittest.TestCase):
         actual = json.loads(logic.resolve(defaults, json.dumps(changes)))
         self.assertEqual(actual["bar"]["start"], ["clock"])
         self.assertEqual(actual["bar"]["end"], [])
-        self.assertEqual(actual["bar"]["center"], ["apps"])
+        self.assertEqual(actual["bar"]["center"], ["title"])
         self.assertEqual(actual["tiling"]["gap"], 0)
         self.assertEqual(json.loads(logic.resolve(defaults, "{}")), json.loads(defaults))
 

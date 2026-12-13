@@ -9,7 +9,7 @@ Segment {
     glyph: S.Media.playing ? "" : ""
     text: S.Media.title
     hint: S.Media.artist ? S.Media.artist + " - " + S.Media.title : S.Media.title
-    width: Math.min(implicitWidth, Tokens.popupWidth)
+    width: Math.min(implicitWidth, Tokens.popupWidth / 2)
     onClicked: popup.toggle()
 
     BarPopup {

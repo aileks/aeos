@@ -39,11 +39,12 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 
 ## Bar
 
-- **Layout:** like the Windows taskbar, plus a power button.
-  - Left: launcher button, workspaces.
-  - Center: running apps.
+- **Layout:**
+  - Left: launcher button, Central Command button, workspaces, media.
+  - Center: the focused window's title.
   - Right: tray, status icons, clock, notification bell, power button.
-- **Running apps:** one icon per app (grouped), only windows on the current virtual desktop and this monitor, window title in a tooltip.
+- **Media** is capped at half the popup width (180 px), so long titles don't crowd the bar. Reason: the maintainer's choice.
+- **Running apps** are off by default. When turned on: one icon per app (grouped), only windows on the current virtual desktop and this monitor, window title in a tooltip.
 - **Stubs:** a planned widget that isn't built yet shows a shared "Not implemented yet" placeholder. This starts in phase 1. Reason: the bar can list everything planned from the start, and each widget is filled in later.
 - **Widgets can be turned on and off** in settings (phase 2) and from the central command (phase 3). In the settings window they are arranged with buttons, not drag and drop.
 - **Quick settings** (phase 2) is its own bar widget, `quick`. The volume, network and Bluetooth popups stay separate.
