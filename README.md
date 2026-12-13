@@ -2,7 +2,7 @@
 
 A desktop shell for Windows, built on [waku](https://github.com/JanDeDobbeleer/waku).
 
-Status: development build. The bar, launcher, power menu, and notification center have run on Windows 11 x64. The installers have compiled for x64 and ARM64. Installation, recovery, and full-day use still need testing.
+Status: development build. Phase 2 is written: the settings window, quick settings, the OSD, the clock popup, the extra bar widgets, launcher actions, and the agent's keyboard hook. The bar and overlays have run on Windows 11 x64. The installers have compiled for x64 and ARM64, and an upgrade from the first version has run on x64. A new installation, the key bindings, recovery, and full-day use still need testing.
 
 Aeos targets the waku release in [`WAKU_VERSION`](WAKU_VERSION) (currently [v0.13.4](https://github.com/JanDeDobbeleer/waku/releases/tag/v0.13.4)).
 
