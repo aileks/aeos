@@ -33,6 +33,7 @@ pub enum Direction {
 pub enum Action {
     Terminal,
     Launcher,
+    Central,
     Notifications,
     Power,
     Reload,
@@ -65,6 +66,7 @@ fn bindings() -> Vec<(bool, u16, Action)> {
     let mut list = vec![
         (false, VK_RETURN, Action::Terminal),
         (false, u16::from(b'D'), Action::Launcher),
+        (true, u16::from(b'C'), Action::Central),
         (true, u16::from(b'N'), Action::Notifications),
         (true, u16::from(b'E'), Action::Power),
         (true, u16::from(b'R'), Action::Reload),
@@ -118,14 +120,14 @@ fn direction_name(direction: Direction) -> &'static str {
 
 impl Action {
     pub fn wakuc_args(self) -> Vec<String> {
-        let words: Vec<String> = match self {
+        let toggle = |name: &str| vec!["call".into(), "aeos".into(), "toggle".into(), name.into()];
+        match self {
             Action::Terminal => vec!["call".into(), "aeos".into(), "terminal".into()],
+            Action::Central => toggle("central"),
             Action::Launcher => vec!["surface".into(), "toggle".into(), "launcher".into()],
-            Action::Notifications => {
-                vec!["surface".into(), "toggle".into(), "notifications".into()]
-            }
+            Action::Notifications => toggle("notifications"),
             Action::Power => vec!["surface".into(), "toggle".into(), "power".into()],
-            Action::Settings => vec!["surface".into(), "toggle".into(), "settings".into()],
+            Action::Settings => toggle("settings"),
             Action::Reload => vec!["reload".into()],
             Action::Close => vec!["tile".into(), "close".into()],
             Action::Monocle => vec!["tile".into(), "monocle".into()],
@@ -133,15 +135,15 @@ impl Action {
             Action::MoveTo(n) => vec!["desktop".into(), "move".into(), n.to_string()],
             Action::Focus(d) => vec!["tile".into(), "focus".into(), direction_name(d).into()],
             Action::Move(d) => vec!["tile".into(), "move".into(), direction_name(d).into()],
-        };
-        words
+        }
     }
 
     fn describe(self) -> String {
         match self {
             Action::Terminal => "open Windows Terminal".into(),
+            Action::Central => "toggle Central Command".into(),
             Action::Launcher => "open the launcher".into(),
-            Action::Notifications => "open the notification center".into(),
+            Action::Notifications => "toggle the notification popup".into(),
             Action::Power => "open the power menu".into(),
             Action::Reload => "reload the shell".into(),
             Action::Settings => "open the settings window".into(),
@@ -273,7 +275,15 @@ mod tests {
             ["tile", "move", "up"]
         );
         assert_eq!(Action::Goto(3).wakuc_args(), ["desktop", "goto", "3"]);
+        assert_eq!(
+            Action::Central.wakuc_args(),
+            ["call", "aeos", "toggle", "central"]
+        );
         assert_eq!(Action::Terminal.wakuc_args(), ["call", "aeos", "terminal"]);
+        assert_eq!(
+            Action::Notifications.wakuc_args(),
+            ["call", "aeos", "toggle", "notifications"]
+        );
     }
 
     #[test]

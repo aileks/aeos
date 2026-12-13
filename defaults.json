@@ -1,12 +1,26 @@
 {
     "bar": {
         "screens": ["all"],
-        "start": ["launcher", "workspaces"],
+        "start": ["launcher", "central", "workspaces"],
         "center": ["apps"],
         "end": ["tray", "volume", "network", "bluetooth", "battery", "quick", "clock", "notifications", "power"],
         "disabled": []
     },
+    "dashboard": {
+        "cards": ["profile", "clock", "agenda", "weather", "media", "levels", "usage", "system", "shortcuts"],
+        "hidden": [],
+        "shortcuts": []
+    },
+    "weather": { "location": "", "latitude": 0, "longitude": 0, "units": "Auto" },
+    "timer": { "focus": 25, "shortBreak": 5, "longBreak": 15, "sessions": 4 },
     "keys": { "modifier": "win" },
-    "look": { "theme": "dustveil", "customThemes": {}, "font": "Iosevka NF", "motion": true },
-    "tiling": { "layout": "mainStack", "gap": 8, "ratio": 0.5, "rules": [] }
+    "look": { "dateFormat": "auto", "timeFormat": "auto", "theme": "dustveil", "customThemes": {}, "wallpapers": {}, "font": "Iosevka NF", "motion": true },
+    "tiling": {
+        "layout": "mainStack",
+        "gap": 8,
+        "ratio": 0.5,
+        "rules": [
+            { "process": "waku.exe", "title": "^Central Command$", "action": "float" }
+        ]
+    }
 }

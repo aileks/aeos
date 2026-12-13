@@ -14,6 +14,11 @@ ShellOverlay {
     Column {
         id: actions
         anchors.centerIn: parent
+        opacity: reveal.progress
+        transform: Reveal {
+            id: reveal
+            shown: root.visible
+        }
         spacing: Tokens.pillSpacing
         Repeater {
             model: [

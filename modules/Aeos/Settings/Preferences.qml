@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import waku.services as S
 import "settings.js" as Settings
+import "formats.js" as Formats
 
 QtObject {
     id: root
@@ -17,6 +18,28 @@ QtObject {
     property string error: ""
     property bool ready: false
 
+    readonly property string dateFormat: current?.look.dateFormat ?? "auto"
+    readonly property string timePattern: Formats.timePattern(Qt.locale(), current?.look.timeFormat ?? "auto")
+    function displayDate(value: date, style: int): string {
+        return Formats.date(value, Qt.locale(), dateFormat, style);
+    }
+    function displayDay(day: string): string {
+        return day ? displayDate(new Date(day + "T12:00:00"), Locale.ShortFormat) : "";
+    }
+    function displayTime(value: date): string {
+        return value.toLocaleTimeString(Qt.locale(), timePattern);
+    }
+    function displayTimeWithSeconds(value: date): string {
+        const pattern = timePattern.includes("ss") ? timePattern : timePattern.replace("mm", "mm:ss");
+        return value.toLocaleTimeString(Qt.locale(), pattern);
+    }
+    function displayWallTime(value: string): string {
+        return Formats.wallTime(value, Qt.locale(), timePattern);
+    }
+    function notificationStamp(stamp: string): string {
+        return /^\d\d:\d\d$/.test(stamp) ? displayWallTime(stamp) : Formats.notificationDate(stamp, Qt.locale(), dateFormat);
+    }
+
     function accept(contents: string): void {
         try {
             const parsed = JSON.parse(contents);
@@ -29,6 +52,10 @@ QtObject {
             console.warn("Aeos settings:", error);
         }
         ready = true;
+    }
+
+    function change(section: string, changes: var): void {
+        save(Settings.withSection(overrides, section, changes));
     }
 
     function save(changes: var): void {
@@ -59,6 +86,7 @@ QtObject {
     }
     readonly property S.FileView user: S.FileView {
         path: root.defaults ? root.folder + "/settings.json" : ""
+        blockWrites: true
         watchChanges: true
         printErrors: false
         atomicWrites: true

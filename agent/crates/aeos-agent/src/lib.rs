@@ -4,6 +4,7 @@ mod journal;
 mod keys;
 mod pipe;
 mod restore;
+mod wallpaper;
 
 use aeos_agent_core::{CATALOG, Change, Request};
 use serde_json::{Value, json};
@@ -15,6 +16,10 @@ pub use pipe::{send, serve};
 fn execute(request: Request) -> Result<Value> {
     let mut state = journal::State::load()?;
     match request {
+        Request::PrepareWallpaper(path) => {
+            return Ok(json!({"ok":true,"current":state.prepare_wallpaper(&path)?}));
+        }
+        Request::ConfirmWallpaper => state.confirm_wallpaper()?,
         Request::Status => {
             let mut changes = vec![];
             for change in CATALOG {
@@ -23,7 +28,9 @@ fn execute(request: Request) -> Result<Value> {
                 changes.push(json!({"change":change,"recorded":recorded.is_some(),
                     "applied":recorded.is_some_and(|entry|entry.applied == value)}));
             }
-            return Ok(json!({"ok":true,"changes":changes}));
+            return Ok(
+                json!({"ok":true,"changes":changes,"wallpaperRecorded":state.entries.contains_key(&Change::Wallpaper)}),
+            );
         }
         Request::Notifications => {
             return Ok(
@@ -33,7 +40,7 @@ fn execute(request: Request) -> Result<Value> {
         Request::Keys => return Ok(keys::status()),
         Request::ReloadKeys => return Ok(keys::reload()),
         Request::Apply(change) if !CATALOG.contains(&change) => {
-            return Err("This change is retired and can only be reverted".into());
+            return Err("This change cannot be applied as a switch".into());
         }
         Request::Apply(change) => state.change(
             change,

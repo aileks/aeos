@@ -26,6 +26,12 @@ These happen as part of a normal install:
 - Windows notification banners stay on until we verify that Aeos can receive notifications without them.
 - The current agent changes settings for your account only. It does not create a restore point for those changes. Future system-wide changes require a restore point first. If System Protection is off, the agent pauses that change.
 
+### Wallpaper and Weather
+
+Settings > Wallpaper remembers one local image per theme. Apply changes the current desktop on all monitors. Aeos needs one restorable background image and a known virtual desktop. Return to that desktop to restore the original. Keep the original file available. Automatic theme sync and lock-screen changes are planned.
+
+Weather is off until you choose a location. Submitting a search sends the city or postal code to Open-Meteo. Forecasts use the selected coordinates every 30 minutes. Clear the location to stop them.
+
 ### Optional Tweaks
 
 These planned options are unavailable in the current installer. They will start unchecked.
@@ -36,7 +42,7 @@ These planned options are unavailable in the current installer. They will start 
 | Privacy | Set Windows' diagnostic data policy to its lowest level and turn off tracking settings such as the advertising ID. |
 | Keyboard and mouse | Remap keys such as Caps Lock; change mouse and focus behavior. |
 | Windows' own interface | Replace Alt+Tab, Task View, the Win+X menu and the quick settings, notification and search panels; hide Windows' volume and brightness pop-up. |
-| Look | Change Windows' dark/light mode, accent color, wallpaper, lock screen and transparency. |
+| Look | Sync Windows dark/light mode, accent color, wallpaper, and lock screen with the theme, and change transparency. |
 | Sign-in | Skip the lock screen and sign in automatically. |
 | Code injection | Load code into Explorer and other programs to change window corners, title bars and similar details. |
 | Shell replacement | Run Aeos instead of Explorer as your Windows shell. |
@@ -56,7 +62,7 @@ These planned options are unavailable in the current installer. They will start 
 - Aeos records the original value before every change it makes.
 - Run `& "$env:ProgramFiles\aeos\aeosctl.exe" revert-all` to undo recorded changes. If the agent is stopped, use an elevated terminal and append `--offline`. Safe Mode recovery is untested. The agent leaves settings changed by another program alone.
 - To use a restore point, open System Restore (`rstrui.exe`). Restoring system settings, the registry, and installed programs also undoes changes other programs made since that point.
-- Uninstalling asks which groups of changes to keep and undoes the rest.
+- Uninstalling asks which groups of changes to keep and undoes the rest. Tasks, day notes, and timer state stay in `%LOCALAPPDATA%\aeos`, even if you delete your settings.
 - Win+Ctrl+Alt+Backspace turns Aeos's shortcuts off and shows the Windows taskbar until you sign in again.
 - If the shell fails to start 3 times in a row at sign-in, the agent leaves the keys to Windows.
 

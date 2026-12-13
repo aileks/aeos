@@ -1,6 +1,6 @@
 # Decisions
 
-Choices made while planning aeos (2026-12-10, Windows track 2026-12-12, phase 2 2026-12-12), with the reason for each. When a decision changes, edit it here and in the phase doc it affects.
+Choices made while planning Aeos through phase 3.5 (2026-12-13), with the reason for each. When a decision changes, edit it here and in the phase doc it affects.
 
 ## Phases
 
@@ -8,6 +8,7 @@ Choices made while planning aeos (2026-12-10, Windows track 2026-12-12, phase 2 
 - **Phase 1: daily driver.** The minimum to replace the Windows taskbar day to day. See [phase-1.md](phase-1.md).
 - **Phase 2: polish.** Settings UI and the gaps phase 1 leaves. See [phase-2.md](phase-2.md).
 - **Phase 3: extras.** Nice-to-haves. See [phase-3.md](phase-3.md).
+- **Phase 3.5: shell polish.** Regional formats, the notification popup, and motion. See [phase-3.5.md](phase-3.5.md).
 - **Windows track.** Opt-in changes to Windows itself, in stages that run beside the phases. See [os-changes.md](os-changes.md) and [below](#windows-track).
 
 Reason: splitting by readiness means aeos becomes usable as early as possible.
@@ -31,8 +32,9 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 - **Text font:** Iosevka NF by default. Qt treats plain Iosevka as a separate family and may fall back to Tahoma. The settings window (phase 2) and the installer let you pick any installed font.
 - **Icons:** Segoe Fluent Icons, waku's default icon font ([Microsoft docs](https://learn.microsoft.com/en-us/windows/apps/design/style/segoe-fluent-icons-font)). Reason: ships with Windows 11; nothing to install.
 - **Monitors:** a setting. Default: a bar on every monitor.
-- **Maximized windows:** keep waku's auto-hide with no excluded applications. Start with its mainStack layout, default gap of 8 px, 0.5 ratio and no extra rules.
-- **Motion:** a setting. Default: subtle, about 150 ms fades and slides.
+- **Maximized windows:** keep waku's auto-hide with no excluded applications. Start with mainStack, an 8 px gap, and a 0.5 ratio.
+- **Central Command floats by default.** waku skips its own windows. A rule matching `waku.exe` and the exact window title also covers Central Command from a separate trial process.
+- **Motion** defaults to 150 ms fades and slides. Settings > Look can turn them off throughout Aeos. Windows minimize and restore animations are a separate agent setting.
 - **The look of reference screenshots is not copied**; only the ideas behind them are used.
 
 ## Bar
@@ -62,7 +64,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 
 ## Notifications
 
-- **Notification center and toasts.** The center lists notifications from waku. Toasts remain off while Windows displays banners.
+- **Notification center and toasts.** A scrollable popup opens under the bell like other bar widgets. The launcher and shortcut use the primary bar or the first available bar. Windows notification toasts remain off while Windows displays banners. Timer alerts use a separate Aeos toast and a Windows sound.
 - **Risk to check in phase 1:** turning the banners off must not stop waku's notification listener from receiving notifications.
 - Keep Windows banners until delivery is verified. Aeos toasts use the Windows display duration and appear below the bar on the primary monitor at the right.
 
@@ -70,22 +72,24 @@ Reason: splitting by readiness means aeos becomes usable as early as possible.
 
 - Phase 1: installed apps only.
 - Phase 2: shell actions (power, settings, and so on) and a run command. `>` runs the rest of the line hidden through `S.Shell.command`; `>>` runs it in Windows Terminal.
-- Phase 3: a calculator.
+- Phase 3 adds automatic arithmetic results. Enter copies the result. Command prefixes keep priority.
 
 ## Settings and Data
 
 - **Defaults** are a JSON file committed in the repo.
 - **Your changes** are stored as overrides in `%LOCALAPPDATA%\aeos\settings.json`, outside git.
 - **Reset to defaults** deletes the overrides. Reason for the split: defaults stay versioned, and reset is simple.
-- **One settings model** backs both the settings window (phase 2) and the central command (phase 3).
-- **The settings window** is a normal window (waku's `FloatingWindow`). Changes apply right away. Reason: an overlay closes when it loses focus, which gets in the way while changing settings.
+- **Central Command** extends the phase 2 settings window. One movable window keeps editing possible while switching apps. Settings stays a separate page with its own sections. Mod+Shift+C and the default bar button toggle the last page. Mod+Comma goes straight to Settings.
+- **Home cards** use a centered grid. Users can hide and reorder them or restore the layout without losing shortcuts.
+- **Date and time formats** follow the Windows locale by default. Separate Look preferences override them. Keep local dates and 24-hour due times stable in storage so display changes preserve task order and day notes.
+- **Tasks and notes** share the calendar. One plain-text note per day, no due-time reminders. The focus timer waits for an explicit start after a break or focus period.
 - **Tasks, day notes and timer state** are aeos JSON files in `%LOCALAPPDATA%\aeos\`.
 - **Calendar:** aeos tasks and notes only. No outside calendar feed.
 - **App shortcuts and links** are edited in the settings UI and stored with the settings.
 
 ## Outside Services
 
-- **Weather:** [Open-Meteo](https://open-meteo.com/en/docs), no API key, location entered by hand in settings (no IP lookup). This is the only outside service aeos calls.
+- **Weather.** [Open-Meteo](https://open-meteo.com/en/docs) is the only outside service. Search on submission only. No IP lookup. Refresh every 30 minutes after selection. Default to locale units with an override.
 
 ## Windows Track
 
@@ -133,10 +137,6 @@ Details in [os-changes.md](os-changes.md).
 - The agent's `aeos-agent-core` crate has unit tests (`cargo test`) that check the change logic without touching the system. They run on Windows.
 - No CI.
 
-## Placed by Claude
+## Wallpaper
 
-You didn't name a phase for this, so it was placed by fit. Move it if you prefer:
-
-- Wallpaper (one that matches the theme, plus a picker): phase 3.
-
-Confirmed for phase 2: the volume and brightness OSD (below the bar on the right, over toasts) and the caffeine toggle in quick settings.
+Phase 3 remembers a local image per theme. Apply is manual so a palette change leaves Windows alone. The agent records the original for recovery. Automatic sync and lock-screen changes wait for Windows stage 4.

@@ -5,11 +5,15 @@ import Aeos.Settings
 import Aeos.Theme
 import Aeos.Ui
 import "launcher.js" as Launcher
+import "calculator.js" as Calculator
 
 ShellOverlay {
     id: root
     name: "launcher"
     readonly property var run: Launcher.parseRun(query.text)
+    S.ClipboardText {
+        id: clipboard
+    }
     readonly property var entries: {
         if (run)
             return [
@@ -18,7 +22,15 @@ ShellOverlay {
                     glyph: ""
                 }
             ];
-        return Launcher.entries(S.AppsService.ready ? S.AppsService.search(query.text) : [], query.text);
+        const matches = Launcher.entries(S.AppsService.ready ? S.AppsService.search(query.text) : [], query.text);
+        const result = Calculator.calculate(query.text);
+        return result === null ? matches : [
+            {
+                name: "= " + result + "    Enter to copy",
+                glyph: "\ue8ef",
+                result: result
+            }
+        ].concat(matches);
     }
 
     function launch(index: int): void {
@@ -28,6 +40,9 @@ ShellOverlay {
         if (run) {
             if (run.command && (run.terminal ? S.Shell.start("wt", ["cmd", "/k", run.command]) : S.Shell.command(run.command)))
                 hide();
+        } else if (entry.result !== undefined) {
+            clipboard.text = entry.result;
+            hide();
         } else if (entry.surface) {
             hide();
             Surfaces.toggle(entry.surface);
@@ -49,6 +64,11 @@ ShellOverlay {
     Item {
         anchors.fill: parent
         anchors.margins: Tokens.spacing
+        opacity: reveal.progress
+        transform: Reveal {
+            id: reveal
+            shown: root.visible
+        }
         Rectangle {
             id: field
             width: parent.width
@@ -78,7 +98,7 @@ ShellOverlay {
                     anchors.fill: parent
                     color: Colors.textMuted
                     visible: !query.text
-                    text: "Search apps and actions, or start with > to run a command"
+                    text: "Search, calculate, or start with > to run a command"
                 }
             }
         }

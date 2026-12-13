@@ -24,7 +24,8 @@ Windows 11 is available for development. Use the trial flags in the README. Rese
 | [docs/phase-0.md](docs/phase-0.md) | Repo structure and module rules, colors, themes and tokens, the waku facts Aeos relies on, and how to lint. |
 | [docs/phase-1.md](docs/phase-1.md) | Daily driver: bar widgets, overlays, settings model, keys, installer. |
 | [docs/phase-2.md](docs/phase-2.md) | Polish: settings window, theme picker and custom colors, quick settings, OSD, clock popup, bar extras, launcher additions. |
-| [docs/phase-3.md](docs/phase-3.md) | Extras: central command, tasks, timer, day notes, weather, wallpaper. |
+| [docs/phase-3.md](docs/phase-3.md) | Extras: Central Command, tasks, timer, day notes, weather, calculator, and wallpaper. |
+| [docs/phase-3.5.md](docs/phase-3.5.md) | Shell polish: regional formats, the notification popup, and motion. |
 | [docs/KEYS.md](docs/KEYS.md) | The default key bindings. Update it whenever a binding changes. |
 | [docs/os-changes.md](docs/os-changes.md) | The Windows track: opt-in changes to Windows itself and the Rust agent that makes them, in stages 0-7, with the APIs and prior art for each stage. |
 
@@ -36,12 +37,13 @@ theme.qml                  ThemeSpec for what waku draws itself, filled from Col
 WAKU_VERSION               the waku release Aeos targets
 modules/Aeos/Theme/        Colors.qml (active theme by role), themes.js (built-in themes), Tokens.qml (type and sizes)
 modules/Aeos/Bar/          bar widgets
-modules/Aeos/Settings/     settings and widget selection
-modules/Aeos/Ui/           shared controls
-modules/Aeos/Overlays/     launcher, power menu, notification center, toasts and the settings window
+modules/Aeos/Settings/     settings, widget selection, and date and time formats
+modules/Aeos/Services/     tasks, notes, timer, weather, wallpaper, and local storage
+modules/Aeos/Ui/           shared controls, the month grid, and transitions
+modules/Aeos/Overlays/     launcher, power menu, notification center, toasts, and Central Command
 defaults.json              shipped settings
 tools/dev.sh               development tasks: trial run, checks, installer build
-tools/test.py              PySide6 tests for settings, themes, calendar math and launcher entries
+tools/test.py              PySide6 tests for settings, themes, agenda, timer, weather, calendar, and launcher logic
 tools/lint.sh              qmlformat and qmllint against waku's type files
 agent/                     Rust workspace for aeos-agent-core, aeos-agent and aeosctl
 installer/                 Inno Setup, build script, elevated setup, and per-user setup
@@ -62,6 +64,7 @@ The repo root is the waku config home. waku puts `<config home>/modules` on the 
 - Import `waku` for engine types and `waku.services as S` for data sources. **Never import `waku.widgets` or `Quickshell`.** Aeos builds its own widgets.
 - **Never reuse a waku type name** for a file or type, including names waku removed (`Bar`, `BarLayout`) and service names (`Workspaces`, `Clock`, `Media`, ...). That is why the color singleton is `Colors`, not `Theme`.
 - **Colors come from `Colors`, type and sizes from `Tokens`.** Components never read waku's `Theme`. `theme.qml` only maps `Colors` and `Tokens` onto waku's `ThemeSpec`.
+- Use `Tokens.motionDuration` for animations. Display dates and times through `Preferences` and `formats.js`. Keep stored dates and times independent of the display format.
 - **Colors are named by role.** Every theme in `themes.js` sets every role that `Colors.qml` declares. Add a role to both together. Theme values come from each theme's official palette. Dustveil is the default theme.
 - **No QML property names that start with `on` followed by a capital letter.** QML reads them as signal handlers. That is why `theme.qml` doesn't set ThemeSpec's `onAccent`.
 - **Pure logic goes in `.js` libraries** (`.pragma library`) or in QML files that don't import waku, so it can be tested without waku running.
@@ -77,6 +80,7 @@ These apply to the [Windows track](docs/os-changes.md) and the agent.
 
 - **Record and reverse Windows changes.** The user accepts the required changes by installing Aeos. Optional groups start unchecked. Development runs never apply the installer changes.
 - **Changes go through the agent's fixed catalog.** The agent never runs arbitrary commands, writes arbitrary paths, or launches the user's apps. Launches go through waku.
+- **Wallpaper changes** use the agent's prepare and confirm commands with waku's lock-screen sync off. Preview only in development. See [manual wallpaper](docs/os-changes.md#manual-wallpaper).
 - **Code injection only in the last stage** (stage 7), with aeos's own Rust injector. Prefer documented APIs and settings, then undocumented ones listed with the Windows build they were verified on.
 - **Prior art is for ideas only.** GlazeWM can be read freely. komorebi is read only: never copy it, translate it line by line, or depend on it, because its license forbids works based on it.
 - **Keep the README disclaimer in step** with [docs/os-changes.md](docs/os-changes.md). If you add, remove or change what Aeos does to Windows, update both.

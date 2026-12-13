@@ -1,71 +1,137 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls.Basic
+import waku
 import waku.services as S
+import Aeos.Settings
 import Aeos.Theme
 import Aeos.Ui
 
-ShellOverlay {
+BarPopup {
     id: root
-    name: "notifications"
-    onShown: S.Notifications.refresh()
+    onOpened: {
+        S.Notifications.refresh();
+        messages.positionViewAtBeginning();
+        messages.forceActiveFocus();
+    }
+
     Item {
-        anchors.fill: parent
-        anchors.margins: Tokens.spacing
+        width: Tokens.popupWidth
+        height: Tokens.pillHeight
         Caption {
-            height: Tokens.pillHeight
-            text: !S.Notifications.available ? "Notification access unavailable" : messages.count ? "Notifications" : "No notifications"
+            height: parent.height
+            font.bold: true
+            text: "Notifications" + (messages.count ? "  " + messages.count : "")
         }
         Segment {
-            id: clear
             anchors.right: parent.right
             text: "Clear all"
-            enabled: messages.count > 0
+            visible: messages.count > 0
             onClicked: S.Notifications.clear()
         }
-        ListView {
-            id: messages
-            width: parent.width
-            anchors.top: clear.bottom
-            anchors.topMargin: Tokens.spacing
-            anchors.bottom: parent.bottom
-            clip: true
-            spacing: Tokens.spacing
-            model: S.Notifications.items
-            delegate: Item {
-                id: row
-                required property var modelData
-                width: messages.width
-                height: Math.max(summary.implicitHeight, dismiss.height)
-                Column {
-                    id: summary
-                    width: parent.width - dismiss.width - Tokens.padding
+    }
+    Caption {
+        width: Tokens.popupWidth
+        height: Tokens.rowHeight
+        horizontalAlignment: Text.AlignHCenter
+        visible: !messages.count
+        text: S.Notifications.available ? "No notifications" : "Notification access unavailable"
+        color: Colors.textMuted
+    }
+    AnimatedList {
+        id: messages
+        width: Tokens.popupWidth
+        height: Math.max(0, Math.min(contentHeight, Tokens.overlayHeight))
+        visible: count > 0
+        clip: true
+        spacing: Tokens.pillSpacing
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar {
+            id: scrollbar
+            policy: messages.contentHeight > messages.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+            contentItem: Rectangle {
+                implicitWidth: Tokens.pillSpacing
+                radius: width / 2
+                color: scrollbar.pressed ? Colors.accent : Colors.textMuted
+            }
+        }
+        model: ScriptModel {
+            objectProp: "id"
+            values: root.visible && S.Notifications.available ? S.Notifications.items : []
+        }
+        Keys.onEscapePressed: root.close()
+        delegate: Rectangle {
+            id: row
+            required property var modelData
+            width: messages.width - (messages.contentHeight > messages.height ? Tokens.spacing : 0)
+            height: summary.implicitHeight + 2 * Tokens.padding
+            radius: Tokens.radius
+            color: hover.hovered ? Colors.hover : Colors.bar
+            Behavior on color {
+                ColorAnimation {
+                    duration: Tokens.motionDuration
+                }
+            }
+            border.color: activeFocus ? Colors.accent : Colors.border
+            function activate(): void {
+                const notificationId = modelData.id;
+                root.close();
+                S.Notifications.activate(notificationId);
+            }
+            HoverHandler {
+                id: hover
+                cursorShape: Qt.PointingHandCursor
+            }
+            Column {
+                id: summary
+                x: Tokens.padding
+                y: Tokens.padding
+                width: parent.width - 2 * Tokens.padding
+                spacing: Tokens.pillSpacing
+                Row {
+                    width: parent.width
+                    spacing: Tokens.pillSpacing
                     Caption {
-                        width: parent.width
-                        text: row.modelData.app + "   " + row.modelData.time
+                        width: parent.width - stamp.width - dismiss.width - 2 * parent.spacing
+                        height: Tokens.pillHeight
+                        text: row.modelData.app
                         color: Colors.accent
                     }
                     Caption {
-                        width: parent.width
-                        text: row.modelData.title
-                    }
-                    Caption {
-                        width: parent.width
-                        text: row.modelData.body
+                        id: stamp
+                        height: Tokens.pillHeight
+                        text: Preferences.notificationStamp(row.modelData.time)
                         color: Colors.textMuted
-                        wrapMode: Text.Wrap
+                        font.pixelSize: Tokens.smallFontPixelSize
                     }
-                    TapHandler {
-                        onTapped: {
-                            S.Notifications.activate(row.modelData.id);
-                            root.hide();
-                        }
+                    Segment {
+                        id: dismiss
+                        width: Tokens.pillHeight
+                        glyph: "\ue711"
+                        hint: "Dismiss"
+                        onClicked: S.Notifications.dismiss(row.modelData.id)
                     }
                 }
-                Segment {
-                    id: dismiss
-                    anchors.right: parent.right
-                    text: "Dismiss"
-                    onClicked: S.Notifications.dismiss(row.modelData.id)
+                Caption {
+                    width: parent.width
+                    text: row.modelData.title
+                    visible: !!text
+                    font.bold: true
+                    wrapMode: Text.Wrap
+                }
+                Caption {
+                    width: parent.width
+                    text: row.modelData.body
+                    visible: !!text
+                    color: Colors.textMuted
+                    wrapMode: Text.Wrap
+                }
+            }
+            Keys.onReturnPressed: activate()
+            TapHandler {
+                onTapped: point => {
+                    if (!dismiss.contains(row.mapToItem(dismiss, point.position)))
+                        row.activate();
                 }
             }
         }

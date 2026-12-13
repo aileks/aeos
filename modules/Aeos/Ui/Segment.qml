@@ -23,6 +23,11 @@ Rectangle {
         }
     }
     opacity: enabled ? 1 : 0.5
+    Behavior on opacity {
+        NumberAnimation {
+            duration: Tokens.motionDuration
+        }
+    }
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
     Accessible.name: hint || text
@@ -32,6 +37,13 @@ Rectangle {
 
     Row {
         id: content
+        scale: tap.pressed ? 0.94 : 1
+        Behavior on scale {
+            NumberAnimation {
+                duration: Tokens.motionDuration / 2
+                easing.type: Easing.OutCubic
+            }
+        }
         anchors.verticalCenter: parent.verticalCenter
         x: root.alignment === Qt.AlignLeft ? Tokens.padding : (root.width - width) / 2
         spacing: Tokens.pillSpacing
@@ -62,6 +74,7 @@ Rectangle {
     }
     HoverHandler {
         id: hover
+        cursorShape: Qt.PointingHandCursor
     }
     TapHandler {
         id: tap

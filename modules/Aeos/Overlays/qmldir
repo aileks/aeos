@@ -6,3 +6,10 @@ NotificationCenter 1.0 NotificationCenter.qml
 ToastWindow 1.0 ToastWindow.qml
 SettingsWindow 1.0 SettingsWindow.qml
 LevelOsd 1.0 LevelOsd.qml
+DashboardView 1.0 DashboardView.qml
+DashboardSettings 1.0 DashboardSettings.qml
+TaskPage 1.0 TaskPage.qml
+CalendarPage 1.0 CalendarPage.qml
+TimerPage 1.0 TimerPage.qml
+WeatherSettings 1.0 WeatherSettings.qml
+WallpaperPage 1.0 WallpaperPage.qml

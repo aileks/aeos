@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import waku
 import waku.services as S
@@ -45,9 +46,6 @@ ShellRoot {
     PowerMenu {
         id: power
     }
-    NotificationCenter {
-        id: notifications
-    }
     ToastWindow {
         id: toasts
     }
@@ -58,11 +56,15 @@ ShellRoot {
     Connections {
         target: Surfaces
         function onToggle(name: string): void {
-            if (name === settings.name) {
+            if (name === "central") {
                 settings.toggle();
                 return;
             }
-            for (const surface of [launcher, power, notifications]) {
+            if (name === settings.name || name === "tasks" || name === "calendar" || name === "timer") {
+                settings.openPage(name);
+                return;
+            }
+            for (const surface of [launcher, power]) {
                 if (surface.name === name)
                     surface.toggle();
                 else
@@ -72,12 +74,39 @@ ShellRoot {
     }
 
     Panel {
+        id: bars
         screens: Preferences.current?.bar.screens ?? []
         enabled: Preferences.current !== null
         edge: Panel.Top
         thickness: Tokens.barHeight
         exclusive: true
         background: Colors.bar
-        content: ConfiguredBar {}
+        content: ConfiguredBar {
+            id: panelBar
+            onBellClicked: notifications.toggle()
+            Item {
+                id: endAnchor
+                anchors.right: parent.right
+                height: parent.height
+            }
+            NotificationCenter {
+                id: notifications
+                anchor.item: panelBar.bellButton ?? endAnchor
+            }
+            Connections {
+                target: Surfaces
+                function onToggle(name: string): void {
+                    if (name !== "notifications") {
+                        notifications.close();
+                        return;
+                    }
+                    const preferred = bars.model.find(screen => screen.primary) ?? bars.model[0];
+                    if (panelBar.QsWindow.window?.screen === preferred)
+                        notifications.toggle();
+                    else
+                        notifications.close();
+                }
+            }
+        }
     }
 }

@@ -3,6 +3,7 @@
 
 // The bar shows ids missing here as nothing.
 var widgetNames = {
+    central: "Central Command",
     launcher: "Launcher",
     workspaces: "Workspaces",
     apps: "Running apps",
@@ -23,6 +24,42 @@ var widgetNames = {
     tasks: "Tasks"
 };
 
+var cardNames = {
+    weather: "Weather",
+    agenda: "Up next",
+    profile: "Profile",
+    clock: "Clock",
+    media: "Media",
+    levels: "Audio and display",
+    usage: "Resource usage",
+    system: "System",
+    shortcuts: "Shortcuts"
+};
+
+function shiftCard(cards, id, offset) {
+    const from = cards.indexOf(id);
+    const to = from + offset;
+    if (from < 0 || to < 0 || to >= cards.length)
+        return cards;
+    const next = cards.slice();
+    next.splice(from, 1);
+    next.splice(to, 0, id);
+    return next;
+}
+
+function localImage(path) {
+    return typeof path === "string" && /^[a-z]:[\\/][^:\x00-\x1f]+\.(png|jpe?g|bmp|webp)$/i.test(path);
+}
+function validShortcut(entry) {
+    if (!isObject(entry) || typeof entry.name !== "string" || !entry.name.trim() || typeof entry.target !== "string")
+        return false;
+    if (entry.kind === "app")
+        return entry.target.length > 0;
+    return entry.kind === "link" && /^https?:\/\/[^\s/]+\S*$/i.test(entry.target);
+}
+
+var dateFormats = ["auto", "yyyy-MM-dd", "MM/dd/yyyy", "dd/MM/yyyy", "dd.MM.yyyy", "d MMM yyyy", "MMM d, yyyy"];
+var timeFormats = ["auto", "h:mm AP", "HH:mm"];
 var sections = ["start", "center", "end"];
 
 function merge(defaults, overrides) {
@@ -42,7 +79,17 @@ function merge(defaults, overrides) {
     for (const key of Object.keys(overrides)) {
         if (!Object.prototype.hasOwnProperty.call(defaults, key))
             throw new Error("Unknown setting " + key);
-        if (key === "rules") {
+        if (key === "wallpapers") {
+            const paths = overrides[key];
+            if (!isObject(paths) || !Object.values(paths).every(localImage))
+                throw new Error("Expected local wallpaper images");
+            result[key] = paths;
+        } else if (key === "shortcuts") {
+            const shortcuts = overrides[key];
+            if (!Array.isArray(shortcuts) || !shortcuts.every(validShortcut))
+                throw new Error("Invalid shortcuts");
+            result[key] = shortcuts;
+        } else if (key === "rules") {
             const rules = overrides[key];
             if (!Array.isArray(rules) || !rules.every(validRule))
                 throw new Error("Invalid tiling rules");
@@ -79,12 +126,27 @@ function resolve(defaults, overrides) {
     const settings = merge(defaults, overrides);
     if (!["win", "alt", "ctrl + alt"].includes(settings.keys.modifier))
         throw new Error("Invalid key modifier");
+    const cards = settings.dashboard.cards;
+    if (cards.some((id, i) => !defaults.dashboard.cards.includes(id) || cards.indexOf(id) !== i))
+        throw new Error("Invalid dashboard cards");
+    settings.dashboard = Object.assign({}, settings.dashboard, {
+        cards: cards.concat(defaults.dashboard.cards.filter(id => !cards.includes(id)))
+    });
+    if (!Object.values(settings.timer).every(value => Number.isSafeInteger(value) && value > 0 && value <= 1440))
+        throw new Error("Invalid timer settings");
+    const weather = settings.weather;
+    if (!["Auto", "Metric", "Imperial"].includes(weather.units) || !(Math.abs(weather.latitude) <= 90 && Math.abs(weather.longitude) <= 180))
+        throw new Error("Invalid weather settings");
     const t = settings.tiling;
     if (!["mainStack", "mainStackTop", "columns", "rows", "bsp", "grid", "centerMain"].includes(t.layout) || !Number.isInteger(t.gap) || t.gap < 0 || !(t.ratio > 0 && t.ratio < 1))
         throw new Error("Invalid tiling settings");
     const look = settings.look;
     if (!Object.prototype.hasOwnProperty.call(Themes.themes, look.theme) && !Object.prototype.hasOwnProperty.call(look.customThemes, look.theme))
         throw new Error("Unknown theme " + look.theme);
+    if (!dateFormats.includes(look.dateFormat))
+        throw new Error("Invalid date format");
+    if (!timeFormats.includes(look.timeFormat))
+        throw new Error("Invalid time format");
     if (!look.font.trim())
         throw new Error("Empty font name");
     return settings;

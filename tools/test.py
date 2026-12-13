@@ -1,4 +1,4 @@
-"""Run the settings, theme, calendar, and launcher logic in Qt without starting waku."""
+"""Run the shell logic in Qt without starting waku."""
 
 import json
 import unittest
@@ -13,12 +13,41 @@ engine = QQmlEngine()
 component = QQmlComponent(engine)
 component.setData(b"""
 import QtQml
+import "modules/Aeos/Overlays/calculator.js" as Calculator
+import "modules/Aeos/Services/weather.js" as Weather
+import "modules/Aeos/Services/periods.js" as Periods
+import "modules/Aeos/Services/agenda.js" as Agenda
 import "modules/Aeos/Settings/settings.js" as Settings
+import "modules/Aeos/Settings/formats.js" as Formats
 import "modules/Aeos/Theme/themes.js" as Themes
 import "modules/Aeos/Bar/calendar.js" as Calendar
 import "modules/Aeos/Overlays/launcher.js" as Launcher
 
 QtObject {
+    function sample(locale: string, dateFormat: string, timeFormat: string): string {
+        const region = Qt.locale(locale);
+        const day = Formats.date(new Date(2028, 1, 29), region, dateFormat, Locale.ShortFormat);
+        const pattern = Formats.timePattern(region, timeFormat);
+        const time = Formats.wallTime("14:30", region, pattern);
+        return [day, time, Formats.parseTime(time, region, pattern), Formats.notificationDate("29 Feb", region, dateFormat)].join("|");
+    }
+    function parseTime(value: string): string {
+        return Formats.parseTime(value, Qt.locale("en_US"), "h:mm AP") ?? "invalid";
+    }
+    function calculate(query: string): string { return Calculator.calculate(query) ?? ""; }
+    function forecast(response: string): string {
+        try { return JSON.stringify(Weather.forecast(JSON.parse(response))); }
+        catch (error) { return "invalid"; }
+    }
+    function recover(state: string, now: double): string {
+        const current = JSON.parse(state);
+        if (!Periods.valid(current)) return "invalid";
+        return JSON.stringify(Periods.expired(current, now) ? Periods.advance(current, 4) : current);
+    }
+    function sortedTasks(tasks: string, filter: string): string {
+        const list = JSON.parse(tasks);
+        return Agenda.validTasks(list) ? Agenda.visibleTasks(list, filter).map(t => t.id).join(",") : "invalid";
+    }
     function resolve(base: string, overrides: string): string {
         try {
             return JSON.stringify(Settings.resolve(JSON.parse(base), JSON.parse(overrides)));
@@ -83,6 +112,36 @@ class SettingsTests(unittest.TestCase):
     def test_disabled_and_unknown_widgets_skip_but_planned_widgets_stay(self):
         self.assertEqual(logic.selected(), "clock,tasks")
 
+    def test_dashboard(self):
+        changed = {"dashboard": {"cards": ["clock", "profile"], "hidden": ["media"]}}
+        actual = json.loads(logic.resolve(defaults, json.dumps(changed)))["dashboard"]
+        self.assertEqual(actual["cards"][:2], ["clock", "profile"])
+        self.assertCountEqual(actual["cards"], json.loads(defaults)["dashboard"]["cards"])
+        self.assertEqual(actual["hidden"], ["media"])
+        self.assertIn("Error", logic.resolve(defaults, '{"dashboard":{"cards":["clock","clock"]}}'))
+
+    def test_date_formats(self):
+        custom = json.loads(logic.resolve(defaults, '{"look":{"dateFormat":"dd/MM/yyyy"}}'))
+        self.assertEqual(custom["look"]["dateFormat"], "dd/MM/yyyy")
+        self.assertIn("Error", logic.resolve(defaults, '{"look":{"dateFormat":"nonsense"}}'))
+        self.assertIn("Error", logic.resolve(defaults, '{"look":{"timeFormat":"nonsense"}}'))
+
+    def test_system_formats_and_independent_overrides(self):
+        self.assertEqual(logic.sample("en_GB", "auto", "auto"), "29/02/2028|14:30|14:30|29/02")
+        self.assertEqual(logic.sample("en_US", "auto", "auto").replace("\u202f", " "),
+                         "2/29/28|2:30 PM|14:30|2/29")
+        self.assertEqual(logic.sample("en_US", "dd.MM.yyyy", "HH:mm"), "29.02.2028|14:30|14:30|29.02")
+        self.assertEqual(logic.sample("en_GB", "yyyy-MM-dd", "h:mm AP"), "2028-02-29|2:30 PM|14:30|02-29")
+        for name in ("zh_TW", "fr_CA", "ar_EG"):
+            self.assertEqual(logic.sample(name, "auto", "auto").split("|")[2], "14:30")
+
+    def test_due_time_input(self):
+        for value, expected in (("", ""), ("12:05 am", "00:05"), ("12:30 PM", "12:30"),
+                                ("7:30pm", "19:30"), ("23:59", "23:59"), ("24:00", "invalid"),
+                                ("1:99 AM", "invalid"), ("13:00 PM", "invalid")):
+            with self.subTest(value=value):
+                self.assertEqual(logic.parseTime(value), expected)
+
     def test_look_settings(self):
         custom = {"look": {"theme": "mine", "customThemes": {"mine": {"base": "dracula", "colors": {"accent": "#123abc"}}}}}
         self.assertEqual(json.loads(logic.resolve(defaults, json.dumps(custom)))["look"]["theme"], "mine")
@@ -118,6 +177,37 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(logic.screens(["DISPLAY1"], "primary"), "primary")
 
 
+class AgendaTests(unittest.TestCase):
+    def test_due_order_and_filters(self):
+        tasks = [dict(id=str(i), title="task", done=i == 3, priority=priority,
+                      date="2028-02-29" if i else "", time="")
+                 for i, priority in enumerate(["High", "Low", "High", ""])]
+        self.assertEqual(logic.sortedTasks(json.dumps(tasks), "Active"), "2,1,0")
+        self.assertEqual(logic.sortedTasks(json.dumps(tasks), "Done"), "3")
+        tasks[1]["date"] = "2027-02-29"
+        self.assertEqual(logic.sortedTasks(json.dumps(tasks), "All"), "invalid")
+
+
+class WeatherTests(unittest.TestCase):
+    def test_hourly_forecast_excludes_past_hours(self):
+        response = dict(current=dict(time="2026-01-01T23:15", temperature_2m=10, relative_humidity_2m=60,
+                                     weather_code=3, wind_speed_10m=8),
+                        daily=dict(temperature_2m_max=[15], temperature_2m_min=[2]),
+                        hourly=dict(time=["2026-01-01T23:00", "2026-01-02T00:00"], temperature_2m=[10, 9]))
+        self.assertEqual(json.loads(logic.forecast(json.dumps(response)))["hours"], [{"time": "00:00", "temperature": 9}])
+        response["current"]["temperature_2m"] = None
+        self.assertEqual(logic.forecast(json.dumps(response)), "invalid")
+
+
+class TimerTests(unittest.TestCase):
+    def test_recover_once_and_keep_stopwatch(self):
+        state = dict(period="focus", session=4, deadline=100, paused=0, task="a", started=10, elapsed=40)
+        self.assertEqual(json.loads(logic.recover(json.dumps(state), 99)), state)
+        recovered = logic.recover(json.dumps(state), 1000)
+        self.assertEqual(json.loads(recovered), dict(state, period="longBreak", deadline=0))
+        self.assertEqual(logic.recover(recovered, 2000), recovered)
+
+
 class CalendarTests(unittest.TestCase):
     def test_iso_week_at_year_edges(self):
         # 2026-01-01 is a Thursday, so it starts week 1; 2027-01-01 is a Friday in week 53.
@@ -149,6 +239,13 @@ class CalendarTests(unittest.TestCase):
 
 
 class LauncherTests(unittest.TestCase):
+    def test_calculator(self):
+        for query, result in {"(-2 + .5) * 4": "-6", "2^3^2": "512", "-2^2": "-4", "2^-2": "0.25",
+                              "0.1 + 0.2": "0.3", "3*0": "0"}.items():
+            self.assertEqual(logic.calculate(query), result, query)
+        for query in ("123", "1/0", "1+", "2 3+1", "1..2+2", "(1+2", ">1+2", "Math.random()"):
+            self.assertEqual(logic.calculate(query), "", query)
+
     def test_run_prefixes(self):
         self.assertEqual(json.loads(logic.parseRun(">>  git status ")), {"terminal": True, "command": "git status"})
         self.assertEqual(json.loads(logic.parseRun(">ipconfig /flushdns")), {"terminal": False, "command": "ipconfig /flushdns"})
@@ -161,6 +258,7 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(logic.entryNames(["Steam"], "  SH"), "Shut down,Steam")
         self.assertEqual(logic.entryNames(["Admin tools"], "aeos"), "Aeos settings,Admin tools")
         self.assertEqual(logic.entryNames([], "menu"), "Power menu")
+        self.assertEqual(logic.entryNames([], "central command"), "Central Command")
 
 
 if __name__ == "__main__":

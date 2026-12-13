@@ -160,6 +160,8 @@ begin
     Args := Args + ' -KeepSnap';
   if MsgBox('Keep window animations disabled?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
     Args := Args + ' -KeepAnimations';
+  if MsgBox('Keep the current desktop wallpaper?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    Args := Args + ' -KeepWallpaper';
   if MsgBox('Delete your Aeos settings file?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
     Args := Args + ' -DeleteSettings';
   if not Configure(Args) then

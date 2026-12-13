@@ -11,11 +11,14 @@ fn name(change: Change) -> &'static str {
         Change::SnapBar => "EnableSnapBar",
         Change::SnapAssist => "SnapAssist",
         Change::Shortcuts => "DisabledHotkeys",
-        Change::Animations => unreachable!(),
+        Change::Animations | Change::Wallpaper => unreachable!(),
     }
 }
 
 pub fn read(change: Change) -> Result<Value> {
+    if change == Change::Wallpaper {
+        return crate::wallpaper::current();
+    }
     if change == Change::Animations {
         let mut info = ANIMATIONINFO {
             cbSize: size_of::<ANIMATIONINFO>() as u32,
@@ -45,6 +48,9 @@ pub fn read(change: Change) -> Result<Value> {
 }
 
 pub fn write(change: Change, value: &Value) -> Result<()> {
+    if change == Change::Wallpaper {
+        return crate::wallpaper::restore(value);
+    }
     if change == Change::Animations {
         let Value::Number(n @ 0..=1) = value else {
             return Err("Invalid animation value".into());

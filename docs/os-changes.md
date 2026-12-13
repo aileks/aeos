@@ -81,6 +81,15 @@ Other Windows tools solve the same problems. Read them for ideas. aeos writes it
 | [win-hotkeys](https://github.com/iholston/win-hotkeys) | MIT, Rust | A published crate for global hotkeys through a low-level keyboard hook. It can be a dependency, or vendored with its notice. |
 | [ManagedShell](https://github.com/cairoshell/ManagedShell) | Apache-2.0, C# on WPF | The shell mode reference. Its logic can be ported. |
 
+## Manual Wallpaper
+
+[Phase 3](phase-3.md#wallpaper) adds an optional manual wallpaper change. The installer never applies it. The gallery and picker run in the shell. The agent accepts a wallpaper choice separately from the installer switches.
+
+- `aeosctl prepare-wallpaper <path>` checks the choice and records the original and intended images. The agent reads the current wallpaper through `IDesktopWallpaper`. It requires one restorable local image across all monitors. Slideshows and mixed backgrounds are unsupported.
+- The agent reads the 16-byte `CurrentVirtualDesktop` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops`. This undocumented value was readable on Windows 11 build 26300. An unknown desktop blocks the change.
+- The shell disables waku's lock-screen sync, checks the desktop and image again, and applies the picture. `aeosctl confirm-wallpaper` verifies the result. The journal keeps the previous image during the change in case the shell exits.
+- `aeosctl revert wallpaper`, revert-all, and uninstall restore the original only on the recorded desktop and only when the image still matches. Uninstall offers to keep the wallpaper. The agent never writes to the selected file.
+
 ## Stage 0: Agent Foundations
 
 Lands with [phase 1](phase-1.md#installer).
@@ -201,7 +210,7 @@ Needs stage 0 and the [phase 2 theme picker](phase-2.md#settings-window).
 
 - Windows' dark and light mode follow the aeos theme's variant. `themes.js` gets a `light` flag per theme for this.
 - Windows' accent color follows the theme's `accent`.
-- Each theme can set a wallpaper, also used on the lock screen (waku's `S.Wallpapers` can set both; see [wakuc: wallpaper](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#wallpaper)).
+- Extend the manual wallpaper picker so switching themes can also update the desktop and lock screen (waku's `S.Wallpapers` can set both; see [wakuc: wallpaper](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#wallpaper)).
 - Windows' transparency effects off.
 - **Focus border:** a border in the theme's accent color around the focused window.
 - **How:** mode and accent are registry values, then a `WM_SETTINGCHANGE` broadcast with `SendMessageTimeoutW`. The border is either `DwmSetWindowAttribute` with `DWMWA_BORDER_COLOR` on the focused window (Windows' own thin border) or overlay windows drawn with Direct2D (any width). Prior art: GlazeWM's [native_window.rs](https://github.com/glzr-io/glazewm/blob/5709ad0a3c7c386bbc3e38166a865ffc12937515/packages/wm-platform/src/platform_impl/windows/native_window.rs), and komorebi's [window.rs](https://github.com/LGUG2Z/komorebi/blob/72aa4c97ade72b802a008bdba4bf59cca04df665/komorebi/src/window.rs) and [border_manager](https://github.com/LGUG2Z/komorebi/tree/72aa4c97ade72b802a008bdba4bf59cca04df665/komorebi/src/border_manager) (read only).

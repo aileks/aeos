@@ -12,7 +12,7 @@ PanelWindow {
     property bool armed: false
 
     function show(glyph: string, level: int, quietUntil: real): void {
-        if (!armed || Date.now() < quietUntil)
+        if (!armed || Date.now() < Math.max(quietUntil, Levels.dashboardQuietUntil))
             return;
         root.glyph = glyph;
         root.level = level;
@@ -60,6 +60,11 @@ PanelWindow {
     }
     Row {
         anchors.centerIn: parent
+        opacity: reveal.progress
+        transform: Reveal {
+            id: reveal
+            shown: root.visible
+        }
         spacing: Tokens.spacing
         Caption {
             text: root.glyph
@@ -75,6 +80,12 @@ PanelWindow {
             anchors.verticalCenter: parent.verticalCenter
             Rectangle {
                 width: parent.width * root.level / 100
+                Behavior on width {
+                    NumberAnimation {
+                        duration: Tokens.motionDuration
+                        easing.type: Easing.OutCubic
+                    }
+                }
                 height: parent.height
                 radius: parent.radius
                 color: Colors.accent

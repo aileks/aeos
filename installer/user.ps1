@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory)][ValidateSet('Install','Upgrade','Remove')][string]$Mode,
     [ValidateSet('Win','Alt','CtrlAlt')][string]$Modifier = 'Win',
     [ValidatePattern('^[^"\\\x00-\x1f]{1,100}$')][string]$Font = 'Iosevka NF',
-    [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$DeleteSettings
+    [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepWallpaper, [switch]$DeleteSettings
 )
 
 $ErrorActionPreference = 'Stop'
@@ -157,6 +157,7 @@ function Remove-Shell {
     if (!$KeepSnap) {
         foreach ($change in 'snap-assist','snap-bar','snap-flyout') { Invoke-Agent revert $change }
     }
+    if (!$KeepWallpaper) { Invoke-Agent revert wallpaper }
     if (!$KeepAnimations) { Invoke-Agent revert animations }
     Invoke-Agent revert shortcuts
     $installed = Get-Receipt

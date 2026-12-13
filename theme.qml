@@ -12,6 +12,7 @@ ThemeSpec {
     caution: Colors.warning
     popupSurface: Colors.surface
     popupBorder: Colors.border
+    popupFadeMs: Tokens.motionDuration
     fontFamily: Tokens.fontFamily
     fontSize: Tokens.fontPixelSize
     smallFontSize: Tokens.smallFontPixelSize

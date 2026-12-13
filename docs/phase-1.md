@@ -49,11 +49,11 @@ Notes:
 
 ### Overlays
 
-Each overlay is a named `PanelWindow` with `layer: WlrLayer.Overlay`, `keyboardFocus: WlrKeyboardFocus.OnDemand`, `dismissOnEscape`, `dismissOnBlur` and `visible: false`, toggled with `wakuc surface toggle <name>` or a `waku:surface toggle <name>` key binding. waku's [launcher example](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/examples/launcher/shell.qml) shows the pattern; the window properties are in [architecture: overlays](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/architecture.md#input-masks).
+The launcher and power menu are named `PanelWindow` overlays with `layer: WlrLayer.Overlay`, `keyboardFocus: WlrKeyboardFocus.OnDemand`, `dismissOnEscape`, `dismissOnBlur`, and `visible: false`. Toggle them with `wakuc surface toggle <name>`. See waku's [launcher example](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/examples/launcher/shell.qml) and [window properties](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/architecture.md#input-masks).
 
 - **Launcher**: installed apps only. `S.AppsService.search` and `launch`, ranked by waku's frecency.
 - **Power menu**: lock, sleep, hibernate, sign out, restart, shut down through `S.ControlCenter.requestAction(id)`. Lock, sleep and hibernate run at once. Sign out, restart and shut down run only after a second call with the same id; the first call sets `pendingAction`, and `cancelAction()` clears it ([control_center_service.h](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/control_center/qml/control_center_service.h)).
-- **Notification center**: `S.Notifications.items`, `dismiss`, `activate`, `clear`.
+- **Notification center** uses `S.Notifications.items`, `dismiss`, `activate`, and `clear`. [Phase 3.5](phase-3.5.md#notifications) moves it to a scrollable bar popup. Use `wakuc call aeos toggle notifications`.
 - **Toasts**: aeos draws a toast for each new notification, but only while Windows banners are off and Do Not Disturb is off. The agent reports the banner state and the Windows display duration.
 
 ### Windows and Keys
@@ -104,6 +104,6 @@ Unit tests for the pure logic in this phase: settings merge, the widget id regis
 ## Decisions at Phase Start
 
 - Keep the documented bindings. Modifier+Shift+N opens notifications, Modifier+Shift+E opens power and Modifier+Shift+R reloads. Leave Win+L to Windows. Put unavailable combinations in `keys.unavailable`, for example `["win + d"]`. In a clone, call `wakuc --config-home $PWD.Path call aeos generateKeys` to generate keys explicitly.
-- Use waku's mainStack layout, 8 px gap, 0.5 ratio and no extra float rules.
+- Use waku's mainStack layout, an 8 px gap, and a 0.5 ratio. Phase 3 adds a default float rule for Central Command.
 - Use the Windows notification duration. Show toasts under the top right of the primary bar only after verifying banner suppression.
 - Run `tools/test.py` with PySide6 and `tools/lint.sh` with Git Bash.

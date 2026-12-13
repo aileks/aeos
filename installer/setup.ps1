@@ -3,7 +3,7 @@ param(
     [ValidateSet('Win','Alt','CtrlAlt')][string]$Modifier = 'Win',
     # Quotes, backslashes and control characters would break the scheduled task's command line.
     [ValidatePattern('^[^"\\\x00-\x1f]{1,100}$')][string]$Font = 'Iosevka NF',
-    [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$DeleteSettings
+    [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepWallpaper, [switch]$DeleteSettings
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,7 +17,7 @@ $log = Join-Path $PSScriptRoot 'setup.log'
 
 function Invoke-UserSetup {
     $argsList = "-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ""$PSScriptRoot\user.ps1"" -Mode $Mode -Modifier $Modifier -Font ""$Font"""
-    foreach ($option in 'KeepSnap','KeepAnimations','DeleteSettings') {
+    foreach ($option in 'KeepSnap','KeepAnimations','KeepWallpaper','DeleteSettings') {
         if (Get-Variable -Name $option -ValueOnly) { $argsList += " -$option" }
     }
     $action = New-ScheduledTaskAction -Execute "$PSHOME\powershell.exe" -Argument $argsList

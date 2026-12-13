@@ -1,6 +1,6 @@
 # Phase 2: Polish
 
-Status: planned.
+Status: built. Phase 3 moves the settings window into Central Command.
 
 ## Goal
 
@@ -28,7 +28,8 @@ A sidebar holds four sections:
   - Theme: pick a built-in theme from `themes.js` or a saved custom theme. `Colors` reads the chosen theme id from settings instead of always using the default.
   - Custom colors: override single color roles on the chosen theme with a hex field and a color swatch per role, and save the result as a named custom theme. Custom themes are stored with the settings. Reset returns to the theme's own colors. The roles are listed in [phase-0.md](phase-0.md#color-roles).
   - Text font, chosen from the installed fonts (`Qt.fontFamilies()`).
-  - Motion: on or off. On means the subtle default from [decisions.md](decisions.md#theme-and-look), about 150 ms.
+  - [Phase 3.5](phase-3.5.md) adds independent date and time choices for the bar, clock popup, Central Command, and notifications.
+  - Motion defaults to on. Fades and slides take about 150 ms throughout the shell.
 - **Keys.** The keys modifier, and the list of bindings for reference once the agent provides it. The agent reads the modifier from settings.
 - **Windows.** For the [Windows track](os-changes.md): the opt-in group checkboxes and other changes that exist so far, "revert all", and buttons that open Windows Settings for startup apps, Windows Update, power and default apps. The agent does the work.
 
@@ -67,7 +68,7 @@ The tray widget starts collapsed to a chevron. The chevron shows the tray icons 
 
 ### Launcher Additions
 
-- Shell actions as entries: power actions, settings, notifications and the other overlays. Central command joins in phase 3.
+- Shell actions include power actions, settings, the notification popup, and Central Command.
 - Run command: `>` runs the rest of the line hidden with `S.Shell.command`. `>>` runs it in Windows Terminal, so its output stays visible.
 - An action matches when a word in its name starts with the query. If its name starts with a query of 2 or more letters, it is listed above the apps; other matches come after them. Power actions ask for a second Enter, like the power menu.
 - `>>` opens `wt cmd /k <command>`. The entry logic is in `modules/Aeos/Overlays/launcher.js`, tested by `tools/test.py`.

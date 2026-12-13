@@ -11,6 +11,7 @@ pub fn before_change(change: Change) -> Result<()> {
         | Change::SnapBar
         | Change::SnapAssist
         | Change::Animations
+        | Change::Wallpaper
         | Change::Shortcuts => false,
     };
     if !machine_wide || RESTORED.get().is_some() {

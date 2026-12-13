@@ -34,6 +34,11 @@ Row {
             height: Tokens.pillHeight
             radius: Tokens.radius
             color: modelData.focused ? Colors.selection : hover.hovered ? Colors.hover : "transparent"
+            Behavior on color {
+                ColorAnimation {
+                    duration: Tokens.motionDuration
+                }
+            }
 
             Text {
                 id: label
@@ -47,6 +52,7 @@ Row {
 
             HoverHandler {
                 id: hover
+                cursorShape: Qt.PointingHandCursor
             }
 
             TapHandler {

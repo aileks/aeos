@@ -7,8 +7,12 @@ import "../Settings/settings.js" as Settings
 
 BarSections {
     id: root
+    property Item bellButton
+    signal bellClicked
     readonly property var layout: Preferences.current.bar
     readonly property var registry: ({
+            tasks: tasks,
+            central: central,
             launcher: launcher,
             workspaces: desktops,
             apps: apps,
@@ -64,6 +68,22 @@ BarSections {
         }
     ]
 
+    Component {
+        id: tasks
+        Segment {
+            glyph: "\ue73e"
+            hint: "Tasks"
+            onClicked: Surfaces.toggle("tasks")
+        }
+    }
+    Component {
+        id: central
+        Segment {
+            glyph: "\ue80f"
+            hint: "Central Command"
+            onClicked: Surfaces.toggle("central")
+        }
+    }
     Component {
         id: launcher
         Segment {
@@ -138,9 +158,11 @@ BarSections {
     Component {
         id: bell
         Segment {
+            id: button
+            Component.onCompleted: root.bellButton = button
             glyph: S.Notifications.unread ? "\ued0c" : "\ue91c"
             hint: S.Notifications.available ? "Notifications" : "Notification access unavailable"
-            onClicked: Surfaces.toggle("notifications")
+            onClicked: root.bellClicked()
         }
     }
     Component {

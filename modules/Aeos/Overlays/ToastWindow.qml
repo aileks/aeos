@@ -2,15 +2,39 @@ import QtQuick
 import waku
 import waku.services as S
 import Aeos.Settings
+import Aeos.Services
 import Aeos.Theme
 import Aeos.Ui
 
 PanelWindow {
     id: root
     property int durationMs: 0
+    property int alertDuration: 5000
     property var previous: null
     property var queue: []
-    readonly property var current: queue[0] ?? null
+    property var alert: null
+    readonly property var current: alert ?? queue[0] ?? null
+    Connections {
+        target: FocusTimer
+        function onFinished(period: string): void {
+            root.alert = {
+                app: "Aeos timer",
+                title: period + " complete",
+                body: FocusTimer.label + " is ready"
+            };
+            chime.running = true;
+        }
+    }
+    S.Process {
+        id: chime
+        command: ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "[System.Media.SystemSounds]::Asterisk.Play(); [Threading.Thread]::Sleep(1500)"]
+    }
+    function dismiss(): void {
+        if (alert)
+            alert = null;
+        else
+            queue = queue.slice(1);
+    }
 
     screen: ScreenList.primary
     layer: WlrLayer.Overlay
@@ -31,6 +55,8 @@ PanelWindow {
         stdout: S.SplitParser {
             onRead: line => {
                 const state = JSON.parse(line);
+                if (state.durationMs > 0)
+                    root.alertDuration = state.durationMs;
                 if (state.bannersDisabled)
                     root.durationMs = state.durationMs;
             }
@@ -50,15 +76,22 @@ PanelWindow {
             root.previous = S.Notifications.available ? ids : null;
         }
     }
-    onCurrentChanged: if (current)
-        timeout.restart()
+    onCurrentChanged: if (current) {
+        reveal.play();
+        timeout.restart();
+    }
     Timer {
         id: timeout
-        interval: root.durationMs
-        onTriggered: root.queue = root.queue.slice(1)
+        interval: root.alert ? root.alertDuration : root.durationMs
+        onTriggered: root.dismiss()
     }
     Column {
         id: summary
+        opacity: reveal.progress
+        transform: Reveal {
+            id: reveal
+            shown: root.visible
+        }
         anchors.centerIn: parent
         width: parent.width - 2 * Tokens.padding
         spacing: Tokens.pillSpacing
@@ -79,6 +112,11 @@ PanelWindow {
         }
         TapHandler {
             onTapped: {
+                if (root.alert) {
+                    root.dismiss();
+                    Surfaces.toggle("timer");
+                    return;
+                }
                 const id = root.current.id;
                 root.queue = root.queue.slice(1);
                 S.Notifications.activate(id);

@@ -10,6 +10,14 @@ Row {
     property bool expanded: false
     visible: S.Systray.available && icons.count > 0
     spacing: Tokens.pillSpacing
+    add: Transition {
+        NumberAnimation {
+            property: "opacity"
+            from: 0
+            to: 1
+            duration: Tokens.motionDuration
+        }
+    }
     Repeater {
         id: icons
         model: S.Systray.icons
@@ -21,6 +29,11 @@ Row {
             visible: root.expanded && !model.hidden
             radius: Tokens.radius
             color: hover.hovered ? Colors.hover : "transparent"
+            Behavior on color {
+                ColorAnimation {
+                    duration: Tokens.motionDuration
+                }
+            }
             Image {
                 anchors.centerIn: parent
                 width: Tokens.iconSize

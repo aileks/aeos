@@ -2,6 +2,11 @@
 
 var actions = [
     {
+        name: "Central Command",
+        glyph: "\ue80f",
+        surface: "central"
+    },
+    {
         name: "Aeos settings",
         glyph: "",
         surface: "settings"
@@ -55,7 +60,7 @@ function entries(apps, query) {
     const needle = query.trim().toLowerCase();
     if (!needle)
         return apps;
-    const matches = actions.filter(action => action.name.toLowerCase().split(" ").some(word => word.startsWith(needle)));
+    const matches = actions.filter(action => (" " + action.name.toLowerCase()).includes(" " + needle));
     const first = needle.length >= 2 ? matches.filter(action => action.name.toLowerCase().startsWith(needle)) : [];
     return first.concat(apps, matches.filter(action => !first.includes(action)));
 }

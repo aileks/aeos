@@ -7,12 +7,13 @@ import Aeos.Theme
 import Aeos.Settings
 import Aeos.Ui
 import "../Settings/settings.js" as Settings
+import "../Settings/formats.js" as Formats
 import "../Theme/themes.js" as Themes
 
 FloatingWindow {
     id: root
     name: "settings"
-    title: "Aeos settings"
+    title: "Central Command"
     visible: false
     implicitWidth: Tokens.overlayWidth + Tokens.popupWidth / 2
     implicitHeight: Tokens.overlayHeight + Tokens.popupWidth / 2
@@ -22,32 +23,10 @@ FloatingWindow {
     property string page: "bar"
     readonly property var current: Preferences.current
 
-    function change(section: string, changes: var): void {
-        Preferences.save(Settings.withSection(Preferences.overrides, section, changes));
-    }
-
     component Heading: Caption {
         color: Colors.textMuted
         font.pixelSize: Tokens.smallFontPixelSize
         topPadding: Tokens.spacing
-    }
-    component Field: TextField {
-        height: Tokens.pillHeight
-        topPadding: 0
-        bottomPadding: 0
-        leftPadding: Tokens.padding
-        rightPadding: Tokens.padding
-        verticalAlignment: TextInput.AlignVCenter
-        font.family: Tokens.fontFamily
-        font.pixelSize: Tokens.fontPixelSize
-        color: Colors.text
-        placeholderTextColor: Colors.textMuted
-        selectionColor: Colors.accent
-        selectedTextColor: Colors.textOnAccent
-        background: Rectangle {
-            color: Colors.selection
-            radius: Tokens.radius / 2
-        }
     }
     component Choice: Segment {
         required property var value
@@ -57,95 +36,266 @@ FloatingWindow {
         onClicked: chosenClicked(value)
     }
 
-    Row {
-        anchors.fill: parent
-        anchors.margins: Tokens.spacing
-        spacing: Tokens.spacing
+    property string section: "home"
+    onSectionChanged: pageReveal.play()
+    onPageChanged: if (section === "settings")
+        settingsReveal.play()
+    function openPage(destination: string): void {
+        section = destination;
+        show();
+    }
 
-        Column {
-            id: sidebar
+    Item {
+        id: frame
+        anchors.centerIn: parent
+        width: Math.min(root.implicitWidth, parent.width - 2 * Tokens.spacing)
+        height: Math.min(parent.height - 2 * Tokens.spacing, Tokens.overlayHeight + Tokens.popupWidth)
+        Row {
+            id: tabs
+            anchors.horizontalCenter: parent.horizontalCenter
             spacing: Tokens.pillSpacing
             Repeater {
-                model: [
-                    {
-                        page: "bar",
-                        label: "Bar",
-                        glyph: ""
-                    },
-                    {
-                        page: "look",
-                        label: "Look",
-                        glyph: ""
-                    },
-                    {
-                        page: "keys",
-                        label: "Keys",
-                        glyph: ""
-                    },
-                    {
-                        page: "windows",
-                        label: "Windows",
-                        glyph: ""
-                    }
-                ]
+                model: ["Home", "Tasks", "Timer", "Calendar", "Settings"]
                 delegate: Segment {
-                    required property var modelData
-                    width: Tokens.popupWidth / 3
+                    required property string modelData
+                    width: (frame.width - 4 * tabs.spacing) / 5
                     height: Tokens.rowHeight
-                    alignment: Qt.AlignLeft
-                    glyph: modelData.glyph
-                    text: modelData.label
-                    selected: root.page === modelData.page
-                    onClicked: root.page = modelData.page
+                    text: modelData
+                    selected: root.section === modelData.toLowerCase()
+                    onClicked: root.section = modelData.toLowerCase()
                 }
-            }
-            Item {
-                width: 1
-                height: Tokens.spacing
-            }
-            Segment {
-                width: Tokens.popupWidth / 3
-                height: Tokens.rowHeight
-                alignment: Qt.AlignLeft
-                text: "Reset all"
-                hint: "Delete your settings and use the defaults"
-                onClicked: Preferences.reset()
             }
         }
 
-        Flickable {
-            width: parent.width - sidebar.width - parent.spacing
-            height: parent.height
-            contentHeight: content.height
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {}
-
-            Column {
-                id: content
-                width: parent.width - Tokens.spacing
-                spacing: Tokens.pillSpacing
-                Caption {
-                    width: parent.width
-                    visible: Preferences.error !== ""
-                    text: "settings.json has an error, so changes can't be saved: " + Preferences.error
-                    color: Colors.error
-                    wrapMode: Text.Wrap
+        Item {
+            opacity: pageReveal.progress
+            transform: Reveal {
+                id: pageReveal
+                shown: root.visible
+            }
+            anchors.top: tabs.bottom
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.topMargin: Tokens.spacing
+            CalendarPage {
+                anchors.fill: parent
+                visible: root.section === "calendar"
+                onOpenTasks: root.section = "tasks"
+            }
+            TimerPage {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                visible: root.section === "timer"
+                onOpenTasks: root.section = "tasks"
+            }
+            TaskPage {
+                onOpenTimer: root.section = "timer"
+                anchors.fill: parent
+                visible: root.section === "tasks"
+            }
+            Loader {
+                id: home
+                anchors.fill: parent
+                active: root.section === "home" && root.current !== null && root.visible
+                sourceComponent: DashboardView {
+                    onNavigate: destination => {
+                        if (destination === "tasks" || destination === "calendar" || destination === "timer") {
+                            root.section = destination;
+                            return;
+                        }
+                        root.page = destination;
+                        root.section = "settings";
+                    }
                 }
-                Loader {
-                    width: parent.width
-                    active: root.current !== null
-                    sourceComponent: ({
-                            bar: barPage,
-                            look: lookPage,
-                            keys: keysPage,
-                            windows: windowsPage
-                        })[root.page]
+            }
+            Row {
+                visible: root.section === "settings"
+                anchors.fill: parent
+                spacing: Tokens.spacing
+
+                Column {
+                    id: sidebar
+                    spacing: Tokens.pillSpacing
+                    Repeater {
+                        model: [
+                            {
+                                page: "bar",
+                                label: "Bar",
+                                glyph: "\ue8a1"
+                            },
+                            {
+                                page: "look",
+                                label: "Look",
+                                glyph: "\ue790"
+                            },
+                            {
+                                page: "dashboard",
+                                label: "Dashboard",
+                                glyph: "\ue80f"
+                            },
+                            {
+                                page: "timer",
+                                label: "Timer",
+                                glyph: "\ue916"
+                            },
+                            {
+                                page: "weather",
+                                label: "Weather",
+                                glyph: "\ue753"
+                            },
+                            {
+                                page: "wallpaper",
+                                label: "Wallpaper",
+                                glyph: "\ue91b"
+                            },
+                            {
+                                page: "keys",
+                                label: "Keys",
+                                glyph: "\ue765"
+                            },
+                            {
+                                page: "windows",
+                                label: "Windows",
+                                glyph: "\ue7f8"
+                            }
+                        ]
+                        delegate: Segment {
+                            required property var modelData
+                            width: Tokens.popupWidth / 3
+                            height: Tokens.rowHeight - Tokens.pillSpacing
+                            alignment: Qt.AlignLeft
+                            glyph: modelData.glyph
+                            text: modelData.label
+                            selected: root.page === modelData.page
+                            onClicked: root.page = modelData.page
+                        }
+                    }
+                    Item {
+                        width: 1
+                        height: Tokens.spacing
+                    }
+                    Segment {
+                        width: Tokens.popupWidth / 3
+                        height: Tokens.rowHeight
+                        alignment: Qt.AlignLeft
+                        text: "Reset all"
+                        hint: "Delete your settings and use the defaults"
+                        onClicked: Preferences.reset()
+                    }
+                }
+
+                Flickable {
+                    id: settingsScroll
+                    opacity: settingsReveal.progress
+                    transform: Reveal {
+                        id: settingsReveal
+                        shown: root.visible && root.section === "settings"
+                    }
+                    width: parent.width - sidebar.width - parent.spacing
+                    height: parent.height
+                    contentHeight: content.height
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar {}
+
+                    Column {
+                        id: content
+                        width: parent.width - Tokens.spacing
+                        spacing: Tokens.pillSpacing
+                        Caption {
+                            width: parent.width
+                            visible: Preferences.error !== ""
+                            text: "settings.json has an error, so changes can't be saved: " + Preferences.error
+                            color: Colors.error
+                            wrapMode: Text.Wrap
+                        }
+                        Loader {
+                            width: parent.width
+                            active: root.current !== null && root.section === "settings"
+                            onLoaded: settingsScroll.contentY = 0
+                            sourceComponent: ({
+                                    wallpaper: wallpaperPage,
+                                    weather: weatherPage,
+                                    timer: timerPage,
+                                    dashboard: dashboardPage,
+                                    bar: barPage,
+                                    look: lookPage,
+                                    keys: keysPage,
+                                    windows: windowsPage
+                                })[root.page]
+                        }
+                    }
                 }
             }
         }
     }
-
+    Component {
+        id: wallpaperPage
+        WallpaperPage {}
+    }
+    Component {
+        id: weatherPage
+        WeatherSettings {}
+    }
+    Component {
+        id: timerPage
+        Column {
+            spacing: Tokens.spacing
+            Caption {
+                text: "Changes apply to the next period."
+                color: Colors.textMuted
+            }
+            Repeater {
+                model: [
+                    {
+                        key: "focus",
+                        label: "Focus (minutes)"
+                    },
+                    {
+                        key: "shortBreak",
+                        label: "Short break (minutes)"
+                    },
+                    {
+                        key: "longBreak",
+                        label: "Long break (minutes)"
+                    },
+                    {
+                        key: "sessions",
+                        label: "Sessions before long break"
+                    }
+                ]
+                delegate: Row {
+                    id: duration
+                    required property var modelData
+                    Caption {
+                        width: Tokens.popupWidth * 2 / 3
+                        height: Tokens.pillHeight
+                        text: duration.modelData.label
+                    }
+                    EntryField {
+                        width: Tokens.popupWidth / 3
+                        text: String(root.current.timer[duration.modelData.key])
+                        validator: IntValidator {
+                            bottom: 1
+                            top: 1440
+                        }
+                        onEditingFinished: {
+                            const next = {};
+                            next[duration.modelData.key] = Number(text);
+                            if (acceptableInput && Number(text) !== root.current.timer[duration.modelData.key])
+                                Preferences.change("timer", next);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Component {
+        id: dashboardPage
+        DashboardSettings {}
+    }
     Component {
         id: barPage
         Column {
@@ -179,7 +329,7 @@ FloatingWindow {
                         width: Tokens.popupWidth / 6
                         text: widgetRow.shown ? "On" : "Off"
                         selected: widgetRow.shown
-                        onClicked: root.change("bar", Settings.setWidgetEnabled(bar.layout, widgetRow.modelData, !widgetRow.shown))
+                        onClicked: Preferences.change("bar", Settings.setWidgetEnabled(bar.layout, widgetRow.modelData, !widgetRow.shown))
                     }
                     Repeater {
                         model: Settings.sections
@@ -189,7 +339,7 @@ FloatingWindow {
                             text: modelData.charAt(0).toUpperCase() + modelData.slice(1)
                             value: modelData
                             chosen: widgetRow.section
-                            onChosenClicked: section => root.change("bar", Settings.placeWidget(bar.layout, widgetRow.modelData, section))
+                            onChosenClicked: section => Preferences.change("bar", Settings.placeWidget(bar.layout, widgetRow.modelData, section))
                         }
                     }
                     Segment {
@@ -197,14 +347,14 @@ FloatingWindow {
                         glyph: ""
                         hint: "Move up"
                         enabled: Settings.shiftWidget(bar.layout, widgetRow.modelData, -1) !== null
-                        onClicked: root.change("bar", Settings.shiftWidget(bar.layout, widgetRow.modelData, -1))
+                        onClicked: Preferences.change("bar", Settings.shiftWidget(bar.layout, widgetRow.modelData, -1))
                     }
                     Segment {
                         anchors.verticalCenter: parent.verticalCenter
                         glyph: ""
                         hint: "Move down"
                         enabled: Settings.shiftWidget(bar.layout, widgetRow.modelData, 1) !== null
-                        onClicked: root.change("bar", Settings.shiftWidget(bar.layout, widgetRow.modelData, 1))
+                        onClicked: Preferences.change("bar", Settings.shiftWidget(bar.layout, widgetRow.modelData, 1))
                     }
                 }
             }
@@ -220,7 +370,7 @@ FloatingWindow {
                         required property string modelData
                         text: modelData === "all" ? "All" : modelData === "primary" ? "Primary" : modelData
                         selected: bar.layout.screens.includes(modelData)
-                        onClicked: root.change("bar", {
+                        onClicked: Preferences.change("bar", {
                             screens: Settings.toggleScreen(bar.layout.screens, modelData)
                         })
                     }
@@ -238,6 +388,7 @@ FloatingWindow {
             readonly property var custom: settings.customThemes
             readonly property bool isCustom: Object.prototype.hasOwnProperty.call(custom, settings.theme)
             readonly property string base: isCustom ? custom[settings.theme].base : settings.theme
+            readonly property real formatWidth: (width - 2 * Tokens.pillSpacing) / 3
             // Edited colors of a built-in theme, kept until saved as a custom theme.
             property var draft: ({})
             onBaseChanged: draft = {}
@@ -256,11 +407,82 @@ FloatingWindow {
                     base: base,
                     colors: colors
                 };
-                root.change("look", {
+                Preferences.change("look", {
                     customThemes: themes
                 });
             }
 
+            Row {
+                spacing: Tokens.spacing
+                Heading {
+                    text: "Date format"
+                }
+                Choice {
+                    anchors.bottom: parent.bottom
+                    value: "auto"
+                    text: "System  " + Formats.date(new Date(2026, 11, 31), Qt.locale(), value, Locale.ShortFormat)
+                    chosen: look.settings.dateFormat
+                    onChosenClicked: format => Preferences.change("look", {
+                            dateFormat: format
+                        })
+                }
+            }
+            Flow {
+                width: parent.width
+                spacing: Tokens.pillSpacing
+                Repeater {
+                    model: Settings.dateFormats.filter(format => format !== "auto")
+                    delegate: Choice {
+                        required property string modelData
+                        width: look.formatWidth
+                        value: modelData
+                        text: Formats.date(new Date(2026, 11, 31), Qt.locale(), modelData, Locale.ShortFormat)
+                        chosen: look.settings.dateFormat
+                        onChosenClicked: format => Preferences.change("look", {
+                                dateFormat: format
+                            })
+                    }
+                }
+            }
+            Heading {
+                text: "Time format"
+            }
+            Flow {
+                width: parent.width
+                spacing: Tokens.pillSpacing
+                Repeater {
+                    model: Settings.timeFormats
+                    delegate: Choice {
+                        required property string modelData
+                        width: look.formatWidth
+                        value: modelData
+                        text: (modelData === "auto" ? "System" : modelData === "HH:mm" ? "24-hour" : "12-hour") + "  " + Formats.wallTime("14:30", Qt.locale(), Formats.timePattern(Qt.locale(), modelData))
+                        chosen: look.settings.timeFormat
+                        onChosenClicked: format => Preferences.change("look", {
+                                timeFormat: format
+                            })
+                    }
+                }
+            }
+            Heading {
+                text: "Motion"
+            }
+            Row {
+                spacing: Tokens.pillSpacing
+                Repeater {
+                    model: [true, false]
+                    delegate: Choice {
+                        required property bool modelData
+                        width: (look.width - Tokens.pillSpacing) / 2
+                        text: modelData ? "On" : "Off"
+                        value: modelData
+                        chosen: look.settings.motion
+                        onChosenClicked: motion => Preferences.change("look", {
+                                motion: motion
+                            })
+                    }
+                }
+            }
             Heading {
                 text: "Theme"
             }
@@ -274,7 +496,7 @@ FloatingWindow {
                         text: Object.prototype.hasOwnProperty.call(Themes.themes, modelData) ? Themes.themes[modelData].name : modelData
                         value: modelData
                         chosen: look.settings.theme
-                        onChosenClicked: id => root.change("look", {
+                        onChosenClicked: id => Preferences.change("look", {
                                 theme: id
                             })
                     }
@@ -286,7 +508,7 @@ FloatingWindow {
                 wrapMode: Text.Wrap
             }
             Grid {
-                columns: 2
+                columns: look.width >= 2 * (Tokens.popupWidth * 2 / 3 + Tokens.pillHeight + Tokens.spacing * 2) ? 2 : 1
                 columnSpacing: Tokens.spacing
                 rowSpacing: Tokens.pillSpacing
                 Repeater {
@@ -308,7 +530,7 @@ FloatingWindow {
                             color: colorRow.value
                             border.color: Colors.border
                         }
-                        Field {
+                        EntryField {
                             width: Tokens.popupWidth / 3
                             text: colorRow.value
                             validator: RegularExpressionValidator {
@@ -323,7 +545,7 @@ FloatingWindow {
             Row {
                 spacing: Tokens.pillSpacing
                 visible: !look.isCustom
-                Field {
+                EntryField {
                     id: themeName
                     width: Tokens.popupWidth / 2
                     placeholderText: "Custom theme name"
@@ -338,7 +560,7 @@ FloatingWindow {
                             base: look.base,
                             colors: look.draft
                         };
-                        root.change("look", {
+                        Preferences.change("look", {
                             customThemes: themes,
                             theme: name
                         });
@@ -363,7 +585,7 @@ FloatingWindow {
                             base: look.base,
                             colors: {}
                         };
-                        root.change("look", {
+                        Preferences.change("look", {
                             customThemes: themes
                         });
                     }
@@ -373,7 +595,10 @@ FloatingWindow {
                     onClicked: {
                         const themes = Object.assign({}, look.custom);
                         delete themes[look.settings.theme];
-                        root.change("look", {
+                        const wallpapers = Object.assign({}, look.settings.wallpapers);
+                        delete wallpapers[look.settings.theme];
+                        Preferences.change("look", {
+                            wallpapers: wallpapers,
                             customThemes: themes,
                             theme: look.base
                         });
@@ -383,7 +608,7 @@ FloatingWindow {
             Heading {
                 text: "Font: " + look.settings.font
             }
-            Field {
+            EntryField {
                 id: fontFilter
                 width: Tokens.popupWidth
                 placeholderText: "Filter installed fonts"
@@ -401,27 +626,9 @@ FloatingWindow {
                     alignment: Qt.AlignLeft
                     text: modelData
                     selected: modelData === look.settings.font
-                    onClicked: root.change("look", {
+                    onClicked: Preferences.change("look", {
                         font: modelData
                     })
-                }
-            }
-            Heading {
-                text: "Motion"
-            }
-            Row {
-                spacing: Tokens.pillSpacing
-                Repeater {
-                    model: [true, false]
-                    delegate: Choice {
-                        required property bool modelData
-                        text: modelData ? "On" : "Off"
-                        value: modelData
-                        chosen: look.settings.motion
-                        onChosenClicked: motion => root.change("look", {
-                                motion: motion
-                            })
-                    }
                 }
             }
         }
@@ -459,7 +666,7 @@ FloatingWindow {
                         text: modelData.label
                         value: modelData.value
                         chosen: root.current.keys.modifier
-                        onChosenClicked: modifier => root.change("keys", {
+                        onChosenClicked: modifier => Preferences.change("keys", {
                                 modifier: modifier
                             })
                     }
@@ -602,7 +809,7 @@ FloatingWindow {
                 }
             }
             Segment {
-                text: "Enable all"
+                text: "Revert all"
                 hint: "Restore every Windows setting Aeos changed"
                 enabled: Preferences.installed && !agent.running
                 onClicked: windows.run(["revert-all"])

@@ -12,11 +12,12 @@ pub enum Change {
     SnapBar,
     SnapAssist,
     Animations,
+    Wallpaper,
     /// Retired with the keyboard hook. It stays so older journals still parse and revert.
     Shortcuts,
 }
 
-/// Retired changes are left out, so they can only be reverted.
+/// Installer switches. A wallpaper needs an explicit choice from the shell.
 pub const CATALOG: [Change; 4] = [
     Change::SnapFlyout,
     Change::SnapBar,
@@ -29,6 +30,7 @@ pub const CATALOG: [Change; 4] = [
 pub enum Value {
     Number(u32),
     Text(String),
+    Wallpaper { desktop: [u8; 16], path: String },
     Absent,
 }
 
@@ -37,6 +39,9 @@ pub enum Value {
 pub struct Entry {
     pub original: Value,
     pub applied: Value,
+    /// Keep the prior wallpaper recoverable until waku finishes applying the replacement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous: Option<Value>,
 }
 
 pub type Journal = BTreeMap<Change, Entry>;
@@ -48,6 +53,8 @@ pub enum Request {
     Notifications,
     Keys,
     ReloadKeys,
+    PrepareWallpaper(String),
+    ConfirmWallpaper,
     Apply(Change),
     Revert(Change),
     RevertAll,
@@ -62,7 +69,7 @@ pub enum Step {
     Done,
 }
 
-/// Every change in the catalog turns a Windows setting off, which is the value 0.
+/// Installer switches turn a Windows setting off. Wallpaper is chosen separately.
 pub fn apply(current: Value, recorded: Option<&Entry>) -> Step {
     if let Some(entry) = recorded {
         if current == entry.applied {
@@ -79,6 +86,19 @@ pub fn apply(current: Value, recorded: Option<&Entry>) -> Step {
     Step::Apply(Entry {
         original: current,
         applied,
+        previous: None,
+    })
+}
+
+pub fn prepare_wallpaper(current: Value, target: Value, recorded: Option<&Entry>) -> Step {
+    if revert(current.clone(), recorded) == Step::Conflict {
+        return Step::Conflict;
+    }
+    let original = recorded.map_or_else(|| current.clone(), |entry| entry.original.clone());
+    Step::Apply(Entry {
+        original,
+        applied: target,
+        previous: Some(current),
     })
 }
 
@@ -86,7 +106,9 @@ pub fn revert(current: Value, recorded: Option<&Entry>) -> Step {
     match recorded {
         None => Step::Done,
         Some(entry) if current == entry.original => Step::Forget,
-        Some(entry) if current == entry.applied => Step::Restore(entry.original.clone()),
+        Some(entry) if current == entry.applied || entry.previous.as_ref() == Some(&current) => {
+            Step::Restore(entry.original.clone())
+        }
         Some(_) => Step::Conflict,
     }
 }
@@ -115,6 +137,7 @@ mod tests {
         let entry = Entry {
             original: Value::Text("X".into()),
             applied: Value::Text("XDQ".into()),
+            previous: None,
         };
         let journal: Journal =
             serde_json::from_str(r#"{"shortcuts":{"original":"X","applied":"XDQ"}}"#).unwrap();
@@ -124,6 +147,30 @@ mod tests {
             revert(entry.applied.clone(), Some(&entry)),
             Step::Restore(entry.original.clone())
         );
+    }
+
+    #[test]
+    fn wallpaper_recovery_survives_a_second_or_interrupted_change() {
+        let image = |path: &str, desktop: u8| Value::Wallpaper {
+            desktop: [desktop; 16],
+            path: path.into(),
+        };
+        let original = image("first.jpg", 1);
+        let second = image("second.jpg", 1);
+        let third = image("third.jpg", 1);
+        let other = image("outside.jpg", 1);
+        let Step::Apply(first) = prepare_wallpaper(original.clone(), second.clone(), None) else {
+            panic!()
+        };
+        let Step::Apply(next) = prepare_wallpaper(second.clone(), third.clone(), Some(&first))
+        else {
+            panic!()
+        };
+        assert_eq!(revert(image("third.jpg", 2), Some(&next)), Step::Conflict);
+        assert_eq!(revert(second, Some(&next)), Step::Restore(original.clone()));
+        assert_eq!(revert(third.clone(), Some(&next)), Step::Restore(original));
+        assert_eq!(revert(other.clone(), Some(&next)), Step::Conflict);
+        assert_eq!(prepare_wallpaper(other, third, Some(&next)), Step::Conflict);
     }
 
     #[test]

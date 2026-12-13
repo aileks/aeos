@@ -1,0 +1,92 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls.Basic
+import Aeos.Services
+import Aeos.Settings
+import Aeos.Theme
+import Aeos.Ui
+import "../Services/agenda.js" as Logic
+
+Flickable {
+    id: root
+    signal openTasks
+    clip: true
+    contentHeight: body.height
+    boundsBehavior: Flickable.StopAtBounds
+    ScrollBar.vertical: ScrollBar {}
+    onVisibleChanged: if (visible)
+        month.showDay(Agenda.selectedDay)
+    Connections {
+        target: Agenda
+        function onSelectedDayChanged(): void {
+            month.showDay(Agenda.selectedDay);
+        }
+    }
+    Row {
+        id: body
+        width: root.width - Tokens.spacing
+        spacing: Tokens.spacing
+        MonthGrid {
+            id: month
+            now: new Date()
+            selectedDay: Agenda.selectedDay
+            onPicked: day => Agenda.selectedDay = day
+        }
+        Column {
+            id: dayView
+            width: body.width - month.width - body.spacing
+            spacing: Tokens.padding
+            Caption {
+                text: Preferences.displayDay(Agenda.selectedDay)
+                color: Colors.accent
+                font.bold: true
+            }
+            Caption {
+                width: parent.width
+                wrapMode: Text.Wrap
+                text: Agenda.notes.problem
+                visible: !!text
+                color: Colors.error
+            }
+            TextArea {
+                id: editor
+                width: dayView.width
+                implicitHeight: Math.max(Tokens.rowHeight * 4, contentHeight + 2 * Tokens.padding)
+                padding: Tokens.padding
+                color: Colors.text
+                placeholderText: "Day note"
+                placeholderTextColor: Colors.textMuted
+                font.family: Tokens.fontFamily
+                font.pixelSize: Tokens.fontPixelSize
+                wrapMode: TextEdit.Wrap
+                textFormat: TextEdit.PlainText
+                background: Rectangle {
+                    color: Colors.selection
+                    radius: Tokens.radius
+                }
+                enabled: Agenda.notes.ready
+                text: Agenda.notes.contents[Agenda.selectedDay] ?? ""
+                onTextChanged: if (activeFocus && text !== (Agenda.notes.contents[Agenda.selectedDay] ?? ""))
+                    Agenda.saveNote(Agenda.selectedDay, text)
+            }
+            Caption {
+                text: "Due tasks"
+                color: Colors.accent
+            }
+            Repeater {
+                model: Logic.visibleTasks(Agenda.tasks.contents, "All").filter(task => task.date === Agenda.selectedDay)
+                delegate: Segment {
+                    required property var modelData
+                    width: dayView.width
+                    alignment: Qt.AlignLeft
+                    text: [modelData.done ? "Done" : "", Preferences.displayWallTime(modelData.time), modelData.title].filter(Boolean).join("  ")
+                    onClicked: root.openTasks()
+                }
+            }
+            Segment {
+                text: "Tasks"
+                onClicked: root.openTasks()
+            }
+        }
+    }
+}

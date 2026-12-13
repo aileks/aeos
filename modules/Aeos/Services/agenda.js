@@ -1,0 +1,33 @@
+.pragma library
+
+function dateKey(date) {
+    return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+}
+function validDate(key) {
+    return /^\d{4}-\d{2}-\d{2}$/.test(key) && dateKey(new Date(key + "T12:00:00")) === key;
+}
+function validTask(task) {
+    if (!task || typeof task.id !== "string" || !task.id || typeof task.title !== "string" || !task.title.trim())
+        return false;
+    if (typeof task.done !== "boolean" || !["", "Low", "Normal", "High"].includes(task.priority))
+        return false;
+    if (typeof task.date !== "string" || typeof task.time !== "string")
+        return false;
+    if (!task.date)
+        return !task.time;
+    return validDate(task.date) && (!task.time || /^([01]\d|2[0-3]):[0-5]\d$/.test(task.time));
+}
+function validTasks(tasks) {
+    return Array.isArray(tasks) && tasks.every(validTask) && new Set(tasks.map(task => task.id)).size === tasks.length;
+}
+function visibleTasks(tasks, filter) {
+    const rank = ["High", "Normal", "", "Low"];
+    return tasks.filter(task => filter === "All" || (filter === "Done") === task.done).sort((a, b) => {
+        const left = (a.date || "~") + (a.time || "24:00");
+        const right = (b.date || "~") + (b.time || "24:00");
+        return Number(a.done) - Number(b.done) || (left < right ? -1 : left > right ? 1 : rank.indexOf(a.priority) - rank.indexOf(b.priority));
+    });
+}
+function validNotes(notes) {
+    return notes !== null && typeof notes === "object" && !Array.isArray(notes) && Object.keys(notes).every(key => validDate(key) && typeof notes[key] === "string");
+}
