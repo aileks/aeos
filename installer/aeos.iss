@@ -20,12 +20,55 @@ CloseApplications=no
 ; Optional groups start unchecked on every run, so an upgrade never turns a group back on.
 UsePreviousTasks=no
 
-; Each task name maps to an agent group in SelectedGroups. setup.ps1 and user.ps1 list the same groups.
+; A checkbox per optional group, over one checkbox per change. ChangeName maps each child task to
+; the agent's change name. user.ps1 checks the same names. Edge changes appear only with Edge installed.
 [Tasks]
-Name: "remaps"; Description: "Keyboard remaps: Caps Lock becomes Escape (Ctrl is a choice in Settings), and the Copilot key opens the launcher"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
-Name: "pointer"; Description: "Mouse and pointer: focus follows the mouse, no mouse acceleration, no Sticky Keys or Filter Keys prompts"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
-Name: "windowbehavior"; Description: "Window behavior: drag with the modifier key to move or resize windows, no Aero Shake, no arranging at screen edges, Alt+Tab without Edge tabs"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
-Name: "panels"; Description: "Aeos panels: Alt+Tab, and with Win as the modifier Win+A, Win+N, Win+X, and Win+Tab, open Aeos's own panels, and Windows 11 shows the full right-click menu"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
+Name: "remaps"; Description: "Keyboard remaps"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
+Name: "remaps\capsescape"; Description: "Caps Lock becomes Escape (Ctrl is a choice in Settings)"; Flags: unchecked
+Name: "remaps\copilotkey"; Description: "The Copilot key opens the launcher"; Flags: unchecked
+Name: "pointer"; Description: "Mouse and pointer"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
+Name: "pointer\focusfollowsmouse"; Description: "Focus follows the mouse"; Flags: unchecked
+Name: "pointer\mouseacceleration"; Description: "No mouse acceleration"; Flags: unchecked
+Name: "pointer\stickykeysprompt"; Description: "No Sticky Keys prompt"; Flags: unchecked
+Name: "pointer\filterkeysprompt"; Description: "No Filter Keys prompt"; Flags: unchecked
+Name: "windowbehavior"; Description: "Window behavior"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
+Name: "windowbehavior\superdrag"; Description: "Drag with the modifier key to move or resize windows"; Flags: unchecked
+Name: "windowbehavior\aeroshake"; Description: "No Aero Shake"; Flags: unchecked
+Name: "windowbehavior\edgearrange"; Description: "No arranging at screen edges"; Flags: unchecked
+Name: "windowbehavior\alttabtabs"; Description: "Alt+Tab without Edge tabs"; Flags: unchecked
+Name: "panels"; Description: "Aeos panels"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
+Name: "panels\switcherkey"; Description: "Alt+Tab opens the Aeos window switcher"; Flags: unchecked
+Name: "panels\quicksettingskey"; Description: "Win+A opens quick settings (with Win as the modifier)"; Flags: unchecked
+Name: "panels\notificationskey"; Description: "Win+N opens notifications (with Win as the modifier)"; Flags: unchecked
+Name: "panels\poweruserkey"; Description: "Win+X opens the power-user menu (with Win as the modifier)"; Flags: unchecked
+Name: "panels\overviewkey"; Description: "Win+Tab opens the workspace overview (with Win as the modifier)"; Flags: unchecked
+Name: "panels\classicmenu"; Description: "Full right-click menu"; Flags: unchecked
+Name: "ai"; Description: "AI"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
+Name: "ai\copilotapp"; Description: "Remove the Copilot app"; Flags: unchecked
+Name: "ai\recall"; Description: "Turn off and remove Recall, if this PC has it (all accounts, after a restart)"; Flags: unchecked
+Name: "ai\clicktodo"; Description: "No Click to Do"; Flags: unchecked
+Name: "ai\paintai"; Description: "No AI in Paint (all accounts)"; Flags: unchecked
+Name: "ai\notepadai"; Description: "No AI in Notepad (all accounts)"; Flags: unchecked
+Name: "ai\edgecopilot"; Description: "No Copilot in Edge (all accounts)"; Flags: unchecked; Check: EdgeInstalled
+Name: "ads"; Description: "Ads and suggestions"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
+Name: "ads\startrecommendations"; Description: "No Start recommendations"; Flags: unchecked
+Name: "ads\settingssuggestions"; Description: "No suggestions in Settings"; Flags: unchecked
+Name: "ads\setupreminders"; Description: "No ""finish setting up"" reminders"; Flags: unchecked
+Name: "ads\windowstips"; Description: "No Windows tips"; Flags: unchecked
+Name: "ads\lockscreentips"; Description: "No tips on the lock screen"; Flags: unchecked
+Name: "webcloud"; Description: "Web and cloud"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
+Name: "webcloud\websearch"; Description: "No web results in Search (all accounts)"; Flags: unchecked
+Name: "webcloud\widgets"; Description: "No Widgets or news feed (all accounts)"; Flags: unchecked
+Name: "webcloud\widgetsapp"; Description: "Remove Widgets"; Flags: unchecked
+Name: "webcloud\onedrivestartup"; Description: "OneDrive doesn't start at sign-in"; Flags: unchecked
+Name: "webcloud\onedriveuninstall"; Description: "Uninstall OneDrive"; Flags: unchecked
+Name: "webcloud\edgeprompts"; Description: "No Edge prompts or background running (all accounts)"; Flags: unchecked; Check: EdgeInstalled
+Name: "privacy"; Description: "Privacy"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
+Name: "privacy\diagnosticdata"; Description: "Lowest diagnostic data level (all accounts)"; Flags: unchecked
+Name: "privacy\tailoredexperiences"; Description: "No tailored experiences"; Flags: unchecked
+Name: "privacy\advertisingid"; Description: "No advertising ID"; Flags: unchecked
+Name: "privacy\feedbackprompts"; Description: "No feedback prompts"; Flags: unchecked
+Name: "privacy\activityhistory"; Description: "No activity history (all accounts)"; Flags: unchecked
 
 [InstallDelete]
 ; Files removed from the shell must not survive an upgrade.
@@ -138,19 +181,141 @@ begin
     MsgBox('Aeos setup could not finish. Check the setup log in the Aeos installation folder. Resolve the error before retrying.', mbError, MB_OK);
 end;
 
-function SelectedGroups(): String;
+const
+  TaskCount = 38;
+
+function TaskName(Index: Integer): String;
+begin
+  case Index of
+    0: Result := 'remaps\capsescape';
+    1: Result := 'remaps\copilotkey';
+    2: Result := 'pointer\focusfollowsmouse';
+    3: Result := 'pointer\mouseacceleration';
+    4: Result := 'pointer\stickykeysprompt';
+    5: Result := 'pointer\filterkeysprompt';
+    6: Result := 'windowbehavior\superdrag';
+    7: Result := 'windowbehavior\aeroshake';
+    8: Result := 'windowbehavior\edgearrange';
+    9: Result := 'windowbehavior\alttabtabs';
+    10: Result := 'panels\switcherkey';
+    11: Result := 'panels\quicksettingskey';
+    12: Result := 'panels\notificationskey';
+    13: Result := 'panels\poweruserkey';
+    14: Result := 'panels\overviewkey';
+    15: Result := 'panels\classicmenu';
+    16: Result := 'ai\copilotapp';
+    17: Result := 'ai\recall';
+    18: Result := 'ai\clicktodo';
+    19: Result := 'ai\paintai';
+    20: Result := 'ai\notepadai';
+    21: Result := 'ai\edgecopilot';
+    22: Result := 'ads\startrecommendations';
+    23: Result := 'ads\settingssuggestions';
+    24: Result := 'ads\setupreminders';
+    25: Result := 'ads\windowstips';
+    26: Result := 'ads\lockscreentips';
+    27: Result := 'webcloud\websearch';
+    28: Result := 'webcloud\widgets';
+    29: Result := 'webcloud\widgetsapp';
+    30: Result := 'webcloud\onedrivestartup';
+    31: Result := 'webcloud\onedriveuninstall';
+    32: Result := 'webcloud\edgeprompts';
+    33: Result := 'privacy\diagnosticdata';
+    34: Result := 'privacy\tailoredexperiences';
+    35: Result := 'privacy\advertisingid';
+    36: Result := 'privacy\feedbackprompts';
+    37: Result := 'privacy\activityhistory';
+  end;
+end;
+
+// The agent's name for each child task. user.ps1 runs OneDrive's uninstall itself.
+function ChangeName(Index: Integer): String;
+begin
+  case Index of
+    0: Result := 'caps-escape';
+    1: Result := 'copilot-key';
+    2: Result := 'focus-follows-mouse';
+    3: Result := 'mouse-acceleration';
+    4: Result := 'sticky-keys-prompt';
+    5: Result := 'filter-keys-prompt';
+    6: Result := 'super-drag';
+    7: Result := 'aero-shake';
+    8: Result := 'edge-arrange';
+    9: Result := 'alt-tab-tabs';
+    10: Result := 'switcher-key';
+    11: Result := 'quick-settings-key';
+    12: Result := 'notifications-key';
+    13: Result := 'power-user-key';
+    14: Result := 'overview-key';
+    15: Result := 'classic-menu';
+    16: Result := 'copilot-app';
+    17: Result := 'recall';
+    18: Result := 'click-to-do';
+    19: Result := 'paint-ai';
+    20: Result := 'notepad-ai';
+    21: Result := 'edge-copilot';
+    22: Result := 'start-recommendations';
+    23: Result := 'settings-suggestions';
+    24: Result := 'setup-reminders';
+    25: Result := 'windows-tips';
+    26: Result := 'lock-screen-tips';
+    27: Result := 'web-search';
+    28: Result := 'widgets';
+    29: Result := 'widgets-app';
+    30: Result := 'onedrive-startup';
+    31: Result := 'onedrive-uninstall';
+    32: Result := 'edge-prompts';
+    33: Result := 'diagnostic-data';
+    34: Result := 'tailored-experiences';
+    35: Result := 'advertising-id';
+    36: Result := 'feedback-prompts';
+    37: Result := 'activity-history';
+  end;
+end;
+
+function IsRemoval(Change: String): Boolean;
+begin
+  Result := (Change = 'copilot-app') or (Change = 'recall') or (Change = 'widgets-app') or (Change = 'onedrive-uninstall');
+end;
+
+function EdgeInstalled(): Boolean;
+begin
+  Result := FileExists(ExpandConstant('{commonpf32}\Microsoft\Edge\Application\msedge.exe')) or
+    FileExists(ExpandConstant('{commonpf64}\Microsoft\Edge\Application\msedge.exe'));
+end;
+
+// Removals listed for the confirmation. Silent installs never remove anything.
+function SelectedRemovals(): String;
+var
+  I: Integer;
 begin
   Result := '';
-  if WizardIsTaskSelected('remaps') then
-    Result := Result + ',remaps';
-  if WizardIsTaskSelected('pointer') then
-    Result := Result + ',pointer';
-  if WizardIsTaskSelected('windowbehavior') then
-    Result := Result + ',window-behavior';
-  if WizardIsTaskSelected('panels') then
-    Result := Result + ',panels';
+  for I := 0 to TaskCount - 1 do
+    if WizardIsTaskSelected(TaskName(I)) and IsRemoval(ChangeName(I)) then
+      Result := Result + #13#10 + '- ' + ChangeName(I);
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if (CurPageID = wpSelectTasks) and (SelectedRemovals() <> '') then
+    Result := MsgBox('These choices remove parts of Windows:' + SelectedRemovals() + #13#10#13#10 +
+      'Recall''s saved snapshots are deleted for good. Removed apps lose their settings. ' +
+      'Uninstalling OneDrive can interrupt sync and access to files that are only online. ' +
+      'Apps can be registered again or reinstalled from the Microsoft Store later.' + #13#10#13#10 +
+      'Continue with these removals?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+end;
+
+function SelectedChanges(): String;
+var
+  I: Integer;
+begin
+  Result := '';
+  for I := 0 to TaskCount - 1 do
+    if WizardIsTaskSelected(TaskName(I)) and not (WizardSilent and IsRemoval(ChangeName(I))) then
+      Result := Result + ',' + ChangeName(I);
   if Result <> '' then
-    Result := ' -Groups ' + Copy(Result, 2, Length(Result));
+    Result := ' -Changes ' + Copy(Result, 2, Length(Result));
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -158,7 +323,7 @@ var
   Key: String;
 begin
   if (CurStep = ssPostInstall) and Upgrade then begin
-    if not Configure('-Mode Upgrade' + SelectedGroups()) then
+    if not Configure('-Mode Upgrade' + SelectedChanges()) then
       RaiseException('The Aeos upgrade did not finish. Run the installer again, or use the uninstaller.');
   end else if CurStep = ssPostInstall then begin
     case Modifier.SelectedValueIndex of
@@ -166,7 +331,7 @@ begin
       2: Key := 'CtrlAlt';
       else Key := 'Win';
     end;
-    if not Configure('-Mode Install -Modifier ' + Key + ' -Font "' + FontList.Text + '"' + SelectedGroups()) then begin
+    if not Configure('-Mode Install -Modifier ' + Key + ' -Font "' + FontList.Text + '"' + SelectedChanges()) then begin
       if not Configure('-Mode Remove') then
         RaiseException('Recovery did not finish. Use the Aeos uninstaller to retry.');
       RaiseException('Aeos setup failed. Windows changes have been reverted.');
@@ -195,6 +360,14 @@ begin
     Keep := Keep + ',window-behavior';
   if MsgBox('Keep the Aeos panels on Windows keys and the full right-click menu?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
     Keep := Keep + ',panels';
+  if MsgBox('Keep the AI changes? Removed apps stay removed either way if Windows can''t register them again.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    Keep := Keep + ',ai';
+  if MsgBox('Keep ads and suggestions off?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    Keep := Keep + ',ads';
+  if MsgBox('Keep the web and cloud changes?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    Keep := Keep + ',web-and-cloud';
+  if MsgBox('Keep the privacy changes?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    Keep := Keep + ',privacy';
   if Keep <> '' then
     Args := Args + ' -KeepGroups ' + Copy(Keep, 2, Length(Keep));
   if MsgBox('Delete your Aeos settings file?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then

@@ -739,7 +739,28 @@ FloatingWindow {
                     "overview-key": "Win+Tab opens the Aeos workspace overview",
                     "classic-menu": "Full right-click menu (after you sign in again)",
                     "caps-escape": "Caps Lock",
-                    "copilot-key": "Copilot key opens the launcher"
+                    "copilot-key": "Copilot key opens the launcher",
+                    "copilot-app": "Remove the Copilot app",
+                    "recall": "Turn off and remove Recall (after a restart)",
+                    "click-to-do": "No Click to Do",
+                    "paint-ai": "No AI in Paint",
+                    "notepad-ai": "No AI in Notepad",
+                    "edge-copilot": "No Copilot in Edge",
+                    "start-recommendations": "No Start recommendations",
+                    "settings-suggestions": "No suggestions in Settings",
+                    "setup-reminders": "No \"finish setting up\" reminders",
+                    "windows-tips": "No Windows tips",
+                    "lock-screen-tips": "No tips on the lock screen",
+                    "web-search": "No web results in Search",
+                    "widgets": "No Widgets or news feed",
+                    "widgets-app": "Remove Widgets",
+                    "onedrive-startup": "OneDrive doesn't start at sign-in",
+                    "edge-prompts": "No Edge prompts or background running",
+                    "diagnostic-data": "Diagnostic data off",
+                    "tailored-experiences": "No tailored experiences",
+                    "advertising-id": "No advertising ID",
+                    "feedback-prompts": "No feedback prompts",
+                    "activity-history": "No activity history"
                 })
             // A null group holds the changes every installation makes.
             readonly property var groups: [
@@ -762,9 +783,31 @@ FloatingWindow {
                 {
                     group: "panels",
                     title: "Aeos Panels"
+                },
+                {
+                    group: "ai",
+                    title: "AI"
+                },
+                {
+                    group: "ads",
+                    title: "Ads and Suggestions"
+                },
+                {
+                    group: "web-and-cloud",
+                    title: "Web and Cloud"
+                },
+                {
+                    group: "privacy",
+                    title: "Privacy"
                 }
             ]
             property var changes: []
+            // Windows turns diagnostic data fully off only on Enterprise and Education.
+            property bool diagnosticDataOff: true
+            // A request that removes something, waiting for the user to confirm it.
+            property var confirming: null
+            // A removed app the agent couldn't register again, so the Store has to bring it back.
+            property string storeChange: ""
             // Aeos takes Windows' own Win keys only with Win as the keys modifier.
             readonly property bool winModifier: Preferences.current?.keys.modifier === "win"
             property string failure: ""
@@ -778,10 +821,28 @@ FloatingWindow {
                     run(["apply", choice === "ctrl" ? "caps-ctrl" : "caps-escape"]);
             }
 
+            function label(change: var): string {
+                const name = change.change === "diagnostic-data" && !diagnosticDataOff ? "Diagnostic data at Required only" : labels[change.change] ?? change.change;
+                return change.allAccounts ? name + " (all accounts)" : name;
+            }
+
+            // Removals run only after the user confirms them here.
+            function confirmFirst(args: var, removals: var): void {
+                if (removals.length === 0) {
+                    run(args);
+                    return;
+                }
+                confirming = {
+                    args: args.concat(["--confirm-removal"]),
+                    names: removals.map(change => labels[change.change] ?? change.change)
+                };
+            }
+
             function run(args: var): void {
                 if (agent.running)
                     return;
                 failure = "";
+                storeChange = args[0] === "revert" && WindowsTools.storePages[args[1]] ? args[1] : "";
                 agent.command = [Preferences.aeosctl].concat(args, ["--json"]);
                 agent.running = true;
             }
@@ -806,10 +867,13 @@ FloatingWindow {
                         windows.failure = result?.error ?? "The Aeos agent didn't answer";
                         return;
                     }
-                    if (result.changes)
+                    windows.storeChange = "";
+                    if (result.changes) {
                         windows.changes = result.changes;
-                    else
+                        windows.diagnosticDataOff = result.diagnosticDataOff;
+                    } else {
                         windows.run(["status"]);
+                    }
                 }
             }
 
@@ -830,13 +894,64 @@ FloatingWindow {
                 color: Colors.error
                 wrapMode: Text.Wrap
             }
+            Segment {
+                visible: windows.storeChange !== "" && windows.failure !== ""
+                text: "Get it from the Microsoft Store"
+                onClicked: S.Shell.open(WindowsTools.storePages[windows.storeChange])
+            }
+            Rectangle {
+                visible: windows.confirming !== null
+                width: parent.width
+                height: confirmColumn.implicitHeight + 2 * Tokens.padding
+                radius: Tokens.radius
+                color: Colors.surface
+                border.color: Colors.error
+                onVisibleChanged: if (visible)
+                    cancelRemoval.forceActiveFocus()
+                Column {
+                    id: confirmColumn
+                    x: Tokens.padding
+                    y: Tokens.padding
+                    width: parent.width - 2 * Tokens.padding
+                    spacing: Tokens.pillSpacing
+                    Caption {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        font.bold: true
+                        text: "Remove: " + (windows.confirming?.names.join(", ") ?? "")
+                    }
+                    Caption {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        color: Colors.textMuted
+                        text: "Recall's saved snapshots are deleted for good. A removed app loses its settings. Turning this off later registers the app again if Windows still has it, or sends you to the Microsoft Store."
+                    }
+                    Row {
+                        spacing: Tokens.pillSpacing
+                        Segment {
+                            id: cancelRemoval
+                            text: "Cancel"
+                            onClicked: windows.confirming = null
+                        }
+                        Segment {
+                            text: "Remove"
+                            onClicked: {
+                                const args = windows.confirming.args;
+                                windows.confirming = null;
+                                windows.run(args);
+                            }
+                        }
+                    }
+                }
+            }
             Repeater {
                 model: windows.groups
                 delegate: Column {
                     id: section
                     required property var modelData
                     readonly property var members: windows.changes.filter(change => change.group === section.modelData.group && change.change !== "caps-ctrl" && (!change.windowsKey || windows.winModifier))
-                    readonly property bool allOn: members.every(change => change.change === "caps-escape" ? windows.capsChoice !== "off" : change.applied)
+                    readonly property var offered: members.filter(change => !change.unavailable)
+                    readonly property bool allOn: offered.every(change => change.change === "caps-escape" ? windows.capsChoice !== "off" : change.applied)
                     visible: members.length > 0
                     spacing: Tokens.pillSpacing
 
@@ -854,7 +969,7 @@ FloatingWindow {
                             anchors.verticalCenter: parent.verticalCenter
                             text: section.allOn ? "Turn all off" : "Turn all on"
                             enabled: Preferences.installed && !agent.running
-                            onClicked: windows.run([section.allOn ? "revert" : "apply", "--group", section.modelData.group])
+                            onClicked: section.allOn ? windows.run(["revert", "--group", section.modelData.group]) : windows.confirmFirst(["apply", "--group", section.modelData.group], section.offered.filter(change => change.confirm && !change.applied))
                         }
                     }
                     Repeater {
@@ -871,7 +986,7 @@ FloatingWindow {
                             Caption {
                                 width: Tokens.popupWidth * 2 / 3
                                 height: parent.height
-                                text: windows.labels[changeRow.modelData.change] ?? changeRow.modelData.change
+                                text: windows.label(changeRow.modelData)
                             }
                             Row {
                                 visible: changeRow.isCaps
@@ -906,15 +1021,16 @@ FloatingWindow {
                                 visible: !changeRow.isCaps
                                 width: Tokens.popupWidth / 3
                                 height: parent.height
-                                text: changeRow.fromWindows ? "Set in Windows" : changeRow.modelData.applied ? "On" : "Off"
+                                text: changeRow.modelData.unavailable ?? (changeRow.fromWindows ? "Set in Windows" : changeRow.modelData.applied ? "On" : "Off")
                                 color: Colors.textMuted
+                                elide: Text.ElideRight
                             }
                             Segment {
                                 anchors.verticalCenter: parent.verticalCenter
-                                visible: !changeRow.fromWindows && !changeRow.isCaps
+                                visible: !changeRow.fromWindows && !changeRow.isCaps && !changeRow.modelData.unavailable
                                 text: changeRow.modelData.applied ? "Turn off" : "Turn on"
                                 enabled: Preferences.installed && !agent.running
-                                onClicked: windows.run([changeRow.modelData.recorded ? "revert" : "apply", changeRow.modelData.change])
+                                onClicked: changeRow.modelData.recorded ? windows.run(["revert", changeRow.modelData.change]) : windows.confirmFirst(["apply", changeRow.modelData.change], changeRow.modelData.confirm ? [changeRow.modelData] : [])
                             }
                         }
                     }
@@ -934,6 +1050,29 @@ FloatingWindow {
                 spacing: Tokens.pillSpacing
                 Repeater {
                     model: WindowsTools.settingsPages
+                    delegate: Segment {
+                        required property var modelData
+                        text: modelData.label
+                        onClicked: S.Shell.open(modelData.target)
+                    }
+                }
+            }
+            Caption {
+                width: parent.width
+                wrapMode: Text.Wrap
+                color: Colors.textMuted
+                text: "Photos and Snipping Tool have no setting Aeos can change. Turn off their AI features in each app's settings. To uninstall OneDrive, use Installed apps."
+            }
+            Flow {
+                width: parent.width
+                spacing: Tokens.pillSpacing
+                Repeater {
+                    model: WindowsTools.appsWithoutAiPolicy.concat([
+                        {
+                            label: "Installed apps",
+                            target: "ms-settings:appsfeatures"
+                        }
+                    ])
                     delegate: Segment {
                         required property var modelData
                         text: modelData.label

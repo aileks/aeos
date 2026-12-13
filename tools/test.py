@@ -21,6 +21,7 @@ import "modules/Aeos/Settings/settings.js" as Settings
 import "modules/Aeos/Settings/formats.js" as Formats
 import "modules/Aeos/Theme/themes.js" as Themes
 import "modules/Aeos/Bar/calendar.js" as Calendar
+import "modules/Aeos/Bar/layouts.js" as Layouts
 import "modules/Aeos/Overlays/launcher.js" as Launcher
 import "modules/Aeos/Overlays/switcher.js" as Switcher
 import "modules/Aeos/Overlays/overview.js" as Overview
@@ -80,6 +81,9 @@ QtObject {
     }
     function greeting(hour: int, name: string): string {
         return Calendar.greeting(hour, name);
+    }
+    function layoutName(id: string): string {
+        return Layouts.layoutName(id);
     }
     function parseRun(text: string): string {
         return JSON.stringify(Launcher.parseRun(text));
@@ -272,6 +276,13 @@ class CalendarTests(unittest.TestCase):
         self.assertAlmostEqual(logic.dayProgress(2026, 11, 12, 18, 0), 0.75)
         self.assertEqual(logic.greeting(9, "Kieran"), "Good morning, Kieran")
         self.assertEqual(logic.greeting(23, ""), "Good evening")
+
+
+class LayoutTests(unittest.TestCase):
+    def test_layout_ids_get_readable_names(self):
+        self.assertEqual(logic.layoutName("mainStack"), "Default")
+        self.assertEqual(logic.layoutName("center-main"), "Centered Main")
+        self.assertEqual(logic.layoutName("spiral"), "spiral")
 
 
 class LauncherTests(unittest.TestCase):

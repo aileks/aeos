@@ -3,43 +3,73 @@ use aeos_agent_core::{Change, Journal, Step, Value, revert};
 use std::{
     fs,
     io::{ErrorKind, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 use windows::{
     Win32::Storage::FileSystem::{MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW},
     core::HSTRING,
 };
 
+/// The changes Aeos recorded. Changes for the current account are kept per account, and
+/// changes that affect all accounts in one shared file, so accounts never hold two originals.
 pub struct State {
-    path: PathBuf,
+    user_path: PathBuf,
+    machine_path: PathBuf,
     pub entries: Journal,
+}
+
+fn read(path: &Path) -> Result<Journal> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(Journal::new()),
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn write(path: &Path, journal: &Journal) -> Result<()> {
+    let tmp = path.with_extension("tmp");
+    let mut file = fs::File::create(&tmp)?;
+    file.write_all(&serde_json::to_vec_pretty(journal)?)?;
+    file.sync_all()?;
+    drop(file);
+    unsafe {
+        MoveFileExW(
+            &HSTRING::from(tmp.as_os_str()),
+            &HSTRING::from(path.as_os_str()),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        )?;
+    }
+    Ok(())
 }
 
 impl State {
     pub fn load() -> Result<Self> {
-        // Keep privileged recovery data beside the protected binaries, per Windows account.
-        let path =
-            std::env::current_exe()?.with_file_name(format!("changes-{}.json", identity::sid()?));
-        let entries = match fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice(&bytes)?,
-            Err(e) if e.kind() == ErrorKind::NotFound => Journal::new(),
-            Err(e) => return Err(e.into()),
-        };
-        Ok(Self { path, entries })
+        // Keep privileged recovery data beside the protected binaries.
+        let exe = std::env::current_exe()?;
+        let user_path = exe.with_file_name(format!("changes-{}.json", identity::sid()?));
+        let machine_path = exe.with_file_name("changes-machine.json");
+        let mut entries = read(&user_path)?;
+        entries.extend(
+            read(&machine_path)?
+                .into_iter()
+                .filter(|(change, _)| change.affects_all_accounts()),
+        );
+        Ok(Self {
+            user_path,
+            machine_path,
+            entries,
+        })
     }
 
     fn save(&self) -> Result<()> {
-        let tmp = self.path.with_extension("tmp");
-        let mut file = fs::File::create(&tmp)?;
-        file.write_all(&serde_json::to_vec_pretty(&self.entries)?)?;
-        file.sync_all()?;
-        drop(file);
-        unsafe {
-            MoveFileExW(
-                &HSTRING::from(tmp.as_os_str()),
-                &HSTRING::from(self.path.as_os_str()),
-                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
-            )?;
+        let (machine, user): (Journal, Journal) = self
+            .entries
+            .iter()
+            .map(|(change, entry)| (*change, entry.clone()))
+            .partition(|(change, _)| change.affects_all_accounts());
+        write(&self.user_path, &user)?;
+        if !machine.is_empty() || self.machine_path.exists() {
+            write(&self.machine_path, &machine)?;
         }
         Ok(())
     }

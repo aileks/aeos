@@ -3,8 +3,11 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+pub mod debloat;
 pub mod drag;
 pub mod keys;
+
+use debloat::{Hive, package_family, registry_values};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -33,9 +36,31 @@ pub enum Change {
     ClassicMenu,
     SwitcherKey,
     OverviewKey,
+    CopilotApp,
+    Recall,
+    ClickToDo,
+    PaintAi,
+    NotepadAi,
+    EdgeCopilot,
+    StartRecommendations,
+    SettingsSuggestions,
+    SetupReminders,
+    WindowsTips,
+    LockScreenTips,
+    WebSearch,
+    Widgets,
+    WidgetsApp,
+    #[serde(rename = "onedrive-startup")]
+    OneDriveStartup,
+    EdgePrompts,
+    DiagnosticData,
+    TailoredExperiences,
+    AdvertisingId,
+    FeedbackPrompts,
+    ActivityHistory,
 }
 
-/// The optional groups. Each is one installer checkbox.
+/// The optional groups. In the installer each is a checkbox over one checkbox per change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Group {
@@ -43,6 +68,10 @@ pub enum Group {
     Pointer,
     WindowBehavior,
     Panels,
+    Ai,
+    Ads,
+    WebAndCloud,
+    Privacy,
 }
 
 /// Changes to what the agent's hook does. They change no Windows setting: the journal entry
@@ -83,7 +112,7 @@ impl Features {
 }
 
 /// Switches that can be turned on and off. A wallpaper needs an explicit choice from the shell.
-pub const CATALOG: [Change; 21] = [
+pub const CATALOG: &[Change] = &[
     Change::SnapFlyout,
     Change::SnapBar,
     Change::SnapAssist,
@@ -105,6 +134,27 @@ pub const CATALOG: [Change; 21] = [
     Change::ClassicMenu,
     Change::SwitcherKey,
     Change::OverviewKey,
+    Change::CopilotApp,
+    Change::Recall,
+    Change::ClickToDo,
+    Change::PaintAi,
+    Change::NotepadAi,
+    Change::EdgeCopilot,
+    Change::StartRecommendations,
+    Change::SettingsSuggestions,
+    Change::SetupReminders,
+    Change::WindowsTips,
+    Change::LockScreenTips,
+    Change::WebSearch,
+    Change::Widgets,
+    Change::WidgetsApp,
+    Change::OneDriveStartup,
+    Change::EdgePrompts,
+    Change::DiagnosticData,
+    Change::TailoredExperiences,
+    Change::AdvertisingId,
+    Change::FeedbackPrompts,
+    Change::ActivityHistory,
 ];
 
 /// The hotkey flag in STICKYKEYS and FILTERKEYS (`SKF_HOTKEYACTIVE`, `FKF_HOTKEYACTIVE`).
@@ -128,6 +178,27 @@ impl Change {
             | Change::ClassicMenu
             | Change::SwitcherKey
             | Change::OverviewKey => Some(Group::Panels),
+            Change::CopilotApp
+            | Change::Recall
+            | Change::ClickToDo
+            | Change::PaintAi
+            | Change::NotepadAi
+            | Change::EdgeCopilot => Some(Group::Ai),
+            Change::StartRecommendations
+            | Change::SettingsSuggestions
+            | Change::SetupReminders
+            | Change::WindowsTips
+            | Change::LockScreenTips => Some(Group::Ads),
+            Change::WebSearch
+            | Change::Widgets
+            | Change::WidgetsApp
+            | Change::OneDriveStartup
+            | Change::EdgePrompts => Some(Group::WebAndCloud),
+            Change::DiagnosticData
+            | Change::TailoredExperiences
+            | Change::AdvertisingId
+            | Change::FeedbackPrompts
+            | Change::ActivityHistory => Some(Group::Privacy),
             Change::SnapFlyout
             | Change::SnapBar
             | Change::SnapAssist
@@ -139,6 +210,15 @@ impl Change {
 
     /// The value a switch writes, given the current one.
     pub fn target(self, current: &Value) -> Value {
+        let values = registry_values(self);
+        if !values.is_empty() {
+            return Value::Dwords {
+                dwords: values.iter().map(|value| Some(value.target)).collect(),
+            };
+        }
+        if package_family(self).is_some() {
+            return Value::Absent;
+        }
         match self {
             Change::SnapFlyout | Change::SnapBar | Change::SnapAssist | Change::Animations => {
                 Value::Number(0)
@@ -161,8 +241,29 @@ impl Change {
             | Change::ClassicMenu
             | Change::SwitcherKey
             | Change::OverviewKey => Value::Number(1),
-            Change::Wallpaper | Change::Shortcuts => current.clone(),
+            Change::OneDriveStartup => debloat::startup_disabled(current),
+            _ => current.clone(),
         }
+    }
+
+    /// Whether the change reaches every account on the PC, not just the current one.
+    pub fn affects_all_accounts(self) -> bool {
+        registry_values(self)
+            .first()
+            .is_some_and(|value| value.hive == Hive::LocalMachine)
+    }
+
+    /// Changes that remove something. They run only after the user confirms.
+    pub fn needs_confirmation(self) -> bool {
+        matches!(
+            self,
+            Change::CopilotApp | Change::WidgetsApp | Change::Recall
+        )
+    }
+
+    /// Changes Windows applies only after a restart.
+    pub fn needs_restart(self) -> bool {
+        self == Change::Recall
     }
 
     /// A change that must be off while this one is on.
@@ -187,11 +288,21 @@ pub enum Value {
     Number(u32),
     Text(String),
     Numbers(Vec<u32>),
-    Wallpaper { desktop: [u8; 16], path: String },
+    Wallpaper {
+        desktop: [u8; 16],
+        path: String,
+    },
+    /// Several DWORDs, in the order `debloat::registry_values` lists them. None is a missing value.
+    Dwords {
+        dwords: Vec<Option<u32>>,
+    },
+    Bytes {
+        bytes: Vec<u8>,
+    },
     Absent,
 }
 
-#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Entry {
     pub original: Value,
@@ -214,8 +325,12 @@ pub enum Request {
     PrepareWallpaper(String),
     ConfirmWallpaper,
     Apply(Change),
+    /// Apply a change that removes something, after the user confirmed it.
+    ConfirmedApply(Change),
     Revert(Change),
     ApplyGroup(Group),
+    /// Apply a group including its removals, after the user confirmed them.
+    ConfirmedApplyGroup(Group),
     RevertGroup(Group),
     RevertAll,
 }
@@ -397,6 +512,51 @@ mod tests {
         assert_eq!(revert(third.clone(), Some(&next)), Step::Restore(original));
         assert_eq!(revert(other.clone(), Some(&next)), Step::Conflict);
         assert_eq!(prepare_wallpaper(other, third, Some(&next)), Step::Conflict);
+    }
+
+    #[test]
+    fn policy_values_round_trip_and_restore_missing_ones() {
+        let current = Value::Dwords {
+            dwords: vec![None, Some(1), None],
+        };
+        let Step::Apply(entry) = apply(Change::PaintAi, current.clone(), None) else {
+            panic!()
+        };
+        assert_eq!(
+            entry.applied,
+            Value::Dwords {
+                dwords: vec![Some(1); 3]
+            }
+        );
+        let journal: Journal = [(Change::PaintAi, entry)].into();
+        let text = serde_json::to_string(&journal).unwrap();
+        let read: Journal = serde_json::from_str(&text).unwrap();
+        assert_eq!(read, journal);
+        assert_eq!(
+            revert(
+                read[&Change::PaintAi].applied.clone(),
+                read.get(&Change::PaintAi)
+            ),
+            Step::Restore(current)
+        );
+    }
+
+    #[test]
+    fn removals_and_machine_changes_are_marked() {
+        assert!(Change::Recall.needs_confirmation() && Change::Recall.affects_all_accounts());
+        assert!(
+            Change::WidgetsApp.needs_confirmation() && !Change::WidgetsApp.affects_all_accounts()
+        );
+        assert!(!Change::AdvertisingId.affects_all_accounts());
+        assert_eq!(Change::WidgetsApp.target(&Value::Number(1)), Value::Absent);
+        assert!(
+            serde_json::from_str::<Request>(r#"{"confirmed-apply-group":"web-and-cloud"}"#).is_ok()
+        );
+        assert!(
+            CATALOG
+                .iter()
+                .all(|change| change.group().is_some() || !change.needs_confirmation())
+        );
     }
 
     #[test]

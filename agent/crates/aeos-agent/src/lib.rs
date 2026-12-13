@@ -1,42 +1,46 @@
 mod catalog;
 mod drag;
 mod floats;
+mod found;
 mod identity;
 mod journal;
 mod keys;
+mod packages;
 mod pipe;
 mod restore;
 mod wallpaper;
 
-use aeos_agent_core::{CATALOG, Change, Group, Request};
+use aeos_agent_core::{CATALOG, Change, Group, Request, debloat};
 use serde_json::{Value, json};
-use std::error::Error;
+use std::{
+    error::Error,
+    sync::{Mutex, OnceLock},
+};
+use windows::Win32::System::Com::{CO_MTA_USAGE_COOKIE, CoIncrementMTAUsage};
 pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+/// Held while a request changes Windows, so changes run one at a time.
+static CHANGING: Mutex<()> = Mutex::new(());
 
 pub use pipe::{send, serve};
 
 fn execute(request: Request) -> Result<Value> {
+    join_multithreaded_apartment()?;
+    let _changing = match request {
+        Request::Status | Request::Notifications | Request::Keys => None,
+        _ => Some(
+            CHANGING
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()),
+        ),
+    };
     let mut state = journal::State::load()?;
     match request {
         Request::PrepareWallpaper(path) => {
             return Ok(json!({"ok":true,"current":state.prepare_wallpaper(&path)?}));
         }
         Request::ConfirmWallpaper => state.confirm_wallpaper()?,
-        Request::Status => {
-            let mut changes = vec![];
-            for change in CATALOG {
-                let value = catalog::read(change)?;
-                let recorded = state.entries.get(&change);
-                changes.push(json!({"change":change,"group":change.group(),
-                    "windowsKey":aeos_agent_core::keys::is_windows_key(change),
-                    "recorded":recorded.is_some(),
-                    "applied":recorded.map_or(change.target(&value) == value,
-                        |entry| entry.applied == value)}));
-            }
-            return Ok(
-                json!({"ok":true,"changes":changes,"wallpaperRecorded":state.entries.contains_key(&Change::Wallpaper)}),
-            );
-        }
+        Request::Status => return status(&state),
         Request::Notifications => {
             return Ok(
                 json!({"ok":true, "bannersDisabled":false, "durationMs":catalog::message_duration_ms()?}),
@@ -45,28 +49,70 @@ fn execute(request: Request) -> Result<Value> {
         Request::Keys => return Ok(keys::status()),
         Request::ReloadKeys => return Ok(keys::reload()),
         Request::RestartKeys => return keys::restart(),
-        Request::Apply(change) if !CATALOG.contains(&change) => {
-            return Err("This change cannot be applied as a switch".into());
-        }
-        Request::Apply(change) => apply(&mut state, change)?,
+        Request::Apply(change) => apply(&mut state, change, false)?,
+        Request::ConfirmedApply(change) => apply(&mut state, change, true)?,
         Request::Revert(change) => state.undo(change)?,
-        Request::ApplyGroup(group) => {
-            let defaults = group_changes(group)
-                .into_iter()
-                .filter(|change| change.in_group_default())
-                .collect();
-            for_each(defaults, |change| apply(&mut state, change))?
+        Request::ApplyGroup(group) => return Ok(apply_group(&mut state, group, false)),
+        Request::ConfirmedApplyGroup(group) => return Ok(apply_group(&mut state, group, true)),
+        Request::RevertGroup(group) => {
+            return Ok(results(group_changes(group), |c| {
+                state.undo(c).map(|()| None)
+            }));
         }
-        Request::RevertGroup(group) => for_each(group_changes(group), |c| state.undo(c))?,
         Request::RevertAll => {
             let changes: Vec<Change> = state.entries.keys().copied().collect();
-            for_each(changes, |change| state.undo(change))?;
+            let answer = results(changes, |change| state.undo(change).map(|()| None));
+            if answer["ok"] != true {
+                return Err(answer["failed"].to_string().into());
+            }
         }
     }
     Ok(json!({"ok":true}))
 }
 
-fn apply(state: &mut journal::State, change: Change) -> Result<()> {
+/// WinRT and WMI need COM. Joining the process-wide multithreaded apartment once covers every
+/// request thread that hasn't chosen its own apartment.
+fn join_multithreaded_apartment() -> Result<()> {
+    static COOKIE: OnceLock<std::result::Result<isize, String>> = OnceLock::new();
+    COOKIE
+        .get_or_init(|| {
+            unsafe { CoIncrementMTAUsage() }
+                .map(|CO_MTA_USAGE_COOKIE(cookie)| cookie as isize)
+                .map_err(|e| e.to_string())
+        })
+        .clone()
+        .map(|_| ())
+        .map_err(Into::into)
+}
+
+fn status(state: &journal::State) -> Result<Value> {
+    let found = found::found();
+    let mut changes = vec![];
+    for &change in CATALOG {
+        let value = catalog::read(change)?;
+        let recorded = state.entries.get(&change);
+        changes.push(json!({"change":change,"group":change.group(),
+            "windowsKey":aeos_agent_core::keys::is_windows_key(change),
+            "allAccounts":change.affects_all_accounts(),
+            "confirm":change.needs_confirmation(),
+            "restart":change.needs_restart(),
+            "unavailable":debloat::unavailable(change, found, &value, recorded.is_some()),
+            "recorded":recorded.is_some(),
+            "applied":recorded.map_or(change.target(&value) == value,
+                |entry| entry.applied == value)}));
+    }
+    Ok(json!({"ok":true,"changes":changes,
+        "diagnosticDataOff":found::diagnostic_data_can_be_off(),
+        "wallpaperRecorded":state.entries.contains_key(&Change::Wallpaper)}))
+}
+
+fn apply(state: &mut journal::State, change: Change, confirmed: bool) -> Result<()> {
+    if !CATALOG.contains(&change) {
+        return Err("This change cannot be applied as a switch".into());
+    }
+    if let Some(reason) = skip_reason(state, change, confirmed)? {
+        return Err(reason.into());
+    }
     if let Some(other) = change.excludes() {
         state.undo(other)?;
     }
@@ -74,24 +120,72 @@ fn apply(state: &mut journal::State, change: Change) -> Result<()> {
     state.change(change, step)
 }
 
+/// Why a change in a request is left alone: it is missing here, or it removes something and
+/// the user didn't confirm.
+fn skip_reason(
+    state: &journal::State,
+    change: Change,
+    confirmed: bool,
+) -> Result<Option<&'static str>> {
+    if change.needs_confirmation() && !confirmed {
+        return Ok(Some("Removals need confirmation (--confirm-removal)"));
+    }
+    let recorded = state.entries.contains_key(&change);
+    Ok(debloat::unavailable(
+        change,
+        found::found(),
+        &catalog::read(change)?,
+        recorded,
+    ))
+}
+
+fn apply_group(state: &mut journal::State, group: Group, confirmed: bool) -> Value {
+    let defaults = group_changes(group)
+        .into_iter()
+        .filter(|change| change.in_group_default())
+        .collect();
+    results(defaults, |change| {
+        match skip_reason(state, change, confirmed)? {
+            Some(reason) => Ok(Some(reason)),
+            None => apply(state, change, confirmed).map(|()| None),
+        }
+    })
+}
+
 fn group_changes(group: Group) -> Vec<Change> {
     CATALOG
-        .into_iter()
+        .iter()
+        .copied()
         .filter(|change| change.group() == Some(group))
         .collect()
 }
 
-/// Runs every step, then reports all failures together, so one conflict doesn't stop the rest.
-fn for_each(changes: Vec<Change>, mut step: impl FnMut(Change) -> Result<()>) -> Result<()> {
-    let errors: Vec<String> = changes
-        .into_iter()
-        .filter_map(|change| step(change).err().map(|e| format!("{change:?}: {e}")))
-        .collect();
-    if errors.is_empty() {
-        Ok(())
-    } else {
-        Err(errors.join(", ").into())
+/// Runs every step, so one failure doesn't stop the rest, and reports each change as done,
+/// skipped with a reason, or failed.
+fn results(
+    changes: Vec<Change>,
+    mut step: impl FnMut(Change) -> Result<Option<&'static str>>,
+) -> Value {
+    let (mut done, mut skipped, mut failed) = (vec![], vec![], vec![]);
+    for change in changes {
+        match step(change) {
+            Ok(None) => done.push(json!(change)),
+            Ok(Some(reason)) => skipped.push(json!({"change":change,"reason":reason})),
+            Err(e) => failed.push(json!({"change":change,"error":e.to_string()})),
+        }
     }
+    let error = failed
+        .iter()
+        .map(|f| {
+            format!(
+                "{}: {}",
+                f["change"].as_str().unwrap_or("?"),
+                f["error"].as_str().unwrap_or("")
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    json!({"ok":failed.is_empty(),"error":error,"done":done,"skipped":skipped,"failed":failed})
 }
 
 pub fn offline_revert() -> Result<Value> {

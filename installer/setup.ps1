@@ -4,9 +4,10 @@ param(
     # Quotes, backslashes and control characters would break the scheduled task's command line.
     [ValidatePattern('^[^"\\\x00-\x1f]{1,100}$')][string]$Font = 'Iosevka NF',
     [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepWallpaper, [switch]$DeleteSettings,
-    # Comma-separated optional groups, as the agent names them. user.ps1 checks the same list.
-    [ValidatePattern('^((remaps|pointer|window-behavior|panels)(,|$))*$')][string]$Groups = '',
-    [ValidatePattern('^((remaps|pointer|window-behavior|panels)(,|$))*$')][string]$KeepGroups = ''
+    # Comma-separated optional changes and groups, as the agent names them. user.ps1 checks the
+    # change names against the agent's list.
+    [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Changes = '',
+    [ValidatePattern('^((remaps|pointer|window-behavior|panels|ai|ads|web-and-cloud|privacy)(,|$))*$')][string]$KeepGroups = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -23,7 +24,7 @@ function Invoke-UserSetup {
     foreach ($option in 'KeepSnap','KeepAnimations','KeepWallpaper','DeleteSettings') {
         if (Get-Variable -Name $option -ValueOnly) { $argsList += " -$option" }
     }
-    foreach ($option in 'Groups','KeepGroups') {
+    foreach ($option in 'Changes','KeepGroups') {
         $value = Get-Variable -Name $option -ValueOnly
         if ($value) { $argsList += " -$option $value" }
     }
@@ -79,7 +80,7 @@ try {
     if ($Mode -eq 'Remove') {
         Stop-ScheduledTask -TaskName $agent
         Unregister-ScheduledTask -TaskName $agent -Confirm:$false
-        foreach ($file in "changes-$sid.json","changes-$sid.tmp","guard-$sid.txt","recovery-$sid.txt",'owner.txt','setup.log') {
+        foreach ($file in "changes-$sid.json","changes-$sid.tmp",'changes-machine.json','changes-machine.tmp',"guard-$sid.txt","recovery-$sid.txt",'owner.txt','setup.log') {
             $path = Join-Path $PSScriptRoot $file
             if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
         }

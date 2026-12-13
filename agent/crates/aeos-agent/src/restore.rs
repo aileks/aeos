@@ -6,31 +6,7 @@ use windows::Win32::System::Restore::*;
 static RESTORED: OnceLock<()> = OnceLock::new();
 
 pub fn before_change(change: Change) -> Result<()> {
-    let machine_wide = match change {
-        Change::SnapFlyout
-        | Change::SnapBar
-        | Change::SnapAssist
-        | Change::Animations
-        | Change::Wallpaper
-        | Change::Shortcuts
-        | Change::FocusFollowsMouse
-        | Change::MouseAcceleration
-        | Change::StickyKeysPrompt
-        | Change::FilterKeysPrompt
-        | Change::AeroShake
-        | Change::EdgeArrange
-        | Change::AltTabTabs
-        | Change::CapsEscape
-        | Change::CapsCtrl
-        | Change::CopilotKey
-        | Change::SuperDrag
-        | Change::QuickSettingsKey
-        | Change::NotificationsKey
-        | Change::PowerUserKey
-        | Change::ClassicMenu
-        | Change::SwitcherKey
-        | Change::OverviewKey => false,
-    };
+    let machine_wide = change.affects_all_accounts();
     if !machine_wide || RESTORED.get().is_some() {
         return Ok(());
     }

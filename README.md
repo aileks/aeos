@@ -24,7 +24,7 @@ These happen as part of a normal install:
 - The agent turns off Snap Layouts, Snap Assist, and window minimize and restore animations. Some changes may need a new sign-in.
 - The agent watches all keyboard input to provide Aeos's shortcuts, listed in [docs/KEYS.md](docs/KEYS.md). If you choose Win as the modifier, tapping the Windows key alone no longer opens Start. Ctrl+Esc still opens Start.
 - Windows notification banners stay on until we verify that Aeos can receive notifications without them.
-- The current agent changes settings for your account only. It does not create a restore point for those changes. Future system-wide changes require a restore point first. If System Protection is off, the agent pauses that change.
+- The default changes affect your account only. Some optional changes affect every account on the PC. The agent creates a System Restore point before the first of those. If System Protection is off, the agent pauses that change.
 
 ### Wallpaper and Weather
 
@@ -34,7 +34,7 @@ Weather is off until you choose a location. Submitting a search sends the city o
 
 ### Optional Tweaks
 
-These start unchecked. The first four groups are in the installer and in Settings > Windows. The rest are planned.
+These start unchecked. The first eight groups are in the installer, with a checkbox for each change, and in Settings > Windows. The rest are planned. Changes marked "all accounts" affect everyone who uses the PC.
 
 | Area | What Aeos can change |
 | --- | --- |
@@ -42,8 +42,10 @@ These start unchecked. The first four groups are in the installer and in Setting
 | Mouse and pointer | Focus follows the mouse without raising windows; turn off mouse acceleration and the Sticky Keys and Filter Keys shortcut prompts. |
 | Window behavior | Move and resize windows with the modifier key and a mouse drag, which makes the agent watch mouse input too. A window moved this way floats and stays above tiled windows; turn off Aero Shake and arranging at screen edges; limit Windows' own Alt+Tab to windows. |
 | Aeos panels | Alt+Tab, and with Win as the keys modifier Win+A, Win+N, Win+X, and Win+Tab, open Aeos's own panels; show the full right-click menu after you sign in again. Planned: hide Windows' volume and brightness pop-up. |
-| Built-in features | Turn off and remove Copilot, Recall, Click to Do, Widgets, OneDrive and AI features in built-in apps; turn off ads, suggestions and web results in search. |
-| Privacy | Set Windows' diagnostic data policy to its lowest level and turn off tracking settings such as the advertising ID. |
+| AI | Remove the Copilot app for your account; turn off Recall and remove its files and snapshots, for all accounts; turn off Click to Do, and AI in Paint, Notepad and Edge. Removals ask first. A removed app comes back only if Windows still has a copy, or from the Microsoft Store. |
+| Ads and suggestions | Turn off Start recommendations, suggestions in Settings, setup reminders, Windows tips, and tips on the lock screen. |
+| Web and cloud | Turn off web results in Search, Widgets and its news feed, and Edge's prompts and background running; remove Widgets for your account; stop OneDrive starting, or uninstall it. Uninstalling OneDrive can interrupt sync and access to files that are only online, and Aeos can't reinstall it. |
+| Privacy | Set Windows' diagnostic data policy to its lowest level, and turn off tailored experiences, the advertising ID, feedback prompts, and activity history. |
 | Look | Sync Windows dark/light mode, accent color, wallpaper, and lock screen with the theme; color window borders with the theme; turn off transparency. |
 | Sign-in | Skip the lock screen and sign in automatically. |
 | Code injection (after 1.0) | Load code into Explorer and other programs to change window corners, title bars and similar details. |

@@ -3,8 +3,8 @@ param(
     [ValidateSet('Win','Alt','CtrlAlt')][string]$Modifier = 'Win',
     [ValidatePattern('^[^"\\\x00-\x1f]{1,100}$')][string]$Font = 'Iosevka NF',
     [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepWallpaper, [switch]$DeleteSettings,
-    [ValidatePattern('^((remaps|pointer|window-behavior|panels)(,|$))*$')][string]$Groups = '',
-    [ValidatePattern('^((remaps|pointer|window-behavior|panels)(,|$))*$')][string]$KeepGroups = ''
+    [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Changes = '',
+    [ValidatePattern('^((remaps|pointer|window-behavior|panels|ai|ads|web-and-cloud|privacy)(,|$))*$')][string]$KeepGroups = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,11 +31,45 @@ function Save-Receipt {
 }
 
 # The optional groups the agent knows, in the order the installer lists them.
-$optionalGroups = 'remaps','pointer','window-behavior','panels'
+$optionalGroups = 'remaps','pointer','window-behavior','panels','ai','ads','web-and-cloud','privacy'
+# Removed apps that Windows may no longer hold. Failing to register one again doesn't stop uninstall.
+$packageChanges = 'copilot-app','widgets-app'
 
 function Invoke-Agent {
-    & "$PSScriptRoot\aeosctl.exe" @args --json | Out-Null
-    if ($LASTEXITCODE) { throw "Could not $($args -join ' '). Check aeosctl status." }
+    $answer = & "$PSScriptRoot\aeosctl.exe" @args --json | ConvertFrom-Json
+    if ($LASTEXITCODE) {
+        $failed = @($answer.failed | ForEach-Object { $_.change })
+        if ($args[0] -eq 'revert' -and $failed.Count -and !($failed | Where-Object { $_ -notin $packageChanges })) { return }
+        throw "Could not $($args -join ' '). Check aeosctl status."
+    }
+}
+
+# Runs the uninstaller Windows registered for this account's OneDrive, without elevation.
+function Uninstall-OneDrive {
+    $entry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OneDriveSetup.exe' -ErrorAction SilentlyContinue
+    if (!$entry) { return }
+    if ($entry.UninstallString -notmatch '^"?(?<exe>[^"]+\\OneDriveSetup\.exe)"?\s+/uninstall') { throw 'Unexpected OneDrive uninstall entry' }
+    $exe = $Matches.exe
+    if (!$exe.StartsWith("$env:LOCALAPPDATA\Microsoft\OneDrive\", [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'OneDrive is not installed for this account only'
+    }
+    $process = Start-Process -FilePath $exe -ArgumentList '/uninstall' -Wait -PassThru
+    if ($process.ExitCode) { throw 'OneDrive did not uninstall' }
+}
+
+# Changes the installer picked. Missing apps and features are skipped; removals were confirmed in
+# the installer, which leaves them out of silent installs.
+function Set-Changes([string[]]$Requested) {
+    $status = & "$PSScriptRoot\aeosctl.exe" status --json | ConvertFrom-Json
+    if ($LASTEXITCODE) { throw 'Could not read the agent status' }
+    foreach ($change in $Requested) {
+        if ($change -eq 'onedrive-uninstall') { Uninstall-OneDrive; continue }
+        if ($change -eq 'onedrive-startup' -and 'onedrive-uninstall' -in $Requested) { continue }
+        $entry = $status.changes | Where-Object { $_.change -eq $change }
+        if (!$entry) { throw "Unknown change $change" }
+        if ($entry.unavailable) { continue }
+        if ($entry.confirm) { Invoke-Agent apply $change --confirm-removal } else { Invoke-Agent apply $change }
+    }
 }
 
 function Split-Groups([string]$List) {
@@ -222,8 +256,8 @@ try {
         'Upgrade' { Update-Shell }
         'Remove' { Remove-Shell }
     }
-    # Unchecked groups stay as they are, so an upgrade keeps what Settings turned on or off.
-    foreach ($group in Split-Groups $Groups) { Invoke-Agent apply --group $group }
+    # Unchecked changes stay as they are, so an upgrade keeps what Settings turned on or off.
+    if ($Changes) { Set-Changes (Split-Groups $Changes) }
 } catch {
     Set-Content -LiteralPath "$folder\setup.log" -Value $_.Exception.Message
     exit 1

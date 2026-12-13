@@ -20,6 +20,24 @@ var settingsPages = [
     }
 ];
 
+// Apps without an AI policy, opened so the user can turn AI off in their own settings.
+var appsWithoutAiPolicy = [
+    {
+        label: "Photos",
+        target: "ms-photos:"
+    },
+    {
+        label: "Snipping Tool",
+        target: "ms-screensketch:"
+    }
+];
+
+// Where to get back an app Aeos removed when Windows no longer holds a copy to register.
+var storePages = {
+    "copilot-app": "ms-windows-store://pdp/?ProductId=9NHT9RB2F4HD",
+    "widgets-app": "ms-windows-store://pdp/?ProductId=9MSSGKG348SP"
+};
+
 // Windows' admin tools in the power-user menu. Management consoles and Task Manager raise
 // their own elevation prompt; Terminal is started elevated on purpose.
 var adminTools = [

@@ -13,7 +13,7 @@ The README's [disclaimer](../README.md#disclaimer) explains these changes and th
 ## Rules for Every Change
 
 - **Installation.** The normal install includes the required shell changes in the README. Optional groups such as "AI off" are unchecked. Running a development clone leaves those settings alone.
-- **Recorded and revertible.** Before writing, the agent saves the original and intended values in `%ProgramFiles%\aeos\changes-<SID>.json`. It only restores a setting when the current value matches the recorded change. A conflict leaves the setting and the record intact.
+- **Recorded and revertible.** Before writing, the agent saves the original and intended values in `%ProgramFiles%\aeos\changes-<SID>.json`, or in `changes-machine.json` for a change that affects all accounts. It only restores a setting when the current value matches the recorded change. A conflict leaves the setting and the record intact.
 - **Restore point.** Before the first machine-wide change in a session, the agent creates a System Restore point ([SRSetRestorePointW](https://learn.microsoft.com/en-us/windows/win32/api/srrestoreptapi/nf-srrestoreptapi-srsetrestorepointw)), labeled as made by Aeos. Windows allows one per 24 hours by default, so a second change the same day reuses the earlier point. Windows only creates restore points when System Protection is on for the system drive.
 - **Uninstall asks per group** which changes to keep.
 - **Windows 11 only.** Every change that relies on undocumented behavior is listed with the Windows build it was verified on and what happens if it fails, the way waku lists its [undocumented APIs](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/architecture.md).
@@ -34,7 +34,7 @@ A Rust program, `aeos-agent`, does everything QML and waku can't: system setting
   | [clap](https://crates.io/crates/clap) | 4.6.10 | the command-line client |
   | [serde_json](https://crates.io/crates/serde_json) | 1.0.157 | the journal and settings, read with strict types (`deny_unknown_fields`) |
 
-- **Threads:** plain threads, one per job, and no async runtime. A low-level hook is called on the thread that installed it, so the keyboard hook gets its own thread with a Win32 message loop (`GetMessageW`). COM objects created in a single-threaded apartment stay on their thread. The pipe server is one thread with blocking reads; it only sees a handful of requests.
+- **Threads:** plain threads, one per job, and no async runtime. A low-level hook is called on the thread that installed it, so the keyboard hook gets its own thread with a Win32 message loop (`GetMessageW`). COM objects created in a single-threaded apartment stay on their thread. The pipe server handles each connection on its own thread with blocking reads. Changes take one lock, so they run one at a time, while status requests answer without waiting for it.
 - **Two programs:**
   - `aeos-agent.exe` is the running agent. It is a GUI-subsystem program (`#![windows_subsystem = "windows"]`), so no console window appears.
   - `aeosctl.exe` is the console client. It sends one request to the agent and prints the answer as JSON. It is a separate program because a GUI-subsystem program's output doesn't reach a terminal, and "revert all" must work from a terminal and in Safe Mode.
@@ -66,7 +66,6 @@ A Rust program, `aeos-agent`, does everything QML and waku can't: system setting
   ```
 
 - **Known gaps:**
-  - DISM, which manages optional Windows features such as Recall, isn't in the `windows` crate. Declare the few `dismapi` functions needed in an `extern "system"` block, or run `dism.exe` as a fixed catalog step.
   - Pipe security is set by hand: build the security descriptor from an SDDL string that grants only your account (`ConvertStringSecurityDescriptorToSecurityDescriptorW`) and give it to the pipe.
   - Win32 calls are `unsafe`. Keep them in small wrapper functions inside `aeos-agent`, so the rest of the code stays safe.
 

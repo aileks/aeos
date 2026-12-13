@@ -4,7 +4,7 @@ Where Aeos stands: what is built, what has been checked on Windows, and what sti
 
 ## Status
 
-Development build. Phases 0 through 4 are built, along with the agent and its keyboard and mouse hooks. Phases 5 through 9 lead to 1.0. Aeos targets the waku release in [`WAKU_VERSION`](WAKU_VERSION).
+Development build. Phases 0 through 4 are built, along with the agent and its keyboard and mouse hooks. Phase 5 is built and not yet tested on Windows. Phases 6 through 9 lead to 1.0. Aeos targets the waku release in [`WAKU_VERSION`](WAKU_VERSION).
 
 ## Phases
 
@@ -16,7 +16,7 @@ Development build. Phases 0 through 4 are built, along with the agent and its ke
 | [Phase 3: Extras](docs/phase-3.md) | Built |
 | [Phase 3.5: Shell Polish](docs/phase-3.5.md) | Built |
 | [Phase 4: Keys, Mouse, and Windows Panels](docs/phase-4.md) | Built, except hiding Windows' volume flyout |
-| [Phase 5: Debloat and Privacy](docs/phase-5.md) | Planned |
+| [Phase 5: Debloat and Privacy](docs/phase-5.md) | Built, not yet tested on Windows |
 | [Phase 6: Theme Sync, Focus Border, and Wallpapers](docs/phase-6.md) | Planned. Dustveil's wallpaper is in the repo. |
 | [Phase 7: Sign-In](docs/phase-7.md) | Planned |
 | [Phase 8: Aeos Workspaces and Tiler](docs/phase-8.md) | Planned |
@@ -27,6 +27,8 @@ The agent's parts are in [docs/os-changes.md](docs/os-changes.md): [agent founda
 
 ## Verified
 
+- Phase 5 installed as an upgrade on Windows 11 Education x64 (build 26300), which an earlier debloat tool had already changed. The 16 recorded Phase 4 changes survived. Click to Do, the setup reminders, and lock-screen tips applied and reverted to their exact original values, including missing ones. Paint AI, web results in Search, and activity history went into `changes-machine.json` and reverted the same way. The first change for all accounts made a restore point. Group apply and revert reported each change as done or skipped, and `apply widgets-app` without `--confirm-removal` and `apply recall` on a PC without Recall were refused. With `--confirm-removal`, Remove Widgets took the Windows Web Experience Pack away for this account in about a second, and reverting registered the same version (526.28801.60.0) again. An existing policy greys out the lock-screen tips checkbox in Windows Settings here, so Windows' own toggle couldn't confirm that value.
+- Phase 5 on Windows 11 Education x64 (build 26300), before installation: the agent's status read every new change. It found no Recall, Edge, OneDrive, or Copilot app, and marked those changes unavailable. The x64 and ARM64 installers compiled with a checkbox per change. An isolated trial showed the launcher's search text in full.
 - In an isolated waku 0.13.4 trial, the dropdown and Home both showed humidity and wind. Home rendered all five daily forecasts with sample dates crossing New Year's Day. Qt previews covered the single-column and two-column card widths.
 - On Windows 11 x64, the updated installer preserved settings byte for byte and set three agent retries one minute apart. The installed `aeosctl keys restart` replaced the hooks without changing the agent process. Rust tests cover nested input, held Win and missed releases, hook installation failures, recovery, and a stalled child process.
 - An isolated waku 0.13.4 trial opened and closed the weather popup with sample conditions, opened Weather settings, and kept the Home card. The power-user menu showed live agent status. Simulated missed checks produced one alert and a successful check produced one recovery notice. The alert destination opened Settings > Keys.
@@ -51,6 +53,7 @@ The agent's parts are in [docs/os-changes.md](docs/os-changes.md): [agent founda
 
 ## Needs Testing
 
+- Phase 5 with the installed agent on a clean install: apply and revert each change, removals, the removal confirmation in Settings and the installer, uninstall's keep choices, revert-all, and reboot persistence. Each per-user ads and privacy value against Windows' own toggle. Whether the policies work on Home and Pro. Recall on a PC that has it, Edge's managed notice, Win+W with Widgets off, Copilot removed and registered again, the Store page when Windows no longer holds a removed app, OneDrive's startup entry and uninstall, and the readable tiling layout names on the bar.
 - Repeated physical Win+2 and Win+1 presses with Win held across desktop switches, automatic restart after a real crash, and recovery staying active after a process restart until the next sign-in.
 - Live revert-all, the Phase 3.5 upgrade, manual wallpaper apply, recovery, and uninstall on a restorable desktop.
 - Mod+Shift+N with the installed agent, multiple bars, and opening, dismissing, and clearing real Windows notifications.

@@ -1,5 +1,8 @@
 use crate::Result;
-use aeos_agent_core::{Change, HOOK_CHANGES, Value};
+use aeos_agent_core::{
+    Change, HOOK_CHANGES, Value,
+    debloat::{self, Hive, RegistryValue},
+};
 use std::ffi::c_void;
 use windows::{
     Win32::{
@@ -11,7 +14,7 @@ use windows::{
     },
     core::BOOL,
 };
-use windows_registry::CURRENT_USER;
+use windows_registry::{CURRENT_USER, Key, LOCAL_MACHINE, Type};
 
 const ADVANCED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
 const SAVE: SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS =
@@ -160,7 +163,100 @@ fn write_classic_menu(value: &Value) -> Result<()> {
     Ok(())
 }
 
+fn hive(value: &RegistryValue) -> &'static Key {
+    match value.hive {
+        Hive::CurrentUser => CURRENT_USER,
+        Hive::LocalMachine => LOCAL_MACHINE,
+    }
+}
+
+fn read_dwords(values: &[RegistryValue]) -> Result<Value> {
+    let mut dwords = Vec::with_capacity(values.len());
+    for value in values {
+        let found = match hive(value).open(value.key) {
+            Ok(key) => key.get_u32(value.name),
+            Err(e) => Err(e),
+        };
+        dwords.push(match found {
+            Ok(n) => Some(n),
+            Err(e) if is_not_found(&e) => None,
+            Err(e) => return Err(e.into()),
+        });
+    }
+    Ok(Value::Dwords { dwords })
+}
+
+/// Creates a missing key, because most policy keys don't exist until a policy is set.
+fn write_dwords(values: &[RegistryValue], value: &Value) -> Result<()> {
+    let Value::Dwords { dwords } = value else {
+        return Err("Invalid value for a policy".into());
+    };
+    if dwords.len() != values.len() {
+        return Err("Invalid value for a policy".into());
+    }
+    for (registry, dword) in values.iter().zip(dwords) {
+        match dword {
+            Some(n) => hive(registry)
+                .create(registry.key)?
+                .set_u32(registry.name, *n)?,
+            None => match hive(registry).options().read().write().open(registry.key) {
+                Ok(key) => match key.remove_value(registry.name) {
+                    Err(e) if !is_not_found(&e) => return Err(e.into()),
+                    _ => (),
+                },
+                Err(e) if is_not_found(&e) => (),
+                Err(e) => return Err(e.into()),
+            },
+        }
+    }
+    Ok(())
+}
+
+fn read_onedrive_startup() -> Result<Value> {
+    let found = match CURRENT_USER.open(debloat::ONEDRIVE_STARTUP_KEY) {
+        Ok(key) => key.get_bytes(debloat::ONEDRIVE_STARTUP_NAME),
+        Err(e) => Err(e),
+    };
+    match found {
+        Ok(bytes) => Ok(Value::Bytes { bytes }),
+        Err(e) if is_not_found(&e) => Ok(Value::Absent),
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn write_onedrive_startup(value: &Value) -> Result<()> {
+    let name = debloat::ONEDRIVE_STARTUP_NAME;
+    match value {
+        Value::Bytes { bytes } => CURRENT_USER
+            .create(debloat::ONEDRIVE_STARTUP_KEY)?
+            .set_bytes(name, Type::Bytes, bytes)?,
+        Value::Absent => CURRENT_USER
+            .options()
+            .read()
+            .write()
+            .open(debloat::ONEDRIVE_STARTUP_KEY)?
+            .remove_value(name)?,
+        _ => return Err("Invalid value for OneDrive's startup entry".into()),
+    }
+    Ok(())
+}
+
 pub fn read(change: Change) -> Result<Value> {
+    let values = debloat::registry_values(change);
+    if !values.is_empty() {
+        return read_dwords(values);
+    }
+    if let Some(family) = debloat::package_family(change) {
+        let installed = crate::packages::installed(family)?.is_some();
+        return Ok(if installed {
+            Value::Number(1)
+        } else {
+            Value::Absent
+        });
+    }
+    if change == Change::OneDriveStartup {
+        return read_onedrive_startup();
+    }
     if change == Change::ClassicMenu {
         return read_classic_menu();
     }
@@ -201,7 +297,18 @@ pub fn write(change: Change, value: &Value) -> Result<()> {
     if change == Change::Wallpaper {
         return crate::wallpaper::restore(value);
     }
-    if change == Change::ClassicMenu {
+    let values = debloat::registry_values(change);
+    if !values.is_empty() {
+        write_dwords(values, value)?;
+    } else if let Some(family) = debloat::package_family(change) {
+        match value {
+            Value::Absent => crate::packages::remove(family)?,
+            Value::Number(1) => crate::packages::register(family)?,
+            _ => return Err("Invalid value for an app".into()),
+        }
+    } else if change == Change::OneDriveStartup {
+        write_onedrive_startup(value)?;
+    } else if change == Change::ClassicMenu {
         write_classic_menu(value)?;
     } else if HOOK_CHANGES.contains(&change) {
         match value {

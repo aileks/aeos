@@ -8,7 +8,7 @@ Finish the agent's input handling and replace Windows' own panels with Aeos's. E
 
 ## Scope
 
-New tiler bindings for every install, and four optional groups. Each group is one checkbox in the installer. Settings > Windows has a toggle for each change inside the group.
+New tiler bindings for every install, and four optional groups. In the installer, each group is a checkbox with a checkbox for each of its changes under it. Settings > Windows has a toggle for each change.
 
 ### Tiler Bindings
 
@@ -22,7 +22,7 @@ These are ordinary bindings, always on, like the ones in [KEYS.md](KEYS.md).
 
 ### Keyboard Remaps
 
-- Caps Lock becomes Escape or Ctrl. This is one setting with two choices. The installer group picks Escape.
+- Caps Lock becomes Escape or Ctrl. This is one setting with two choices. The installer's checkbox picks Escape.
 - The Copilot key opens the launcher. The key sends Win+Shift+F23.
 - The hook remaps keys live. No reboot.
 

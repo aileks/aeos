@@ -78,7 +78,8 @@ ShellOverlay {
             TextInput {
                 id: query
                 anchors.fill: parent
-                anchors.margins: Tokens.padding
+                anchors.leftMargin: Tokens.padding
+                anchors.rightMargin: Tokens.padding
                 color: Colors.text
                 selectionColor: Colors.accent
                 selectedTextColor: Colors.textOnAccent

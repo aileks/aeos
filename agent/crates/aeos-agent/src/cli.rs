@@ -26,7 +26,13 @@ enum Command {
         verb: Option<KeyVerb>,
     },
     /// Turn on one change, or every change in an optional group.
-    Apply(Target),
+    Apply {
+        #[command(flatten)]
+        target: Target,
+        /// Also remove apps or Windows features. The shell asks the user before passing it.
+        #[arg(long)]
+        confirm_removal: bool,
+    },
     /// Turn off one change, or every change in an optional group.
     Revert(Target),
     RevertAll {
@@ -73,9 +79,18 @@ fn main() -> ExitCode {
             Some(KeyVerb::Reload) => Request::ReloadKeys,
             Some(KeyVerb::Restart) => Request::RestartKeys,
         }),
-        Command::Apply(target) => {
-            aeos_agent::send(request(target, Request::Apply, Request::ApplyGroup))
-        }
+        Command::Apply {
+            target,
+            confirm_removal: false,
+        } => aeos_agent::send(request(target, Request::Apply, Request::ApplyGroup)),
+        Command::Apply {
+            target,
+            confirm_removal: true,
+        } => aeos_agent::send(request(
+            target,
+            Request::ConfirmedApply,
+            Request::ConfirmedApplyGroup,
+        )),
         Command::Revert(target) => {
             aeos_agent::send(request(target, Request::Revert, Request::RevertGroup))
         }
