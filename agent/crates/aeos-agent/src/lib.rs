@@ -1,6 +1,7 @@
 mod catalog;
 mod drag;
 mod floats;
+mod focus;
 mod found;
 mod frames;
 mod identity;
@@ -10,6 +11,8 @@ mod lock_screen;
 mod packages;
 mod pipe;
 mod restore;
+mod sign_in;
+mod swap;
 mod wallpaper;
 
 use aeos_agent_core::{CATALOG, Change, Group, Request, debloat, theme};
@@ -30,6 +33,12 @@ pub use pipe::{send, serve};
 
 fn execute(request: Request) -> Result<Value> {
     join_multithreaded_apartment()?;
+    // A Windows password dialog must not block recovery or other Windows changes.
+    let setup = if matches!(request, Request::ConfigureSignIn) {
+        Some(sign_in::prompt()?)
+    } else {
+        None
+    };
     let _changing = match request {
         Request::Status | Request::Notifications | Request::Keys => None,
         _ => Some(
@@ -46,6 +55,7 @@ fn execute(request: Request) -> Result<Value> {
         }
         Request::ConfirmWallpaper => state.confirm_wallpaper()?,
         Request::Status => return status(&state),
+        Request::ConfigureSignIn => state.enable_sign_in(setup.ok_or("Sign-in setup canceled")?)?,
         Request::Notifications => {
             return Ok(
                 json!({"ok":true, "bannersDisabled":false, "durationMs":catalog::message_duration_ms()?}),
@@ -54,6 +64,8 @@ fn execute(request: Request) -> Result<Value> {
         Request::Keys => return Ok(keys::status()),
         Request::ReloadKeys => return Ok(keys::reload()),
         Request::RestartKeys => return keys::restart(),
+        Request::DiagnoseKeys => return Ok(keys::diagnostics(true)),
+        Request::StopKeyDiagnostics => return Ok(keys::diagnostics(false)),
         Request::Apply(change) => apply(&mut state, change, false)?,
         Request::Theme(theme) => {
             if !theme.valid() {
@@ -108,17 +120,26 @@ fn status(state: &journal::State) -> Result<Value> {
     let found = found::found();
     let mut changes = vec![];
     for &change in CATALOG {
-        let value = catalog::read(change)?;
         let recorded = state.entries.get(&change);
+        let (value, unreadable) = match catalog::read(change) {
+            Ok(value) => (value, None),
+            Err(_) if change.group() == Some(Group::SignIn) => {
+                (aeos_agent_core::Value::Absent, Some("Unavailable"))
+            }
+            Err(error) => return Err(error),
+        };
+        let unavailable = unreadable
+            .or_else(|| sign_in::unavailable(change, recorded.is_some()))
+            .or_else(|| debloat::unavailable(change, found, &value, recorded.is_some()));
         changes.push(json!({"change":change,"group":change.group(),
             "windowsKey":aeos_agent_core::keys::is_windows_key(change),
             "allAccounts":change.affects_all_accounts(),
             "confirm":change.needs_confirmation(),
             "restart":change.needs_restart(),
-            "unavailable":debloat::unavailable(change, found, &value, recorded.is_some()),
+            "unavailable":unavailable,
             "recorded":recorded.is_some(),
             // A theme change is on while it is recorded. Its target comes from the theme.
-            "applied":recorded.map_or(!change.themed() && change.target(&value) == value,
+            "applied":recorded.map_or(!change.themed() && change != Change::AutomaticSignIn && change.target(&value) == value,
                 |entry| entry.applied == value)}));
     }
     Ok(json!({"ok":true,"changes":changes,
@@ -129,6 +150,9 @@ fn status(state: &journal::State) -> Result<Value> {
 }
 
 fn apply(state: &mut journal::State, change: Change, confirmed: bool) -> Result<()> {
+    if change == Change::AutomaticSignIn {
+        return Err("Use Settings > Windows to set up automatic sign-in".into());
+    }
     if !CATALOG.contains(&change) {
         return Err("This change cannot be applied as a switch".into());
     }
@@ -178,6 +202,9 @@ fn skip_reason(
         return Ok(Some("Removals need confirmation (--confirm-removal)"));
     }
     let recorded = state.entries.contains_key(&change);
+    if let Some(reason) = sign_in::unavailable(change, recorded) {
+        return Ok(Some(reason));
+    }
     Ok(debloat::unavailable(
         change,
         found::found(),

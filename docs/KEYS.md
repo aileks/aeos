@@ -25,6 +25,20 @@ Mod+Shift+C, Mod+Shift+N, Mod+Shift+E, and Mod+Shift+R use Shift because Windows
 | Mod+[, Mod+] | switch to the next or previous layout |
 | Mod+Minus, Mod+Equals | shrink or grow the main area |
 | Mod+J, Mod+K | focus the next or previous tiled window |
+| Mod+Shift+J, Mod+Shift+K | swap with the next or previous tiled window in the main and stack layout |
+
+Swaps follow the same order as focus. The main window comes first, followed by the stack from top to bottom. The order wraps at both ends. Focus stays on the moved window.
+
+## Launcher
+
+These work only in the launcher's search field. Other text editing shortcuts keep their Windows behavior.
+
+| Keys | Action |
+| --- | --- |
+| Ctrl+N, Down | select the next result |
+| Ctrl+P, Up | select the previous result |
+| Ctrl+G, Esc | close the launcher |
+| Enter | use the selected result |
 
 ## Windows Keys
 
@@ -53,11 +67,13 @@ These work only while their change is on in Settings > Windows, or after picking
 
 ## How Keys Are Handled
 
-The agent's [keyboard hook](os-changes.md#keyboard-hook) handles every binding. It runs each one as a fixed `wakuc` command. The binding table is in `agent/crates/aeos-agent-core/src/keys.rs`, and `aeosctl keys` lists it. The settings window shows the same list.
+The agent's [keyboard hook](os-changes.md#keyboard-hook) handles global bindings. The launcher handles its own shortcuts. The global binding table is in `agent/crates/aeos-agent-core/src/keys.rs`. Both `aeosctl keys` and Settings > Keys show that list.
 
 If the shell fails to start 3 times in a row at sign-in, the agent leaves the keys to Windows.
 
 ## Troubleshooting
+
+For intermittent shortcuts, run `aeosctl keys diagnose`, try the shortcut, then run the command again. Compare the number of matches and dropped actions. The last 32 actions include queue time, command duration, and errors. The counters cover the agent's lifetime. Action history starts on request and stays in memory. Run `aeosctl keys stop-diagnostics` to clear it and stop recording.
 
 Open Central Command with the bar button and choose Settings > Keys. If the agent is running, Restart hotkeys reinstalls its keyboard and mouse hooks. From a terminal, use `aeosctl keys restart`. The separate `aeosctl keys reload` command only rereads the modifier.
 

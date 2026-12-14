@@ -209,7 +209,7 @@ FloatingWindow {
                         Caption {
                             width: parent.width
                             visible: Preferences.error !== ""
-                            text: "settings.json has an error, so changes can't be saved: " + Preferences.error
+                            text: "Can't save settings. " + Preferences.error
                             color: Colors.error
                             wrapMode: Text.Wrap
                         }
@@ -505,7 +505,7 @@ FloatingWindow {
                 }
             }
             Heading {
-                text: look.isCustom ? "Colors of " + look.settings.theme + ", based on " + Themes.themes[look.base].name : "Colors. Edits stay unsaved until you save them as a custom theme."
+                text: look.isCustom ? look.settings.theme + " (based on " + Themes.themes[look.base].name + ")" : "Save as a custom theme to keep your edits."
                 width: parent.width
                 wrapMode: Text.Wrap
             }
@@ -640,6 +640,42 @@ FloatingWindow {
             readonly property string modifier: root.current.keys.modifier
             onModifierChanged: if (Preferences.installed)
                 keyList.check("reload")
+            HotkeyStatus {
+                id: keyList
+                Component.onCompleted: check()
+            }
+            Timer {
+                interval: 15000
+                running: root.visible && root.section === "settings" && Preferences.installed
+                repeat: true
+                onTriggered: keyList.check()
+            }
+            Row {
+                spacing: Tokens.spacing
+                height: Tokens.rowHeight
+                Caption {
+                    height: parent.height
+                    text: "Agent"
+                }
+                Caption {
+                    height: parent.height
+                    text: "● " + keyList.status
+                    color: !keyList.checked ? Colors.textMuted : keyList.reachable ? Colors.success : Colors.error
+                }
+                Segment {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Restart hotkeys"
+                    enabled: Preferences.installed && keyList.canRestart && !keyList.running
+                    onClicked: keyList.check("restart")
+                }
+            }
+            Caption {
+                visible: text !== ""
+                text: keyList.detail
+                color: Colors.warning
+                width: parent.width
+                wrapMode: Text.Wrap
+            }
             Heading {
                 text: "Modifier"
             }
@@ -671,22 +707,12 @@ FloatingWindow {
                     }
                 }
             }
-            HotkeyStatus {
-                id: keyList
-                Component.onCompleted: check()
+            Heading {
+                text: "Bindings"
             }
             Caption {
-                text: keyList.message
-                width: parent.width
-                wrapMode: Text.Wrap
-            }
-            Segment {
-                text: "Restart hotkeys"
-                enabled: Preferences.installed && keyList.canRestart && !keyList.running
-                onClicked: keyList.check("restart")
-            }
-            Heading {
-                text: "Bindings. Win+Ctrl+Alt+Backspace turns them off until you sign in again."
+                text: "Win+Ctrl+Alt+Backspace disables hotkeys until your next sign-in."
+                color: Colors.textMuted
                 width: parent.width
                 wrapMode: Text.Wrap
             }
@@ -763,13 +789,20 @@ FloatingWindow {
                     "transparency": "No transparency effects",
                     "focus-border": "Focus border in the theme's colors",
                     "square-corners": "Square window corners",
-                    "themed-title-bars": "Title bars in the theme's colors"
+                    "themed-title-bars": "Match title bars to the theme",
+                    "skip-lock-screen": "Skip the lock screen",
+                    "sign-in-background": "Show lock screen picture at sign-in",
+                    "automatic-sign-in": "Sign in automatically"
                 })
             // A null group holds the changes every installation makes.
             readonly property var groups: [
                 {
                     group: null,
                     title: ""
+                },
+                {
+                    group: "sign-in",
+                    title: "Sign-In"
                 },
                 {
                     group: "remaps",
@@ -830,7 +863,7 @@ FloatingWindow {
 
             function label(change: var): string {
                 const name = change.change === "diagnostic-data" && !diagnosticDataOff ? "Diagnostic data at Required only" : labels[change.change] ?? change.change;
-                return change.allAccounts ? name + " (all accounts)" : name;
+                return change.allAccounts && change.change !== "automatic-sign-in" ? name + " (all accounts)" : name;
             }
 
             // Removals run only after the user confirms them here.
@@ -871,7 +904,8 @@ FloatingWindow {
                     const result = answer;
                     answer = null;
                     if (!result?.ok) {
-                        windows.failure = result?.error ?? "The Aeos agent didn't answer";
+                        windows.failure = result?.error ?? "Agent unavailable";
+                        settingsScroll.contentY = 0;
                         return;
                     }
                     windows.storeChange = "";
@@ -892,7 +926,7 @@ FloatingWindow {
             Caption {
                 visible: !Preferences.installed
                 width: parent.width
-                text: "This is a development run, so changes can't be turned on or off here."
+                text: "Windows settings are read-only in development."
                 color: Colors.textMuted
                 wrapMode: Text.Wrap
             }
@@ -933,7 +967,7 @@ FloatingWindow {
                         width: parent.width
                         wrapMode: Text.Wrap
                         color: Colors.textMuted
-                        text: "Recall's saved snapshots are deleted for good. A removed app loses its settings. Turning this off later registers the app again if Windows still has it, or sends you to the Microsoft Store."
+                        text: "Removal permanently deletes app settings and any selected Recall snapshots. You may need the Microsoft Store to reinstall apps."
                     }
                     Row {
                         spacing: Tokens.pillSpacing
@@ -976,10 +1010,18 @@ FloatingWindow {
                         }
                         Segment {
                             anchors.verticalCenter: parent.verticalCenter
+                            visible: section.modelData.group !== "sign-in"
                             text: section.allOn ? "Turn all off" : "Turn all on"
                             enabled: Preferences.installed && !agent.running
                             onClicked: section.allOn ? windows.run(["revert", "--group", section.modelData.group]) : windows.confirmFirst(["apply", "--group", section.modelData.group], section.offered.filter(change => change.confirm && !change.applied))
                         }
+                    }
+                    Caption {
+                        visible: section.modelData.group === "sign-in"
+                        width: windows.width
+                        wrapMode: Text.Wrap
+                        color: Colors.textMuted
+                        text: "To match the theme, enable wallpaper and lock screen sync in Settings > Wallpaper."
                     }
                     Repeater {
                         model: section.members
@@ -991,11 +1033,13 @@ FloatingWindow {
                             readonly property bool fromWindows: modelData.applied && !modelData.recorded
                             readonly property bool isCaps: modelData.change === "caps-escape"
                             spacing: Tokens.pillSpacing
-                            height: Tokens.rowHeight
+                            height: Math.max(Tokens.rowHeight, changeLabel.implicitHeight, changeState.implicitHeight)
                             Caption {
+                                id: changeLabel
                                 width: Tokens.popupWidth * 2 / 3
                                 height: parent.height
                                 text: windows.label(changeRow.modelData)
+                                wrapMode: Text.Wrap
                             }
                             Row {
                                 visible: changeRow.isCaps
@@ -1027,21 +1071,42 @@ FloatingWindow {
                                 }
                             }
                             Caption {
+                                id: changeState
                                 visible: !changeRow.isCaps
                                 width: Tokens.popupWidth / 3
                                 height: parent.height
-                                text: changeRow.modelData.unavailable ?? (changeRow.fromWindows ? "Set in Windows" : changeRow.modelData.applied ? "On" : "Off")
+                                text: changeRow.modelData.unavailable ?? (changeRow.fromWindows ? "Set in Windows" : changeRow.modelData.applied ? "On" : changeRow.modelData.recorded ? "Changed" : "Off")
                                 color: Colors.textMuted
-                                elide: Text.ElideRight
+                                wrapMode: Text.Wrap
                             }
                             Segment {
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: !changeRow.fromWindows && !changeRow.isCaps && !changeRow.modelData.unavailable
-                                text: changeRow.modelData.applied ? "Turn off" : "Turn on"
+                                text: changeRow.modelData.recorded ? (changeRow.modelData.applied ? "Turn off" : "Restore") : changeRow.modelData.change === "automatic-sign-in" ? "Set up" : "Turn on"
                                 enabled: Preferences.installed && !agent.running
-                                onClicked: changeRow.modelData.recorded ? windows.run(["revert", changeRow.modelData.change]) : windows.confirmFirst(["apply", changeRow.modelData.change], changeRow.modelData.confirm ? [changeRow.modelData] : [])
+                                onClicked: {
+                                    const change = changeRow.modelData;
+                                    if (change.recorded)
+                                        windows.run(["revert", change.change]);
+                                    else if (change.change === "automatic-sign-in")
+                                        windows.run(["configure-sign-in"]);
+                                    else
+                                        windows.confirmFirst(["apply", change.change], change.confirm ? [change] : []);
+                                }
                             }
                         }
+                    }
+                    Caption {
+                        visible: section.modelData.group === "sign-in"
+                        width: windows.width
+                        wrapMode: Text.Wrap
+                        color: Colors.warning
+                        text: "Automatic sign-in gives anyone with this PC access to your account. Administrators can recover the saved password."
+                    }
+                    Segment {
+                        visible: section.modelData.group === "sign-in" && section.members.some(change => change.change === "sign-in-background" && change.unavailable)
+                        text: "Open Windows lock screen settings"
+                        onClicked: S.Shell.open("ms-settings:lockscreen")
                     }
                     Caption {
                         visible: section.modelData.group === "theme-sync"
@@ -1077,7 +1142,7 @@ FloatingWindow {
                 width: parent.width
                 wrapMode: Text.Wrap
                 color: Colors.textMuted
-                text: "Photos and Snipping Tool have no setting Aeos can change. Turn off their AI features in each app's settings. To uninstall OneDrive, use Installed apps."
+                text: "Manage AI in Photos and Snipping Tool settings. Uninstall OneDrive from Installed apps."
             }
             Flow {
                 width: parent.width

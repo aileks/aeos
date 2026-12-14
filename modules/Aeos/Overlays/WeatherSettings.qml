@@ -31,7 +31,7 @@ Column {
         width: parent.width
         wrapMode: Text.Wrap
         color: Colors.textMuted
-        text: "Search sends your query to Open-Meteo. Choosing a location enables forecasts every 30 minutes."
+        text: "Open-Meteo receives your search and updates forecasts every 30 minutes."
     }
     Caption {
         text: WeatherFeed.searchStatus

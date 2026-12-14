@@ -29,7 +29,7 @@ Windows 11 is available for development. Use the trial flags in the README. Rese
 | [docs/phase-4.md](docs/phase-4.md) | Keys, mouse, and Windows panels: remaps, Super+drag, pointer settings, and Aeos panels on Windows' keys. |
 | [docs/phase-5.md](docs/phase-5.md) | Debloat and privacy: AI, ads, web and cloud features, and tracking. |
 | [docs/phase-6.md](docs/phase-6.md) | Theme sync, focus border, and the bundled wallpapers with their URLs. |
-| [docs/phase-7.md](docs/phase-7.md) | Sign-in: skip the lock screen, automatic sign-in, and a themed sign-in screen. |
+| [docs/phase-7.md](docs/phase-7.md) | Sign-in, launcher keys, window swaps, hotkey reliability, and UI wording. |
 | [docs/phase-8.md](docs/phase-8.md) | Aeos workspaces and tiler, owned by the agent, custom hotkeys, and the Settings > Keys and Settings > Windows redesigns. |
 | [docs/phase-9.md](docs/phase-9.md) | Hardening, buttons that look like buttons, animation cleanup, and the beta, release candidate, and 1.0 releases. |
 | [docs/KEYS.md](docs/KEYS.md) | The default key bindings. Update it whenever a binding changes. |
@@ -87,6 +87,7 @@ The repo root is the waku config home. waku puts `<config home>/modules` on the 
 These apply to every [Windows change](docs/os-changes.md) and the agent.
 
 - **Record and reverse Windows changes.** The user accepts the required changes by installing Aeos. Optional groups start unchecked. Development runs never apply the installer changes.
+- Automatic sign-in requires an explicit Windows prompt in the agent. Never send passwords through the shell, CLI, or pipe. Keep them out of the journal, settings, and logs. Test sign-in changes on a disposable local account.
 - **Changes go through the agent's fixed catalog.** The agent never runs arbitrary commands, writes arbitrary paths, or launches the user's apps. Launches go through waku.
 - **Wallpaper changes** use the agent's prepare and confirm commands. waku's lock-screen sync is on only when the agent recorded the lock screen. Preview only in development. See [manual wallpaper](docs/os-changes.md#manual-wallpaper).
 - **Code injection only after 1.0**, with aeos's own Rust injector. Prefer documented APIs and settings, then undocumented ones listed with the Windows build they were verified on.
@@ -104,6 +105,8 @@ These apply to every [Windows change](docs/os-changes.md) and the agent.
 - If you couldn't verify something (anything that needs Windows), say so. Don't claim it works.
 
 ## Docs Style
+
+- In the shell, installer, and CLI, use short labels and plain status text. Avoid restating a selected value or explaining an obvious action. Keep unfamiliar shortcuts, warnings, and recovery steps beside the relevant control.
 
 - Key docs use all-uppercase file names (`README.md`, `AGENTS.md`, `CLAUDE.md`, `LICENSE`, `docs/DEVELOPMENT.md`, `docs/DECISIONS.md`, `docs/KEYS.md`). Planning docs (the phase docs and `os-changes.md`) use lowercase names.
 - **US English.** Plain words, short sentences, one idea per sentence.

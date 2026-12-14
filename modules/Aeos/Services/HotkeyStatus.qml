@@ -5,17 +5,25 @@ import Aeos.Settings
 S.Process {
     id: root
     property var answer: null
-    property string message: ""
+    readonly property string status: !checked ? "Checking" : reachable ? "Running" : "Unavailable"
+    property bool checked: false
+    property string detail: ""
     property var bindings: []
     property bool canRestart: false
     property bool reachable: false
+    property bool reloadPending: false
+    property string restartError: ""
     signal finished
 
     function check(verb = ""): void {
-        if (running || (verb && !Preferences.installed))
+        if (verb && !Preferences.installed)
             return;
+        if (running) {
+            if (verb === "reload")
+                reloadPending = true;
+            return;
+        }
         answer = null;
-        message = "Checking agent status...";
         command = verb ? [Preferences.aeosctl, "keys", verb, "--json"] : [Preferences.aeosctl, "keys", "--json"];
         timeout.restart();
         running = true;
@@ -44,24 +52,30 @@ S.Process {
     }
 
     function complete(reply: var): void {
+        if (command[2] === "restart" && !reply?.ok) {
+            restartError = reply?.error ?? "Couldn't restart hotkeys.";
+            Qt.callLater(check);
+            return;
+        }
+        if (reloadPending) {
+            reloadPending = false;
+            Qt.callLater(check, "reload");
+            return;
+        }
+        checked = true;
         reachable = reply?.ok === true;
         if (!reply?.ok) {
-            message = command[2] === "restart" && reply?.error ? reply.error : "The Aeos agent didn't answer. Check the Aeos agent task in Task Scheduler.";
-            if (command[2] !== "restart") {
-                canRestart = false;
-                bindings = [];
-            }
+            detail = "Check the Aeos agent in Task Scheduler.";
+            canRestart = false;
+            bindings = [];
         } else {
             bindings = reply.bindings;
             canRestart = reply.canRestart === true;
-            const modifier = ({
-                    "win": "Win",
-                    "alt": "Alt",
-                    "ctrl + alt": "Ctrl+Alt"
-                })[reply.modifier];
-            const status = reply.active ? (command[2] === "restart" ? "Hotkeys restarted" : "Hotkeys active") : "Hotkeys inactive";
-            message = ["Agent running. " + status + ". Modifier is " + modifier + ".", reply.disabledReason, reply.hookError, reply.commandError].filter(Boolean).join("\n");
+            detail = [reply.disabledReason, reply.hookError || restartError, reply.commandError].filter(Boolean).join("\n");
+            if (!reply.active && !detail)
+                detail = "Hotkeys are off.";
         }
+        restartError = "";
         finished();
     }
 }

@@ -7,6 +7,7 @@ use aeos_agent_core::{
 use serde_json::{Value, json};
 use std::{
     cell::RefCell,
+    collections::VecDeque,
     fs,
     os::windows::{io::AsRawHandle, process::CommandExt},
     path::PathBuf,
@@ -43,10 +44,29 @@ const MASK_KEY: u16 = 0xE8;
 static INSTALLED: AtomicBool = AtomicBool::new(false);
 // Neither a refresh nor a manual restart may undo recovery in this session.
 static DISABLED: OnceLock<&str> = OnceLock::new();
-const RECOVERY: &str = "Disabled by the recovery shortcut until next sign-in.";
-const CRASH_GUARD: &str = "Disabled after three failed shell starts.";
+const RECOVERY: &str = "Recovery disabled hotkeys until your next sign-in.";
+const CRASH_GUARD: &str = "Hotkeys are off after three failed shell starts.";
 static HOOK_ERROR: Mutex<Option<String>> = Mutex::new(None);
 static COMMAND_ERROR: Mutex<Option<String>> = Mutex::new(None);
+static HOOK_ATTEMPTS: AtomicU32 = AtomicU32::new(0);
+static SHELL_READY: AtomicBool = AtomicBool::new(false);
+static DIAGNOSTICS: Mutex<Option<VecDeque<Value>>> = Mutex::new(None);
+static MATCHES: AtomicU32 = AtomicU32::new(0);
+static DROPPED: AtomicU32 = AtomicU32::new(0);
+
+pub fn diagnostics(enabled: bool) -> Value {
+    let mut history = DIAGNOSTICS.lock().unwrap();
+    if !enabled {
+        *history = None;
+    } else if history.is_none() {
+        *history = Some(VecDeque::new());
+    }
+    json!({"ok":true, "enabled":enabled, "active":is_active(), "hookAttempts":HOOK_ATTEMPTS.load(Ordering::Relaxed),
+        "shellStarted":SHELL_READY.load(Ordering::Relaxed), "hookError":*HOOK_ERROR.lock().unwrap(),
+        "matched":MATCHES.load(Ordering::Relaxed), "dropped":DROPPED.load(Ordering::Relaxed),
+        "commandError":*COMMAND_ERROR.lock().unwrap(), "disabledReason":DISABLED.get(), "recent":*history})
+}
+
 type RestartReply = Sender<std::result::Result<(), String>>;
 static HOOK_THREAD: OnceLock<(u32, Sender<RestartReply>)> = OnceLock::new();
 static MODIFIER: Mutex<Modifier> = Mutex::new(Modifier::Win);
@@ -155,7 +175,7 @@ fn run_command(command: &mut Command, timeout_ms: u32) -> Result<String> {
         .creation_flags(CREATE_NO_WINDOW.0)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()?;
     let result = unsafe { WaitForSingleObject(HANDLE(child.as_raw_handle()), timeout_ms) };
     if result != WAIT_OBJECT_0 {
@@ -170,6 +190,13 @@ fn run_command(command: &mut Command, timeout_ms: u32) -> Result<String> {
     }
     let output = child.wait_with_output()?;
     if !output.status.success() {
+        match output.stderr.trim_ascii() {
+            b"error: no window to the left" => return Err(crate::swap::TileError::LeftEdge.into()),
+            b"error: the focused window is not tiled" => {
+                return Err(crate::swap::TileError::NotTiled.into());
+            }
+            _ => (),
+        }
         return Err(format!("Shell command failed ({}).", output.status).into());
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
@@ -220,7 +247,7 @@ fn release_masked(key: u16) {
     }
 }
 
-pub(crate) fn send_key(key: u16, up: bool) {
+fn send_key(key: u16, up: bool) {
     unsafe {
         SendInput(&[key_input(key, up)], size_of::<INPUT>() as i32);
     }
@@ -251,7 +278,10 @@ impl HookState {
     }
 
     fn queue(&self, action: Action) {
-        let _ = self.sender.send((Instant::now(), action));
+        MATCHES.fetch_add(1, Ordering::Relaxed);
+        if self.sender.send((Instant::now(), action)).is_err() {
+            DROPPED.fetch_add(1, Ordering::Relaxed);
+        }
     }
 
     fn release_modifier(&mut self, key: VIRTUAL_KEY) -> bool {
@@ -293,6 +323,15 @@ impl HookState {
             ]
             .contains(&virtual_key);
         if is_modifier {
+            // Both releases can be lost across a desktop switch. A new modifier press
+            // starts a fresh chord even when the old key-up never arrived.
+            if down
+                && !is_held(virtual_key)
+                && (is_win
+                    || matches!(virtual_key, VK_LMENU | VK_RMENU | VK_LCONTROL | VK_RCONTROL))
+            {
+                self.swallowed.fill(false);
+            }
             // With Win as the modifier a lone Win tap does nothing; Ctrl+Esc still opens Start.
             if !down && self.release_modifier(virtual_key) {
                 release_masked(key);
@@ -441,9 +480,10 @@ fn run_hook(
             return Err((*reason).to_owned());
         }
         // Keep the old pair in place until both replacements are ready.
+        HOOK_ATTEMPTS.fetch_add(1, Ordering::Relaxed);
         let result = install()
             .map(|next| hooks = Some(next))
-            .map_err(|e| format!("Could not install hooks. Retrying automatically. {e}"));
+            .map_err(|e| format!("Hook installation failed. Retrying automatically. {e}"));
         INSTALLED.store(hooks.is_some(), Ordering::SeqCst);
         *HOOK_ERROR.lock().unwrap() = result.clone().err();
         result
@@ -477,13 +517,28 @@ fn run_hook(
 }
 
 fn run_actions(receiver: Receiver<(Instant, Action)>) {
+    use windows::Win32::UI::HiDpi::*;
+    unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     let mut discard_before = None;
     for (pressed, action) in receiver {
         if !is_active() || discard_before.is_some_and(|cutoff| pressed < cutoff) {
+            DROPPED.fetch_add(1, Ordering::Relaxed);
             continue;
         }
         let started = Instant::now();
-        let result = wakuc(&action.wakuc_args());
+        let window = unsafe { GetForegroundWindow() };
+        let args = match action {
+            Action::FocusCycle(_) => vec!["tile".into(), "status".into()],
+            _ => action.wakuc_args(),
+        };
+        let result = wakuc(&args).and_then(|answer| {
+            match action {
+                Action::FocusCycle(order) => crate::focus::cycle(window, order, &answer)?,
+                Action::Swap(order) => crate::swap::move_window(window, order, &answer)?,
+                _ => (),
+            }
+            Ok(answer)
+        });
         if started.elapsed() >= Duration::from_millis(COMMAND_TIMEOUT_MS.into()) {
             discard_before = Some(Instant::now());
         }
@@ -492,7 +547,15 @@ fn run_actions(receiver: Receiver<(Instant, Action)>) {
         {
             floats::record_answer(unsafe { GetForegroundWindow() }, answer);
         }
-        *COMMAND_ERROR.lock().unwrap() = result.err().map(|e| e.to_string());
+        let error = result.err().map(|e| e.to_string());
+        if let Some(history) = DIAGNOSTICS.lock().unwrap().as_mut() {
+            if history.len() == 32 {
+                history.pop_front();
+            }
+            history.push_back(json!({"action":format!("{action:?}"),"queueMs":started.duration_since(pressed).as_millis(),
+                "durationMs":started.elapsed().as_millis(),"error":error}));
+        }
+        *COMMAND_ERROR.lock().unwrap() = error;
     }
 }
 
@@ -554,6 +617,7 @@ fn watch_shell_start(failures: u32) {
         }
         thread::sleep(Duration::from_secs(2));
     };
+    SHELL_READY.store(started, Ordering::Relaxed);
     let failures = if started { 0 } else { failures + 1 };
     if failures >= GUARD_LIMIT && DISABLED.set(CRASH_GUARD).is_ok() {
         let _ = remember_disabled();
@@ -652,6 +716,17 @@ mod tests {
                 .collect::<Vec<_>>(),
             [2, 1, 1, 2, 2].map(Action::Goto)
         );
+    }
+
+    #[test]
+    fn a_fresh_modifier_clears_a_chord_with_both_releases_missing() {
+        let (sender, actions) = channel();
+        let mut state = HookState::new(sender, channel().0);
+        let key = u16::from(b'D');
+        assert!(state.press(key, WIN));
+        assert!(!state.handle(true, VK_LWIN.0));
+        assert!(state.press(key, WIN));
+        assert_eq!(actions.try_iter().count(), 2);
     }
 
     #[test]

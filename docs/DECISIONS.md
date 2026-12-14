@@ -12,7 +12,7 @@ Choices made while planning Aeos through 1.0 (2026-12-13), with the reason for e
 - **Phase 4: keys, mouse, and Windows panels.** See [phase-4.md](phase-4.md). Hiding Windows' volume and brightness flyout is not built. Reason: no flyout window was found on build 26300, so it waits for a way to find it.
 - **Phase 5: debloat and privacy.** See [phase-5.md](phase-5.md).
 - **Phase 6: theme sync, focus border, and wallpapers.** See [phase-6.md](phase-6.md). Square corners and themed title bars moved here from code injection. Hiding title bars still waits for injection. Reason: DWM attributes change corners and title bar colors on other apps' windows (checked on build 26300), but none hides a title bar.
-- **Phase 7: sign-in.** See [phase-7.md](phase-7.md).
+- **Phase 7: sign-in, hotkeys, and UI cleanup.** See [phase-7.md](phase-7.md). Check shortcut reliability alongside sign-in so both get tested after a cold boot.
 - **Phase 8: Aeos workspaces and tiler.** See [phase-8.md](phase-8.md).
 - **Phase 9: hardening.** See [phase-9.md](phase-9.md). It also makes buttons clearly different from text and cleans up animations, since both touch the whole shell and are polish rather than features. It ends with the 1.0 release. Reason: phase 9 proves that everything built so far works on real hardware, so 1.0 ships tested and feature-complete.
 - **1.0** is the feature-complete version, released at the end of phase 9. It goes out as a beta, then a release candidate, then 1.0. The beta is used full time for a week. The release candidate follows that week and gets a second week. 1.0 ships once every bug found is fixed. Commits get type prefixes after it.
@@ -73,6 +73,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible. P
 - **The default bindings are listed in [KEYS.md](KEYS.md)**, updated with every change to a binding.
 - Modifier+Shift+N opens notifications, Modifier+Shift+E opens power and Modifier+Shift+R reloads the shell. Leave unavailable keys unbound.
 - **Tiler bindings** (phase 4): Mod+Shift+Space float, Mod+[ and Mod+] for the next and previous layout, Mod+Minus and Mod+Equals for the main area, Mod+J and Mod+K for next and previous focus, and Mod+arrows to focus by direction. Aeos takes Win+Shift+Space, Win+Minus and Win+Plus. Reason: J and K follow the stack order in every layout, which suits the default main and stack layout, and dropping H and L leaves Win+L with Windows without a gap in the set. Win+N and Win+P stay free for the notification popup and projection.
+- Mod+Shift+J/K swaps adjacent windows in the main and stack layout, including the last and first. waku only offers directional swaps. Phase 8 can swap slots directly in each layout.
 - **No scratchpad** until the agent's tiler in phase 8. Reason: waku's tiler has none.
 
 ## Notifications
@@ -82,6 +83,8 @@ Reason: splitting by readiness means aeos becomes usable as early as possible. P
 - Keep Windows banners until delivery is verified. Aeos toasts use the Windows display duration and appear below the bar on the primary monitor at the right.
 
 ## Launcher
+
+- Ctrl+N and Ctrl+P select results. Ctrl+G dismisses the launcher. These shortcuts stay local to the search field so other apps and normal Windows text editing keep their shortcuts.
 
 - Phase 1: installed apps only.
 - Phase 2: shell actions (power, settings, and so on) and a run command. `>` runs the rest of the line hidden through `S.Shell.command`; `>>` runs it in Windows Terminal.
@@ -136,7 +139,8 @@ Shared rules and the agent are in [os-changes.md](os-changes.md). Each change is
 - **Theme sync:** Windows' dark/light mode, accent color, wallpaper and lock screen follow the aeos theme; transparency off. The lock screen uses the desktop image. Square corners and themed title bars use DWM attributes, which work on other apps' windows (checked on build 26300). Hidden title bars wait for injection.
 - **The shell sends the theme** to the agent (`aeosctl theme`), because only the shell can resolve custom themes. The agent applies it to every recorded Theme Sync change and keeps each original. A setting changed in Windows is skipped, not overwritten. Reason: the same rule as every other revert, which only restores what still matches the record.
 - **Focus border:** `DWMWA_BORDER_COLOR` in the theme's `accent` on the focused window and its `border` role on the others. Reason: Windows draws it, so no extra windows have to track every move. The agent sets both windows again four times in the 600 ms after a focus change. Reason: some apps, such as Electron apps, reset their own border about 20 ms after gaining or losing focus (seen on build 26300).
-- **Sign-in:** skipping the lock screen and automatic sign-in are both opt-in. Automatic sign-in keeps its security warning.
+- Sign-in options start off. Skip the lock screen only on supported editions. The sign-in background uses the existing lock screen picture so the wallpaper still has one owner.
+- Only Settings offers automatic sign-in, for the current local account. The agent displays the Windows prompt so no password crosses the pipe. Group actions and the installer cannot enable it. Uninstall removes the saved password.
 - **Workspaces:** waku's tiler and Windows' virtual desktops until phase 8; then the agent owns workspaces and tiling. Each monitor has workspaces 1 to 9, hidden windows are cloaked, and the layouts are BSP, main and stack, monocle, and columns, with app rules and per-workspace layouts. Reason: virtual desktops are clunky, but waku's tiler works today.
 - **Shell mode** (aeos instead of Explorer) comes after 1.0.
 - **Research after 1.0:** cursor theme, sound scheme, system font.
@@ -153,7 +157,7 @@ Shared rules and the agent are in [os-changes.md](os-changes.md). Each change is
   - Records the old values before disabling Snap Layouts, Snap Assist, and window animations.
   - Upgrades an existing install in place, keeping settings and Windows changes.
   - Offers optional groups as unchecked boxes once they are implemented.
-- **Uninstall** removes what it installed and asks per group which Windows changes to keep; the agent reverts the rest.
+- Uninstall removes what it installed and asks which groups to keep. The agent always reverses Aeos automatic sign-in.
 - **Development** runs from the git clone: `waku --config-home <clone> --watch`.
 
 ## Tests

@@ -93,6 +93,19 @@ ShellOverlay {
                     S.ControlCenter.cancelAction();
                 }
                 onAccepted: root.launch(results.currentIndex)
+                Keys.onPressed: event => {
+                    if (event.modifiers !== Qt.ControlModifier)
+                        return;
+                    if (event.key === Qt.Key_N)
+                        results.incrementCurrentIndex();
+                    else if (event.key === Qt.Key_P)
+                        results.decrementCurrentIndex();
+                    else if (event.key === Qt.Key_G)
+                        root.hide();
+                    else
+                        return;
+                    event.accepted = true;
+                }
                 Keys.onDownPressed: results.incrementCurrentIndex()
                 Keys.onUpPressed: results.decrementCurrentIndex()
                 Caption {

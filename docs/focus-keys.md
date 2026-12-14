@@ -10,7 +10,7 @@ Status: research. Mod+J and Mod+K now focus the next and previous window in ever
 
 ## What Aeos Does Now
 
-- Mod+arrows run `wakuc tile focus left|down|up|right` ([KEYS.md](KEYS.md)). Mod+J and Mod+K run `wakuc tile focus next|previous` in every layout.
+- Mod+arrows run `wakuc tile focus left|down|up|right` ([KEYS.md](KEYS.md)). In `mainStack`, Mod+J and Mod+K follow the visible tiles from the main window down the stack and back. The agent uses `wakuc tile focus next|previous` in other layouts and when it can't identify the complete stack.
 - Mod+H and Mod+L are unbound, so Win+L stays with Windows, which locks the PC.
 
 ## waku's Tiler

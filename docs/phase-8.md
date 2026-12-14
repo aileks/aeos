@@ -11,6 +11,7 @@ The agent owns workspaces and tiling, so Aeos no longer depends on Windows' virt
 - waku runs with `--no-tiling`, and the agent tiles windows.
 - Each monitor has its own fixed set of workspaces, 1 to 9, matching Mod+1-9. Empty workspaces hide in the bar.
 - **Layouts:** BSP, main and stack, monocle, and columns. Each workspace keeps its own layout.
+- Mod+Shift+J/K swaps adjacent slots directly in every layout. Keep the wrapping order and focus behavior from phase 7.
 - **App rules:** an app opens on its assigned workspace. The existing float and ignore rules carry over.
 - **Floating windows stay above tiled ones.** The agent knows every floating window, including ones floated by a rule or a title-bar drag, and replaces phase 4's partial fix.
 - **Admin windows are tiled too.** The agent runs elevated, so it can move, resize, and close elevated windows, which waku can't.

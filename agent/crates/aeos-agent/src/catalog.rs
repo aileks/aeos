@@ -309,6 +309,8 @@ fn write_onedrive_startup(value: &Value) -> Result<()> {
 
 pub fn read(change: Change) -> Result<Value> {
     match change {
+        Change::SignInBackground => return crate::sign_in::background(),
+        Change::AutomaticSignIn => return crate::sign_in::current(),
         Change::WindowsMode => return read_dwords(&theme::MODE),
         Change::AccentColor => return read_accent(),
         Change::FocusBorder | Change::ThemedTitleBars | Change::SquareCorners => {
@@ -371,6 +373,9 @@ pub fn read(change: Change) -> Result<Value> {
 
 pub fn write(change: Change, value: &Value) -> Result<()> {
     match change {
+        Change::AutomaticSignIn => {
+            return Err("Use Settings > Windows to set up automatic sign-in".into());
+        }
         Change::Wallpaper | Change::AllDesktopsWallpaper => {
             return crate::wallpaper::restore(value);
         }
@@ -378,7 +383,9 @@ pub fn write(change: Change, value: &Value) -> Result<()> {
         _ => (),
     }
     let values = debloat::registry_values(change);
-    if change == Change::WindowsMode {
+    if change == Change::SignInBackground {
+        crate::sign_in::set_background(value)?;
+    } else if change == Change::WindowsMode {
         write_dwords(&theme::MODE, value)?;
     } else if change == Change::AccentColor {
         write_accent(value)?;

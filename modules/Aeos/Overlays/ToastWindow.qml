@@ -35,8 +35,8 @@ PanelWindow {
             if (requested || recovered || failures === 2) {
                 root.alerts = root.alerts.concat({
                     app: "Aeos",
-                    title: recovered ? "Agent reconnected" : reachable ? "Agent status" : "Agent unavailable",
-                    body: failures === 2 ? "The agent stopped responding. Hotkeys may be unavailable. Windows will retry if the agent crashed." : message,
+                    title: recovered ? "Agent reconnected" : reachable ? "Agent running" : "Agent unavailable",
+                    body: detail,
                     destination: "keys"
                 });
             }
@@ -137,6 +137,7 @@ PanelWindow {
         Caption {
             width: parent.width
             text: root.current?.body ?? ""
+            visible: text !== ""
             wrapMode: Text.Wrap
             color: Colors.textMuted
         }

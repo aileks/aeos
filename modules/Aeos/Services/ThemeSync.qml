@@ -69,7 +69,7 @@ QtObject {
             const reply = root.answer;
             root.answer = null;
             const skipped = reply?.skipped ?? [];
-            root.message = !reply ? "No response from the Aeos agent." : skipped.length ? "Changed in Windows, so left alone: " + skipped.map(entry => entry.change).join(", ") + ". Turn it off and on to follow the theme again." : reply.ok ? "" : reply.error;
+            root.message = !reply ? "Agent unavailable" : skipped.length ? "Changed in Windows: " + skipped.map(entry => entry.change).join(", ") + ". Toggle each setting to resume sync." : reply.ok ? "" : reply.error;
             if (root.sendAgain) {
                 root.sendAgain = false;
                 Qt.callLater(root.send);

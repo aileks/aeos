@@ -4,7 +4,7 @@ param(
     [ValidatePattern('^[^"\\\x00-\x1f]{1,100}$')][string]$Font = 'Iosevka NF',
     [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepWallpaper, [switch]$DeleteSettings,
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Changes = '',
-    [ValidatePattern('^((remaps|pointer|window-behavior|panels|ai|ads|web-and-cloud|privacy|theme-sync)(,|$))*$')][string]$KeepGroups = ''
+    [ValidatePattern('^((remaps|pointer|window-behavior|panels|ai|ads|web-and-cloud|privacy|theme-sync|sign-in)(,|$))*$')][string]$KeepGroups = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,7 +31,7 @@ function Save-Receipt {
 }
 
 # The optional groups the agent knows, in the order the installer lists them.
-$optionalGroups = 'remaps','pointer','window-behavior','panels','ai','ads','web-and-cloud','privacy','theme-sync'
+$optionalGroups = 'remaps','pointer','window-behavior','panels','ai','ads','web-and-cloud','privacy','theme-sync','sign-in'
 # Removed apps that Windows may no longer hold. Failing to register one again doesn't stop uninstall.
 $packageChanges = 'copilot-app','widgets-app'
 
@@ -216,6 +216,7 @@ function Update-Shell {
 }
 
 function Remove-Shell {
+    Invoke-Agent revert automatic-sign-in
     if (!$KeepSnap) {
         foreach ($change in 'snap-assist','snap-bar','snap-flyout') { Invoke-Agent revert $change }
     }

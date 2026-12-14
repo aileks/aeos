@@ -14,31 +14,34 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Show recorded Windows settings and their current state.
     Status,
-    /// Record a wallpaper for every virtual desktop before the unelevated shell applies it.
+    #[command(hide = true)]
+    ConfigureSignIn,
+    /// Record the current wallpaper before replacing it on all desktops.
     PrepareWallpaper {
         path: String,
         /// Also record the lock screen, which the shell sets to the same image.
         #[arg(long)]
         lock_screen: bool,
     },
+    /// Verify the wallpaper change.
     ConfirmWallpaper,
+    /// Show notification preferences.
     Notifications,
-    /// List bindings, reload the modifier, or restart the hooks.
-    Keys {
-        verb: Option<KeyVerb>,
-    },
-    /// Turn on one change, or every change in an optional group.
+    /// Show bindings and hotkey status.
+    Keys { verb: Option<KeyVerb> },
+    /// Apply a Windows setting or group.
     Apply {
         #[command(flatten)]
         target: Target,
-        /// Also remove apps or Windows features. The shell asks the user before passing it.
+        /// Confirm removal of apps or Windows features.
         #[arg(long)]
         confirm_removal: bool,
     },
-    /// Turn off one change, or every change in an optional group.
+    /// Restore a Windows setting or group.
     Revert(Target),
-    /// Give every recorded Theme Sync change the shell's theme. Colors are RRGGBB.
+    /// Sync the active theme with Windows. Use RRGGBB colors.
     Theme {
         /// The theme is light, so Windows uses light mode.
         #[arg(long)]
@@ -55,7 +58,9 @@ enum Command {
         #[arg(long, value_parser = parse_color)]
         text: u32,
     },
+    /// Restore all recorded Windows settings.
     RevertAll {
+        /// Run as administrator while the agent is stopped.
         #[arg(long)]
         offline: bool,
     },
@@ -63,8 +68,14 @@ enum Command {
 
 #[derive(Clone, clap::ValueEnum)]
 enum KeyVerb {
+    /// Reread the modifier from settings.
     Reload,
+    /// Reinstall the keyboard and mouse hooks.
     Restart,
+    /// Start or read in-memory shortcut diagnostics.
+    Diagnose,
+    /// Stop diagnostics and clear the history.
+    StopDiagnostics,
 }
 
 #[derive(clap::Args)]
@@ -103,11 +114,14 @@ fn main() -> ExitCode {
         }
         Command::ConfirmWallpaper => aeos_agent::send(Request::ConfirmWallpaper),
         Command::Status => aeos_agent::send(Request::Status),
+        Command::ConfigureSignIn => aeos_agent::send(Request::ConfigureSignIn),
         Command::Notifications => aeos_agent::send(Request::Notifications),
         Command::Keys { verb } => aeos_agent::send(match verb {
             None => Request::Keys,
             Some(KeyVerb::Reload) => Request::ReloadKeys,
             Some(KeyVerb::Restart) => Request::RestartKeys,
+            Some(KeyVerb::Diagnose) => Request::DiagnoseKeys,
+            Some(KeyVerb::StopDiagnostics) => Request::StopKeyDiagnostics,
         }),
         Command::Apply {
             target,

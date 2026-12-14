@@ -86,7 +86,7 @@ QtObject {
             const reply = root.answer;
             const args = command.slice(1, -1);
             if (!reply?.ok) {
-                root.message = reply?.error ?? "No response from the Aeos agent.";
+                root.message = reply?.error ?? "Agent unavailable";
                 root.lockScreenHelp = args[1] === "lock-screen";
             } else if (reply.current !== undefined) {
                 // Set the image only if Windows still shows what the agent recorded.
@@ -94,7 +94,7 @@ QtObject {
                 if (reply.current.replace(/\\/g, "/").toLowerCase() === S.Wallpapers.current.replace(/\\/g, "/").toLowerCase()) {
                     S.Wallpapers.setLockScreen = root.look?.lockScreenSync ?? false;
                     if (!S.Wallpapers.setWallpaperAllDesktops(root.pending))
-                        root.message = "Windows refused to set the wallpaper on every desktop.";
+                        root.message = "Couldn't set the wallpaper on all desktops.";
                 }
                 root.queue = [["confirm-wallpaper"]].concat(root.queue);
             } else if (args[0] === "confirm-wallpaper") {

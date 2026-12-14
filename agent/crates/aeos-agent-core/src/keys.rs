@@ -75,6 +75,7 @@ pub enum Action {
     CycleLayout(Order),
     Resize(Size),
     FocusCycle(Order),
+    Swap(Order),
 }
 
 pub const VK_BACK: u16 = 0x08;
@@ -121,6 +122,8 @@ fn bindings() -> Vec<(bool, u16, Action)> {
         (false, VK_OEM_PLUS, Action::Resize(Size::Grow)),
         (false, u16::from(b'J'), Action::FocusCycle(Order::Next)),
         (false, u16::from(b'K'), Action::FocusCycle(Order::Previous)),
+        (true, u16::from(b'J'), Action::Swap(Order::Next)),
+        (true, u16::from(b'K'), Action::Swap(Order::Previous)),
     ];
     for n in 1..=9 {
         list.push((false, u16::from(b'0' + n), Action::Goto(n)));
@@ -250,6 +253,7 @@ fn order_name(order: Order) -> &'static str {
 }
 
 impl Action {
+    /// The first command. An ordered swap needs the current layout before choosing a direction.
     pub fn wakuc_args(self) -> Vec<String> {
         let toggle = |name: &str| vec!["call".into(), "aeos".into(), "toggle".into(), name.into()];
         match self {
@@ -297,6 +301,7 @@ impl Action {
             Action::FocusCycle(order) => {
                 vec!["tile".into(), "focus".into(), order_name(order).into()]
             }
+            Action::Swap(_) => vec!["tile".into(), "status".into()],
         }
     }
 
@@ -327,6 +332,10 @@ impl Action {
             Action::Resize(Size::Grow) => "grow the main area".into(),
             Action::Resize(Size::Shrink) => "shrink the main area".into(),
             Action::FocusCycle(order) => format!("focus the {} tiled window", order_name(order)),
+            Action::Swap(order) => format!(
+                "swap with the {} window (main and stack)",
+                order_name(order)
+            ),
         }
     }
 }
@@ -462,6 +471,46 @@ mod tests {
                 .iter()
                 .any(|(keys, _)| keys == "Win+L")
         );
+    }
+
+    #[test]
+    fn ordered_swaps_use_the_configured_modifier() {
+        for (modifier, held) in [
+            (Modifier::Win, WIN),
+            (
+                Modifier::Alt,
+                Held {
+                    alt: true,
+                    ..Held::default()
+                },
+            ),
+            (
+                Modifier::CtrlAlt,
+                Held {
+                    alt: true,
+                    ctrl: true,
+                    ..Held::default()
+                },
+            ),
+        ] {
+            for (key, order) in [(b'J', Order::Next), (b'K', Order::Previous)] {
+                assert_eq!(
+                    action(modifier, held, key.into()),
+                    Some(Action::FocusCycle(order))
+                );
+                assert_eq!(
+                    action(
+                        modifier,
+                        Held {
+                            shift: true,
+                            ..held
+                        },
+                        key.into()
+                    ),
+                    Some(Action::Swap(order))
+                );
+            }
+        }
     }
 
     #[test]

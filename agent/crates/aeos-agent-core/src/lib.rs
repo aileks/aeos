@@ -65,6 +65,9 @@ pub enum Change {
     FocusBorder,
     SquareCorners,
     ThemedTitleBars,
+    SkipLockScreen,
+    SignInBackground,
+    AutomaticSignIn,
     /// A wallpaper on every virtual desktop. `Wallpaper` is Phase 3's record for one desktop,
     /// which older versions made and which still reverts.
     AllDesktopsWallpaper,
@@ -85,6 +88,7 @@ pub enum Group {
     WebAndCloud,
     Privacy,
     ThemeSync,
+    SignIn,
 }
 
 /// Changes to what the agent's hook does. They change no Windows setting: the journal entry
@@ -174,6 +178,9 @@ pub const CATALOG: &[Change] = &[
     Change::FocusBorder,
     Change::SquareCorners,
     Change::ThemedTitleBars,
+    Change::SkipLockScreen,
+    Change::SignInBackground,
+    Change::AutomaticSignIn,
 ];
 
 /// The hotkey flag in STICKYKEYS and FILTERKEYS (`SKF_HOTKEYACTIVE`, `FKF_HOTKEYACTIVE`).
@@ -224,6 +231,9 @@ impl Change {
             | Change::FocusBorder
             | Change::SquareCorners
             | Change::ThemedTitleBars => Some(Group::ThemeSync),
+            Change::SkipLockScreen | Change::SignInBackground | Change::AutomaticSignIn => {
+                Some(Group::SignIn)
+            }
             Change::SnapFlyout
             | Change::SnapBar
             | Change::SnapAssist
@@ -270,6 +280,7 @@ impl Change {
             | Change::OverviewKey
             | Change::SquareCorners => Value::Number(1),
             Change::OneDriveStartup => debloat::startup_disabled(current),
+            Change::SignInBackground => Value::Number(0),
             _ => current.clone(),
         }
     }
@@ -287,9 +298,10 @@ impl Change {
 
     /// Whether the change reaches every account on the PC, not just the current one.
     pub fn affects_all_accounts(self) -> bool {
-        registry_values(self)
-            .first()
-            .is_some_and(|value| value.hive == Hive::LocalMachine)
+        self == Change::AutomaticSignIn
+            || registry_values(self)
+                .first()
+                .is_some_and(|value| value.hive == Hive::LocalMachine)
     }
 
     /// Changes that remove something. They run only after the user confirms.
@@ -317,8 +329,16 @@ impl Change {
     /// Whether turning on the whole group turns on this change. Of two exclusive choices,
     /// the group picks the first.
     pub fn in_group_default(self) -> bool {
-        self != Change::CapsCtrl
+        !matches!(self, Change::CapsCtrl | Change::AutomaticSignIn)
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SignIn {
+    pub enabled: Option<String>,
+    pub username: Option<String>,
+    pub domain: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -327,6 +347,9 @@ pub enum Value {
     Number(u32),
     Text(String),
     Numbers(Vec<u32>),
+    SignIn {
+        sign_in: SignIn,
+    },
     Wallpaper {
         desktop: [u8; 16],
         path: String,
@@ -376,6 +399,9 @@ pub enum Request {
     Keys,
     ReloadKeys,
     RestartKeys,
+    DiagnoseKeys,
+    StopKeyDiagnostics,
+    ConfigureSignIn,
     /// Record a wallpaper for every virtual desktop, and the lock screen if asked.
     PrepareWallpaper {
         path: String,
@@ -520,6 +546,21 @@ mod tests {
         assert_eq!(
             journal[&Change::MouseAcceleration].applied,
             Value::Numbers(vec![0, 0, 0])
+        );
+    }
+
+    #[test]
+    fn automatic_sign_in_is_never_a_group_default() {
+        assert!(!Change::AutomaticSignIn.in_group_default());
+        assert!(Change::AutomaticSignIn.affects_all_accounts());
+        assert!(Change::SkipLockScreen.affects_all_accounts());
+        assert!(!Change::SignInBackground.affects_all_accounts());
+        let Step::Apply(entry) = apply(Change::SignInBackground, Value::Number(1), None) else {
+            panic!()
+        };
+        assert_eq!(
+            revert(entry.applied.clone(), Some(&entry)),
+            Step::Restore(Value::Number(1))
         );
     }
 

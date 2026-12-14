@@ -15,7 +15,7 @@ The README's [disclaimer](../README.md#disclaimer) explains these changes and th
 - **Installation.** The normal install includes the required shell changes in the README. Optional groups such as "AI off" are unchecked. Running a development clone leaves those settings alone.
 - **Recorded and revertible.** Before writing, the agent saves the original and intended values in `%ProgramFiles%\aeos\changes-<SID>.json`, or in `changes-machine.json` for a change that affects all accounts. It only restores a setting when the current value matches the recorded change. A conflict leaves the setting and the record intact.
 - **Restore point.** Before the first machine-wide change in a session, the agent creates a System Restore point ([SRSetRestorePointW](https://learn.microsoft.com/en-us/windows/win32/api/srrestoreptapi/nf-srrestoreptapi-srsetrestorepointw)), labeled as made by Aeos. Windows allows one per 24 hours by default, so a second change the same day reuses the earlier point. Windows only creates restore points when System Protection is on for the system drive.
-- **Uninstall asks per group** which changes to keep.
+- Uninstall asks which changes to keep. It always reverses Aeos automatic sign-in before removing the agent.
 - **Windows 11 only.** Every change that relies on undocumented behavior is listed with the Windows build it was verified on and what happens if it fails, the way waku lists its [undocumented APIs](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/architecture.md).
 - **Any method, injection last.** Documented APIs and settings come first, then undocumented registry values and window tricks. Code injection is allowed, but only [after 1.0](#injection).
 - **No duplicate system panels.** Where Windows Settings already does the job (startup apps, Windows Update, power, default apps), aeos shows a button that opens the right page ([ms-settings URIs](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings-app)) or Control Panel applet.
@@ -123,7 +123,7 @@ Built alongside [phase 2](phase-2.md). The agent installs a low-level keyboard h
 
 **Scope**
 
-- **One owner for keys.** The agent's hook handles every binding, and waku runs with `--no-keys`. The hook is a required install change. It can override Windows' own Win shortcuts without an Explorer restart. The actions still go through `wakuc` and the shell.
+- The agent handles global shortcuts and waku runs with `--no-keys`. The launcher handles its local shortcuts in QML.
 - **The bindings** are the i3/Sway-style defaults listed in [KEYS.md](KEYS.md). The binding table lives in `aeos-agent-core`. The agent reads only the keys modifier from the settings JSON.
 - **The Win key alone does nothing.** Tapping it no longer opens Start. Start stays reachable with Ctrl+Esc.
 - **Crash guard:** if aeos fails to start 3 times in a row at sign-in, the agent turns off its key handling, so Windows stays usable.
@@ -135,9 +135,10 @@ Built alongside [phase 2](phase-2.md). The agent installs a low-level keyboard h
 
 - aeos writes its own hook. win-hotkeys doesn't cover remaps, Super+drag or the recovery hotkey, and two low-level keyboard hooks in one process compete.
 - One `WH_KEYBOARD_LL` hook (`SetWindowsHookExW`, `CallNextHookEx`) on the hook thread.
-- The hook callback matches the key and queues the action. Nested input passes through. A worker runs `wakuc` with fixed arguments. A five-second timeout ends a stalled command and drops shortcuts queued during the stall. Recovery bypasses this queue. The terminal starts through `wakuc call aeos`, because the agent never launches apps.
+- The hook callback matches the key and queues the action. Nested input passes through. A worker runs `wakuc` with fixed arguments. For Mod+J/K in the main and stack layout, the worker can focus the target window directly through Windows. A five-second timeout ends a stalled command and drops shortcuts queued during the stall. Recovery bypasses this queue. The terminal starts through `wakuc call aeos`, because the agent never launches apps.
 - `aeosctl keys` reports hook state and the latest hook and command errors. The agent keeps errors in memory without recording keystrokes. `keys restart` replaces both hooks and clears transient input state. `keys reload` rereads the modifier.
-- Windows silently removes a low-level hook that takes longer than `LowLevelHooksTimeout` (at most 1000 ms), and the program can't tell. The hook owns every binding, so each decision in the hook stays far below that limit. win-hotkeys, for example, waits at most 250 ms. The hook thread also installs the hook again every 60 seconds.
+- Windows can silently remove a hook that exceeds `LowLevelHooksTimeout` (at most 1000 ms). The hook thread reinstalls both hooks every 60 seconds. A fresh modifier press clears stale keys if both releases were missed.
+- `aeosctl keys diagnose` starts or reads a history of up to 32 actions in memory. It records action names, delays, and errors. It never records typed text or raw keystrokes. `aeosctl keys stop-diagnostics` clears the history.
 - After a Win combination, the hook sends the unassigned virtual key `0xE8`, so Start doesn't open when Win is released.
 - Prior art: GlazeWM's [keyboard_hook.rs](https://github.com/glzr-io/glazewm/blob/5709ad0a3c7c386bbc3e38166a865ffc12937515/packages/wm-platform/src/platform_impl/windows/keyboard_hook.rs) and [win-hotkeys](https://github.com/iholston/win-hotkeys).
 
@@ -155,6 +156,14 @@ Built alongside [phase 2](phase-2.md). The agent installs a low-level keyboard h
 - Recovery turns the hook's handling off and runs `wakuc taskbar show`. Key handling returns at the next sign-in.
 - The crash guard counts a start as failed when `wakuc status` doesn't report `error=none` within 120 seconds of the agent starting.
 
+## Sign-In
+
+The installer and Settings offer `skip-lock-screen` and `sign-in-background`. The first sets the NoLockScreen policy for the PC. The second uses the current account's lock screen image. The agent checks the edition and registry access first. See [phase 7](phase-7.md#apis-used) for the Windows APIs and verification limits.
+
+Only the explicit setup action in Settings requests the native password dialog. A group apply skips `automatic-sign-in`. The agent checks the current local account and refuses existing automatic sign-in. It records the Winlogon account, domain, and enable flag in the machine journal. The password goes only to Windows. As with [Autologon](https://learn.microsoft.com/en-us/sysinternals/downloads/autologon), an administrator can recover it.
+
+Revert, offline recovery, and uninstall disable Aeos automatic sign-in and delete its LSA secret. Uninstall does this even when keeping the other sign-in settings. A conflicting account prevents restoration. Aeos leaves Windows Hello alone.
+
 ## Changes by Phase
 
 Each phase below has its own doc with scope, APIs, and decisions. [DEVELOPMENT.md](DEVELOPMENT.md#phases) has each phase's state.
@@ -162,7 +171,7 @@ Each phase below has its own doc with scope, APIs, and decisions. [DEVELOPMENT.m
 - [Phase 4: Keys, Mouse, and Windows Panels](phase-4.md) (finished): keyboard remaps, mouse and pointer, window behavior, and Aeos panels on Windows' keys.
 - [Phase 5: Debloat and Privacy](phase-5.md) (finished): AI, ads, web and cloud features, and tracking.
 - [Phase 6: Theme Sync, Focus Border, and Wallpapers](phase-6.md) (finished): Windows' mode, accent, window frames, wallpaper, and lock screen follow the theme.
-- [Phase 7: Sign-In](phase-7.md) (planned): skip the lock screen, automatic sign-in, and a themed sign-in screen.
+- [Phase 7: Sign-In, Hotkeys, and UI Cleanup](phase-7.md) (in progress). Skip the lock screen on supported editions, show the lock screen picture at sign-in, and optionally sign in to a local account at startup.
 - [Phase 8: Aeos Workspaces and Tiler](phase-8.md) (planned): the agent owns workspaces and tiling.
 
 ## After 1.0

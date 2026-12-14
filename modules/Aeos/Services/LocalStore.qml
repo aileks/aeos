@@ -34,7 +34,7 @@ S.FileView {
             contents = stored;
             ready = true;
         } catch (e) {
-            problem = "Cannot read " + filename + ". The file has been left alone.";
+            problem = "Invalid " + filename + ". Saving disabled.";
         }
     }
     onLoadFailed: reason => {
@@ -43,5 +43,5 @@ S.FileView {
         else
             problem = "Cannot open " + filename;
     }
-    onSaveFailed: reason => problem = "Cannot save " + filename + ". Retry after checking folder permissions."
+    onSaveFailed: reason => problem = "Can't save " + filename + ". Check folder permissions."
 }

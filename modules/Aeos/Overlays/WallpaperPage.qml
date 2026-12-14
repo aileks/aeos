@@ -78,7 +78,7 @@ Column {
         Caption {
             width: Tokens.popupWidth
             height: Tokens.pillHeight
-            text: "Theme switches set the theme's wallpaper"
+            text: "Sync wallpaper with theme"
         }
         Toggle {
             setting: "wallpaperSync"
@@ -89,7 +89,7 @@ Column {
         Caption {
             width: Tokens.popupWidth
             height: Tokens.pillHeight
-            text: "The lock screen uses the same image"
+            text: "Sync lock screen with wallpaper"
         }
         Toggle {
             setting: "lockScreenSync"
@@ -97,7 +97,7 @@ Column {
     }
     Caption {
         width: parent.width
-        text: root.path || "Choose a bundled image, or your own to see others in the same folder."
+        text: root.path || "Choose a wallpaper or browse a folder."
     }
     Image {
         id: preview
@@ -137,7 +137,7 @@ Column {
         width: parent.width
         wrapMode: Text.Wrap
         color: Colors.textMuted
-        text: !Preferences.installed ? "Preview only in development runs." : !WallpaperChoice.supported ? "Windows wallpaper access is unavailable." : "Apply sets every virtual desktop. With wallpaper sync on, the next theme switch replaces it."
+        text: !Preferences.installed ? "Preview only in development." : !WallpaperChoice.supported ? "Wallpaper settings unavailable" : "Applies to all desktops. Wallpaper sync replaces this image when you change themes."
     }
     Caption {
         width: parent.width

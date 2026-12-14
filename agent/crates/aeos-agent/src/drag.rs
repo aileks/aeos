@@ -1,14 +1,12 @@
 //! Super+drag. The mouse hook only queues pointer positions. This thread finds the window, asks
 //! the shell to focus it, and moves or resizes it, so a hung window can't stall the hook.
 
-use crate::{
-    floats, identity,
-    keys::{send_key, wakuc},
-};
+use crate::{floats, identity, keys::wakuc};
 use aeos_agent_core::drag::{Corner, Drag, Point, Rect, nearest_corner};
 use std::sync::mpsc::Receiver;
 use windows::Win32::{
     Foundation::{HWND, LPARAM, POINT, RECT, WPARAM},
+    Graphics::Gdi::ScreenToClient,
     UI::{HiDpi::*, WindowsAndMessaging::*},
 };
 
@@ -31,8 +29,6 @@ const SKIPPED_CLASSES: [&str; 4] = [
     "Shell_TrayWnd",
     "Shell_SecondaryTrayWnd",
 ];
-
-const VK_RETURN: u16 = 0x0D;
 
 fn class_name(window: HWND) -> String {
     let mut buffer = [0u16; 64];
@@ -77,6 +73,10 @@ fn window_rect(window: HWND) -> Option<Rect> {
     })
 }
 
+fn packed_position(x: i32, y: i32) -> LPARAM {
+    LPARAM((x as u16 as isize) | ((y as u16 as isize) << 16))
+}
+
 /// Starts the sizing loop a border drag starts, so waku resizes a tiled window inside its
 /// layout instead of floating it. The `SC_SIZE` codes for corners are the `WMSZ_` values.
 fn start_sizing(window: HWND, point: Point) -> Option<Active> {
@@ -86,28 +86,37 @@ fn start_sizing(window: HWND, point: Point) -> Option<Active> {
         Corner::BottomLeft => 7,
         Corner::BottomRight => 8,
     };
-    let position = (point.x as u16 as isize) | ((point.y as u16 as isize) << 16);
     unsafe {
         PostMessageW(
             Some(window),
             WM_SYSCOMMAND,
             WPARAM(SC_SIZE as usize + code),
-            LPARAM(position),
+            packed_position(point.x, point.y),
         )
     }
     .ok()?;
     Some(Active::Sizing(window))
 }
 
-/// Whether the window's thread is in a move or size loop, so Enter goes to the loop and not
-/// to the app.
-fn is_sizing(window: HWND) -> bool {
-    let thread = unsafe { GetWindowThreadProcessId(window, None) };
-    let mut info = GUITHREADINFO {
-        cbSize: size_of::<GUITHREADINFO>() as u32,
-        ..Default::default()
-    };
-    unsafe { GetGUIThreadInfo(thread, &mut info) }.is_ok() && info.flags.contains(GUI_INMOVESIZE)
+impl Drop for Active {
+    fn drop(&mut self) {
+        let Self::Sizing(window) = *self else {
+            return;
+        };
+        // SC_SIZE runs a left-button border drag. Queue its release on the same
+        // window even if Windows hasn't started processing SC_SIZE yet.
+        let mut point = POINT::default();
+        unsafe {
+            let _ = GetCursorPos(&mut point);
+            let _ = ScreenToClient(window, &mut point);
+            let _ = PostMessageW(
+                Some(window),
+                WM_LBUTTONUP,
+                WPARAM(0),
+                packed_position(point.x, point.y),
+            );
+        }
+    }
 }
 
 fn begin(point: Point, resize: bool) -> Option<Active> {
@@ -164,15 +173,7 @@ pub fn run(receiver: Receiver<Message>) {
                     }
                 }
                 Message::Begin { point, resize } => current = begin(*point, *resize),
-                Message::End => {
-                    // Enter ends the sizing loop and keeps the new size.
-                    if let Some(Active::Sizing(window)) = current.take()
-                        && is_sizing(window)
-                    {
-                        send_key(VK_RETURN, false);
-                        send_key(VK_RETURN, true);
-                    }
-                }
+                Message::End => current = None,
             }
         }
     }

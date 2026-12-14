@@ -32,7 +32,7 @@ Weather is off until you choose a location. Submitting a search sends the city o
 
 ### Optional Tweaks
 
-These start unchecked. The first nine groups are in the installer, with a checkbox for each change, and in Settings > Windows. The rest are planned. Changes marked "all accounts" affect everyone who uses the PC.
+These start unchecked. The first ten groups are in the installer and Settings > Windows. Automatic sign-in requires a separate step in Settings. Changes marked "all accounts" affect everyone who uses the PC.
 
 | Area | What Aeos can change |
 | --- | --- |
@@ -45,7 +45,7 @@ These start unchecked. The first nine groups are in the installer, with a checkb
 | Web and cloud | Turn off web results in Search, Widgets and its news feed, and Edge's prompts and background running; remove Widgets for your account; stop OneDrive starting, or uninstall it. Uninstalling OneDrive can interrupt sync and access to files that are only online, and Aeos can't reinstall it. |
 | Privacy | Set Windows' diagnostic data policy to its lowest level, and turn off tailored experiences, the advertising ID, feedback prompts, and activity history. |
 | Theme sync | Windows' dark or light mode and accent color follow the theme; color the focus border and title bars with the theme; square window corners; turn off transparency; switching themes sets the theme's wallpaper on every desktop, and on the lock screen. If you change one of these in Windows, Aeos leaves it alone. Window frames stay as they are if the agent stops, until those windows close. |
-| Sign-in | Skip the lock screen and sign in automatically. |
+| Sign-in | Skip the lock screen on Pro, Education, and Enterprise (all accounts). Show your lock screen picture at sign-in. Set up automatic sign-in for your current local account in Settings > Windows. |
 | Code injection (after 1.0) | Load code into Explorer and other programs to hide title bars and change similar details. |
 | Shell replacement (after 1.0) | Run Aeos instead of Explorer as your Windows shell. |
 
@@ -55,7 +55,7 @@ These start unchecked. The first nine groups are in the installer, with a checkb
 > - Windows updates can break changes. Some changes rely on undocumented Windows behavior. An update can make them stop working, or work differently.
 > - Removed apps may not come back exactly as they were. Reinstalling them from the Microsoft Store or with `winget` is usually possible, but not guaranteed.
 > - The helper has administrator rights. It only accepts a fixed list of changes, but it is still a program running with full control of your PC.
-> - Automatic sign-in lowers security. Anyone who can turn on your PC can use your account.
+> - Automatic sign-in lets anyone who turns on your PC use your account. Windows stores the password as an LSA secret. Administrators can recover it. Aeos leaves Windows Hello settings alone.
 > - Code injection can crash programs and may be flagged by antivirus or anti-cheat software. Do not use it on a PC where a ban or a warning would be a problem.
 > - Shell replacement turns off Explorer's desktop features. If Aeos fails to start, you need the recovery hotkey or Task Manager to get Explorer back.
 
@@ -64,7 +64,7 @@ These start unchecked. The first nine groups are in the installer, with a checkb
 - Aeos records the original value before every change it makes.
 - Run `& "$env:ProgramFiles\aeos\aeosctl.exe" revert-all` to undo recorded changes. If the agent is stopped, use an elevated terminal and append `--offline`. Safe Mode recovery is untested. The agent leaves settings changed by another program alone.
 - To use a restore point, open System Restore (`rstrui.exe`). Restoring system settings, the registry, and installed programs also undoes changes other programs made since that point.
-- Uninstalling asks which groups of changes to keep and undoes the rest. Tasks, day notes, and timer state stay in `%LOCALAPPDATA%\aeos`, even if you delete your settings.
+- Uninstalling asks which changes to keep. It always undoes automatic sign-in set up by Aeos and removes its saved password. Tasks, day notes, and timer state stay in `%LOCALAPPDATA%\aeos`, even if you delete your settings.
 - Win+Ctrl+Alt+Backspace turns Aeos's shortcuts off and shows the Windows taskbar until you sign in again.
 - If the shell fails to start 3 times in a row at sign-in, the agent leaves the keys to Windows.
 

@@ -197,6 +197,15 @@ pub fn registry_values(change: Change) -> &'static [RegistryValue] {
         Change::Transparency => {
             const { &[user(crate::theme::PERSONALIZE, "EnableTransparency", 0)] }
         }
+        Change::SkipLockScreen => {
+            const {
+                &[machine(
+                    r"SOFTWARE\Policies\Microsoft\Windows\Personalization",
+                    "NoLockScreen",
+                    1,
+                )]
+            }
+        }
         _ => &[],
     }
 }

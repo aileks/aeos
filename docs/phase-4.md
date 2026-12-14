@@ -18,6 +18,7 @@ These are ordinary bindings, always on, like the ones in [KEYS.md](KEYS.md).
 - Mod+[ and Mod+] switch to the next and previous of waku's layouts.
 - Mod+Minus and Mod+Equals shrink and grow the main area.
 - Mod+J and Mod+K focus the next and previous tiled window. Mod+arrows focus by direction.
+- [Phase 7](phase-7.md) adds Mod+Shift+J/K to swap windows in the main and stack layout.
 - With Win as the modifier, these take Win+Shift+Space (input language switch), Win+Minus and Win+Plus (Magnifier) from Windows.
 
 ### Keyboard Remaps
@@ -44,7 +45,7 @@ These are ordinary bindings, always on, like the ones in [KEYS.md](KEYS.md).
 - With Win as the keys modifier, Win+A opens quick settings and Win+N the notification popup. With Alt or Ctrl+Alt as the modifier, Windows keeps Win+A, Win+N, Win+X, and Win+Tab. The launcher stays on Mod+D, so Win+S stays with Windows.
 - Win+X opens a new power-user menu. It holds:
   - Windows' admin tools: Terminal (admin), Task Manager, Device Manager, Disk Management, Event Viewer, Computer Management, Network Connections, System, Installed apps, and Run.
-  - Aeos tools: reload the shell, agent status, revert all, and Settings. Agent status shows a notification with the modifier, hotkey state, and any current error. Click it to open Settings > Keys.
+  - Aeos tools include reload, agent status, revert all, and Settings. Agent status shows a notification with the agent's state and any error. Click it to open Settings > Keys.
   - Buttons for the Windows Settings pages for startup apps, Windows Update, power, and default apps.
   - Power actions stay in the power menu.
 - Alt+Tab opens a new window switcher. Windows are listed most recently used first, across all workspaces, as a row of live thumbnails with each app's icon and title. Hold Alt and press Tab or Shift+Tab to move. Release Alt to switch, or press Esc to cancel.
@@ -56,7 +57,7 @@ These are ordinary bindings, always on, like the ones in [KEYS.md](KEYS.md).
 
 - One `WH_KEYBOARD_LL` hook already handles the bindings ([Keyboard Hook](os-changes.md#keyboard-hook)). This phase adds a `WH_MOUSE_LL` hook on the same thread for Super+drag. Remaps use `SendInput`.
 - Pointer settings use [SystemParametersInfoW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfow): `SPI_SETACTIVEWINDOWTRACKING` for focus follows mouse, `SPI_SETMOUSE` for acceleration, and the Sticky Keys and Filter Keys flags.
-- Super+drag moves windows with `SetWindowPos`. It resizes them by posting `WM_SYSCOMMAND` with `SC_SIZE` and the corner, and ends that sizing loop with Enter, only while `GetGUIThreadInfo` reports `GUI_INMOVESIZE`.
+- Super+drag moves windows with `SetWindowPos`. For resize, the agent posts `WM_SYSCOMMAND` with `SC_SIZE` and the corner. When the right button comes up, the agent posts `WM_LBUTTONUP` to the same window. This ends the native border drag even if the release was queued before Windows started resizing.
 - The flyout would be hidden with `FindWindowW` and `ShowWindow`. This is a window trick with no setting behind it, so it is listed with the Windows build it was verified on.
 - The classic context menu is a registry value.
 - The switcher and overview use waku's live window previews ([WindowThumbnail](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/shells.md#live-window-previews-windowthumbnail)) and `S.TaskbarModel`.

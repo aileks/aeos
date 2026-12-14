@@ -150,9 +150,29 @@ impl State {
         Ok(())
     }
 
+    pub fn enable_sign_in(&mut self, setup: crate::sign_in::Setup) -> Result<()> {
+        let change = Change::AutomaticSignIn;
+        if self.entries.contains_key(&change) {
+            return Err("Turn off automatic sign-in first".into());
+        }
+        restore::before_change(change)?;
+        let entry = setup.prepare()?;
+        self.entries.insert(change, entry);
+        self.save()?;
+        if let Err(error) = setup.enable(&self.entries[&change]) {
+            self.undo(change)?;
+            return Err(error);
+        }
+        Ok(())
+    }
+
     pub fn undo(&mut self, change: Change) -> Result<()> {
         if !self.entries.contains_key(&change) {
             return Ok(());
+        }
+        if change == Change::AutomaticSignIn {
+            crate::sign_in::restore(&self.entries[&change])?;
+            return self.change(change, Step::Forget);
         }
         if change == Change::LockScreen {
             // Windows can't report the picture in a comparable form, so restore without comparing.

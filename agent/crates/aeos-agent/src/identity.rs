@@ -98,8 +98,14 @@ fn account(process: HANDLE) -> Result<String> {
         let mut storage = vec![0usize; (needed as usize).div_ceil(size_of::<usize>())];
         let user = storage.as_mut_ptr().cast::<TOKEN_USER>();
         GetTokenInformation(token.0, TokenUser, Some(user.cast()), needed, &mut needed)?;
+        sid_string((*user).User.Sid)
+    }
+}
+
+pub unsafe fn sid_string(sid: PSID) -> Result<String> {
+    unsafe {
         let mut text = PWSTR::null();
-        ConvertSidToStringSidW((*user).User.Sid, &mut text)?;
+        ConvertSidToStringSidW(sid, &mut text)?;
         let result = text.to_string();
         LocalFree(Some(HLOCAL(text.0.cast())));
         Ok(result?)

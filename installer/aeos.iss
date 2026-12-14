@@ -23,61 +23,64 @@ UsePreviousTasks=no
 ; A checkbox per optional group, over one checkbox per change. ChangeName maps each child task to
 ; the agent's change name. user.ps1 checks the same names. Edge changes appear only with Edge installed.
 [Tasks]
-Name: "remaps"; Description: "Keyboard remaps"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
-Name: "remaps\capsescape"; Description: "Caps Lock becomes Escape (Ctrl is a choice in Settings)"; Flags: unchecked
+Name: "remaps"; Description: "Keyboard remaps"; GroupDescription: "Optional Windows settings"; Flags: unchecked
+Name: "remaps\capsescape"; Description: "Use Caps Lock as Escape"; Flags: unchecked
 Name: "remaps\copilotkey"; Description: "The Copilot key opens the launcher"; Flags: unchecked
-Name: "pointer"; Description: "Mouse and pointer"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
+Name: "pointer"; Description: "Mouse and pointer"; GroupDescription: "Optional Windows settings"; Flags: unchecked
 Name: "pointer\focusfollowsmouse"; Description: "Focus follows the mouse"; Flags: unchecked
 Name: "pointer\mouseacceleration"; Description: "No mouse acceleration"; Flags: unchecked
 Name: "pointer\stickykeysprompt"; Description: "No Sticky Keys prompt"; Flags: unchecked
 Name: "pointer\filterkeysprompt"; Description: "No Filter Keys prompt"; Flags: unchecked
-Name: "windowbehavior"; Description: "Window behavior"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
+Name: "windowbehavior"; Description: "Window behavior"; GroupDescription: "Optional Windows settings"; Flags: unchecked
 Name: "windowbehavior\superdrag"; Description: "Drag with the modifier key to move or resize windows"; Flags: unchecked
 Name: "windowbehavior\aeroshake"; Description: "No Aero Shake"; Flags: unchecked
 Name: "windowbehavior\edgearrange"; Description: "No arranging at screen edges"; Flags: unchecked
 Name: "windowbehavior\alttabtabs"; Description: "Alt+Tab without Edge tabs"; Flags: unchecked
-Name: "panels"; Description: "Aeos panels"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
+Name: "panels"; Description: "Aeos panels"; GroupDescription: "Optional Windows settings"; Flags: unchecked
 Name: "panels\switcherkey"; Description: "Alt+Tab opens the Aeos window switcher"; Flags: unchecked
 Name: "panels\quicksettingskey"; Description: "Win+A opens quick settings (with Win as the modifier)"; Flags: unchecked
 Name: "panels\notificationskey"; Description: "Win+N opens notifications (with Win as the modifier)"; Flags: unchecked
 Name: "panels\poweruserkey"; Description: "Win+X opens the power-user menu (with Win as the modifier)"; Flags: unchecked
 Name: "panels\overviewkey"; Description: "Win+Tab opens the workspace overview (with Win as the modifier)"; Flags: unchecked
 Name: "panels\classicmenu"; Description: "Full right-click menu"; Flags: unchecked
-Name: "ai"; Description: "AI"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
+Name: "ai"; Description: "AI"; GroupDescription: "Optional Windows settings"; Flags: unchecked
 Name: "ai\copilotapp"; Description: "Remove the Copilot app"; Flags: unchecked
 Name: "ai\recall"; Description: "Turn off and remove Recall, if this PC has it (all accounts, after a restart)"; Flags: unchecked
 Name: "ai\clicktodo"; Description: "No Click to Do"; Flags: unchecked
 Name: "ai\paintai"; Description: "No AI in Paint (all accounts)"; Flags: unchecked
 Name: "ai\notepadai"; Description: "No AI in Notepad (all accounts)"; Flags: unchecked
 Name: "ai\edgecopilot"; Description: "No Copilot in Edge (all accounts)"; Flags: unchecked; Check: EdgeInstalled
-Name: "ads"; Description: "Ads and suggestions"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
+Name: "ads"; Description: "Ads and suggestions"; GroupDescription: "Optional Windows settings"; Flags: unchecked
 Name: "ads\startrecommendations"; Description: "No Start recommendations"; Flags: unchecked
 Name: "ads\settingssuggestions"; Description: "No suggestions in Settings"; Flags: unchecked
 Name: "ads\setupreminders"; Description: "No ""finish setting up"" reminders"; Flags: unchecked
 Name: "ads\windowstips"; Description: "No Windows tips"; Flags: unchecked
 Name: "ads\lockscreentips"; Description: "No tips on the lock screen"; Flags: unchecked
-Name: "webcloud"; Description: "Web and cloud"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
+Name: "webcloud"; Description: "Web and cloud"; GroupDescription: "Optional Windows settings"; Flags: unchecked
 Name: "webcloud\websearch"; Description: "No web results in Search (all accounts)"; Flags: unchecked
 Name: "webcloud\widgets"; Description: "No Widgets or news feed (all accounts)"; Flags: unchecked
 Name: "webcloud\widgetsapp"; Description: "Remove Widgets"; Flags: unchecked
 Name: "webcloud\onedrivestartup"; Description: "OneDrive doesn't start at sign-in"; Flags: unchecked
 Name: "webcloud\onedriveuninstall"; Description: "Uninstall OneDrive"; Flags: unchecked
 Name: "webcloud\edgeprompts"; Description: "No Edge prompts or background running (all accounts)"; Flags: unchecked; Check: EdgeInstalled
-Name: "privacy"; Description: "Privacy"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
+Name: "privacy"; Description: "Privacy"; GroupDescription: "Optional Windows settings"; Flags: unchecked
 Name: "privacy\diagnosticdata"; Description: "Lowest diagnostic data level (all accounts)"; Flags: unchecked
 Name: "privacy\tailoredexperiences"; Description: "No tailored experiences"; Flags: unchecked
 Name: "privacy\advertisingid"; Description: "No advertising ID"; Flags: unchecked
 Name: "privacy\feedbackprompts"; Description: "No feedback prompts"; Flags: unchecked
 Name: "privacy\activityhistory"; Description: "No activity history (all accounts)"; Flags: unchecked
-Name: "themesync"; Description: "Theme Sync"; GroupDescription: "Optional changes to Windows. Each can be turned off later in Settings:"; Flags: unchecked
+Name: "themesync"; Description: "Theme Sync"; GroupDescription: "Optional Windows settings"; Flags: unchecked
 Name: "themesync\windowsmode"; Description: "Windows' dark or light mode follows the theme"; Flags: unchecked
 Name: "themesync\accentcolor"; Description: "Windows' accent color follows the theme"; Flags: unchecked
 Name: "themesync\transparency"; Description: "No transparency effects"; Flags: unchecked
 Name: "themesync\focusborder"; Description: "Focus border in the theme's colors"; Flags: unchecked
 Name: "themesync\squarecorners"; Description: "Square window corners"; Flags: unchecked
 Name: "themesync\themedtitlebars"; Description: "Title bars in the theme's colors"; Flags: unchecked
-Name: "themesync\wallpapersync"; Description: "Theme switches set the theme's wallpaper on every desktop"; Flags: unchecked
-Name: "themesync\lockscreensync"; Description: "The lock screen uses the same wallpaper"; Flags: unchecked
+Name: "themesync\wallpapersync"; Description: "Sync wallpaper with theme on every desktop"; Flags: unchecked
+Name: "themesync\lockscreensync"; Description: "Sync lock screen with wallpaper"; Flags: unchecked
+Name: "signin"; Description: "Sign-in"; GroupDescription: "Optional Windows settings"; Flags: unchecked
+Name: "signin\skiplockscreen"; Description: "Skip the lock screen (all accounts, Pro, Education, or Enterprise)"; Flags: unchecked; Check: SupportsSkipLockScreen
+Name: "signin\background"; Description: "Use the lock screen picture at sign-in"; Flags: unchecked
 
 [InstallDelete]
 ; Files removed from the shell must not survive an upgrade.
@@ -137,7 +140,7 @@ begin
     'Wait-Process -Name aeos-agent -Timeout 15 -ErrorAction SilentlyContinue; ' +
     'if (Get-Process aeos-agent -ErrorAction SilentlyContinue) { exit 1 }"',
     '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0)) then
-    Result := 'The Aeos agent did not stop, so it cannot be replaced.';
+    Result := 'Stop the Aeos agent before upgrading.';
 end;
 
 // Iosevka NF is added even when missing, because setup installs it.
@@ -164,14 +167,15 @@ end;
 procedure InitializeWizard;
 begin
   Modifier := CreateInputOptionPage(wpWelcome, 'Keyboard shortcuts',
-    'Choose the modifier key for Aeos.',
-    'Installation sets up the shell at sign-in, hides the taskbar while it runs, and enables tiling. An elevated agent disables Snap suggestions, Snap layouts, and window animations, and watches all keyboard input to provide the shortcuts. With Win, tapping Win alone no longer opens Start; Ctrl+Esc still does. Win+Ctrl+Alt+Backspace turns the shortcuts off until you sign in again. Windows notification banners stay on.',
+    'Choose a modifier key.',
+    'Aeos starts at sign-in, hides the taskbar, and tiles windows. Its administrator task handles keyboard input and disables Snap suggestions, Snap Layouts, and window animations.' + #13#10#13#10 +
+    'With Win selected, use Ctrl+Esc to open Start. Win+Ctrl+Alt+Backspace restores the taskbar and disables shortcuts until your next sign-in.',
     True, False);
   Modifier.Add('Win');
   Modifier.Add('Alt');
   Modifier.Add('Ctrl + Alt');
   Modifier.SelectedValueIndex := 0;
-  FontPage := CreateCustomPage(Modifier.ID, 'Font', 'Choose the text font for Aeos. You can change it later in the settings window.');
+  FontPage := CreateCustomPage(Modifier.ID, 'Font', 'Choose a font for Aeos.');
   FontList := TNewComboBox.Create(FontPage);
   FontList.Parent := FontPage.Surface;
   FontList.Style := csDropDownList;
@@ -189,11 +193,11 @@ begin
     ExpandConstant('{app}\setup.ps1') + '" ' + Args,
     ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
   if not Result then
-    MsgBox('Aeos setup could not finish. Check the setup log in the Aeos installation folder. Resolve the error before retrying.', mbError, MB_OK);
+    MsgBox('Setup failed. Check setup.log in the Aeos installation folder.', mbError, MB_OK);
 end;
 
 const
-  TaskCount = 46;
+  TaskCount = 48;
 
 function TaskName(Index: Integer): String;
 begin
@@ -244,6 +248,8 @@ begin
     43: Result := 'themesync\themedtitlebars';
     44: Result := 'themesync\wallpapersync';
     45: Result := 'themesync\lockscreensync';
+    46: Result := 'signin\skiplockscreen';
+    47: Result := 'signin\background';
   end;
 end;
 
@@ -298,12 +304,23 @@ begin
     43: Result := 'themed-title-bars';
     44: Result := 'wallpaper-sync';
     45: Result := 'lock-screen-sync';
+    46: Result := 'skip-lock-screen';
+    47: Result := 'sign-in-background';
   end;
 end;
 
 function IsRemoval(Change: String): Boolean;
 begin
   Result := (Change = 'copilot-app') or (Change = 'recall') or (Change = 'widgets-app') or (Change = 'onedrive-uninstall');
+end;
+
+function SupportsSkipLockScreen(): Boolean;
+var
+  Edition: String;
+begin
+  Result := RegQueryStringValue(HKLM64, 'SOFTWARE\Microsoft\Windows NT\CurrentVersion', 'EditionID', Edition) and
+    ((Pos('Professional', Edition) = 1) or (Pos('Education', Edition) = 1) or
+     (Pos('Enterprise', Edition) = 1) or (Pos('IoTEnterprise', Edition) = 1));
 end;
 
 function EdgeInstalled(): Boolean;
@@ -328,7 +345,7 @@ begin
   Result := True;
   if (CurPageID = wpSelectTasks) and (SelectedRemovals() <> '') then
     Result := MsgBox('These choices remove parts of Windows:' + SelectedRemovals() + #13#10#13#10 +
-      'Recall''s saved snapshots are deleted for good. Removed apps lose their settings. ' +
+      'Removal permanently deletes app settings and any selected Recall snapshots. ' +
       'Uninstalling OneDrive can interrupt sync and access to files that are only online. ' +
       'Apps can be registered again or reinstalled from the Microsoft Store later.' + #13#10#13#10 +
       'Continue with these removals?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
@@ -398,6 +415,8 @@ begin
     Keep := Keep + ',privacy';
   if MsgBox('Keep the Theme Sync changes to mode, accent, transparency, and window frames?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
     Keep := Keep + ',theme-sync';
+  if MsgBox('Keep the lock screen and sign-in picture settings? Aeos will always undo automatic sign-in.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    Keep := Keep + ',sign-in';
   if Keep <> '' then
     Args := Args + ' -KeepGroups ' + Copy(Keep, 2, Length(Keep));
   if MsgBox('Delete your Aeos settings file?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
