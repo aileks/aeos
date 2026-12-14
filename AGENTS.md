@@ -30,7 +30,7 @@ Windows 11 is available for development. Use the trial flags in the README. Rese
 | [docs/phase-5.md](docs/phase-5.md) | Debloat and privacy: AI, ads, web and cloud features, and tracking. |
 | [docs/phase-6.md](docs/phase-6.md) | Theme sync, focus border, and the bundled wallpapers with their URLs. |
 | [docs/phase-7.md](docs/phase-7.md) | Sign-in, launcher keys, window swaps, hotkey reliability, and UI wording. |
-| [docs/phase-8.md](docs/phase-8.md) | Aeos workspaces and tiler, owned by the agent, custom hotkeys, and the Settings > Keys and Settings > Windows redesigns. |
+| [docs/phase-8.md](docs/phase-8.md) | Workspaces and tiling in the agent, custom hotkeys, Settings > Tiling and its rule editor, and categories and search in Keys and Windows. |
 | [docs/phase-9.md](docs/phase-9.md) | Hardening, buttons that look like buttons, animation cleanup, and the beta, release candidate, and 1.0 releases. |
 | [docs/KEYS.md](docs/KEYS.md) | The default key bindings. Update it whenever a binding changes. |
 | [docs/focus-keys.md](docs/focus-keys.md) | Research, not built: directional Mod+H/J/K/L outside the main and stack layout, and taking Win+L from Windows. |

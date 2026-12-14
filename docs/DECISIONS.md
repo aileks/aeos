@@ -1,6 +1,6 @@
 # Decisions
 
-Choices made while planning Aeos through 1.0 (2026-12-13), with the reason for each. When a decision changes, edit it here and in the phase doc it affects.
+Choices made while planning Aeos through 1.0 (2026-12-14), with the reason for each. When a decision changes, edit it here and in the phase doc it affects.
 
 ## Phases
 
@@ -13,7 +13,7 @@ Choices made while planning Aeos through 1.0 (2026-12-13), with the reason for e
 - **Phase 5: debloat and privacy.** See [phase-5.md](phase-5.md).
 - **Phase 6: theme sync, focus border, and wallpapers.** See [phase-6.md](phase-6.md). Square corners and themed title bars moved here from code injection. Hiding title bars still waits for injection. Reason: DWM attributes change corners and title bar colors on other apps' windows (checked on build 26300), but none hides a title bar.
 - **Phase 7: sign-in, hotkeys, and UI cleanup.** See [phase-7.md](phase-7.md). Cold boots exercise both sign-in and shortcut handling. Automatic sign-in requires a local account with a password and an explicit prompt in Settings to prevent unattended setup.
-- **Phase 8: Aeos workspaces and tiler.** See [phase-8.md](phase-8.md).
+- **Phase 8: Aeos workspaces and tiler.** Build workspaces and tiling first, then custom hotkeys and the Keys and Windows pages. Keep them in one phase so the editor can use the agent's final set of window actions. See [phase-8.md](phase-8.md).
 - **Phase 9: hardening.** See [phase-9.md](phase-9.md). It also makes buttons clearly different from text and cleans up animations, since both touch the whole shell and are polish rather than features. It ends with the 1.0 release. Reason: phase 9 proves that everything built so far works on real hardware, so 1.0 ships tested and feature-complete.
 - **1.0** is the feature-complete version, released at the end of phase 9. It goes out as a beta, then a release candidate, then 1.0. The beta is used full time for a week. The release candidate follows that week and gets a second week. 1.0 ships once every bug found is fixed. Commits get type prefixes after it.
 - **After 1.0** the phase docs are cleared from `docs/`, and a planned-features doc tracks what comes next. Code injection, shell mode, and the research items wait until then ([os-changes.md](os-changes.md#after-10)). Reason: documented and registry-based changes survive Windows updates better, so they come first, and shell mode needs phase 8's workspaces, because waku reads virtual desktops from Explorer.
@@ -66,7 +66,9 @@ Reason: splitting by readiness means aeos becomes usable as early as possible. P
 - **The keyboard hook is required.** It shipped with phase 2. Reason: Windows owns many Win shortcuts that `RegisterHotKey` can't take, and one setup is simpler to keep working than two.
 - **The binding table lives in the agent** (`aeos-agent-core`) from phase 2. The agent reads only the modifier from settings, and from phase 8 the custom bindings too. `keys.conf`, `wakukeys` and `aeosctl check-keys` are retired then. Reason: one generator, and the elevated agent parses as little untrusted input as possible.
 - **Custom hotkeys** (phase 8) rebind built-in actions, launch apps, and run commands. They are edited in Settings > Keys. The agent reads them from settings with strict parsing. A shell action is only an id: the agent asks the shell to run it, and the shell launches through waku. Reason: phase 8 changes most key actions anyway, and the elevated agent must never run commands or launch apps.
-- **Settings > Keys and Settings > Windows get categories** in phase 8. Reason: both lists have grown long enough to be hard to navigate.
+- A custom binding can replace a Windows shortcut such as Win+E after Settings names the Windows action and asks for confirmation. This makes the lost shortcut clear before saving. Win+L, Ctrl+Alt+Del, and recovery stay protected.
+- Each action has one editable shortcut. Only defaults follow Mod so changing it preserves recorded combinations. Optional panel shortcuts stay separate because they have their own Windows toggles.
+- **Settings.** Keys and Windows get categories and page-wide search in phase 8 so users can browse or find a specific control. Tiling gets its own page for layout, gap, ratio, and float, ignore, and workspace rules so editing them no longer requires JSON.
 - **aeos writes its own hook** instead of using win-hotkeys. Reason: win-hotkeys doesn't cover remaps, Super+drag or the recovery hotkey, and two hooks in one process compete.
 - **Recovery hotkey:** Win+Ctrl+Alt+Backspace. Reason: hard to press by accident, and Windows doesn't use it.
 - **Agent recovery.** A shell reload cannot restart a crashed agent. Task Scheduler retries three times, one minute apart. The shell reports an outage and recovery once each. Settings > Keys can restart the hooks in a running agent. Neither restart overrides the recovery shortcut or crash guard during the same sign-in.
@@ -75,7 +77,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible. P
 - **Tiler bindings** (phase 4): Mod+Shift+Space float, Mod+[ and Mod+] for the next and previous layout, Mod+Minus and Mod+Equals for the main area, Mod+J and Mod+K for next and previous focus, and Mod+arrows to focus by direction. Aeos takes Win+Shift+Space, Win+Minus and Win+Plus. Reason: J and K follow the stack order in every layout, which suits the default main and stack layout, and dropping H and L leaves Win+L with Windows without a gap in the set. Win+N and Win+P stay free for the notification popup and projection.
 - **Mod+J/K** uses the visible tile order when the agent can identify the full main and stack layout. waku sometimes reported success while skipping Terminal windows. The agent now focuses the target directly and checks the result. Other layouts and incomplete stacks still use waku.
 - Mod+Shift+J/K swaps adjacent windows in the main and stack layout, including the last and first. waku only offers directional swaps. Phase 8 can swap slots directly in each layout.
-- **No scratchpad** until the agent's tiler in phase 8. Reason: waku's tiler has none.
+- **No scratchpad.** The maintainer ruled it out for Aeos, including after 1.0.
 
 ## Notifications
 
@@ -142,7 +144,9 @@ Shared rules and the agent are in [os-changes.md](os-changes.md). Each change is
 - **Focus border:** `DWMWA_BORDER_COLOR` in the theme's `accent` on the focused window and its `border` role on the others. Reason: Windows draws it, so no extra windows have to track every move. The agent sets both windows again four times in the 600 ms after a focus change. Reason: some apps, such as Electron apps, reset their own border about 20 ms after gaining or losing focus (seen on build 26300).
 - Sign-in options start off. Skip the lock screen only on supported editions. The sign-in background uses the existing lock screen picture so the wallpaper still has one owner.
 - Only Settings offers automatic sign-in, for the current local account. The agent displays the Windows prompt so no password crosses the pipe. Group actions and the installer cannot enable it. Uninstall removes the saved password.
-- **Workspaces:** waku's tiler and Windows' virtual desktops until phase 8; then the agent owns workspaces and tiling. Each monitor has workspaces 1 to 9, hidden windows are cloaked, and the layouts are BSP, main and stack, monocle, and columns, with app rules and per-workspace layouts. Reason: virtual desktops are clunky, but waku's tiler works today.
+- **Workspaces.** In phase 8 the agent replaces waku's tiler and Windows virtual desktops for window management. Cloaking lets each monitor switch independently among workspaces 1 to 9. Keyboard switches use the focused window's monitor, falling back to the pointer. The bar controls its own monitor.
+- Sending a window leaves the current workspace active so work can continue there. Follow a newly opened app to its assigned workspace so it is ready to use. When a monitor disconnects, keep its windows together by workspace number on a remaining monitor. Reconnecting leaves them where the user is working.
+- **Layouts.** Each workspace keeps its choice of main and stack, BSP, monocle, or columns. Mod+F toggles fullscreen over the bar without changing that choice. Monocle keeps the bar visible. For retired layouts, use main and stack with a notice and preserve the saved value until edited so an upgrade never silently rewrites the user's choice.
 - **Shell mode** (aeos instead of Explorer) comes after 1.0.
 - **Research after 1.0:** cursor theme, sound scheme, system font.
 

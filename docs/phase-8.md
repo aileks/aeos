@@ -4,55 +4,80 @@ Status: planned. See [development](DEVELOPMENT.md).
 
 ## Goal
 
-The agent owns workspaces and tiling, so Aeos no longer depends on Windows' virtual desktops or waku's tiler. You can set your own hotkeys, and Settings > Keys and Settings > Windows are easier to navigate.
+The agent manages workspaces and tiling independently of Windows virtual desktops and waku's tiler. Settings lets you edit tiling rules, customize shortcuts, and search Keys and Windows by category.
 
 ## Scope
 
-- waku runs with `--no-tiling`, and the agent tiles windows.
-- Each monitor has its own fixed set of workspaces, 1 to 9, matching Mod+1-9. Empty workspaces hide in the bar.
-- **Layouts:** BSP, main and stack, monocle, and columns. Each workspace keeps its own layout.
-- Mod+Shift+J/K swaps adjacent slots directly in every layout. Keep the wrapping order and focus behavior from phase 7.
-- **App rules:** an app opens on its assigned workspace. The existing float and ignore rules carry over.
+Build workspaces and tiling first. Then add custom hotkeys and finish the Settings pages in the same phase.
+
+### Workspaces and Tiling
+
+- Run waku with `--no-tiling`. Remove the code in `shell.qml` that configures and enables `S.Tiling`. The agent alone places windows.
+- Each monitor has workspaces 1 to 9. Mod+1-9 switches the focused window's monitor. If no window has focus, use the monitor under the pointer. Hide empty workspaces on the bar except the active one.
+- Mod+Shift+1-9 sends the focused window to that workspace on the same monitor. Stay on the source workspace. When a new window opens on a workspace assigned by a rule, follow it there.
+- Each workspace keeps its own layout. Choose from main and stack, BSP, monocle, and columns. Monocle gives the focused tile the work area and leaves the bar visible.
+- Mod+F toggles fullscreen for the focused window. Cover the bar on that monitor. Keep the workspace layout unchanged. On exit restore the window's tiled slot or floating bounds.
+- Mod+J/K cycles tiled windows. Mod+Shift+J/K swaps adjacent slots in the same order. Both wrap. Focus stays on the moved window. Keep the main window first, then the stack from top to bottom. Use left to right for columns, tree order for BSP, and the tile list for monocle. Keep Mod+arrows directional and leave Win+L with Windows.
 - **Floating windows stay above tiled ones.** The agent knows every floating window, including ones floated by a rule or a title-bar drag, and replaces phase 4's partial fix.
 - **Admin windows are tiled too.** The agent runs elevated, so it can move, resize, and close elevated windows, which waku can't.
-- The bar's workspaces widget reads the agent instead of `S.Workspaces`. Windows' virtual desktops are no longer used.
-- Monitors being added and removed, sleep and resume, and session lock and unlock are handled (`WM_DISPLAYCHANGE`, `WM_DEVICECHANGE`, `WM_POWERBROADCAST`, `WTS_SESSION_LOCK`).
+- Both bar widgets read the agent. Workspace clicks and scrolling act on that bar's monitor. The layout widget shows and cycles the active workspace's layout on the same monitor.
+- Replace `S.VirtualDesktops` in the optional Alt+Tab switcher and Win+Tab overview. Alt+Tab keeps recent windows across workspaces in focus order. Selecting one activates its workspace and focuses it. Win+Tab keeps keyboard selection and drag to move. Show empty destinations in the overview.
+- Leave existing Windows virtual desktops and wallpaper recovery alone. Aeos never creates, switches, or deletes Windows desktops to manage its workspaces.
+- If a monitor disconnects, move its windows to the same workspace numbers on a remaining monitor. Leave them there when it reconnects. Check the display list and work areas again after sleep or unlock.
 
 ### Custom Hotkeys
 
-- Settings > Keys can add, change, and remove bindings. The defaults in [KEYS.md](KEYS.md) stay until you change them.
+- Settings > Keys offers one editable shortcut per action. Add, change, clear, or reset it. The optional Windows panel shortcuts in [KEYS.md](KEYS.md) stay separate in Settings > Windows.
+- Only defaults follow Mod. A recorded Win+E stays Win+E after changing Mod to Alt. Resetting an action restores its default with the current modifier.
 - A binding runs a built-in action (focus, workspaces, the launcher, and so on), launches an app, or runs a command line.
-- Settings records a key combination and refuses one already in use, the recovery hotkey, and keys Windows keeps for itself, such as Win+L and Ctrl+Alt+Del.
+- Record the combination without firing its action. Reject duplicates, Win+Ctrl+Alt+Backspace, Win+L, and Ctrl+Alt+Del. Recovery stays active during recording.
+- Before replacing a Windows shortcut, name the action it will replace and ask for confirmation. For example, "Win+E opens File Explorer. Replace this shortcut?" Cancel keeps the old binding.
 
 ### Settings Redesign
 
-- **Settings > Keys** groups bindings into categories, for example windows, workspaces, Aeos panels, and apps, and shows custom bindings beside the defaults.
-- **Settings > Windows** groups the changes from phases 4 through 7 into categories.
+- **Settings > Tiling** has its own page for the default layout, gap, main area ratio, and rules. Add, edit, or remove float, ignore, and workspace rules by process, window class, or title. Preserve the existing Central Command float rule.
+- **Keys and Windows** each offer categories and search. Selecting a category shows its controls. Search across the whole page and show the category with each match. Clearing the search returns to the selected category.
+- **Settings > Keys** groups actions under Windows, Workspaces, Aeos Panels, and Apps and Commands. Search by action or shortcut. Show the default beside an edited shortcut. Keep agent status, Restart hotkeys, the modifier, and recovery visible.
+- **Settings > Windows** uses the existing groups as categories. Label the ungrouped installation changes Required. Search by setting or group name. Preserve group controls, removal confirmations, and the separate sign-in prompt.
 
 ## APIs Used
 
 - `SetWinEventHook` reports window events. `SetWindowPos` and `DeferWindowPos` place windows.
-- Windows on other workspaces are hidden by cloaking them through the undocumented `IApplicationViewCollection` COM interface. It is listed with the Windows build it was verified on.
+- Handle display changes, sleep and resume, and session lock and unlock through `WM_DISPLAYCHANGE`, `WM_DEVICECHANGE`, `WM_POWERBROADCAST`, and session notifications.
+- First verify cloaking and restoring a test window through the undocumented `IApplicationViewCollection` COM interface. Record the Windows build and failure behavior in [Windows Changes](os-changes.md) before using it for workspace switches.
 - Prior art: GlazeWM's [window_listener.rs](https://github.com/glzr-io/glazewm/blob/5709ad0a3c7c386bbc3e38166a865ffc12937515/packages/wm-platform/src/platform_impl/windows/window_listener.rs), [com.rs](https://github.com/glzr-io/glazewm/blob/5709ad0a3c7c386bbc3e38166a865ffc12937515/packages/wm-platform/src/platform_impl/windows/com.rs) and [platform_sync.rs](https://github.com/glzr-io/glazewm/blob/5709ad0a3c7c386bbc3e38166a865ffc12937515/packages/wm/src/commands/general/platform_sync.rs); komorebi's [winevent_listener.rs](https://github.com/LGUG2Z/komorebi/blob/72aa4c97ade72b802a008bdba4bf59cca04df665/komorebi/src/winevent_listener.rs), [com](https://github.com/LGUG2Z/komorebi/tree/72aa4c97ade72b802a008bdba4bf59cca04df665/komorebi/src/com), [cloaked.rs](https://github.com/LGUG2Z/komorebi/blob/72aa4c97ade72b802a008bdba4bf59cca04df665/komorebi/src/cloaked.rs) and [monitor_reconciliator](https://github.com/LGUG2Z/komorebi/tree/72aa4c97ade72b802a008bdba4bf59cca04df665/komorebi/src/monitor_reconciliator) (read only).
 
 ## Design Notes
 
-- The journal records which windows the agent has cloaked, so the next start can uncloak them if the agent was killed. A cloaked window can't be told apart from one on another virtual desktop, so nothing else would bring it back.
-- Revert-all and the recovery hotkey uncloak every recorded window.
-- Workspace state lives in the agent. The shell reads it through `aeosctl` and gets updates through `wakuc call aeos`.
-- **Custom bindings in settings:** the agent reads a list of bindings from settings with strict parsing, like the theme request. Each binding has a key combination and either a built-in action name or the id of a shell action. An invalid list is refused as a whole: the agent keeps the defaults, and Settings says why.
-- **The agent never runs a command.** For a shell action it sends `wakuc call aeos runBinding <id>`. The shell looks the id up in its own settings and launches the app through waku, or runs the command line through `S.Shell.command`, as the launcher's `>` prefix does.
-- [focus-keys.md](focus-keys.md) has research on directional Mod+H/J/K/L outside the main and stack layout, and on taking Win+L from Windows. With its own tiler, the agent knows each workspace's layout without asking waku.
+### Recovery
+
+- Record each window before hiding it. Skip windows already cloaked by another owner. Check that a saved handle still belongs to the same window before restoring it. Keep failed restores in the journal for retry.
+- On startup, recover windows from an interrupted session before managing new ones. If cloaking fails, stop switching, restore the windows Aeos hid, and report the failure. Do not hide more windows while recovery is pending.
+- Normal exit, uninstall, `aeosctl revert-all`, and the recovery hotkey restore hidden windows. Recovery stops tiling and workspace switching for the rest of the sign-in, including across agent restarts.
+
+### State and Settings
+
+- Keep the layout calculations and workspace operations in `aeos-agent-core`. The Windows agent tracks live windows and applies the results. The shell reads a snapshot through `aeosctl` at startup and after a `wakuc call aeos` notification.
+- Keep `tiling.layout`, `gap`, `ratio`, and `rules` in place. Use the shipped defaults for missing settings (main and stack, 8 px, and 0.5). Preserve user overrides. Keep per-workspace layout choices separate from the default.
+- Accept the old values `mainStackTop`, `centerMain`, `rows`, and `grid`. Use main and stack and show a notice naming the saved layout. Keep the saved value until the user edits the default layout, even when saving other tiling settings.
+- Store only overrides in `keys.bindings`, keyed by built-in action or shell action ID. Each value is one literal combination or `null` to disable a default. Reset removes the entry. Missing entries inherit the agent's defaults. Keep each workspace number and direction independently editable.
+- Recheck conflicts when editing a binding, changing Mod, or enabling a panel shortcut. Resolve defaults first. Refuse conflicting edits and name both actions. Never silently replace another Aeos binding.
+- The agent accepts only known built-in actions and valid shell action IDs. Reject invalid overrides as a whole, use the defaults, and show the error in Settings. Keep app targets and command lines in `shellActions`, keyed by ID and read only by the shell.
+- For a shell action the agent sends `wakuc call aeos runBinding <id>`. The shell looks up the ID and launches through waku or uses `S.Shell.command` as the launcher's `>` prefix does. A missing ID runs nothing.
 
 ## Done When
 
-- Daily use works without virtual desktops. Switching, moving windows, rules, and layouts survive a restart of Aeos.
-- A killed agent leaves no window hidden after the next start.
-- `tools/dev.sh check` passes.
+- Verify recovery first. Kill the agent mid-switch and restart it. Check the hotkey, revert-all, and uninstall. Every window Aeos hid returns. Unrelated windows and reused handles stay untouched.
+- On two monitors, compare the bar, Alt+Tab, and Win+Tab after switching, moving, dragging, restarting Aeos, unplugging a display, waking, and unlocking. Check that window assignments and layouts survive a normal restart.
+- Test every layout with normal and elevated windows. Check focus and swap order at both ends, resizing, closing, and floats created by rules, keys, and dragging. Toggle fullscreen from a tile, a float, and monocle. Check the bar and restored bounds.
+- Upgrade each retired layout. Save a gap change and check that the old layout value survives. Edit each kind of rule, restart, and verify placement. Sending a window keeps the source workspace active. Opening an assigned app follows it.
+- Find controls by category and search on both pages. Clear the search and check that the previous category returns. Check group actions and confirmations from search results.
+- Add, change, clear, and reset shortcuts. Switch through all three modifiers. Only defaults should follow Mod. Test optional panel conflicts, protected keys, warning cancellation, and invalid settings. Verify that app and command bindings run without elevation.
+- Update [KEYS.md](KEYS.md) and the README disclaimer when the behavior ships. Build both installers and pass `tools/dev.sh check`.
 
 ## Decisions at Phase Start
 
-- Settled: cloaking hides windows. Each monitor has workspaces 1 to 9. The layouts are BSP, main and stack, monocle, and columns.
-- Settled: custom hotkeys come with this phase. They rebind built-in actions, launch apps, and run commands. The agent reads them from settings with strict parsing and never runs commands itself. They are edited in Settings > Keys, which gets a redesign with categories, as does Settings > Windows.
-- Still to settle: how the existing tiler settings (layout, gap, ratio, and rules) carry over.
-- Still to settle: the settings format for bindings, whether a custom binding may take Windows' own keys such as Win+E, and the categories for Settings > Keys and Settings > Windows.
+- Keep one phase. Verify cloaking and recovery first, then build the tiler, connect the shell, and add custom hotkeys and Settings.
+- Keep four layouts and preserve old settings on upgrade. Fullscreen works independently of the layout. A scratchpad is out of scope permanently.
+- Give Tiling its own page. Add categories and search to Keys and Windows.
+- Keep one literal custom shortcut per action. Allow Windows shortcut overrides after a warning naming the Windows action. Protect recovery, Win+L, and Ctrl+Alt+Del.

@@ -85,4 +85,4 @@ These are ordinary bindings, always on, like the ones in [KEYS.md](KEYS.md).
 
 - Settled: every change is opt-in, in four groups with single toggles in Settings. Caps Lock offers Escape or Ctrl, and the installer picks Escape. Focus follows the mouse without raising. Super+drag uses the keys modifier. A move floats a tiled window, and a resize keeps it tiled. Win+X holds admin tools, Aeos tools, and Settings shortcuts. Alt+Tab lists recent windows across all workspaces as live thumbnails, held and released like Windows' own. Win+Tab shows every workspace and moves windows by drag.
 - Settled: the tiler bindings above. Aeos takes Win+Shift+Space, Win+Minus and Win+Plus. Focus next and previous use Mod+J and Mod+K, and the layout keys use Mod+[ and Mod+], so Win+N stays with the notification popup and Win+P with Windows' projection menu.
-- No scratchpad: waku's tiler has none. It can come with the agent's tiler in [phase 8](phase-8.md).
+- Aeos will not have a scratchpad, including after the agent takes over tiling.

@@ -172,7 +172,7 @@ Each phase below has its own doc with scope, APIs, and decisions. [DEVELOPMENT.m
 - [Phase 5: Debloat and Privacy](phase-5.md) (finished): AI, ads, web and cloud features, and tracking.
 - [Phase 6: Theme Sync, Focus Border, and Wallpapers](phase-6.md) (finished): Windows' mode, accent, window frames, wallpaper, and lock screen follow the theme.
 - [Phase 7: Sign-In, Hotkeys, and UI Cleanup](phase-7.md) (finished). Skip the lock screen on supported editions, show the lock screen picture at sign-in, and optionally sign in to a local account at startup.
-- [Phase 8: Aeos Workspaces and Tiler](phase-8.md) (planned): the agent owns workspaces and tiling.
+- [Phase 8: Aeos Workspaces and Tiler](phase-8.md) (planned). The agent will manage windows per monitor and record each window it hides. Recovery, revert-all, and uninstall must bring those windows back. Verify cloaking and recovery on Windows before enabling workspace switching. Custom hotkeys will use the same hook. The shell will handle app and command launches.
 
 ## After 1.0
 
