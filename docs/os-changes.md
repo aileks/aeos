@@ -171,7 +171,7 @@ Each phase below has its own doc with scope, APIs, and decisions. [DEVELOPMENT.m
 - [Phase 4: Keys, Mouse, and Windows Panels](phase-4.md) (finished): keyboard remaps, mouse and pointer, window behavior, and Aeos panels on Windows' keys.
 - [Phase 5: Debloat and Privacy](phase-5.md) (finished): AI, ads, web and cloud features, and tracking.
 - [Phase 6: Theme Sync, Focus Border, and Wallpapers](phase-6.md) (finished): Windows' mode, accent, window frames, wallpaper, and lock screen follow the theme.
-- [Phase 7: Sign-In, Hotkeys, and UI Cleanup](phase-7.md) (in progress). Skip the lock screen on supported editions, show the lock screen picture at sign-in, and optionally sign in to a local account at startup.
+- [Phase 7: Sign-In, Hotkeys, and UI Cleanup](phase-7.md) (finished). Skip the lock screen on supported editions, show the lock screen picture at sign-in, and optionally sign in to a local account at startup.
 - [Phase 8: Aeos Workspaces and Tiler](phase-8.md) (planned): the agent owns workspaces and tiling.
 
 ## After 1.0

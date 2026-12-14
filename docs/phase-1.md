@@ -78,9 +78,9 @@ An Inno Setup `.exe` ([Inno Setup help](https://jrsoftware.org/ishelp/)), runnin
    - Snap Layouts and Snap Assist off (waku's tiler does not suppress Snap; a mouse snap floats the window, see [wakuc: window tiling](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#window-tiling));
    - window animations off;
    - free the Win-key combinations the bindings use.
-8. Offer the optional [Windows change](os-changes.md#changes-by-phase) groups as unchecked boxes when implemented. Phases 4 to 6 added them.
+8. Offer the optional [Windows changes](os-changes.md#changes-by-phase) from phases 4 through 7 as unchecked groups. Automatic sign-in requires a separate step in Settings.
 
-Uninstall runs `wakuc startup disable`, asks per group which Windows changes to keep, has the agent revert the rest, and removes the agent and its task. It keeps `%LOCALAPPDATA%\aeos` unless you ask to remove it.
+Uninstall runs `wakuc startup disable`, asks per group which Windows changes to keep, has the agent revert the rest, and removes the agent and its task. It always reverses automatic sign-in set up by Aeos. It keeps `%LOCALAPPDATA%\aeos` unless you ask to remove it.
 
 Exactly how each Windows setting is applied (registry value, system call, Explorer restart) is checked on a real Windows machine before the installer ships.
 

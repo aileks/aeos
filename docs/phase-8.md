@@ -27,7 +27,7 @@ The agent owns workspaces and tiling, so Aeos no longer depends on Windows' virt
 ### Settings Redesign
 
 - **Settings > Keys** groups bindings into categories, for example windows, workspaces, Aeos panels, and apps, and shows custom bindings beside the defaults.
-- **Settings > Windows** groups its changes into categories, so the long list of Phase 4 to 6 changes is easier to scan.
+- **Settings > Windows** groups the changes from phases 4 through 7 into categories.
 
 ## APIs Used
 

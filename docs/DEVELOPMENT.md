@@ -4,7 +4,7 @@ Where Aeos stands: what is built, what has been checked on Windows, and what sti
 
 ## Status
 
-Development build. Phases 0 through 6 are finished, along with the agent and its keyboard and mouse hooks. Phases 5 and 6 still need more testing on Windows; see [Needs Testing](#needs-testing). Phases 7 through 9 lead to 1.0. Aeos targets the waku release in [`WAKU_VERSION`](../WAKU_VERSION).
+Development build. Phases 0 through 7 are finished. Phase 8 covers workspaces and tiling. Phase 9 ends with 1.0. See [Needs Testing](#needs-testing) for remaining Windows checks. Aeos targets the waku release in [`WAKU_VERSION`](../WAKU_VERSION).
 
 ## Phases
 
@@ -18,7 +18,7 @@ Development build. Phases 0 through 6 are finished, along with the agent and its
 | [Phase 4: Keys, Mouse, and Windows Panels](phase-4.md) | ✓ Finished | Hiding Windows' volume and brightness flyout is not built. |
 | [Phase 5: Debloat and Privacy](phase-5.md) | ✓ Finished | |
 | [Phase 6: Theme Sync, Focus Border, and Wallpapers](phase-6.md) | ✓ Finished | Square corners and themed title bars moved here from code injection. Hiding title bars still waits for injection. |
-| [Phase 7: Sign-In, Hotkeys, and UI Cleanup](phase-7.md) | In progress | Cold-boot reliability, window swaps, and sign-in need installed tests. |
+| [Phase 7: Sign-In, Hotkeys, and UI Cleanup](phase-7.md) | ✓ Finished | Automatic sign-in is available only in Settings for local accounts with passwords. |
 | [Phase 8: Aeos Workspaces and Tiler](phase-8.md) | Planned | |
 | [Phase 9: Hardening](phase-9.md) | Planned | Ends with the 1.0 release. |
 | [After 1.0](os-changes.md#after-10) | Planned | Code injection, shell mode, and research items. |
@@ -29,9 +29,10 @@ The agent's parts are in [os-changes.md](os-changes.md): [agent foundations](os-
 
 ## Verified
 
-- On an isolated Windows 11 desktop, a test window left its native sizing loop when the button release was queued before resizing started and when it arrived during the drag.
-- On Windows 11 x64, waku reported successful focus changes while skipping windows in a stack of three Windows Terminal windows. A direct Windows API test reached the main window and each terminal in both directions. The updated agent still needs an installed test.
-- Phase 7 on Windows 11 x64, build 26300. An isolated waku 0.13.4 trial opened Keys, Windows, and the launcher without reported QML errors. The trial stopped. Offscreen Qt checks covered Ctrl+N/P/G, Ctrl+A, empty results, single results, command prefixes, and agent status messages. Rust tests covered missed releases, swap directions, local sign-in reversal rules, and the supported edition list. Both installers compiled. No sign-in changes were applied.
+- The maintainer confirmed the [Phase 7 installed checks](phase-7.md#done-when) on December 14, 2026. These covered sign-in and recovery, cold-boot hotkeys, launcher navigation, agent status, window focus, swaps, and resizing. The cause of the earlier intermittent shortcuts remains unconfirmed.
+- On Windows 11 x64, build 26300, a direct focus test reached the main window and all three Windows Terminal windows in both directions. An isolated resize test covered all four corners with the button released before or during the sizing loop.
+- The Phase 7 build passed 30 Qt tests and 45 Rust tests. Both x64 and ARM64 installers compiled. An isolated waku 0.13.4 trial opened Keys, Windows, and the launcher without reported QML errors.
+- Offscreen Qt checks covered Ctrl+N/P/G, Ctrl+A, empty results, single results, command prefixes, and agent status messages. Rust tests covered missed releases, focus order, swap directions, local sign-in reversal rules, and the supported edition list.
 
 - Phase 6 installed as an upgrade on Windows 11 Education x64 (build 26300). Claude, an Electron app, reset its own border about 20 ms after each focus change. After the agent set the border again, Claude and Character Map kept the theme's focus color within 200 ms of gaining focus.
 - Phase 6 on Windows 11 Education x64 (build 26300), before installation: from an unelevated process, the border, title bar, title text, and corner DWM attributes changed another program's window and reset. The installer build downloaded the nine theme wallpapers with matching hashes. An isolated trial started without QML errors.
@@ -54,16 +55,12 @@ The agent's parts are in [os-changes.md](os-changes.md): [agent foundations](os-
 
 ## Known Issues
 
-- Shortcuts can work intermittently after a cold boot. Restarting the agent did not resolve the reported issue. A reinstall helped. Phase 7 clears stale shortcuts after missed releases, but the cause on this PC is unconfirmed.
-
 - Only windows that Aeos floats, through Mod+drag and Mod+Shift+Space, stay above tiled windows. Windows that waku floats on its own, through float rules or a title-bar drag, can still end up behind tiled windows. Phase 8 covers them.
 - In admin windows, focus keys work, but keys that change the window itself (close, move, float, and resize) don't. waku runs without admin rights, and Windows stops it from moving or closing an elevated window. Phase 8 moves this to the agent.
 - Hiding Windows' volume and brightness flyout is not built. No flyout window was found on build 26300.
 - The previous agent exited twice with `0xC0000409` during shortcut use. The new hooks pass nested input through to avoid a panic. No crash trace confirmed the cause.
 
 ## Needs Testing
-
-- [Phase 7 installed checks](phase-7.md#done-when), including three cold boots, swaps between main and stack, and sign-in recovery on a disposable local account. Check [hotkey diagnostics](KEYS.md#troubleshooting) during a failing session. Home has no verified skip method.
 
 - Phase 6 with the installed agent: each Theme Sync change on and off, apps that reset their own border after 600 ms or on resize, switching between a dark and a light theme, Start and Settings picking up the accent, the focus border over an admin window, the wallpaper on every virtual desktop, the lock screen and its revert, a setting changed in Windows being left alone, uninstall's keep choices, and reboot persistence. Spotlight restore on a PC that uses Spotlight, desktops that already show different images, and ARM64.
 - Phase 5 with the installed agent on a clean install: apply and revert each change, removals, the removal confirmation in Settings and the installer, uninstall's keep choices, revert-all, and reboot persistence. Each per-user ads and privacy value against Windows' own toggle. Whether the policies work on Home and Pro. Recall on a PC that has it, Edge's managed notice, Win+W with Widgets off, Copilot removed and registered again, the Store page when Windows no longer holds a removed app, OneDrive's startup entry and uninstall, and the readable tiling layout names on the bar.
@@ -78,7 +75,6 @@ The agent's parts are in [os-changes.md](os-changes.md): [agent foundations](os-
 - An installation on ARM64.
 - Phase 4 with the installed agent: each optional change turned off again, the groups in Settings, and the uninstall questions.
 - With Alt or Ctrl+Alt as the modifier, Win+A, Win+N, Win+X, and Win+Tab stay with Windows.
-- Try short and long Mod+right-drags on tiled and floating windows. Resizing should stop on release without another click. Check that tiled windows stay tiled and watch for the pointer jumping to the corner.
 - Windows floated with Mod+drag or Mod+Shift+Space staying above tiled windows that take the focus.
 - Alt+Tab to a window on another workspace.
 - Full-day use.
