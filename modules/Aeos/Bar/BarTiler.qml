@@ -1,14 +1,18 @@
 import QtQuick
-import waku.services as S
+import waku
 import Aeos.Ui
+import Aeos.Services
 import "layouts.js" as Layouts
 
+// The layout of the workspace shown on this bar's monitor. A click switches to the next one.
 Segment {
-    readonly property string layoutName: Layouts.layoutName(S.Tiling.currentLayout)
-    visible: S.Tiling.enabled
+    id: root
+    readonly property real monitorHandle: QsWindow.window ? QsWindow.window.monitorHandle : 0
+    readonly property var monitor: WorkspaceState.monitorFor(monitorHandle)
+    readonly property string layoutName: Layouts.layoutName(monitor?.layout ?? "")
+    visible: monitor !== null
     glyph: ""
     text: layoutName
-    hint: S.Tiling.active ? "Tiling layout " + layoutName : "Tiling paused"
-    opacity: S.Tiling.active ? 1 : 0.5
-    onClicked: S.Tiling.cycleLayout(1)
+    hint: "Layout: " + layoutName
+    onClicked: WorkspaceState.run(["layout", "--monitor", String(root.monitorHandle)])
 }

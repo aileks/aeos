@@ -8,21 +8,23 @@ S.Process {
     readonly property string status: !checked ? "Checking" : reachable ? "Running" : "Unavailable"
     property bool checked: false
     property string detail: ""
-    property var bindings: []
+    // Every action with id, category, action, keys, and default, from `aeosctl keys`.
+    property var actions: []
+    // Keys that remaps and optional changes take, with keys and action.
+    property var extras: []
+    property string modifier: ""
+    // Why the custom shortcuts are off, so the defaults are in use.
+    property string bindingError: ""
     property bool canRestart: false
     property bool reachable: false
-    property bool reloadPending: false
     property string restartError: ""
     signal finished
 
     function check(verb = ""): void {
         if (verb && !Preferences.installed)
             return;
-        if (running) {
-            if (verb === "reload")
-                reloadPending = true;
+        if (running)
             return;
-        }
         answer = null;
         command = verb ? [Preferences.aeosctl, "keys", verb, "--json"] : [Preferences.aeosctl, "keys", "--json"];
         timeout.restart();
@@ -57,19 +59,19 @@ S.Process {
             Qt.callLater(check);
             return;
         }
-        if (reloadPending) {
-            reloadPending = false;
-            Qt.callLater(check, "reload");
-            return;
-        }
         checked = true;
         reachable = reply?.ok === true;
         if (!reply?.ok) {
             detail = "Check the Aeos agent in Task Scheduler.";
             canRestart = false;
-            bindings = [];
+            actions = [];
+            extras = [];
+            bindingError = "";
         } else {
-            bindings = reply.bindings;
+            actions = reply.actions ?? [];
+            extras = reply.extras ?? [];
+            modifier = reply.modifier ?? "";
+            bindingError = reply.bindingError ?? "";
             canRestart = reply.canRestart === true;
             detail = [reply.disabledReason, reply.hookError || restartError, reply.commandError].filter(Boolean).join("\n");
             if (!reply.active && !detail)

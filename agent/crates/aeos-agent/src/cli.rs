@@ -1,4 +1,4 @@
-use aeos_agent_core::{Change, Group, Request, theme::Theme};
+use aeos_agent_core::{Change, Group, Request, keys::Modifier, theme::Theme};
 use clap::{Parser, Subcommand};
 use serde::de::DeserializeOwned;
 use serde_json::json;
@@ -29,8 +29,18 @@ enum Command {
     ConfirmWallpaper,
     /// Show notification preferences.
     Notifications,
+    /// Reread shortcuts, the keys modifier, and tiling from settings.
+    Reload,
     /// Show bindings and hotkey status.
-    Keys { verb: Option<KeyVerb> },
+    Keys {
+        #[command(subcommand)]
+        verb: Option<KeyVerb>,
+    },
+    /// Show workspaces and their windows, or change them.
+    Windows {
+        #[command(subcommand)]
+        verb: Option<WindowVerb>,
+    },
     /// Apply a Windows setting or group.
     Apply {
         #[command(flatten)]
@@ -66,16 +76,49 @@ enum Command {
     },
 }
 
-#[derive(Clone, clap::ValueEnum)]
+#[derive(Subcommand)]
 enum KeyVerb {
-    /// Reread the modifier from settings.
-    Reload,
+    /// Wait for the next shortcut for an action and check it, without saving it.
+    Record { id: String },
+    /// Check the custom shortcuts against another keys modifier.
+    CheckModifier {
+        #[arg(value_parser = parse_name::<Modifier>)]
+        modifier: Modifier,
+    },
     /// Reinstall the keyboard and mouse hooks.
     Restart,
     /// Start or read in-memory shortcut diagnostics.
     Diagnose,
     /// Stop diagnostics and clear the history.
     StopDiagnostics,
+}
+
+/// MONITOR is a handle from `aeosctl windows`. Without it, the focused window's monitor is used,
+/// else the pointer's.
+#[derive(Subcommand)]
+enum WindowVerb {
+    /// Show a workspace, 1 to 9.
+    Workspace {
+        number: u8,
+        #[arg(long, default_value_t = -1, allow_negative_numbers = true)]
+        monitor: i64,
+    },
+    /// Move a window to a workspace. The shown workspace stays.
+    Send {
+        window: i64,
+        number: u8,
+        #[arg(long)]
+        monitor: Option<i64>,
+    },
+    /// Show a window's workspace and focus the window.
+    Show { window: i64 },
+    /// Switch to the next layout.
+    Layout {
+        #[arg(long, default_value_t = -1, allow_negative_numbers = true)]
+        monitor: i64,
+    },
+    /// Show every hidden window.
+    Restore,
 }
 
 #[derive(clap::Args)]
@@ -116,12 +159,32 @@ fn main() -> ExitCode {
         Command::Status => aeos_agent::send(Request::Status),
         Command::ConfigureSignIn => aeos_agent::send(Request::ConfigureSignIn),
         Command::Notifications => aeos_agent::send(Request::Notifications),
+        Command::Reload => aeos_agent::send(Request::Reload),
         Command::Keys { verb } => aeos_agent::send(match verb {
             None => Request::Keys,
-            Some(KeyVerb::Reload) => Request::ReloadKeys,
+            Some(KeyVerb::Record { id }) => Request::RecordKey(id),
+            Some(KeyVerb::CheckModifier { modifier }) => Request::CheckModifier(modifier),
             Some(KeyVerb::Restart) => Request::RestartKeys,
             Some(KeyVerb::Diagnose) => Request::DiagnoseKeys,
             Some(KeyVerb::StopDiagnostics) => Request::StopKeyDiagnostics,
+        }),
+        Command::Windows { verb } => aeos_agent::send(match verb {
+            None => Request::Windows,
+            Some(WindowVerb::Workspace { number, monitor }) => {
+                Request::Workspace { monitor, number }
+            }
+            Some(WindowVerb::Send {
+                window,
+                number,
+                monitor,
+            }) => Request::SendWindow {
+                window,
+                number,
+                monitor,
+            },
+            Some(WindowVerb::Show { window }) => Request::ShowWindow(window),
+            Some(WindowVerb::Layout { monitor }) => Request::CycleLayout(monitor),
+            Some(WindowVerb::Restore) => Request::RestoreWindows,
         }),
         Command::Apply {
             target,

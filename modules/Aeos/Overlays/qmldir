@@ -19,3 +19,6 @@ WindowSwitcher 1.0 WindowSwitcher.qml
 WindowList 1.0 WindowList.qml
 WindowTile 1.0 WindowTile.qml
 WorkspaceOverview 1.0 WorkspaceOverview.qml
+TilingSettings 1.0 TilingSettings.qml
+KeysSettings 1.0 KeysSettings.qml
+WindowsSettings 1.0 WindowsSettings.qml

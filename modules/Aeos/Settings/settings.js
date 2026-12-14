@@ -96,6 +96,14 @@ function merge(defaults, overrides) {
             if (!Array.isArray(rules) || !rules.every(validRule))
                 throw new Error("Invalid tiling rules");
             result[key] = rules;
+        } else if (key === "bindings") {
+            if (!validBindings(overrides[key]))
+                throw new Error("Invalid shortcuts");
+            result[key] = overrides[key];
+        } else if (key === "shellActions") {
+            if (!validShellActions(overrides[key]))
+                throw new Error("Invalid apps and commands");
+            result[key] = overrides[key];
         } else if (key === "customThemes") {
             if (!validCustomThemes(overrides[key]))
                 throw new Error("Invalid custom themes");
@@ -111,8 +119,78 @@ function isObject(value) {
     return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+var matchers = ["process", "class", "title"];
+var ruleActions = ["float", "ignore", "workspace"];
+
+// A rule matches on at least one of process, class, and title. A workspace rule names 1 to 9.
 function validRule(rule) {
-    return rule && ["float", "ignore"].includes(rule.action) && ["process", "class", "title"].some(key => typeof rule[key] === "string" && rule[key].length);
+    if (!isObject(rule) || !ruleActions.includes(rule.action))
+        return false;
+    if (!Object.keys(rule).every(key => matchers.includes(key) || key === "action" || key === "workspace"))
+        return false;
+    if (!matchers.every(key => rule[key] === undefined || typeof rule[key] === "string") || !matchers.some(key => rule[key]?.trim().length))
+        return false;
+    if (rule.action === "workspace")
+        return Number.isInteger(rule.workspace) && rule.workspace >= 1 && rule.workspace <= 9;
+    return rule.workspace === undefined;
+}
+
+// Ids of actions and of apps and commands.
+function validId(id) {
+    return /^[a-z0-9-]{1,64}$/.test(id);
+}
+
+// Shortcut overrides by action id. The agent checks the shortcuts themselves and reports a
+// problem, so one bad shortcut doesn't reset every other setting.
+function validBindings(bindings) {
+    return isObject(bindings) && Object.keys(bindings).every(id => validId(id) && (bindings[id] === null || typeof bindings[id] === "string"));
+}
+
+var shellActionTypes = ["app", "command"];
+
+// Apps and commands that shortcuts run, by id. An app's target is its id in the app list.
+function validShellActions(actions) {
+    return isObject(actions) && Object.keys(actions).every(id => {
+        const action = actions[id];
+        return validId(id) && isObject(action) && Object.keys(action).every(key => ["name", "type", "target"].includes(key)) && typeof action.name === "string" && action.name.trim().length > 0 && shellActionTypes.includes(action.type) && typeof action.target === "string" && action.target.trim().length > 0;
+    });
+}
+
+// A new id for an app or command, from its name.
+function shellActionId(name, actions) {
+    const base = String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 56) || "action";
+    let id = base;
+    for (let n = 2; Object.prototype.hasOwnProperty.call(actions, id); ++n)
+        id = base + "-" + n;
+    return id;
+}
+
+var layouts = ["mainStack", "bsp", "monocle", "columns"];
+// Layouts Aeos no longer has. A saved one is kept until the user picks another, and main and
+// stack is used.
+var retiredLayouts = ["mainStackTop", "centerMain", "rows", "grid"];
+
+function retiredLayout(tiling) {
+    return retiredLayouts.includes(tiling?.layout) ? tiling.layout : "";
+}
+
+// Rules with one added (index -1), replaced, or removed (rule null).
+function withRule(rules, index, rule) {
+    const next = rules.slice();
+    if (rule === null)
+        next.splice(index, 1);
+    else if (index < 0)
+        next.push(rule);
+    else
+        next[index] = rule;
+    return next;
+}
+
+// Whether every word of a search appears in one of the texts, ignoring case.
+function matchesSearch(query, texts) {
+    const words = String(query).toLowerCase().split(/\s+/).filter(Boolean);
+    const haystack = texts.filter(Boolean).join(" ").toLowerCase();
+    return words.every(word => haystack.includes(word));
 }
 
 function validCustomThemes(customThemes) {
@@ -140,7 +218,7 @@ function resolve(defaults, overrides) {
     if (!["Auto", "Metric", "Imperial"].includes(weather.units) || !(Math.abs(weather.latitude) <= 90 && Math.abs(weather.longitude) <= 180))
         throw new Error("Invalid weather settings");
     const t = settings.tiling;
-    if (!["mainStack", "mainStackTop", "columns", "rows", "bsp", "grid", "centerMain"].includes(t.layout) || !Number.isInteger(t.gap) || t.gap < 0 || !(t.ratio > 0 && t.ratio < 1))
+    if (!layouts.concat(retiredLayouts).includes(t.layout) || !Number.isInteger(t.gap) || t.gap < 0 || t.gap > 200 || !(t.ratio > 0 && t.ratio < 1))
         throw new Error("Invalid tiling settings");
     const look = settings.look;
     if (!Object.prototype.hasOwnProperty.call(Themes.themes, look.theme) && !Object.prototype.hasOwnProperty.call(look.customThemes, look.theme))

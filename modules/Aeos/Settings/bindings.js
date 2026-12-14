@@ -1,0 +1,68 @@
+.pragma library
+
+// Settings > Keys: categories, search, and shortcut overrides. The agent lists every action with
+// its id, category, action, keys, and default.
+
+var categories = [
+    {
+        id: "windows",
+        name: "Windows"
+    },
+    {
+        id: "workspaces",
+        name: "Workspaces"
+    },
+    {
+        id: "panels",
+        name: "Aeos Panels"
+    },
+    {
+        id: "apps",
+        name: "Apps and Commands"
+    }
+];
+
+function categoryName(id) {
+    return categories.find(category => category.id === id)?.name ?? id;
+}
+
+// Whether every word of a search appears in the action or its shortcut, ignoring case.
+function matches(action, query) {
+    const words = String(query).toLowerCase().split(/\s+/).filter(Boolean);
+    const text = [action.action, action.name, action.keys, action.default, categoryName(action.category)].filter(Boolean).join(" ").toLowerCase();
+    return words.every(word => text.includes(word));
+}
+
+// The rows to show: a search covers every category, otherwise one category is shown.
+function rows(actions, category, query) {
+    if (String(query).trim())
+        return actions.filter(action => matches(action, query));
+    return actions.filter(action => action.category === category);
+}
+
+// Overrides with one action's shortcut set. Null turns the action off. A shortcut equal to the
+// default drops the override, so the action follows the modifier again.
+function withShortcut(bindings, action, keys) {
+    const next = Object.assign({}, bindings);
+    if (keys && keys === action.default)
+        delete next[action.id];
+    else
+        next[action.id] = keys || null;
+    return next;
+}
+
+function withoutOverride(bindings, id) {
+    const next = Object.assign({}, bindings);
+    delete next[id];
+    return next;
+}
+
+// What the agent reports for a shell action has no name, so Settings adds it.
+function withNames(actions, shellActions) {
+    return actions.map(action => {
+        const shell = shellActions[action.id];
+        return shell ? Object.assign({}, action, {
+            name: shell.name
+        }) : action;
+    });
+}

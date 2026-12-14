@@ -12,28 +12,29 @@ import "modules/Aeos/Settings/settings.js" as Settings
 ShellRoot {
     id: root
     maximizedAutoHideEnabled: true
-    readonly property var tiling: Preferences.current?.tiling ?? null
-    onTilingChanged: {
-        if (!tiling)
-            return;
-        S.Tiling.layout = tiling.layout;
-        S.Tiling.gap = tiling.gap;
-        S.Tiling.ratio = tiling.ratio;
-        S.Tiling.rules = tiling.rules;
-        // waku's docs turn the tiler on from the shell; without this it reports enabled=no.
-        S.Tiling.enabled = true;
-    }
-
-    // The agent reads the modifier from settings; tell it when the modifier changes.
     // Created here, so the theme reaches the agent from startup.
     readonly property string themeSyncMessage: ThemeSync.message
 
-    readonly property string modifier: Preferences.current?.keys.modifier ?? ""
-    onModifierChanged: if (modifier && Preferences.installed)
-        reloadKeys.running = true
+    // The agent reads shortcuts and tiling from settings. Tell it when they change.
+    readonly property string agentSettings: Preferences.current ? JSON.stringify([Preferences.current.keys, Preferences.current.tiling, Preferences.current.shellActions]) : ""
+    onAgentSettingsChanged: if (agentSettings && Preferences.installed)
+        Qt.callLater(reloadAgent.reload)
     S.Process {
-        id: reloadKeys
-        command: [Preferences.aeosctl, "keys", "reload", "--json"]
+        id: reloadAgent
+        property bool again: false
+        function reload(): void {
+            if (running)
+                again = true;
+            else
+                running = true;
+        }
+        command: [Preferences.aeosctl, "reload", "--json"]
+        onExited: {
+            if (again) {
+                again = false;
+                running = true;
+            }
+        }
     }
     IpcHandler {
         target: "aeos"
@@ -48,7 +49,23 @@ ShellRoot {
         function switcher(step: string): void {
             switcherWindow.step(step);
         }
-        // Super+drag focuses the window first, because waku floats only the focused window.
+        // The agent calls this after workspaces change.
+        function workspacesChanged(): void {
+            WorkspaceState.refresh();
+        }
+        // A custom shortcut for an app or command. The agent runs elevated, so it asks the shell
+        // to start them as the user.
+        function runBinding(id: string): void {
+            const action = Preferences.current?.shellActions[id];
+            if (!action)
+                return;
+            if (action.type === "app")
+                S.AppsService.launch(action.target);
+            else
+                S.Shell.command(action.target);
+        }
+        // Super+drag and the window manager focus windows through the shell when Windows refuses
+        // the agent.
         function focusWindow(hwnd: string): void {
             const handle = Number(hwnd);
             if (Number.isInteger(handle) && handle > 0)
@@ -97,7 +114,7 @@ ShellRoot {
                 settings.openPage(name);
                 return;
             }
-            if (name === "windows" || name === "weather" || name === "keys") {
+            if (name === "windows" || name === "weather" || name === "keys" || name === "tiling") {
                 settings.page = name;
                 settings.openPage(settings.name);
                 return;

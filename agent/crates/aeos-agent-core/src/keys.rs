@@ -1,7 +1,8 @@
-//! docs/KEYS.md lists the same bindings for people. Update both together.
+//! docs/KEYS.md lists the same default bindings for people. Update both together.
 
 use crate::{Change, Features};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Modifier {
@@ -14,12 +15,19 @@ pub enum Modifier {
     CtrlAlt,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Held {
     pub win: bool,
     pub alt: bool,
     pub ctrl: bool,
     pub shift: bool,
+}
+
+/// A key with exactly these modifiers held.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Chord {
+    pub held: Held,
+    pub key: u16,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,7 +74,7 @@ pub enum Action {
     Reload,
     Settings,
     Close,
-    Monocle,
+    Fullscreen,
     Goto(u8),
     MoveTo(u8),
     Focus(Direction),
@@ -76,25 +84,74 @@ pub enum Action {
     Resize(Size),
     FocusCycle(Order),
     Swap(Order),
+    /// An app or command from settings, by its place in the loaded list of shell actions.
+    Shell(u16),
+}
+
+/// The groups Settings > Keys shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Category {
+    Windows,
+    Workspaces,
+    Panels,
+    Apps,
 }
 
 pub const VK_BACK: u16 = 0x08;
 pub const VK_CAPITAL: u16 = 0x14;
-const VK_ESCAPE: u16 = 0x1B;
-const VK_LCONTROL: u16 = 0xA2;
-const VK_F23: u16 = 0x86;
 const VK_TAB: u16 = 0x09;
 const VK_RETURN: u16 = 0x0D;
+const VK_PAUSE: u16 = 0x13;
+const VK_ESCAPE: u16 = 0x1B;
+const VK_SPACE: u16 = 0x20;
 const VK_LEFT: u16 = 0x25;
 const VK_UP: u16 = 0x26;
 const VK_RIGHT: u16 = 0x27;
 const VK_DOWN: u16 = 0x28;
-const VK_SPACE: u16 = 0x20;
+const VK_SNAPSHOT: u16 = 0x2C;
+const VK_DELETE: u16 = 0x2E;
+const VK_F1: u16 = 0x70;
+const VK_F23: u16 = 0x86;
+const VK_LCONTROL: u16 = 0xA2;
+const VK_OEM_1: u16 = 0xBA;
 const VK_OEM_PLUS: u16 = 0xBB;
 const VK_OEM_COMMA: u16 = 0xBC;
 const VK_OEM_MINUS: u16 = 0xBD;
+const VK_OEM_PERIOD: u16 = 0xBE;
 const VK_OEM_4: u16 = 0xDB;
 const VK_OEM_6: u16 = 0xDD;
+
+/// Key names that aren't a letter, a digit or F1 to F24.
+const KEY_NAMES: [(u16, &str); 27] = [
+    (VK_RETURN, "Enter"),
+    (VK_SPACE, "Space"),
+    (VK_TAB, "Tab"),
+    (VK_ESCAPE, "Esc"),
+    (VK_BACK, "Backspace"),
+    (VK_DELETE, "Delete"),
+    (0x2D, "Insert"),
+    (0x24, "Home"),
+    (0x23, "End"),
+    (0x21, "PageUp"),
+    (0x22, "PageDown"),
+    (VK_LEFT, "Left"),
+    (VK_UP, "Up"),
+    (VK_RIGHT, "Right"),
+    (VK_DOWN, "Down"),
+    (VK_SNAPSHOT, "PrintScreen"),
+    (VK_PAUSE, "Pause"),
+    (VK_OEM_MINUS, "Minus"),
+    (VK_OEM_PLUS, "Equals"),
+    (VK_OEM_4, "["),
+    (VK_OEM_6, "]"),
+    (VK_OEM_COMMA, "Comma"),
+    (VK_OEM_PERIOD, "Period"),
+    (VK_OEM_1, "Semicolon"),
+    (0xBF, "Slash"),
+    (0xDE, "Quote"),
+    (0xDC, "Backslash"),
+];
 
 const DIRECTIONS: [(Direction, u16, &str); 4] = [
     (Direction::Left, VK_LEFT, "left"),
@@ -103,35 +160,131 @@ const DIRECTIONS: [(Direction, u16, &str); 4] = [
     (Direction::Right, VK_RIGHT, "right"),
 ];
 
-/// Every binding as (shift held, virtual key, action).
-fn bindings() -> Vec<(bool, u16, Action)> {
-    let mut list = vec![
-        (false, VK_RETURN, Action::Terminal),
-        (false, u16::from(b'D'), Action::Launcher),
-        (true, u16::from(b'C'), Action::Central),
-        (true, u16::from(b'N'), Action::Notifications),
-        (true, u16::from(b'E'), Action::Power),
-        (true, u16::from(b'R'), Action::Reload),
-        (false, VK_OEM_COMMA, Action::Settings),
-        (false, u16::from(b'Q'), Action::Close),
-        (false, u16::from(b'F'), Action::Monocle),
-        (true, VK_SPACE, Action::Float),
-        (false, VK_OEM_4, Action::CycleLayout(Order::Next)),
-        (false, VK_OEM_6, Action::CycleLayout(Order::Previous)),
-        (false, VK_OEM_MINUS, Action::Resize(Size::Shrink)),
-        (false, VK_OEM_PLUS, Action::Resize(Size::Grow)),
-        (false, u16::from(b'J'), Action::FocusCycle(Order::Next)),
-        (false, u16::from(b'K'), Action::FocusCycle(Order::Previous)),
-        (true, u16::from(b'J'), Action::Swap(Order::Next)),
-        (true, u16::from(b'K'), Action::Swap(Order::Previous)),
-    ];
-    for n in 1..=9 {
-        list.push((false, u16::from(b'0' + n), Action::Goto(n)));
-        list.push((true, u16::from(b'0' + n), Action::MoveTo(n)));
+fn key_name(key: u16) -> Option<String> {
+    match key {
+        0x30..=0x39 | 0x41..=0x5A => char::from_u32(u32::from(key)).map(String::from),
+        VK_F1..=0x87 => Some(format!("F{}", key - VK_F1 + 1)),
+        _ => KEY_NAMES
+            .iter()
+            .find(|&&(code, _)| code == key)
+            .map(|&(_, name)| name.to_owned()),
     }
+}
+
+fn key_code(name: &str) -> Option<u16> {
+    let mut letters = name.chars();
+    if let (Some(c @ ('A'..='Z' | '0'..='9')), None) = (letters.next(), letters.next()) {
+        return Some(c as u16);
+    }
+    if let Some(number) = name.strip_prefix('F').and_then(|n| n.parse::<u16>().ok())
+        && (1..=24).contains(&number)
+    {
+        return Some(VK_F1 + number - 1);
+    }
+    KEY_NAMES
+        .iter()
+        .find(|&&(_, n)| n == name)
+        .map(|&(code, _)| code)
+}
+
+impl Chord {
+    /// Reads a shortcut such as `Win+Shift+E`. Modifiers come in the order Win, Ctrl, Alt,
+    /// Shift, and Win, Ctrl or Alt must be one of them, so typing never triggers a binding.
+    pub fn parse(text: &str) -> Result<Chord, String> {
+        let invalid = || format!("Invalid shortcut {text:?}");
+        let parts: Vec<&str> = text.split('+').collect();
+        let (name, modifiers) = parts.split_last().ok_or_else(invalid)?;
+        let mut held = Held::default();
+        let mut previous = 0;
+        for modifier in modifiers {
+            let (rank, flag) = match *modifier {
+                "Win" => (1, &mut held.win),
+                "Ctrl" => (2, &mut held.ctrl),
+                "Alt" => (3, &mut held.alt),
+                "Shift" => (4, &mut held.shift),
+                _ => return Err(invalid()),
+            };
+            if rank <= previous {
+                return Err(invalid());
+            }
+            previous = rank;
+            *flag = true;
+        }
+        let chord = Chord {
+            held,
+            key: key_code(name).ok_or_else(invalid)?,
+        };
+        if !(held.win || held.ctrl || held.alt) {
+            return Err(format!("{text} needs Win, Ctrl, or Alt"));
+        }
+        Ok(chord)
+    }
+
+    /// The shortcut as Settings and the agent write it. None for a key without a name.
+    pub fn name(self) -> Option<String> {
+        let held = self.held;
+        let mut text = String::new();
+        for (on, name) in [
+            (held.win, "Win+"),
+            (held.ctrl, "Ctrl+"),
+            (held.alt, "Alt+"),
+            (held.shift, "Shift+"),
+        ] {
+            if on {
+                text.push_str(name);
+            }
+        }
+        Some(text + &key_name(self.key)?)
+    }
+
+    fn with(modifier: Modifier, shift: bool, key: u16) -> Chord {
+        Chord {
+            held: Held {
+                win: modifier == Modifier::Win,
+                alt: modifier != Modifier::Win,
+                ctrl: modifier == Modifier::CtrlAlt,
+                shift,
+            },
+            key,
+        }
+    }
+
+    fn label(self) -> String {
+        self.name()
+            .unwrap_or_else(|| format!("key {:#04x}", self.key))
+    }
+}
+
+/// Every built-in action that can have a shortcut, with its default as (Shift held, key). The
+/// modifier comes from settings.
+fn defaults() -> Vec<(Action, bool, u16)> {
+    let mut list = vec![
+        (Action::Terminal, false, VK_RETURN),
+        (Action::Launcher, false, u16::from(b'D')),
+        (Action::Central, true, u16::from(b'C')),
+        (Action::Notifications, true, u16::from(b'N')),
+        (Action::Power, true, u16::from(b'E')),
+        (Action::Reload, true, u16::from(b'R')),
+        (Action::Settings, false, VK_OEM_COMMA),
+        (Action::Close, false, u16::from(b'Q')),
+        (Action::Fullscreen, false, u16::from(b'F')),
+        (Action::Float, true, VK_SPACE),
+        (Action::CycleLayout(Order::Next), false, VK_OEM_4),
+        (Action::CycleLayout(Order::Previous), false, VK_OEM_6),
+        (Action::Resize(Size::Shrink), false, VK_OEM_MINUS),
+        (Action::Resize(Size::Grow), false, VK_OEM_PLUS),
+        (Action::FocusCycle(Order::Next), false, u16::from(b'J')),
+        (Action::FocusCycle(Order::Previous), false, u16::from(b'K')),
+        (Action::Swap(Order::Next), true, u16::from(b'J')),
+        (Action::Swap(Order::Previous), true, u16::from(b'K')),
+    ];
     for (direction, arrow, _) in DIRECTIONS {
-        list.push((false, arrow, Action::Focus(direction)));
-        list.push((true, arrow, Action::Move(direction)));
+        list.push((Action::Focus(direction), false, arrow));
+        list.push((Action::Move(direction), true, arrow));
+    }
+    for n in 1..=9 {
+        list.push((Action::Goto(n), false, u16::from(b'0' + n)));
+        list.push((Action::MoveTo(n), true, u16::from(b'0' + n)));
     }
     list
 }
@@ -144,38 +297,13 @@ pub fn modifier_held(modifier: Modifier, held: Held) -> bool {
     }
 }
 
-pub fn action(modifier: Modifier, held: Held, key: u16) -> Option<Action> {
-    if !modifier_held(modifier, held) {
-        return None;
-    }
-    bindings()
-        .into_iter()
-        .find(|&(shift, bound, _)| shift == held.shift && bound == key)
-        .map(|(_, _, action)| action)
-}
-
-/// Windows' own keys that an optional change gives to Aeos: (change, name, virtual key, action).
+/// Windows' own keys that an optional change gives to Aeos: (change, virtual key, action).
 /// Aeos takes them only with Win as the keys modifier. With Alt or Ctrl+Alt, Windows keeps them.
-const WINDOWS_KEYS: [(Change, &str, u16, Action); 4] = [
-    (
-        Change::QuickSettingsKey,
-        "Win+A",
-        b'A' as u16,
-        Action::QuickSettings,
-    ),
-    (
-        Change::NotificationsKey,
-        "Win+N",
-        b'N' as u16,
-        Action::Notifications,
-    ),
-    (
-        Change::PowerUserKey,
-        "Win+X",
-        b'X' as u16,
-        Action::PowerUser,
-    ),
-    (Change::OverviewKey, "Win+Tab", VK_TAB, Action::Overview),
+const WINDOWS_KEYS: [(Change, u16, Action); 4] = [
+    (Change::QuickSettingsKey, b'A' as u16, Action::QuickSettings),
+    (Change::NotificationsKey, b'N' as u16, Action::Notifications),
+    (Change::PowerUserKey, b'X' as u16, Action::PowerUser),
+    (Change::OverviewKey, VK_TAB, Action::Overview),
 ];
 
 pub fn is_windows_key(change: Change) -> bool {
@@ -183,26 +311,43 @@ pub fn is_windows_key(change: Change) -> bool {
 }
 
 /// The Copilot key sends Win+Shift+F23. Its remap works with any keys modifier.
-pub fn windows_key_action(
-    modifier: Modifier,
-    features: Features,
-    held: Held,
-    key: u16,
-) -> Option<Action> {
-    if !held.win || held.alt || held.ctrl {
-        return None;
+const COPILOT: Chord = Chord {
+    held: Held {
+        win: true,
+        alt: false,
+        ctrl: false,
+        shift: true,
+    },
+    key: VK_F23,
+};
+
+const ALT_TAB: [(bool, SwitcherStep); 2] =
+    [(false, SwitcherStep::Next), (true, SwitcherStep::Previous)];
+
+/// The shortcuts optional changes take, with their actions. Custom bindings can't use them.
+pub fn optional_keys(modifier: Modifier, features: Features) -> Vec<(Chord, Action)> {
+    let mut list = vec![];
+    if features.contains(Change::CopilotKey) {
+        list.push((COPILOT, Action::Launcher));
     }
-    if held.shift {
-        return (key == VK_F23 && features.contains(Change::CopilotKey))
-            .then_some(Action::Launcher);
+    if modifier == Modifier::Win {
+        for (change, key, action) in WINDOWS_KEYS {
+            if features.contains(change) {
+                list.push((Chord::with(Modifier::Win, false, key), action));
+            }
+        }
     }
-    if modifier != Modifier::Win {
-        return None;
+    if features.contains(Change::SwitcherKey) {
+        for (shift, step) in ALT_TAB {
+            let held = Held {
+                alt: true,
+                shift,
+                ..Held::default()
+            };
+            list.push((Chord { held, key: VK_TAB }, Action::Switcher(step)));
+        }
     }
-    WINDOWS_KEYS
-        .iter()
-        .find(|&&(change, _, bound, _)| features.contains(change) && bound == key)
-        .map(|&(.., action)| action)
+    list
 }
 
 /// Alt+Tab and Alt+Shift+Tab move through the switcher, and Esc closes it while it is open.
@@ -233,9 +378,121 @@ pub fn caps_lock_target(features: Features) -> Option<u16> {
     }
 }
 
+const RECOVERY: Chord = Chord {
+    held: Held {
+        win: true,
+        alt: true,
+        ctrl: true,
+        shift: false,
+    },
+    key: VK_BACK,
+};
+
 pub fn is_recovery(held: Held, key: u16) -> bool {
-    held.win && held.ctrl && held.alt && !held.shift && key == VK_BACK
+    Chord { held, key } == RECOVERY
 }
+
+/// Shortcuts no binding may take, with the reason.
+fn protected(chord: Chord) -> Option<&'static str> {
+    let held = |win, ctrl, alt| Held {
+        win,
+        ctrl,
+        alt,
+        shift: false,
+    };
+    if chord == RECOVERY {
+        Some("turns off Aeos's keys")
+    } else if chord
+        == (Chord {
+            held: held(true, false, false),
+            key: u16::from(b'L'),
+        })
+    {
+        Some("locks Windows")
+    } else if chord
+        == (Chord {
+            held: held(false, true, true),
+            key: VK_DELETE,
+        })
+    {
+        Some("opens Windows Security")
+    } else {
+        None
+    }
+}
+
+/// What Windows does with its own shortcuts, from Microsoft's keyboard shortcut list. Settings
+/// names it before a custom shortcut replaces one.
+const WINDOWS_SHORTCUTS: [(&str, &str); 38] = [
+    ("Win+A", "opens quick settings"),
+    ("Win+B", "focuses the notification area"),
+    ("Win+C", "opens Copilot"),
+    ("Win+D", "shows the desktop"),
+    ("Win+E", "opens File Explorer"),
+    ("Win+F", "opens Feedback Hub"),
+    ("Win+G", "opens Game Bar"),
+    ("Win+H", "starts voice typing"),
+    ("Win+I", "opens Settings"),
+    ("Win+K", "opens Cast"),
+    ("Win+M", "minimizes all windows"),
+    ("Win+N", "opens notifications"),
+    ("Win+O", "locks the screen orientation"),
+    ("Win+P", "chooses a display mode"),
+    ("Win+R", "opens Run"),
+    ("Win+S", "opens Search"),
+    ("Win+T", "cycles through taskbar apps"),
+    ("Win+U", "opens accessibility settings"),
+    ("Win+V", "opens clipboard history"),
+    ("Win+W", "opens Widgets"),
+    ("Win+X", "opens the Quick Link menu"),
+    ("Win+Z", "opens snap layouts"),
+    ("Win+Tab", "opens Task View"),
+    ("Win+Space", "switches the input language"),
+    ("Win+Period", "opens the emoji panel"),
+    ("Win+Semicolon", "opens the emoji panel"),
+    ("Win+Home", "minimizes all but the active window"),
+    ("Win+Pause", "opens system information"),
+    ("Win+PrintScreen", "saves a screenshot"),
+    ("Win+Shift+S", "takes a screenshot with Snipping Tool"),
+    ("Win+Ctrl+D", "adds a virtual desktop"),
+    ("Win+Ctrl+F4", "closes the virtual desktop"),
+    ("Win+Ctrl+Left", "switches to the previous virtual desktop"),
+    ("Win+Ctrl+Right", "switches to the next virtual desktop"),
+    ("Win+Ctrl+Enter", "turns on Narrator"),
+    ("Ctrl+Shift+Esc", "opens Task Manager"),
+    ("Alt+F4", "closes the window"),
+    ("Alt+Tab", "switches windows"),
+];
+
+/// What Windows does with a shortcut, if it is one of its own.
+pub fn windows_shortcut(chord: Chord) -> Option<&'static str> {
+    let name = chord.name()?;
+    WINDOWS_SHORTCUTS
+        .iter()
+        .find(|&&(keys, _)| keys == name)
+        .map(|&(_, effect)| effect)
+}
+
+const ACTION_IDS: [(Action, &str); 18] = [
+    (Action::Terminal, "terminal"),
+    (Action::Launcher, "launcher"),
+    (Action::Central, "central-command"),
+    (Action::Notifications, "notifications"),
+    (Action::Power, "power-menu"),
+    (Action::Reload, "reload-shell"),
+    (Action::Settings, "settings"),
+    (Action::Close, "close"),
+    (Action::Fullscreen, "fullscreen"),
+    (Action::Float, "float"),
+    (Action::CycleLayout(Order::Next), "next-layout"),
+    (Action::CycleLayout(Order::Previous), "previous-layout"),
+    (Action::Resize(Size::Shrink), "shrink-main"),
+    (Action::Resize(Size::Grow), "grow-main"),
+    (Action::FocusCycle(Order::Next), "focus-next"),
+    (Action::FocusCycle(Order::Previous), "focus-previous"),
+    (Action::Swap(Order::Next), "swap-next"),
+    (Action::Swap(Order::Previous), "swap-previous"),
+];
 
 fn direction_name(direction: Direction) -> &'static str {
     DIRECTIONS
@@ -253,55 +510,77 @@ fn order_name(order: Order) -> &'static str {
 }
 
 impl Action {
-    /// The first command. An ordered swap needs the current layout before choosing a direction.
-    pub fn wakuc_args(self) -> Vec<String> {
-        let toggle = |name: &str| vec!["call".into(), "aeos".into(), "toggle".into(), name.into()];
+    /// The id settings use for a built-in action. None for actions without a shortcut of
+    /// their own, such as the switcher, and for shell actions, whose ids come from settings.
+    pub fn id(self) -> Option<String> {
         match self {
-            Action::Terminal => vec!["call".into(), "aeos".into(), "terminal".into()],
-            Action::Central => toggle("central"),
-            Action::Launcher => vec!["surface".into(), "toggle".into(), "launcher".into()],
-            Action::Notifications => toggle("notifications"),
-            Action::Switcher(step) => {
-                let step = match step {
+            Action::Goto(n) => Some(format!("workspace-{n}")),
+            Action::MoveTo(n) => Some(format!("send-to-workspace-{n}")),
+            Action::Focus(d) => Some(format!("focus-{}", direction_name(d))),
+            Action::Move(d) => Some(format!("move-{}", direction_name(d))),
+            _ => ACTION_IDS
+                .iter()
+                .find(|&&(action, _)| action == self)
+                .map(|&(_, id)| id.to_owned()),
+        }
+    }
+
+    pub fn category(self) -> Category {
+        match self {
+            Action::Goto(_) | Action::MoveTo(_) => Category::Workspaces,
+            Action::Terminal | Action::Shell(_) => Category::Apps,
+            Action::Close
+            | Action::Fullscreen
+            | Action::Focus(_)
+            | Action::Move(_)
+            | Action::Float
+            | Action::CycleLayout(_)
+            | Action::Resize(_)
+            | Action::FocusCycle(_)
+            | Action::Swap(_) => Category::Windows,
+            _ => Category::Panels,
+        }
+    }
+
+    /// Actions the agent's window manager carries out itself.
+    pub fn manages_windows(self) -> bool {
+        self.category() == Category::Windows || self.category() == Category::Workspaces
+    }
+
+    /// The `wakuc` arguments for an action the shell carries out. `shell` lists the loaded
+    /// shell action ids.
+    pub fn wakuc_args(self, shell: &[String]) -> Option<Vec<String>> {
+        let call = |args: &[&str]| {
+            Some(
+                ["call", "aeos"]
+                    .iter()
+                    .chain(args)
+                    .map(|&s| s.to_owned())
+                    .collect(),
+            )
+        };
+        match self {
+            Action::Terminal => call(&["terminal"]),
+            Action::Central => call(&["toggle", "central"]),
+            Action::Launcher => Some(vec!["surface".into(), "toggle".into(), "launcher".into()]),
+            Action::Notifications => call(&["toggle", "notifications"]),
+            Action::Switcher(step) => call(&[
+                "switcher",
+                match step {
                     SwitcherStep::Next => "next",
                     SwitcherStep::Previous => "previous",
                     SwitcherStep::Commit => "commit",
                     SwitcherStep::Cancel => "cancel",
-                };
-                vec!["call".into(), "aeos".into(), "switcher".into(), step.into()]
-            }
-            Action::QuickSettings => toggle("quick"),
-            Action::PowerUser => toggle("poweruser"),
-            Action::Overview => toggle("overview"),
-            Action::Power => vec!["surface".into(), "toggle".into(), "power".into()],
-            Action::Settings => toggle("settings"),
-            Action::Reload => vec!["reload".into()],
-            Action::Close => vec!["tile".into(), "close".into()],
-            Action::Monocle => vec!["tile".into(), "monocle".into()],
-            Action::Goto(n) => vec!["desktop".into(), "goto".into(), n.to_string()],
-            Action::MoveTo(n) => vec!["desktop".into(), "move".into(), n.to_string()],
-            Action::Focus(d) => vec!["tile".into(), "focus".into(), direction_name(d).into()],
-            Action::Move(d) => vec!["tile".into(), "move".into(), direction_name(d).into()],
-            Action::Float => vec!["tile".into(), "toggle".into()],
-            Action::CycleLayout(order) => {
-                vec!["tile".into(), "layout".into(), order_name(order).into()]
-            }
-            Action::Resize(size) => {
-                let change = match size {
-                    Size::Grow => "increase",
-                    Size::Shrink => "decrease",
-                };
-                vec![
-                    "tile".into(),
-                    "resize".into(),
-                    "horizontal".into(),
-                    change.into(),
-                ]
-            }
-            Action::FocusCycle(order) => {
-                vec!["tile".into(), "focus".into(), order_name(order).into()]
-            }
-            Action::Swap(_) => vec!["tile".into(), "status".into()],
+                },
+            ]),
+            Action::QuickSettings => call(&["toggle", "quick"]),
+            Action::PowerUser => call(&["toggle", "poweruser"]),
+            Action::Overview => call(&["toggle", "overview"]),
+            Action::Power => Some(vec!["surface".into(), "toggle".into(), "power".into()]),
+            Action::Settings => call(&["toggle", "settings"]),
+            Action::Reload => Some(vec!["reload".into()]),
+            Action::Shell(index) => call(&["runBinding", shell.get(usize::from(index))?]),
+            _ => None,
         }
     }
 
@@ -322,7 +601,7 @@ impl Action {
             Action::Reload => "reload the shell".into(),
             Action::Settings => "open the settings window".into(),
             Action::Close => "close the focused window".into(),
-            Action::Monocle => "fullscreen the focused window".into(),
+            Action::Fullscreen => "fullscreen the focused window".into(),
             Action::Goto(n) => format!("go to workspace {n}"),
             Action::MoveTo(n) => format!("move the focused window to workspace {n}"),
             Action::Focus(d) => format!("focus the window to the {}", direction_name(d)),
@@ -332,47 +611,136 @@ impl Action {
             Action::Resize(Size::Grow) => "grow the main area".into(),
             Action::Resize(Size::Shrink) => "shrink the main area".into(),
             Action::FocusCycle(order) => format!("focus the {} tiled window", order_name(order)),
-            Action::Swap(order) => format!(
-                "swap with the {} window (main and stack)",
-                order_name(order)
-            ),
+            Action::Swap(order) => format!("swap with the {} tiled window", order_name(order)),
+            Action::Shell(_) => "run an app or command".into(),
         }
     }
 }
 
-fn key_name(key: u16) -> String {
-    match key {
-        VK_RETURN => "Enter".into(),
-        VK_SPACE => "Space".into(),
-        VK_OEM_MINUS => "Minus".into(),
-        VK_OEM_PLUS => "Equals".into(),
-        VK_OEM_4 => "[".into(),
-        VK_OEM_6 => "]".into(),
-        VK_OEM_COMMA => "Comma".into(),
-        VK_LEFT => "Left".into(),
-        VK_UP => "Up".into(),
-        VK_RIGHT => "Right".into(),
-        VK_DOWN => "Down".into(),
-        _ => char::from_u32(u32::from(key)).unwrap_or('?').to_string(),
-    }
+/// An action, its shortcut, and its default.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Binding {
+    pub action: Action,
+    /// The settings id: the built-in id, or the shell action's id.
+    pub id: String,
+    pub keys: Option<Chord>,
+    pub default: Option<Chord>,
 }
 
-pub fn describe(modifier: Modifier, features: Features) -> Vec<(String, String)> {
-    let prefix = match modifier {
-        Modifier::Win => "Win",
-        Modifier::Alt => "Alt",
-        Modifier::CtrlAlt => "Ctrl+Alt",
-    };
-    let mut list: Vec<(String, String)> = bindings()
+/// Shortcut overrides from settings by action id. None turns a default off.
+pub type Overrides = BTreeMap<String, Option<String>>;
+
+/// Every action with its shortcut: the defaults with the modifier, then the overrides. Fails
+/// with a message naming the problem when an override is unknown, invalid, protected, or
+/// clashes with another shortcut or with an optional change's key.
+pub fn resolve(
+    modifier: Modifier,
+    features: Features,
+    overrides: &Overrides,
+    shell: &[String],
+) -> Result<Vec<Binding>, String> {
+    let mut list: Vec<Binding> = defaults()
         .into_iter()
-        .map(|(shift, key, action)| {
-            let shift = if shift { "Shift+" } else { "" };
-            (
-                format!("{prefix}+{shift}{}", key_name(key)),
-                action.describe(),
-            )
+        .map(|(action, shift, key)| {
+            let chord = Chord::with(modifier, shift, key);
+            Binding {
+                action,
+                id: action.id().unwrap_or_default(),
+                keys: Some(chord),
+                default: Some(chord),
+            }
         })
         .collect();
+    for (index, id) in shell.iter().enumerate() {
+        let index = u16::try_from(index).map_err(|_| "Too many shell actions")?;
+        if list.iter().any(|binding| binding.id == *id) {
+            return Err(format!("Shell action {id:?} reuses a built-in id"));
+        }
+        list.push(Binding {
+            action: Action::Shell(index),
+            id: id.clone(),
+            keys: None,
+            default: None,
+        });
+    }
+    for (id, keys) in overrides {
+        let binding = list
+            .iter_mut()
+            .find(|binding| binding.id == *id)
+            .ok_or_else(|| format!("Unknown action {id:?}"))?;
+        binding.keys = keys.as_deref().map(Chord::parse).transpose()?;
+    }
+    let mut taken: BTreeMap<Chord, String> = optional_keys(modifier, features)
+        .into_iter()
+        .map(|(chord, action)| (chord, action.describe()))
+        .collect();
+    for binding in &list {
+        let Some(chord) = binding.keys else {
+            continue;
+        };
+        if let Some(reason) = protected(chord) {
+            return Err(format!("{} {reason} and can't be changed", chord.label()));
+        }
+        if let Some(other) = taken.insert(chord, binding.action.describe()) {
+            return Err(format!(
+                "{} would both {other} and {}",
+                chord.label(),
+                binding.action.describe()
+            ));
+        }
+    }
+    Ok(list)
+}
+
+/// The shortcuts the hook matches, from a resolved list.
+pub fn table(bindings: &[Binding]) -> Vec<(Chord, Action)> {
+    bindings
+        .iter()
+        .filter_map(|binding| Some((binding.keys?, binding.action)))
+        .collect()
+}
+
+pub fn find(table: &[(Chord, Action)], held: Held, key: u16) -> Option<Action> {
+    let pressed = Chord { held, key };
+    table
+        .iter()
+        .find(|&&(chord, _)| chord == pressed)
+        .map(|&(_, action)| action)
+}
+
+/// What Windows does with Win+Shift+F23 and the Win keys that optional changes take.
+pub fn optional_action(
+    modifier: Modifier,
+    features: Features,
+    held: Held,
+    key: u16,
+) -> Option<Action> {
+    find(&optional_keys(modifier, features), held, key)
+        .filter(|action| !matches!(action, Action::Switcher(_)))
+}
+
+/// Checks a new shortcut for one action against the rest. Ok holds what Windows does with the
+/// shortcut, if it is one of Windows' own, so Settings can ask before replacing it.
+pub fn check(
+    modifier: Modifier,
+    features: Features,
+    overrides: &Overrides,
+    shell: &[String],
+    id: &str,
+    keys: Chord,
+) -> Result<Option<&'static str>, String> {
+    let mut next = overrides.clone();
+    next.insert(
+        id.to_owned(),
+        Some(keys.name().ok_or("This key has no name")?),
+    );
+    resolve(modifier, features, &next, shell)?;
+    Ok(windows_shortcut(keys))
+}
+
+/// Shortcuts and their actions for `aeosctl keys`: the remaps and optional keys first.
+pub fn describe_extras(modifier: Modifier, features: Features) -> Vec<(String, String)> {
+    let mut list = vec![];
     if let Some(target) = caps_lock_target(features) {
         let effect = if target == VK_ESCAPE {
             "send Escape"
@@ -381,23 +749,21 @@ pub fn describe(modifier: Modifier, features: Features) -> Vec<(String, String)>
         };
         list.push(("Caps Lock".into(), effect.into()));
     }
-    if features.contains(Change::CopilotKey) {
-        list.push(("Copilot key".into(), Action::Launcher.describe()));
-    }
-    for (change, name, _, action) in WINDOWS_KEYS {
-        if modifier == Modifier::Win && features.contains(change) {
-            list.push((name.into(), action.describe()));
-        }
-    }
-    if features.contains(Change::SwitcherKey) {
-        for (keys, step) in [
-            ("Alt+Tab", SwitcherStep::Next),
-            ("Alt+Shift+Tab", SwitcherStep::Previous),
-        ] {
-            list.push((keys.into(), Action::Switcher(step).describe()));
-        }
+    for (chord, action) in optional_keys(modifier, features) {
+        let keys = if chord == COPILOT {
+            "Copilot key".into()
+        } else {
+            chord.label()
+        };
+        list.push((keys, action.describe()));
     }
     list
+}
+
+impl Binding {
+    pub fn describe(&self) -> String {
+        self.action.describe()
+    }
 }
 
 #[cfg(test)]
@@ -411,106 +777,211 @@ mod tests {
         shift: false,
     };
 
+    fn bound(modifier: Modifier, overrides: &Overrides) -> Vec<(Chord, Action)> {
+        table(&resolve(modifier, Features::default(), overrides, &[]).unwrap())
+    }
+
+    fn chord(text: &str) -> Chord {
+        Chord::parse(text).unwrap()
+    }
+
     #[test]
-    fn bindings_are_unique() {
-        let list = bindings();
-        for (i, a) in list.iter().enumerate() {
-            assert!(
-                list[i + 1..].iter().all(|b| (a.0, a.1) != (b.0, b.1)),
-                "{a:?}"
-            );
+    fn defaults_are_unique_and_have_ids() {
+        let list = resolve(Modifier::Win, Features::default(), &Overrides::new(), &[]).unwrap();
+        for binding in &list {
+            assert!(!binding.id.is_empty(), "{binding:?}");
+        }
+        let ids: std::collections::BTreeSet<_> = list.iter().map(|b| &b.id).collect();
+        assert_eq!(ids.len(), list.len());
+    }
+
+    #[test]
+    fn shortcuts_round_trip_through_their_names() {
+        for text in [
+            "Win+Shift+E",
+            "Ctrl+Alt+K",
+            "Win+Ctrl+Alt+Shift+F12",
+            "Alt+[",
+            "Win+Equals",
+        ] {
+            assert_eq!(chord(text).name().as_deref(), Some(text));
+        }
+        for text in [
+            "Shift+E",
+            "E",
+            "Win+",
+            "Shift+Win+E",
+            "Win+Win+E",
+            "Win+e",
+            "Win+F25",
+            "Hyper+E",
+        ] {
+            assert!(Chord::parse(text).is_err(), "{text}");
         }
     }
 
     #[test]
     fn match_only_the_chosen_modifier() {
-        assert_eq!(
-            action(Modifier::Win, WIN, u16::from(b'D')),
-            Some(Action::Launcher)
-        );
+        let win = bound(Modifier::Win, &Overrides::new());
+        assert_eq!(find(&win, WIN, u16::from(b'D')), Some(Action::Launcher));
         let shifted = Held { shift: true, ..WIN };
         assert_eq!(
-            action(Modifier::Win, shifted, u16::from(b'9')),
+            find(&win, shifted, u16::from(b'9')),
             Some(Action::MoveTo(9))
         );
+        assert_eq!(find(&win, shifted, VK_SPACE), Some(Action::Float));
+        assert_eq!(find(&win, WIN, VK_SPACE), None);
+        assert_eq!(find(&win, WIN, u16::from(b'F')), Some(Action::Fullscreen));
         assert_eq!(
-            action(Modifier::Win, shifted, VK_SPACE),
-            Some(Action::Float)
+            find(&win, Held { ctrl: true, ..WIN }, u16::from(b'D')),
+            None
         );
-        assert_eq!(action(Modifier::Win, WIN, VK_SPACE), None);
-        assert_eq!(
-            action(Modifier::Win, WIN, VK_OEM_4),
-            Some(Action::CycleLayout(Order::Next))
-        );
-        assert_eq!(
-            action(Modifier::Win, WIN, u16::from(b'J')),
-            Some(Action::FocusCycle(Order::Next))
-        );
-        assert_eq!(action(Modifier::Alt, WIN, u16::from(b'D')), None);
-        let ctrl_win = Held { ctrl: true, ..WIN };
-        assert_eq!(action(Modifier::Win, ctrl_win, u16::from(b'D')), None);
         let ctrl_alt = Held {
-            win: false,
             alt: true,
             ctrl: true,
-            shift: false,
+            ..Held::default()
         };
+        let table = bound(Modifier::CtrlAlt, &Overrides::new());
         assert_eq!(
-            action(Modifier::CtrlAlt, ctrl_alt, VK_RIGHT),
+            find(&table, ctrl_alt, VK_RIGHT),
             Some(Action::Focus(Direction::Right))
         );
+        assert_eq!(find(&table, WIN, VK_RIGHT), None);
     }
 
     #[test]
     fn leave_unbound_keys_to_windows() {
+        let win = bound(Modifier::Win, &Overrides::new());
         for key in *b"HLX" {
-            assert_eq!(action(Modifier::Win, WIN, u16::from(key)), None);
+            assert_eq!(find(&win, WIN, u16::from(key)), None);
         }
-        assert!(
-            !describe(Modifier::Win, Features::default())
-                .iter()
-                .any(|(keys, _)| keys == "Win+L")
+    }
+
+    #[test]
+    fn only_defaults_follow_the_modifier() {
+        let overrides: Overrides = [
+            ("launcher".to_owned(), Some("Win+E".to_owned())),
+            ("close".to_owned(), None),
+        ]
+        .into();
+        let alt = bound(Modifier::Alt, &overrides);
+        let alt_held = Held {
+            alt: true,
+            ..Held::default()
+        };
+        assert_eq!(find(&alt, WIN, u16::from(b'E')), Some(Action::Launcher));
+        assert_eq!(find(&alt, alt_held, u16::from(b'D')), None);
+        assert_eq!(find(&alt, alt_held, u16::from(b'Q')), None);
+        assert_eq!(
+            find(&alt, alt_held, u16::from(b'J')),
+            Some(Action::FocusCycle(Order::Next))
         );
     }
 
     #[test]
-    fn ordered_swaps_use_the_configured_modifier() {
-        for (modifier, held) in [
-            (Modifier::Win, WIN),
-            (
-                Modifier::Alt,
-                Held {
-                    alt: true,
-                    ..Held::default()
-                },
+    fn conflicts_and_protected_keys_are_refused() {
+        let refuse = |id: &str, keys: &str| {
+            let overrides: Overrides = [(id.to_owned(), Some(keys.to_owned()))].into();
+            resolve(Modifier::Win, Features::default(), &overrides, &[]).unwrap_err()
+        };
+        assert!(refuse("launcher", "Win+Q").contains("close the focused window"));
+        assert!(refuse("launcher", "Win+L").contains("locks Windows"));
+        assert!(refuse("launcher", "Ctrl+Alt+Delete").contains("can't be changed"));
+        assert!(refuse("launcher", "Win+Ctrl+Alt+Backspace").contains("can't be changed"));
+        assert!(refuse("unknown", "Win+E").contains("Unknown action"));
+        assert!(refuse("launcher", "Win").contains("Invalid shortcut"));
+        // A custom shortcut that matches another action's default after a modifier change.
+        let overrides: Overrides = [("launcher".to_owned(), Some("Alt+Q".to_owned()))].into();
+        assert!(resolve(Modifier::Win, Features::default(), &overrides, &[]).is_ok());
+        assert!(resolve(Modifier::Alt, Features::default(), &overrides, &[]).is_err());
+    }
+
+    #[test]
+    fn optional_keys_count_as_taken() {
+        let panels = Features::default()
+            .with(Change::PowerUserKey, true)
+            .with(Change::SwitcherKey, true);
+        let overrides: Overrides = [("launcher".to_owned(), Some("Win+X".to_owned()))].into();
+        assert!(resolve(Modifier::Win, panels, &overrides, &[]).is_err());
+        assert!(resolve(Modifier::Alt, panels, &overrides, &[]).is_ok());
+        let alt_tab: Overrides = [("launcher".to_owned(), Some("Alt+Tab".to_owned()))].into();
+        assert!(resolve(Modifier::Alt, panels, &alt_tab, &[]).is_err());
+        assert!(resolve(Modifier::Alt, Features::default(), &alt_tab, &[]).is_ok());
+    }
+
+    #[test]
+    fn shell_actions_get_a_shortcut_and_a_wakuc_call() {
+        let shell = vec!["app-notes".to_owned()];
+        let overrides: Overrides =
+            [("app-notes".to_owned(), Some("Win+Shift+O".to_owned()))].into();
+        let list = resolve(Modifier::Win, Features::default(), &overrides, &shell).unwrap();
+        let notes = list.iter().find(|b| b.id == "app-notes").unwrap();
+        assert_eq!(notes.action, Action::Shell(0));
+        assert_eq!(notes.default, None);
+        assert_eq!(
+            Action::Shell(0).wakuc_args(&shell).unwrap(),
+            ["call", "aeos", "runBinding", "app-notes"]
+        );
+        assert_eq!(Action::Shell(1).wakuc_args(&shell), None);
+        assert!(
+            resolve(
+                Modifier::Win,
+                Features::default(),
+                &Overrides::new(),
+                &["close".into()]
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn checks_name_the_windows_shortcut() {
+        let none = Overrides::new();
+        let features = Features::default();
+        assert_eq!(
+            check(
+                Modifier::Win,
+                features,
+                &none,
+                &[],
+                "launcher",
+                chord("Win+E")
             ),
-            (
-                Modifier::CtrlAlt,
-                Held {
-                    alt: true,
-                    ctrl: true,
-                    ..Held::default()
-                },
+            Ok(Some("opens File Explorer"))
+        );
+        assert_eq!(
+            check(
+                Modifier::Win,
+                features,
+                &none,
+                &[],
+                "launcher",
+                chord("Win+Shift+O")
             ),
-        ] {
-            for (key, order) in [(b'J', Order::Next), (b'K', Order::Previous)] {
-                assert_eq!(
-                    action(modifier, held, key.into()),
-                    Some(Action::FocusCycle(order))
-                );
-                assert_eq!(
-                    action(
-                        modifier,
-                        Held {
-                            shift: true,
-                            ..held
-                        },
-                        key.into()
-                    ),
-                    Some(Action::Swap(order))
-                );
-            }
-        }
+            Ok(None)
+        );
+        assert!(
+            check(
+                Modifier::Win,
+                features,
+                &none,
+                &[],
+                "launcher",
+                chord("Win+Q")
+            )
+            .is_err()
+        );
+        assert_eq!(
+            check(
+                Modifier::Win,
+                features,
+                &none,
+                &[],
+                "launcher",
+                chord("Win+D")
+            ),
+            Ok(Some("shows the desktop"))
+        );
     }
 
     #[test]
@@ -530,12 +1001,12 @@ mod tests {
         let copilot = Held { shift: true, ..WIN };
         let none = Features::default();
         let x = u16::from(b'X');
-        let win = |features, held, key| windows_key_action(Modifier::Win, features, held, key);
+        let win = |features, held, key| optional_action(Modifier::Win, features, held, key);
         assert_eq!(win(none, copilot, VK_F23), None);
         let on = none.with(Change::CopilotKey, true);
         assert_eq!(win(on, copilot, VK_F23), Some(Action::Launcher));
         assert_eq!(
-            windows_key_action(Modifier::Alt, on, copilot, VK_F23),
+            optional_action(Modifier::Alt, on, copilot, VK_F23),
             Some(Action::Launcher)
         );
         assert_eq!(win(on, WIN, VK_F23), None);
@@ -546,11 +1017,10 @@ mod tests {
         assert_eq!(win(panels, WIN, VK_TAB), None);
         let overview = panels.with(Change::OverviewKey, true);
         assert_eq!(win(overview, WIN, VK_TAB), Some(Action::Overview));
-        // With another keys modifier, Windows keeps its own keys.
         for modifier in [Modifier::Alt, Modifier::CtrlAlt] {
-            assert_eq!(windows_key_action(modifier, overview, WIN, x), None);
+            assert_eq!(optional_action(modifier, overview, WIN, x), None);
             assert!(
-                !describe(modifier, overview)
+                !describe_extras(modifier, overview)
                     .iter()
                     .any(|(keys, _)| keys == "Win+X")
             );
@@ -561,7 +1031,7 @@ mod tests {
             Some(VK_LCONTROL)
         );
         assert!(
-            describe(Modifier::Win, on)
+            describe_extras(Modifier::Win, on)
                 .iter()
                 .any(|(keys, _)| keys == "Copilot key")
         );
@@ -596,29 +1066,22 @@ mod tests {
     }
 
     #[test]
-    fn actions_become_fixed_wakuc_commands() {
+    fn shell_side_actions_become_fixed_wakuc_commands() {
         assert_eq!(
-            Action::Move(Direction::Up).wakuc_args(),
-            ["tile", "move", "up"]
-        );
-        assert_eq!(Action::Goto(3).wakuc_args(), ["desktop", "goto", "3"]);
-        assert_eq!(
-            Action::Central.wakuc_args(),
+            Action::Central.wakuc_args(&[]).unwrap(),
             ["call", "aeos", "toggle", "central"]
         );
-        assert_eq!(Action::Terminal.wakuc_args(), ["call", "aeos", "terminal"]);
         assert_eq!(
-            Action::Resize(Size::Grow).wakuc_args(),
-            ["tile", "resize", "horizontal", "increase"]
+            Action::Terminal.wakuc_args(&[]).unwrap(),
+            ["call", "aeos", "terminal"]
         );
         assert_eq!(
-            Action::FocusCycle(Order::Previous).wakuc_args(),
-            ["tile", "focus", "previous"]
-        );
-        assert_eq!(
-            Action::Notifications.wakuc_args(),
+            Action::Notifications.wakuc_args(&[]).unwrap(),
             ["call", "aeos", "toggle", "notifications"]
         );
+        assert_eq!(Action::Goto(3).wakuc_args(&[]), None);
+        assert!(Action::Goto(3).manages_windows() && Action::Close.manages_windows());
+        assert!(!Action::Launcher.manages_windows());
     }
 
     #[test]

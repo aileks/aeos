@@ -65,6 +65,7 @@ pub fn serve() -> Result<()> {
     let _lock = identity::single_instance()?;
     let listener = listener(name()?)?;
     crate::keys::start();
+    crate::wm::start();
     if let Ok(state) = crate::journal::State::load() {
         crate::frames::start(&state.entries);
     }

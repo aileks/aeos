@@ -5,8 +5,12 @@ use std::collections::BTreeMap;
 
 pub mod debloat;
 pub mod drag;
+pub mod geometry;
 pub mod keys;
+pub mod layout;
 pub mod theme;
+pub mod tiling;
+pub mod workspaces;
 
 use debloat::{Hive, package_family, registry_values};
 
@@ -397,10 +401,34 @@ pub enum Request {
     Status,
     Notifications,
     Keys,
-    ReloadKeys,
+    /// Read the keys and tiling settings again.
+    Reload,
     RestartKeys,
     DiagnoseKeys,
     StopKeyDiagnostics,
+    /// Wait for the next shortcut and check it for an action, without running anything.
+    RecordKey(String),
+    /// Check that the custom shortcuts still work with another modifier.
+    CheckModifier(keys::Modifier),
+    /// Monitors, workspaces and their windows.
+    Windows,
+    /// Show a workspace, 1 to 9, on the monitor with this handle.
+    Workspace {
+        monitor: i64,
+        number: u8,
+    },
+    /// Move a window to a workspace, on another monitor if given.
+    SendWindow {
+        window: i64,
+        number: u8,
+        monitor: Option<i64>,
+    },
+    /// Show the workspace that holds a window.
+    ShowWindow(i64),
+    /// Switch the shown workspace of a monitor to the next layout.
+    CycleLayout(i64),
+    /// Show every window Aeos hid.
+    RestoreWindows,
     ConfigureSignIn,
     /// Record a wallpaper for every virtual desktop, and the lock screen if asked.
     PrepareWallpaper {

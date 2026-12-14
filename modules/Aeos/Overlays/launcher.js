@@ -78,3 +78,12 @@ function parseRun(text) {
         };
     return null;
 }
+
+// Entries Aeos finds outside waku's app list (Steam games and missed Start Menu apps) whose name
+// has every word of the query, ignoring case, without the ones an app of the same name covers.
+// An empty query lists them all.
+function extras(found, apps, query) {
+    const words = query.trim().toLowerCase().split(/\s+/).filter(word => word);
+    const listed = apps.map(app => app.name.toLowerCase());
+    return found.filter(entry => !listed.includes(entry.name.toLowerCase()) && words.every(word => entry.name.toLowerCase().includes(word)));
+}

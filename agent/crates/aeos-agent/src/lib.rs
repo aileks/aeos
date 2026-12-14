@@ -1,7 +1,5 @@
 mod catalog;
 mod drag;
-mod floats;
-mod focus;
 mod found;
 mod frames;
 mod identity;
@@ -11,9 +9,10 @@ mod lock_screen;
 mod packages;
 mod pipe;
 mod restore;
+mod settings;
 mod sign_in;
-mod swap;
 mod wallpaper;
+mod wm;
 
 use aeos_agent_core::{CATALOG, Change, Group, Request, debloat, theme};
 use serde_json::{Value, json};
@@ -40,7 +39,18 @@ fn execute(request: Request) -> Result<Value> {
         None
     };
     let _changing = match request {
-        Request::Status | Request::Notifications | Request::Keys => None,
+        Request::Status
+        | Request::Notifications
+        | Request::Keys
+        | Request::Reload
+        | Request::RecordKey(_)
+        | Request::CheckModifier(_)
+        | Request::Windows
+        | Request::Workspace { .. }
+        | Request::SendWindow { .. }
+        | Request::ShowWindow(_)
+        | Request::CycleLayout(_)
+        | Request::RestoreWindows => None,
         _ => Some(
             CHANGING
                 .lock()
@@ -62,7 +72,15 @@ fn execute(request: Request) -> Result<Value> {
             );
         }
         Request::Keys => return Ok(keys::status()),
-        Request::ReloadKeys => return Ok(keys::reload()),
+        Request::Reload => return Ok(keys::reload()),
+        Request::RecordKey(id) => return keys::record(&id),
+        Request::CheckModifier(modifier) => return Ok(keys::check_modifier(modifier)),
+        Request::Windows
+        | Request::Workspace { .. }
+        | Request::SendWindow { .. }
+        | Request::ShowWindow(_)
+        | Request::CycleLayout(_)
+        | Request::RestoreWindows => return wm::request(&request),
         Request::RestartKeys => return keys::restart(),
         Request::DiagnoseKeys => return Ok(keys::diagnostics(true)),
         Request::StopKeyDiagnostics => return Ok(keys::diagnostics(false)),
@@ -91,11 +109,13 @@ fn execute(request: Request) -> Result<Value> {
             }));
         }
         Request::RevertAll => {
+            let windows = wm::request(&Request::RestoreWindows);
             let changes: Vec<Change> = state.entries.keys().copied().collect();
             let answer = results(changes, |change| state.undo(change).map(|()| None));
             if answer["ok"] != true {
                 return Err(answer["failed"].to_string().into());
             }
+            windows?;
         }
     }
     Ok(json!({"ok":true}))
@@ -158,6 +178,9 @@ fn apply(state: &mut journal::State, change: Change, confirmed: bool) -> Result<
     }
     if let Some(reason) = skip_reason(state, change, confirmed)? {
         return Err(reason.into());
+    }
+    if aeos_agent_core::HOOK_CHANGES.contains(&change) {
+        keys::check_feature(change)?;
     }
     if let Some(other) = change.excludes() {
         state.undo(other)?;

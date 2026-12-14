@@ -1,8 +1,8 @@
-use crate::{Result, drag, floats, identity};
+use crate::{Result, drag, identity, settings, wm};
 use aeos_agent_core::{
     Change, Features, HOOK_CHANGES,
-    drag::Point,
-    keys::{self, Action, Held, Modifier, SwitcherStep},
+    geometry::Point,
+    keys::{self, Action, Binding, Chord, Held, Modifier, Overrides, SwitcherStep},
 };
 use serde_json::{Value, json};
 use std::{
@@ -38,6 +38,8 @@ const GUARD_WAIT: Duration = Duration::from_secs(120);
 const REINSTALL_MS: u32 = 60_000;
 const RESTART_HOOKS: u32 = WM_APP + 1;
 const COMMAND_TIMEOUT_MS: u32 = 5000;
+/// How long `aeosctl keys record` waits for a shortcut.
+const RECORD_WAIT: Duration = Duration::from_secs(10);
 /// An unassigned virtual key. Pressed before Win is released, it keeps Start closed.
 const MASK_KEY: u16 = 0xE8;
 
@@ -69,13 +71,33 @@ pub fn diagnostics(enabled: bool) -> Value {
 
 type RestartReply = Sender<std::result::Result<(), String>>;
 static HOOK_THREAD: OnceLock<(u32, Sender<RestartReply>)> = OnceLock::new();
-static MODIFIER: Mutex<Modifier> = Mutex::new(Modifier::Win);
 /// The hook changes that are on, as `Features` bits. The journal is their only source.
 static FEATURES: AtomicU32 = AtomicU32::new(0);
+
+/// The shortcuts from settings, resolved against the defaults.
+struct Bindings {
+    modifier: Modifier,
+    overrides: Overrides,
+    shell: Vec<String>,
+    list: Vec<Binding>,
+    table: Vec<(Chord, Action)>,
+    /// Why the custom shortcuts were refused, so the defaults are in use.
+    error: Option<String>,
+}
+
+static BINDINGS: Mutex<Option<Bindings>> = Mutex::new(None);
+/// While Settings records a shortcut, the next chord goes here instead of running. None
+/// means Esc canceled.
+static RECORDING: Mutex<Option<Sender<Option<Chord>>>> = Mutex::new(None);
 
 /// Whether the hook handles input. Recovery and the crash guard turn it off.
 pub fn is_active() -> bool {
     INSTALLED.load(Ordering::SeqCst) && DISABLED.get().is_none()
+}
+
+/// Why recovery or the crash guard turned Aeos's keys off for this sign-in.
+pub fn disabled() -> Option<&'static str> {
+    DISABLED.get().copied()
 }
 
 pub fn features() -> Features {
@@ -84,6 +106,49 @@ pub fn features() -> Features {
 
 pub fn set_feature(change: Change, on: bool) {
     FEATURES.store(features().with(change, on).0, Ordering::SeqCst);
+    let (modifier, overrides, shell) = {
+        let bindings = BINDINGS.lock().unwrap_or_else(|e| e.into_inner());
+        match bindings.as_ref() {
+            Some(b) => (b.modifier, b.overrides.clone(), b.shell.clone()),
+            None => return,
+        }
+    };
+    use_bindings(modifier, overrides, shell, None);
+}
+
+/// Resolves the shortcuts. Invalid custom shortcuts fall back to the defaults with an error.
+fn use_bindings(
+    modifier: Modifier,
+    overrides: Overrides,
+    shell: Vec<String>,
+    settings_error: Option<String>,
+) {
+    let (list, error) = match keys::resolve(modifier, features(), &overrides, &shell) {
+        Ok(list) => (list, settings_error),
+        Err(e) => (
+            keys::resolve(modifier, features(), &Overrides::new(), &shell)
+                .or_else(|_| keys::resolve(modifier, features(), &Overrides::new(), &[]))
+                .unwrap_or_default(),
+            Some(e),
+        ),
+    };
+    let error = error.map(|e| format!("Custom shortcuts are off: {e}"));
+    *BINDINGS.lock().unwrap_or_else(|e| e.into_inner()) = Some(Bindings {
+        modifier,
+        overrides,
+        shell,
+        table: keys::table(&list),
+        list,
+        error,
+    });
+}
+
+fn with_bindings<T>(read: impl FnOnce(&Bindings) -> T) -> Option<T> {
+    BINDINGS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .map(read)
 }
 
 struct HookState {
@@ -109,31 +174,34 @@ fn local_app_data() -> Result<PathBuf> {
     ))
 }
 
-/// Reads the keys modifier from the user's settings. The file is untrusted, and anything other
-/// than a known modifier means the default.
-fn read_modifier() -> Modifier {
-    let path = match local_app_data() {
-        Ok(folder) => folder.join(r"aeos\settings.json"),
-        Err(_) => return Modifier::default(),
-    };
-    fs::read(path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-        .and_then(|settings| serde_json::from_value(settings["keys"]["modifier"].clone()).ok())
-        .unwrap_or_default()
-}
-
 fn modifier() -> Modifier {
-    *MODIFIER.lock().unwrap_or_else(|e| e.into_inner())
+    with_bindings(|b| b.modifier).unwrap_or_default()
 }
 
+/// Reads the modifier, custom shortcuts, and tiling from settings again.
 pub fn reload() -> Value {
-    *MODIFIER.lock().unwrap_or_else(|e| e.into_inner()) = read_modifier();
+    let read = settings::keys();
+    use_bindings(read.modifier, read.overrides, read.shell, read.error);
+    wm::reload();
     status()
 }
 
 pub fn status() -> Value {
-    let bindings: Vec<Value> = keys::describe(modifier(), features())
+    let (actions, error) = with_bindings(|b| {
+        let actions: Vec<Value> = b
+            .list
+            .iter()
+            .map(|binding| {
+                json!({"id":binding.id, "category":binding.action.category(),
+                    "action":binding.describe(),
+                    "keys":binding.keys.and_then(Chord::name),
+                    "default":binding.default.and_then(Chord::name)})
+            })
+            .collect();
+        (actions, b.error.clone())
+    })
+    .unwrap_or_default();
+    let extras: Vec<Value> = keys::describe_extras(modifier(), features())
         .into_iter()
         .map(|(keys, action)| json!({"keys":keys, "action":action}))
         .collect();
@@ -142,7 +210,53 @@ pub fn status() -> Value {
         "disabledReason": DISABLED.get(),
         "hookError": *HOOK_ERROR.lock().unwrap(),
         "commandError": *COMMAND_ERROR.lock().unwrap(),
-        "recovery":"Win+Ctrl+Alt+Backspace", "bindings":bindings})
+        "bindingError": error,
+        "recovery":"Win+Ctrl+Alt+Backspace", "actions":actions, "extras":extras})
+}
+
+/// Waits for the next shortcut and checks it for one action without saving it. Settings saves
+/// it, after asking when it replaces one of Windows' own shortcuts.
+pub fn record(id: &str) -> Result<Value> {
+    if !is_active() {
+        return Err("Hotkeys are off".into());
+    }
+    if with_bindings(|b| b.list.iter().any(|binding| binding.id == id)) != Some(true) {
+        return Err(format!("Unknown action {id:?}").into());
+    }
+    let (sender, recorded) = channel();
+    *RECORDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(sender);
+    let result = recorded.recv_timeout(RECORD_WAIT);
+    *RECORDING.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    let chord = match result {
+        Ok(Some(chord)) => chord,
+        Ok(None) => return Ok(json!({"ok":false, "canceled":true})),
+        Err(_) => return Ok(json!({"ok":false, "error":"No shortcut was pressed"})),
+    };
+    let name = chord.name();
+    let checked =
+        with_bindings(|b| keys::check(b.modifier, features(), &b.overrides, &b.shell, id, chord))
+            .ok_or("Shortcuts aren't loaded")?;
+    Ok(match checked {
+        Ok(replaces) => json!({"ok":true, "keys":name, "replaces":replaces}),
+        Err(error) => json!({"ok":false, "keys":name, "error":error}),
+    })
+}
+
+/// Whether the custom shortcuts still work with another modifier.
+pub fn check_modifier(modifier: Modifier) -> Value {
+    let checked =
+        with_bindings(|b| keys::resolve(modifier, features(), &b.overrides, &b.shell).map(|_| ()));
+    match checked {
+        Some(Err(error)) => json!({"ok":false, "error":error}),
+        _ => json!({"ok":true}),
+    }
+}
+
+/// Whether turning on an optional change would take a shortcut a binding uses.
+pub fn check_feature(change: Change) -> std::result::Result<(), String> {
+    let next = features().with(change, true);
+    with_bindings(|b| keys::resolve(b.modifier, next, &b.overrides, &b.shell).map(|_| ()))
+        .unwrap_or(Ok(()))
 }
 
 pub fn restart() -> Result<Value> {
@@ -190,13 +304,6 @@ fn run_command(command: &mut Command, timeout_ms: u32) -> Result<String> {
     }
     let output = child.wait_with_output()?;
     if !output.status.success() {
-        match output.stderr.trim_ascii() {
-            b"error: no window to the left" => return Err(crate::swap::TileError::LeftEdge.into()),
-            b"error: the focused window is not tiled" => {
-                return Err(crate::swap::TileError::NotTiled.into());
-            }
-            _ => (),
-        }
         return Err(format!("Shell command failed ({}).", output.status).into());
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
@@ -356,10 +463,17 @@ impl HookState {
         if self.swallowed[index] {
             return true;
         }
-        let modifier = modifier();
+        if let Some(recorded) = recording(held, key) {
+            if let Some(sender) = RECORDING.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                let _ = sender.send(recorded);
+            }
+            self.swallowed[index] = true;
+            self.combined = true;
+            return true;
+        }
         let Some(action) = keys::switcher_action(features(), held, key, self.switcher_open)
-            .or_else(|| keys::action(modifier, held, key))
-            .or_else(|| keys::windows_key_action(modifier, features(), held, key))
+            .or_else(|| with_bindings(|b| keys::find(&b.table, held, key)).flatten())
+            .or_else(|| keys::optional_action(modifier(), features(), held, key))
         else {
             return false;
         };
@@ -397,6 +511,23 @@ impl HookState {
         let _ = self.drags.send(drag::Message::Begin { point, resize });
         true
     }
+}
+
+/// While Settings records a shortcut: Some(chord) for a key with Win, Ctrl, or Alt held,
+/// Some(None) for Esc alone, which cancels, and None for keys that pass through.
+fn recording(held: Held, key: u16) -> Option<Option<Chord>> {
+    if RECORDING
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .is_none()
+    {
+        return None;
+    }
+    let chord = Chord { held, key };
+    if !(held.win || held.ctrl || held.alt) {
+        return (key == VK_ESCAPE.0 && !held.shift).then_some(None);
+    }
+    chord.name().map(|_| Some(chord))
 }
 
 // Windows can call either hook again during SendInput. Pass nested events through
@@ -526,26 +657,19 @@ fn run_actions(receiver: Receiver<(Instant, Action)>) {
             continue;
         }
         let started = Instant::now();
-        let window = unsafe { GetForegroundWindow() };
-        let args = match action {
-            Action::FocusCycle(_) => vec!["tile".into(), "status".into()],
-            _ => action.wakuc_args(),
+        let result = if action.manages_windows() {
+            wm::key(action);
+            Ok(())
+        } else {
+            let shell = with_bindings(|b| b.shell.clone()).unwrap_or_default();
+            action
+                .wakuc_args(&shell)
+                .ok_or_else(|| "This action has no shell command.".into())
+                .and_then(|args| wakuc(&args))
+                .map(|_| ())
         };
-        let result = wakuc(&args).and_then(|answer| {
-            match action {
-                Action::FocusCycle(order) => crate::focus::cycle(window, order, &answer)?,
-                Action::Swap(order) => crate::swap::move_window(window, order, &answer)?,
-                _ => (),
-            }
-            Ok(answer)
-        });
         if started.elapsed() >= Duration::from_millis(COMMAND_TIMEOUT_MS.into()) {
             discard_before = Some(Instant::now());
-        }
-        if action == Action::Float
-            && let Ok(answer) = &result
-        {
-            floats::record_answer(unsafe { GetForegroundWindow() }, answer);
         }
         let error = result.err().map(|e| e.to_string());
         if let Some(history) = DIAGNOSTICS.lock().unwrap().as_mut() {
@@ -621,6 +745,7 @@ fn watch_shell_start(failures: u32) {
     let failures = if started { 0 } else { failures + 1 };
     if failures >= GUARD_LIMIT && DISABLED.set(CRASH_GUARD).is_ok() {
         let _ = remember_disabled();
+        wm::stop(CRASH_GUARD);
     }
     if let Ok(path) = guard_path() {
         let _ = fs::write(path, failures.to_string());
@@ -654,11 +779,10 @@ pub fn start() {
     let (drags, drag_receiver) = channel();
     thread::spawn(move || drag::run(drag_receiver));
     thread::spawn(move || {
-        // Out of context, so it runs on this thread's message loop.
-        let _focus = floats::watch();
         let result = run_hook(HookState::new(sender, drags), REINSTALL_MS, install);
         if DISABLED.get() == Some(&RECOVERY) {
             let _ = remember_disabled();
+            wm::stop(RECOVERY);
             let result = wakuc(&["taskbar".into(), "show".into()]);
             *COMMAND_ERROR.lock().unwrap() = result.err().map(|e| e.to_string());
         } else if let Err(error) = result {
@@ -670,6 +794,9 @@ pub fn start() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Tests that press keys share the bindings and recording state.
+    static SHARED: Mutex<()> = Mutex::new(());
 
     const WIN: Held = Held {
         win: true,
@@ -694,6 +821,8 @@ mod tests {
 
     #[test]
     fn successive_desktops_repeat_and_missed_release() {
+        let _shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+        use_bindings(Modifier::Win, Overrides::new(), vec![], None);
         let (sender, actions) = channel();
         let mut state = HookState::new(sender, channel().0);
         let one = u16::from(b'1');
@@ -720,6 +849,8 @@ mod tests {
 
     #[test]
     fn a_fresh_modifier_clears_a_chord_with_both_releases_missing() {
+        let _shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+        use_bindings(Modifier::Win, Overrides::new(), vec![], None);
         let (sender, actions) = channel();
         let mut state = HookState::new(sender, channel().0);
         let key = u16::from(b'D');
@@ -727,6 +858,24 @@ mod tests {
         assert!(!state.handle(true, VK_LWIN.0));
         assert!(state.press(key, WIN));
         assert_eq!(actions.try_iter().count(), 2);
+    }
+
+    #[test]
+    fn recording_takes_the_next_chord_instead_of_running_it() {
+        let _shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+        use_bindings(Modifier::Win, Overrides::new(), vec![], None);
+        let (sender, actions) = channel();
+        let mut state = HookState::new(sender, channel().0);
+        let (recorder, recorded) = channel();
+        *RECORDING.lock().unwrap() = Some(recorder);
+        assert!(!state.press(u16::from(b'A'), Held::default()));
+        assert!(state.press(u16::from(b'D'), WIN));
+        assert_eq!(
+            recorded.try_recv().unwrap(),
+            Some(Chord::parse("Win+D").unwrap())
+        );
+        assert!(RECORDING.lock().unwrap().is_none());
+        assert_eq!(actions.try_iter().count(), 0);
     }
 
     #[test]

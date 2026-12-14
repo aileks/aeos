@@ -1,0 +1,165 @@
+//! The window manager: workspaces and tiling on a thread of its own. It follows window events
+//! through `SetWinEventHook`, hides the windows of hidden workspaces by cloaking them, and places
+//! tiles with `SetWindowPos`. The layout and workspace logic is in `aeos-agent-core`; this module
+//! applies it to live windows.
+//!
+//! `DeferWindowPos` isn't used: it moves windows as one batch that fails when one window does,
+//! and it waits on each window's thread. Each window gets an asynchronous `SetWindowPos`, as in
+//! waku's tiler, so a hung window can't stall the others.
+
+mod cloak;
+mod hidden;
+mod manager;
+mod platform;
+
+use crate::Result;
+use aeos_agent_core::{Request, keys::Action, workspaces::WindowId};
+use serde_json::{Value, json};
+use std::{
+    sync::{
+        Mutex,
+        mpsc::{Sender, channel},
+    },
+    thread,
+    time::Duration,
+};
+use windows::Win32::{
+    Foundation::{HWND, LPARAM, WPARAM},
+    UI::WindowsAndMessaging::{PostThreadMessageW, WM_APP},
+};
+
+/// Wakes the window manager thread to read its commands and events.
+const WAKE: u32 = WM_APP + 1;
+const ANSWER_WAIT: Duration = Duration::from_secs(5);
+
+enum Ask {
+    Snapshot,
+    Workspace {
+        monitor: i64,
+        number: u8,
+    },
+    Send {
+        window: WindowId,
+        number: u8,
+        monitor: Option<i64>,
+    },
+    Show(WindowId),
+    CycleLayout(i64),
+    Restore,
+}
+
+enum Command {
+    Ask(Ask, Sender<std::result::Result<Value, String>>),
+    Key(Action),
+    /// Super+drag floats a window before moving it.
+    Float(WindowId, Sender<()>),
+    /// Super+drag let go of a window.
+    Dropped(WindowId),
+    Reload,
+    /// Recovery: show every window and stop managing them.
+    Stop(Sender<()>),
+}
+
+/// The running window manager's thread and its command queue.
+static MANAGER: Mutex<Option<(u32, Sender<Command>)>> = Mutex::new(None);
+/// Why the window manager isn't running.
+static OFF_REASON: Mutex<Option<String>> = Mutex::new(None);
+
+fn post(command: Command) -> bool {
+    let manager = MANAGER.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((thread, sender)) = manager.as_ref() else {
+        return false;
+    };
+    sender.send(command).is_ok()
+        && unsafe { PostThreadMessageW(*thread, WAKE, WPARAM(0), LPARAM(0)) }.is_ok()
+}
+
+fn set_off(reason: &str) {
+    *OFF_REASON.lock().unwrap_or_else(|e| e.into_inner()) = Some(reason.to_owned());
+}
+
+/// Starts the window manager, unless recovery or the crash guard turned Aeos's keys off for this
+/// sign-in. Then it only shows the windows an earlier run left hidden.
+pub fn start() {
+    if let Some(reason) = crate::keys::disabled() {
+        set_off(reason);
+        let _ = hidden::recover();
+        return;
+    }
+    let (sender, commands) = channel();
+    thread::spawn(move || manager::run(sender, commands));
+}
+
+/// Answers the shell's window requests.
+pub fn request(request: &Request) -> Result<Value> {
+    let ask = match *request {
+        Request::Windows => Ask::Snapshot,
+        Request::Workspace { monitor, number } => Ask::Workspace { monitor, number },
+        Request::SendWindow {
+            window,
+            number,
+            monitor,
+        } => Ask::Send {
+            window,
+            number,
+            monitor,
+        },
+        Request::ShowWindow(window) => Ask::Show(window),
+        Request::CycleLayout(monitor) => Ask::CycleLayout(monitor),
+        Request::RestoreWindows => Ask::Restore,
+        _ => return Err("Not a window request".into()),
+    };
+    let restore = matches!(ask, Ask::Restore);
+    let snapshot = matches!(ask, Ask::Snapshot);
+    let (reply, answer) = channel();
+    if post(Command::Ask(ask, reply)) {
+        return Ok(answer
+            .recv_timeout(ANSWER_WAIT)
+            .map_err(|_| "The window manager didn't answer")??);
+    }
+    if restore {
+        hidden::recover()?;
+        return Ok(json!({"ok":true}));
+    }
+    let reason = OFF_REASON
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .unwrap_or_else(|| "Workspaces aren't running.".into());
+    if snapshot {
+        return Ok(json!({"ok":true, "active":false, "reason":reason, "monitors":[]}));
+    }
+    Err(reason.into())
+}
+
+pub fn key(action: Action) {
+    post(Command::Key(action));
+}
+
+/// Floats a window and waits briefly, so it no longer takes a tile when a drag moves it.
+pub fn float(window: HWND) {
+    let (reply, done) = channel();
+    if post(Command::Float(platform::id(window), reply)) {
+        let _ = done.recv_timeout(Duration::from_secs(1));
+    }
+}
+
+pub fn dropped(window: HWND) {
+    post(Command::Dropped(platform::id(window)));
+}
+
+/// Reads the tiling settings again.
+pub fn reload() {
+    post(Command::Reload);
+}
+
+/// Shows every window and stops managing them, for recovery and the crash guard.
+pub fn stop(reason: &str) {
+    set_off(reason);
+    let (reply, done) = channel();
+    if post(Command::Stop(reply)) {
+        let _ = done.recv_timeout(ANSWER_WAIT);
+    } else {
+        let _ = hidden::recover();
+    }
+}

@@ -4,6 +4,7 @@ import waku
 import waku.services as S
 import Aeos.Theme
 import Aeos.Ui
+import Aeos.Services
 import "switcher.js" as Switcher
 
 // Alt+Tab. The agent's keyboard hook sends next and previous while Alt is held, commit when Alt is
@@ -38,7 +39,7 @@ ShellOverlay {
     }
 
     function open(delta: int): void {
-        windows = Switcher.order(history, tracked.snapshot());
+        windows = Switcher.order(history, Switcher.merge(tracked.snapshot(), WorkspaceState.windows()));
         if (windows.length === 0)
             return;
         // The first window is the focused one, so Alt+Tab starts on the one before it.
@@ -46,17 +47,18 @@ ShellOverlay {
         show();
     }
 
-    // A window on another workspace brings its workspace along.
+    // A window on a hidden workspace brings its workspace along. The agent shows it and gives it
+    // the focus.
     function commit(): void {
         const target = visible ? windows[selected] : undefined;
         hide();
         if (!target)
             return;
-        S.VirtualDesktops.refresh();
-        const desktop = S.VirtualDesktops.desktops.findIndex(entry => entry.windows.includes(target.hwnd));
-        if (desktop >= 0 && desktop !== S.VirtualDesktops.current)
-            S.VirtualDesktops.switchTo(desktop);
-        S.WindowControl.activate(target.hwnd);
+        const place = WorkspaceState.locate(target.hwnd);
+        if (place && !place.shown)
+            WorkspaceState.run(["show", String(target.hwnd)]);
+        else
+            S.WindowControl.activate(target.hwnd);
     }
 
     WindowList {

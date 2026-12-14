@@ -44,16 +44,16 @@ theme.qml                  ThemeSpec for what waku draws itself, filled from Col
 WAKU_VERSION               the waku release Aeos targets
 modules/Aeos/Theme/        Colors.qml (active theme by role), themes.js (built-in themes), Tokens.qml (type and sizes)
 modules/Aeos/Bar/          bar widgets
-modules/Aeos/Settings/     settings, widget selection, and date and time formats
-modules/Aeos/Services/     tasks, notes, timer, weather, wallpaper, hotkey status, and local storage
+modules/Aeos/Settings/     settings, widget selection, date and time formats, and Keys page logic (bindings.js)
+modules/Aeos/Services/     tasks, notes, timer, weather, wallpaper, hotkey status, the agent's workspaces (WorkspaceState), Steam games and Start Menu apps waku misses for the launcher, and local storage
 modules/Aeos/Ui/           shared controls, current weather, the month grid, and transitions
-modules/Aeos/Overlays/     launcher, power menus, notification center, toasts, Central Command, window switcher, and workspace overview
+modules/Aeos/Overlays/     launcher, power menus, notification center, toasts, Central Command and its settings pages, window switcher, and workspace overview
 defaults.json              shipped settings
 wallpapers/<family>/       wallpapers that ship with Aeos (Dustveil's lives here; the rest are downloaded at build time)
 tools/dev.sh               development tasks: trial run, checks, installer build
-tools/test.py              PySide6 tests for settings, themes, agenda, timer, weather, calendar, and launcher logic
+tools/test.py              PySide6 tests for settings, themes, agenda, timer, weather, calendar, launcher, workspace, and key logic
 tools/lint.sh              qmlformat and qmllint against waku's type files
-agent/                     Rust workspace for aeos-agent-core, aeos-agent and aeosctl
+agent/                     Rust workspace for aeos-agent-core, aeos-agent and aeosctl; the window manager is in aeos-agent's src/wm/
 installer/                 Inno Setup, build script, elevated setup, and per-user setup
 ```
 

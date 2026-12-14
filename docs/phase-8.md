@@ -1,6 +1,6 @@
 # Phase 8: Aeos Workspaces and Tiler
 
-Status: planned. See [development](DEVELOPMENT.md).
+Status: built. The Windows checks in [Done When](#done-when) are outstanding. See [development](DEVELOPMENT.md#needs-testing).
 
 ## Goal
 
@@ -40,11 +40,17 @@ Build workspaces and tiling first. Then add custom hotkeys and finish the Settin
 - **Settings > Keys** groups actions under Windows, Workspaces, Aeos Panels, and Apps and Commands. Search by action or shortcut. Show the default beside an edited shortcut. Keep agent status, Restart hotkeys, the modifier, and recovery visible.
 - **Settings > Windows** uses the existing groups as categories. Label the ungrouped installation changes Required. Search by setting or group name. Preserve group controls, removal confirmations, and the separate sign-in prompt.
 
+### Launcher Additions
+
+- The launcher lists Steam games from the `.url` shortcuts Steam puts in the Start Menu, and opens them through their `steam://rungameid/` link. waku's app list reads only `.lnk` shortcuts.
+- The launcher lists Start Menu apps waku hides because "uninstall" is in the middle of their name, such as BCUninstaller. Names that start with "Uninstall" stay hidden. These apps show a generic icon.
+- The main and stack layout is labeled Default. Its setting value stays `mainStack`.
+
 ## APIs Used
 
-- `SetWinEventHook` reports window events. `SetWindowPos` and `DeferWindowPos` place windows.
+- `SetWinEventHook` reports window events. `SetWindowPos` with `SWP_ASYNCWINDOWPOS` places windows one at a time. `DeferWindowPos` was planned but not used: it moves a batch all or nothing and waits for each window's thread, so one hung or refusing app would block every move. See [Windows Changes](os-changes.md#window-manager).
 - Handle display changes, sleep and resume, and session lock and unlock through `WM_DISPLAYCHANGE`, `WM_DEVICECHANGE`, `WM_POWERBROADCAST`, and session notifications.
-- First verify cloaking and restoring a test window through the undocumented `IApplicationViewCollection` COM interface. Record the Windows build and failure behavior in [Windows Changes](os-changes.md) before using it for workspace switches.
+- Cloaking goes through the undocumented `IApplicationViewCollection` COM interface. Cloaking and restoring a test window was verified on build 26300.10253 from an unelevated process, and the installed elevated agent cloaked workspace windows on the same build. The build and the failure behavior are in [Windows Changes](os-changes.md#window-manager).
 - Prior art: GlazeWM's [window_listener.rs](https://github.com/glzr-io/glazewm/blob/5709ad0a3c7c386bbc3e38166a865ffc12937515/packages/wm-platform/src/platform_impl/windows/window_listener.rs), [com.rs](https://github.com/glzr-io/glazewm/blob/5709ad0a3c7c386bbc3e38166a865ffc12937515/packages/wm-platform/src/platform_impl/windows/com.rs) and [platform_sync.rs](https://github.com/glzr-io/glazewm/blob/5709ad0a3c7c386bbc3e38166a865ffc12937515/packages/wm/src/commands/general/platform_sync.rs); komorebi's [winevent_listener.rs](https://github.com/LGUG2Z/komorebi/blob/72aa4c97ade72b802a008bdba4bf59cca04df665/komorebi/src/winevent_listener.rs), [com](https://github.com/LGUG2Z/komorebi/tree/72aa4c97ade72b802a008bdba4bf59cca04df665/komorebi/src/com), [cloaked.rs](https://github.com/LGUG2Z/komorebi/blob/72aa4c97ade72b802a008bdba4bf59cca04df665/komorebi/src/cloaked.rs) and [monitor_reconciliator](https://github.com/LGUG2Z/komorebi/tree/72aa4c97ade72b802a008bdba4bf59cca04df665/komorebi/src/monitor_reconciliator) (read only).
 
 ## Design Notes

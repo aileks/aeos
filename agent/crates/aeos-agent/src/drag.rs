@@ -1,8 +1,12 @@
 //! Super+drag. The mouse hook only queues pointer positions. This thread finds the window, asks
-//! the shell to focus it, and moves or resizes it, so a hung window can't stall the hook.
+//! the shell to focus it, and moves or resizes it, so a hung window can't stall the hook. A moved
+//! window floats, and the window manager places it on the monitor where it is dropped.
 
-use crate::{floats, identity, keys::wakuc};
-use aeos_agent_core::drag::{Corner, Drag, Point, Rect, nearest_corner};
+use crate::{identity, keys::wakuc, wm};
+use aeos_agent_core::{
+    drag::{Corner, Drag, nearest_corner},
+    geometry::{Point, Rect},
+};
 use std::sync::mpsc::Receiver;
 use windows::Win32::{
     Foundation::{HWND, LPARAM, POINT, RECT, WPARAM},
@@ -77,8 +81,8 @@ fn packed_position(x: i32, y: i32) -> LPARAM {
     LPARAM((x as u16 as isize) | ((y as u16 as isize) << 16))
 }
 
-/// Starts the sizing loop a border drag starts, so waku resizes a tiled window inside its
-/// layout instead of floating it. The `SC_SIZE` codes for corners are the `WMSZ_` values.
+/// Starts the sizing loop a border drag starts, so the window manager resizes a tiled window
+/// inside its layout instead of floating it. The `SC_SIZE` codes for corners are the `WMSZ_` values.
 fn start_sizing(window: HWND, point: Point) -> Option<Active> {
     let code = match nearest_corner(window_rect(window)?, point) {
         Corner::TopLeft => 4,
@@ -121,7 +125,7 @@ impl Drop for Active {
 
 fn begin(point: Point, resize: bool) -> Option<Active> {
     let window = window_at(point)?;
-    // waku floats only the focused window, and the agent can't take focus itself.
+    // The shell takes the focus more reliably than the agent can.
     let _ = wakuc(&[
         "call".into(),
         "aeos".into(),
@@ -131,9 +135,7 @@ fn begin(point: Point, resize: bool) -> Option<Active> {
     if resize {
         return start_sizing(window, point);
     }
-    if let Ok(answer) = wakuc(&["tile".into(), "float".into()]) {
-        floats::record_answer(window, &answer);
-    }
+    wm::float(window);
     // Floating can move the window, so read its place afterward.
     Some(Active::Moving(
         window,
@@ -173,7 +175,11 @@ pub fn run(receiver: Receiver<Message>) {
                     }
                 }
                 Message::Begin { point, resize } => current = begin(*point, *resize),
-                Message::End => current = None,
+                Message::End => {
+                    if let Some(Active::Moving(window, _)) = current.take() {
+                        wm::dropped(window);
+                    }
+                }
             }
         }
     }

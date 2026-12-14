@@ -80,7 +80,7 @@ try {
     if ($Mode -eq 'Remove') {
         Stop-ScheduledTask -TaskName $agent
         Unregister-ScheduledTask -TaskName $agent -Confirm:$false
-        foreach ($file in "changes-$sid.json","changes-$sid.tmp",'changes-machine.json','changes-machine.tmp',"guard-$sid.txt","recovery-$sid.txt",'owner.txt','setup.log') {
+        foreach ($file in "changes-$sid.json","changes-$sid.tmp",'changes-machine.json','changes-machine.tmp',"guard-$sid.txt","recovery-$sid.txt","hidden-$sid.json","hidden-$sid.tmp","workspaces-$sid.json","workspaces-$sid.tmp",'owner.txt','setup.log') {
             $path = Join-Path $PSScriptRoot $file
             if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
         }

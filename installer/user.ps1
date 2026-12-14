@@ -164,8 +164,9 @@ function Install-Shell {
 }
 
 function Enable-Startup {
-    # The agent's keyboard hook owns every binding, so waku never starts wakukeys.
-    & $client --config-home $config startup enable -- --no-keys
+    # The agent's keyboard hook owns every binding, so waku never starts wakukeys, and the agent
+    # tiles windows, so waku's tiler stays off.
+    & $client --config-home $config startup enable -- --no-keys --no-tiling
     if ($LASTEXITCODE) { throw 'Could not enable startup' }
 }
 
@@ -216,6 +217,8 @@ function Update-Shell {
 }
 
 function Remove-Shell {
+    # Windows on hidden workspaces come back before anything else changes.
+    Invoke-Agent windows restore
     Invoke-Agent revert automatic-sign-in
     if (!$KeepSnap) {
         foreach ($change in 'snap-assist','snap-bar','snap-flyout') { Invoke-Agent revert $change }

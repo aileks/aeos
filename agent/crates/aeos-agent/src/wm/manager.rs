@@ -1,0 +1,1116 @@
+//! The window manager thread. Window events, display changes and commands all arrive here, so
+//! the state has one owner. Callbacks only queue what happened and wake the loop: calls into the
+//! shell's COM objects pump messages, so a callback must never touch the state itself.
+
+use super::{Ask, Command, MANAGER, WAKE, cloak, hidden, platform, set_off};
+use crate::{Result, identity, journal, settings};
+use aeos_agent_core::{
+    geometry::Rect,
+    keys::{Action, Order},
+    layout::Layout,
+    tiling::{self, Tiling, Verdict},
+    workspaces::{COUNT, Display, Focus, Neighbor, Placement, WindowId, Workspaces},
+};
+use serde_json::{Value, json};
+use std::{
+    cell::{Cell, RefCell},
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    panic::{self, AssertUnwindSafe},
+    path::PathBuf,
+    sync::mpsc::{Receiver, Sender, channel},
+    thread,
+    time::{Duration, Instant},
+};
+use windows::{
+    Win32::{
+        Foundation::{HWND, LPARAM, LRESULT, WPARAM},
+        Graphics::Gdi::HMONITOR,
+        System::{
+            Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize},
+            LibraryLoader::GetModuleHandleW,
+            RemoteDesktop::{NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification},
+            Threading::GetCurrentThreadId,
+        },
+        UI::{Accessibility::*, WindowsAndMessaging::*},
+    },
+    core::w,
+};
+
+/// After a shown window closes, hides or minimizes, or after Aeos hides windows, Windows may
+/// give the focus to a hidden window. For this long that doesn't switch workspaces.
+const QUIET: Duration = Duration::from_millis(300);
+/// Windows reports a display change before the work areas settle.
+const DISPLAY_WAIT_MS: u32 = 400;
+/// Apps resize themselves after a DPI change or when they open, so windows are placed again.
+const SETTLE_MS: u32 = 250;
+const RETRY_MS: u32 = 250;
+/// A window without a title is checked this many times before it is left alone.
+const RETRIES: u8 = 20;
+const SAVE_MS: u32 = 1000;
+/// The shell hears about changes at most this often.
+const NOTIFY_WAIT: Duration = Duration::from_millis(100);
+
+const SETTLE_TIMER: usize = 1;
+const DISPLAY_TIMER: usize = 2;
+const RETRY_TIMER: usize = 3;
+const SAVE_TIMER: usize = 4;
+
+// Values from WinUser.h and WtsApi32.h.
+const SPI_SETWORKAREA: usize = 0x2F;
+const PBT_APMRESUMESUSPEND: usize = 0x7;
+const PBT_APMRESUMEAUTOMATIC: usize = 0x12;
+const WTS_CONSOLE_CONNECT: usize = 0x1;
+const WTS_REMOTE_CONNECT: usize = 0x3;
+const WTS_SESSION_UNLOCK: usize = 0x8;
+
+/// The events the window manager follows, as ranges so each hook stays narrow.
+const EVENTS: [(u32, u32); 6] = [
+    (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
+    (EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND),
+    (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
+    (EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE),
+    (EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_NAMECHANGE),
+    (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED),
+];
+
+enum Input {
+    Event(u32, HWND),
+    Displays,
+    ExplorerRestarted,
+    EndSession,
+}
+
+thread_local! {
+    static INBOX: RefCell<Vec<Input>> = const { RefCell::new(Vec::new()) };
+    static THREAD: Cell<u32> = const { Cell::new(0) };
+    static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
+}
+
+fn push(input: Input) {
+    let first = INBOX.with(|inbox| {
+        let mut inbox = inbox.borrow_mut();
+        inbox.push(input);
+        inbox.len() == 1
+    });
+    if first {
+        unsafe {
+            let _ = PostThreadMessageW(THREAD.get(), WAKE, WPARAM(0), LPARAM(0));
+        }
+    }
+}
+
+unsafe extern "system" fn on_event(
+    _hook: HWINEVENTHOOK,
+    event: u32,
+    window: HWND,
+    object: i32,
+    child: i32,
+    _thread: u32,
+    _time: u32,
+) {
+    if object == OBJID_WINDOW.0 && child == CHILDID_SELF as i32 && !window.is_invalid() {
+        push(Input::Event(event, window));
+    }
+}
+
+unsafe extern "system" fn procedure(
+    window: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    match message {
+        WM_DISPLAYCHANGE => push(Input::Displays),
+        WM_SETTINGCHANGE if wparam.0 == SPI_SETWORKAREA => push(Input::Displays),
+        WM_POWERBROADCAST if matches!(wparam.0, PBT_APMRESUMESUSPEND | PBT_APMRESUMEAUTOMATIC) => {
+            push(Input::Displays);
+        }
+        WM_WTSSESSION_CHANGE
+            if matches!(
+                wparam.0,
+                WTS_CONSOLE_CONNECT | WTS_REMOTE_CONNECT | WTS_SESSION_UNLOCK
+            ) =>
+        {
+            push(Input::Displays);
+        }
+        WM_QUERYENDSESSION => {
+            push(Input::EndSession);
+            return LRESULT(1);
+        }
+        _ if message != 0 && message == TASKBAR_CREATED.get() => push(Input::ExplorerRestarted),
+        _ => {}
+    }
+    unsafe { DefWindowProcW(window, message, wparam, lparam) }
+}
+
+/// A hidden top-level window. Display, power and session changes are broadcast only to
+/// top-level windows.
+struct MessageWindow(HWND);
+
+impl MessageWindow {
+    fn new() -> Result<Self> {
+        unsafe {
+            let instance = GetModuleHandleW(None)?;
+            let class = WNDCLASSW {
+                lpfnWndProc: Some(procedure),
+                hInstance: instance.into(),
+                lpszClassName: w!("AeosWindowManager"),
+                ..Default::default()
+            };
+            RegisterClassW(&class);
+            let window = CreateWindowExW(
+                WS_EX_TOOLWINDOW,
+                w!("AeosWindowManager"),
+                w!("Aeos window manager"),
+                WS_POPUP,
+                0,
+                0,
+                0,
+                0,
+                None,
+                None,
+                Some(instance.into()),
+                None,
+            )?;
+            TASKBAR_CREATED.set(RegisterWindowMessageW(w!("TaskbarCreated")));
+            WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION)?;
+            Ok(Self(window))
+        }
+    }
+
+    fn start_timer(&self, id: usize, ms: u32) {
+        unsafe { SetTimer(Some(self.0), id, ms, None) };
+    }
+
+    fn stop_timer(&self, id: usize) {
+        unsafe {
+            let _ = KillTimer(Some(self.0), id);
+        }
+    }
+}
+
+impl Drop for MessageWindow {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = DestroyWindow(self.0);
+        }
+    }
+}
+
+struct Hooks(Vec<HWINEVENTHOOK>);
+
+impl Hooks {
+    fn new() -> Result<Self> {
+        let mut hooks = Self(vec![]);
+        for (first, last) in EVENTS {
+            let hook = unsafe {
+                SetWinEventHook(
+                    first,
+                    last,
+                    None,
+                    Some(on_event),
+                    0,
+                    0,
+                    WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+                )
+            };
+            if hook.is_invalid() {
+                return Err("Couldn't follow window events".into());
+            }
+            hooks.0.push(hook);
+        }
+        Ok(hooks)
+    }
+}
+
+impl Drop for Hooks {
+    fn drop(&mut self) {
+        for &hook in &self.0 {
+            unsafe {
+                let _ = UnhookWinEvent(hook);
+            }
+        }
+    }
+}
+
+/// Tells the shell that workspaces changed, at most once per `NOTIFY_WAIT`. A thread of its own,
+/// because `wakuc` can take seconds.
+fn notifier() -> Sender<()> {
+    let (sender, changes) = channel::<()>();
+    thread::spawn(move || {
+        while changes.recv().is_ok() {
+            thread::sleep(NOTIFY_WAIT);
+            changes.try_iter().count();
+            let _ = crate::keys::wakuc(&["call".into(), "aeos".into(), "workspacesChanged".into()]);
+        }
+    });
+    sender
+}
+
+fn state_path() -> Result<PathBuf> {
+    Ok(std::env::current_exe()?.with_file_name(format!("workspaces-{}.json", identity::sid()?)))
+}
+
+pub(super) fn run(sender: Sender<Command>, commands: Receiver<Command>) {
+    platform::per_monitor_aware();
+    let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
+    THREAD.set(unsafe { GetCurrentThreadId() });
+    let outcome = panic::catch_unwind(AssertUnwindSafe(|| -> Result<()> {
+        let window = MessageWindow::new()?;
+        let _hooks = Hooks::new()?;
+        let mut manager = Manager::start(window)?;
+        *MANAGER.lock().unwrap_or_else(|e| e.into_inner()) = Some((THREAD.get(), sender));
+        manager.run(&commands);
+        Ok(())
+    }));
+    *MANAGER.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    let failure = match outcome {
+        Ok(Ok(())) => None,
+        Ok(Err(e)) => Some(format!("Workspaces couldn't start: {e}")),
+        Err(_) => Some("Workspaces stopped after an error.".into()),
+    };
+    if let Some(reason) = failure {
+        set_off(&reason);
+        let _ = hidden::recover();
+    }
+    if com {
+        unsafe { CoUninitialize() };
+    }
+}
+
+struct Manager {
+    window: MessageWindow,
+    state: Workspaces,
+    path: PathBuf,
+    tiling: Tiling,
+    tiling_error: Option<String>,
+    hidden: hidden::Hidden,
+    cloaker: Option<cloak::Cloaker>,
+    /// Monitor handles, in the order of `state.monitors`.
+    handles: Vec<HMONITOR>,
+    /// Why switching is off after Windows refused to hide or show a window.
+    suspended: Option<String>,
+    quiet_until: Instant,
+    /// Windows without a title yet, with how often they were checked.
+    pending: BTreeMap<WindowId, u8>,
+    maximized: BTreeSet<WindowId>,
+    topmost: BTreeSet<WindowId>,
+    /// Windows placed even though they cover their monitor, after leaving fullscreen.
+    force: BTreeSet<WindowId>,
+    /// The window being moved or resized with the mouse, and its bounds when it started.
+    moving: Option<(WindowId, Rect)>,
+    notify: Sender<()>,
+}
+
+impl Manager {
+    /// Reads the saved state, shows windows an earlier run left hidden that no longer belong to
+    /// a hidden workspace, and takes over the windows that are open.
+    fn start(window: MessageWindow) -> Result<Self> {
+        let path = state_path()?;
+        let saved = fs::read(&path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Workspaces>(&bytes).ok())
+            .unwrap_or_default();
+        let (tiling, tiling_error) = settings::tiling();
+        let mut manager = Self {
+            window,
+            state: saved,
+            path,
+            tiling,
+            tiling_error,
+            hidden: hidden::Hidden::load()?,
+            cloaker: None,
+            handles: vec![],
+            suspended: None,
+            quiet_until: Instant::now(),
+            pending: BTreeMap::new(),
+            maximized: BTreeSet::new(),
+            topmost: BTreeSet::new(),
+            force: BTreeSet::new(),
+            moving: None,
+            notify: notifier(),
+        };
+        manager.read_displays();
+        manager.state.retain(|id, saved| {
+            let window = platform::hwnd(id);
+            platform::identity(window) == Some(saved.identity)
+                && (manager.hidden.contains(id)
+                    || (platform::is_visible(window) && !platform::is_cloaked(window)))
+        });
+        for id in manager.hidden.ids() {
+            if !manager.state.windows.contains_key(&id) {
+                manager.hidden.show(id, &mut manager.cloaker)?;
+            }
+        }
+        manager.forget_fullscreen();
+        let shown: Vec<usize> = manager.state.monitors.iter().map(|m| m.active).collect();
+        for window in platform::top_level_windows() {
+            manager.add(window);
+        }
+        // Assigned apps that were already open don't switch workspaces.
+        for (monitor, active) in manager.state.monitors.iter_mut().zip(shown) {
+            monitor.active = active;
+        }
+        let foreground = platform::id(platform::foreground());
+        manager.state.focused(foreground);
+        manager.apply();
+        manager.window.start_timer(SETTLE_TIMER, SETTLE_MS);
+        Ok(manager)
+    }
+
+    /// Fullscreen doesn't survive a restart: the window may have moved since.
+    fn forget_fullscreen(&mut self) {
+        for window in self.state.windows.values_mut() {
+            window.fullscreen = false;
+            window.restore = None;
+        }
+    }
+
+    fn run(&mut self, commands: &Receiver<Command>) {
+        let mut message = MSG::default();
+        while unsafe { GetMessageW(&mut message, None, 0, 0) }.0 > 0 {
+            if message.message == WM_TIMER && message.hwnd == self.window.0 {
+                self.timer(message.wParam.0);
+            } else {
+                unsafe {
+                    let _ = TranslateMessage(&message);
+                    DispatchMessageW(&message);
+                }
+            }
+            let inputs = INBOX.with(|inbox| std::mem::take(&mut *inbox.borrow_mut()));
+            for input in inputs {
+                self.input(input);
+            }
+            for command in commands.try_iter() {
+                if let Command::Stop(reply) = command {
+                    self.stop();
+                    let _ = reply.send(());
+                    return;
+                }
+                self.command(command);
+            }
+        }
+        self.stop();
+    }
+
+    fn stop(&mut self) {
+        self.save();
+        for id in std::mem::take(&mut self.topmost) {
+            platform::set_topmost(platform::hwnd(id), false);
+        }
+        self.hidden.show_all(&mut self.cloaker);
+    }
+
+    fn timer(&mut self, id: usize) {
+        match id {
+            SETTLE_TIMER => {
+                self.window.stop_timer(id);
+                self.apply();
+            }
+            DISPLAY_TIMER => {
+                self.window.stop_timer(id);
+                self.read_displays();
+                self.apply();
+                self.window.start_timer(SETTLE_TIMER, SETTLE_MS);
+            }
+            RETRY_TIMER => self.retry(),
+            SAVE_TIMER => {
+                self.window.stop_timer(id);
+                self.save();
+            }
+            _ => {}
+        }
+    }
+
+    fn save(&self) {
+        let _ = journal::write(&self.path, &self.state);
+    }
+
+    fn changed(&self) {
+        let _ = self.notify.send(());
+        self.window.start_timer(SAVE_TIMER, SAVE_MS);
+    }
+
+    fn quiet(&mut self) {
+        self.quiet_until = Instant::now() + QUIET;
+    }
+
+    fn read_displays(&mut self) {
+        let list = platform::displays();
+        if list.is_empty() {
+            return;
+        }
+        self.handles = list.iter().map(|&(handle, _)| handle).collect();
+        let displays: Vec<Display> = list.into_iter().map(|(_, display)| display).collect();
+        self.state.set_displays(&displays);
+    }
+
+    fn index_of(&self, handle: HMONITOR) -> usize {
+        self.handles.iter().position(|&h| h == handle).unwrap_or(0)
+    }
+
+    fn monitor_by_number(&self, number: i64) -> Option<usize> {
+        if number < 0 {
+            return Some(self.current_monitor());
+        }
+        self.handles
+            .iter()
+            .position(|&h| platform::monitor_number(h) == number)
+    }
+
+    fn is_managed(&self, id: WindowId) -> bool {
+        self.state.windows.contains_key(&id)
+    }
+
+    /// The focused window's monitor, else the pointer's.
+    fn current_monitor(&self) -> usize {
+        let foreground = platform::id(platform::foreground());
+        match self.state.locate(foreground) {
+            Some((monitor, _)) => monitor,
+            None => self.index_of(platform::monitor_at(platform::cursor())),
+        }
+    }
+
+    fn input(&mut self, input: Input) {
+        match input {
+            Input::Event(event, window) => self.event(event, window),
+            Input::Displays => self.window.start_timer(DISPLAY_TIMER, DISPLAY_WAIT_MS),
+            Input::ExplorerRestarted => {
+                // The cloaks belong to the shell, so a new Explorer shows hidden windows again.
+                self.cloaker = None;
+                for id in self.hidden.ids() {
+                    if let Err(e) = cloak::set(&mut self.cloaker, platform::hwnd(id), true) {
+                        self.suspend(&e.to_string());
+                        return;
+                    }
+                }
+            }
+            Input::EndSession => {
+                // Apps may ask to save their work. Show everything; if the sign-out is
+                // canceled, the next change hides the windows again.
+                self.save();
+                self.hidden.show_all(&mut self.cloaker);
+            }
+        }
+    }
+
+    fn event(&mut self, event: u32, window: HWND) {
+        let id = platform::id(window);
+        let managed = self.is_managed(id);
+        match event {
+            EVENT_OBJECT_DESTROY => {
+                self.pending.remove(&id);
+                if managed {
+                    self.forget(id);
+                }
+            }
+            EVENT_OBJECT_HIDE if managed && !platform::is_visible(window) => self.forget(id),
+            EVENT_OBJECT_SHOW | EVENT_OBJECT_UNCLOAKED | EVENT_SYSTEM_MINIMIZEEND if !managed => {
+                self.add(window);
+            }
+            EVENT_OBJECT_NAMECHANGE if self.pending.contains_key(&id) => {
+                self.add(window);
+            }
+            EVENT_SYSTEM_FOREGROUND => self.foreground(window),
+            EVENT_SYSTEM_MINIMIZESTART
+            | EVENT_SYSTEM_MINIMIZEEND
+            | EVENT_OBJECT_CLOAKED
+            | EVENT_OBJECT_UNCLOAKED
+                if managed =>
+            {
+                self.refresh(id);
+            }
+            EVENT_OBJECT_LOCATIONCHANGE if managed => {
+                let maximized = platform::is_maximized(window);
+                if maximized != self.maximized.contains(&id) {
+                    if maximized {
+                        self.maximized.insert(id);
+                    } else {
+                        self.maximized.remove(&id);
+                    }
+                    self.apply();
+                }
+            }
+            EVENT_SYSTEM_MOVESIZESTART if managed => {
+                self.moving = platform::frame(window).map(|frame| (id, frame));
+            }
+            EVENT_SYSTEM_MOVESIZEEND if managed => self.moved(id),
+            _ => {}
+        }
+    }
+
+    /// Starts managing a window, if the rules allow it.
+    fn add(&mut self, window: HWND) {
+        let id = platform::id(window);
+        if self.is_managed(id) {
+            return;
+        }
+        let Some(facts) = platform::facts(window) else {
+            return;
+        };
+        let verdict = self.tiling.classify(&tiling::Facts {
+            process: &facts.process,
+            class: &facts.class,
+            title: &facts.title,
+            visible: facts.visible,
+            cloaked: facts.cloaked,
+            minimized: facts.minimized,
+            owned: facts.owned,
+            tool: facts.tool,
+            caption: facts.caption,
+            resizable: facts.resizable,
+        });
+        let (floating, workspace) = match verdict {
+            Verdict::Manage {
+                floating,
+                workspace,
+            } => (floating, workspace),
+            Verdict::Retry if !facts.minimized => {
+                self.pending.entry(id).or_insert(0);
+                self.window.start_timer(RETRY_TIMER, RETRY_MS);
+                return;
+            }
+            Verdict::Retry | Verdict::Ignore => {
+                self.pending.remove(&id);
+                return;
+            }
+        };
+        self.pending.remove(&id);
+        if facts.maximized && !floating {
+            platform::restore(window);
+        }
+        let monitor = self.index_of(platform::monitor_of(window));
+        let workspace = workspace.filter(|_| self.suspended.is_none());
+        self.state
+            .add(id, facts.identity, monitor, workspace, floating);
+        if platform::foreground() == window {
+            self.state.focused(id);
+        }
+        self.apply();
+        self.window.start_timer(SETTLE_TIMER, SETTLE_MS);
+    }
+
+    fn retry(&mut self) {
+        let ids: Vec<WindowId> = self.pending.keys().copied().collect();
+        for id in ids {
+            let tries = self.pending.entry(id).or_insert(0);
+            *tries += 1;
+            if *tries > RETRIES {
+                self.pending.remove(&id);
+                continue;
+            }
+            self.add(platform::hwnd(id));
+        }
+        if self.pending.is_empty() {
+            self.window.stop_timer(RETRY_TIMER);
+        }
+    }
+
+    /// Stops managing a window that closed or hid itself. A window Aeos cloaked is shown
+    /// first, so it isn't invisible when the app shows it again.
+    fn forget(&mut self, id: WindowId) {
+        let was_shown = self.state.is_shown(id);
+        let monitor = self.state.locate(id).map(|(m, _)| m);
+        let next = self.state.remove(id);
+        self.maximized.remove(&id);
+        self.topmost.remove(&id);
+        self.force.remove(&id);
+        if self.hidden.contains(id) {
+            let _ = self.hidden.show(id, &mut self.cloaker);
+        }
+        if was_shown {
+            self.quiet();
+        }
+        self.apply();
+        if let Some(monitor) = monitor {
+            self.refocus(next.unwrap_or(Focus::Desktop(monitor)));
+        }
+    }
+
+    /// Minimized windows, and windows another virtual desktop cloaked, keep their workspace
+    /// but give up their tile.
+    fn refresh(&mut self, id: WindowId) {
+        let window = platform::hwnd(id);
+        let away = platform::is_minimized(window)
+            || (platform::is_cloaked(window) && !self.hidden.contains(id));
+        let Some(record) = self.state.windows.get(&id) else {
+            return;
+        };
+        if record.minimized == away {
+            return;
+        }
+        self.state.set_minimized(id, away);
+        if away && self.state.is_shown(id) {
+            self.quiet();
+        }
+        self.apply();
+        if away && let Some((monitor, _)) = self.state.locate(id) {
+            self.refocus(self.state.focus_on(monitor));
+        }
+    }
+
+    /// Gives the focus to `target` when Windows left it on a hidden or missing window.
+    fn refocus(&self, target: Focus) {
+        let foreground = platform::foreground();
+        let id = platform::id(foreground);
+        let lost = foreground.is_invalid()
+            || !platform::is_visible(foreground)
+            || platform::is_cloaked(foreground)
+            || platform::is_minimized(foreground)
+            || (self.is_managed(id) && !self.state.is_shown(id));
+        if lost {
+            self.focus(target);
+        }
+    }
+
+    fn foreground(&mut self, window: HWND) {
+        let id = platform::id(window);
+        if !self.is_managed(id) {
+            self.add(window);
+            return;
+        }
+        // A stale event: something else took the focus since.
+        if platform::foreground() != window {
+            return;
+        }
+        let shown = self.state.is_shown(id);
+        if !shown && Instant::now() < self.quiet_until {
+            return;
+        }
+        if self.state.focused(id) {
+            self.apply();
+        }
+        if !self.state.is_floating(id)
+            && let Some((monitor, _)) = self.state.locate(id)
+        {
+            self.raise_floats(monitor);
+        }
+        self.window.start_timer(SAVE_TIMER, SAVE_MS);
+    }
+
+    fn raise_floats(&self, monitor: usize) {
+        let m = &self.state.monitors[monitor];
+        for &id in &m.workspaces[m.active].floats {
+            let window = platform::hwnd(id);
+            if !platform::is_minimized(window) {
+                platform::raise(window);
+            }
+        }
+    }
+
+    /// The user moved or resized a window with the mouse. A tile that was resized changes the
+    /// main area. A tile that was moved floats. A window dropped on another monitor joins the
+    /// workspace shown there.
+    fn moved(&mut self, id: WindowId) {
+        let started = self.moving.take().filter(|&(moving, _)| moving == id);
+        let window = platform::hwnd(id);
+        let Some(frame) = platform::frame(window) else {
+            return;
+        };
+        let resized = started.is_some_and(|(_, from)| {
+            from.width() != frame.width() || from.height() != frame.height()
+        });
+        let floating = self.state.is_floating(id);
+        if resized && !floating {
+            self.state.resized(id, frame, &self.tiling);
+        } else if !resized && started.is_some_and(|(_, from)| from != frame) && !floating {
+            self.state.set_floating(id, true);
+        }
+        self.dropped(id);
+        self.apply();
+    }
+
+    fn dropped(&mut self, id: WindowId) {
+        let Some((from, _)) = self.state.locate(id) else {
+            return;
+        };
+        let to = self.index_of(platform::monitor_of(platform::hwnd(id)));
+        if to != from {
+            let active = self.state.monitors[to].active;
+            self.state.send(id, Some(to), active);
+        }
+    }
+
+    fn focus(&self, target: Focus) {
+        let window = match target {
+            Focus::Window(id) => platform::hwnd(id),
+            Focus::Desktop(_) => platform::desktop(),
+        };
+        if platform::activate(window) {
+            return;
+        }
+        if let Focus::Window(id) = target {
+            // The shell can take the focus when Windows refuses the agent.
+            thread::spawn(move || {
+                let _ = crate::keys::wakuc(&[
+                    "call".into(),
+                    "aeos".into(),
+                    "focusWindow".into(),
+                    id.to_string(),
+                ]);
+            });
+        }
+    }
+
+    fn check_switching(&self) -> std::result::Result<(), String> {
+        match &self.suspended {
+            Some(reason) => Err(reason.clone()),
+            None => Ok(()),
+        }
+    }
+
+    fn switch(&mut self, monitor: usize, workspace: usize) -> std::result::Result<(), String> {
+        self.check_switching()?;
+        if self.state.monitors.get(monitor).map(|m| m.active) == Some(workspace) {
+            return Ok(());
+        }
+        let focus = self
+            .state
+            .switch(monitor, workspace)
+            .ok_or("No such workspace")?;
+        self.apply();
+        self.focus(focus);
+        Ok(())
+    }
+
+    fn send(
+        &mut self,
+        id: WindowId,
+        monitor: Option<usize>,
+        workspace: usize,
+    ) -> std::result::Result<(), String> {
+        self.check_switching()?;
+        if workspace >= COUNT {
+            return Err("No such workspace".into());
+        }
+        let next = self.state.send(id, monitor, workspace);
+        self.apply();
+        if let Some(next) = next {
+            self.focus(next);
+        }
+        Ok(())
+    }
+
+    /// Hides every window that belongs to a hidden workspace and places the shown ones.
+    fn apply(&mut self) {
+        let plan = self.state.plan(&self.tiling);
+        for placement in plan.iter().filter(|p| !p.shown) {
+            if let Err(e) = self.hide(placement.window) {
+                self.suspend(&e.to_string());
+                return;
+            }
+        }
+        for placement in plan.iter().filter(|p| p.shown) {
+            if self.hidden.contains(placement.window)
+                && let Err(e) = self.hidden.show(placement.window, &mut self.cloaker)
+                && self.suspended.is_none()
+            {
+                self.suspend(&e.to_string());
+                return;
+            }
+            self.place(placement);
+        }
+        self.changed();
+    }
+
+    /// Saves a window, then cloaks it, so no hidden window is ever missing from the journal.
+    fn hide(&mut self, id: WindowId) -> Result<()> {
+        if self.hidden.contains(id) {
+            return Ok(());
+        }
+        let window = platform::hwnd(id);
+        let Some(record) = self.state.windows.get(&id) else {
+            return Ok(());
+        };
+        if !platform::exists(window) {
+            return Ok(());
+        }
+        self.hidden.add(
+            id,
+            hidden::Saved {
+                identity: record.identity,
+                class: platform::class(window),
+            },
+        )?;
+        self.quiet();
+        if let Err(e) = cloak::set(&mut self.cloaker, window, true) {
+            let _ = self.hidden.remove(id);
+            return Err(e);
+        }
+        Ok(())
+    }
+
+    /// Windows refused to hide or show a window: show everything, keep tiling, and stop
+    /// switching until the agent starts again.
+    fn suspend(&mut self, reason: &str) {
+        self.suspended = Some(format!("Workspace switching is off: {reason}"));
+        self.state.gather();
+        self.hidden.show_all(&mut self.cloaker);
+        self.apply();
+    }
+
+    fn place(&mut self, placement: &Placement) {
+        let id = placement.window;
+        let window = platform::hwnd(id);
+        if placement.fullscreen != self.topmost.contains(&id) {
+            platform::set_topmost(window, placement.fullscreen);
+            if placement.fullscreen {
+                self.topmost.insert(id);
+            } else {
+                self.topmost.remove(&id);
+            }
+        }
+        let Some(rect) = placement.rect else {
+            return;
+        };
+        if platform::is_minimized(window) || platform::is_maximized(window) {
+            return;
+        }
+        let frame = platform::frame(window);
+        if frame == Some(rect) {
+            self.force.remove(&id);
+            return;
+        }
+        // A tile an app made fullscreen itself, such as a video or a game, stays that way.
+        let bounds = self
+            .state
+            .locate(id)
+            .map(|(m, _)| self.state.monitors[m].bounds);
+        if !placement.fullscreen && frame == bounds && !self.force.remove(&id) {
+            return;
+        }
+        platform::place(window, rect);
+    }
+
+    fn command(&mut self, command: Command) {
+        match command {
+            Command::Ask(ask, reply) => {
+                let answer = self.ask(ask);
+                let _ = reply.send(answer);
+            }
+            Command::Key(action) => self.key(action),
+            Command::Float(id, reply) => {
+                if self.state.set_floating(id, true) {
+                    self.apply();
+                }
+                let _ = reply.send(());
+            }
+            Command::Dropped(id) => {
+                self.dropped(id);
+                self.apply();
+            }
+            Command::Reload => {
+                (self.tiling, self.tiling_error) = settings::tiling();
+                self.apply();
+            }
+            Command::Stop(_) => {}
+        }
+    }
+
+    fn key(&mut self, action: Action) {
+        let foreground = platform::foreground();
+        let id = platform::id(foreground);
+        let managed = self.is_managed(id).then_some(id);
+        let monitor = self.current_monitor();
+        match action {
+            Action::Goto(n) => {
+                let _ = self.switch(monitor, usize::from(n) - 1);
+            }
+            Action::MoveTo(n) => {
+                if let Some(id) = managed {
+                    let _ = self.send(id, None, usize::from(n) - 1);
+                }
+            }
+            Action::Focus(direction) => {
+                let from = managed
+                    .and_then(|_| platform::frame(foreground))
+                    .unwrap_or_else(|| {
+                        let point = platform::cursor();
+                        Rect {
+                            left: point.x,
+                            top: point.y,
+                            right: point.x + 1,
+                            bottom: point.y + 1,
+                        }
+                    });
+                match self
+                    .state
+                    .neighbor(monitor, from, managed, direction, &self.tiling)
+                {
+                    Some(Neighbor::Window(other)) => self.focus(Focus::Window(other)),
+                    Some(Neighbor::Monitor(other)) => self.focus(self.state.focus_on(other)),
+                    None => {}
+                }
+            }
+            Action::Move(direction) => {
+                if let (Some(id), Some(frame)) = (managed, platform::frame(foreground))
+                    && self
+                        .state
+                        .move_direction(id, frame, direction, &self.tiling)
+                        .is_some()
+                {
+                    self.apply();
+                }
+            }
+            Action::Float => {
+                if let Some(id) = managed {
+                    let floating = !self.state.is_floating(id);
+                    self.state.set_floating(id, floating);
+                    self.apply();
+                    if floating {
+                        platform::raise(foreground);
+                    }
+                }
+            }
+            Action::Fullscreen => {
+                let Some(id) = managed else {
+                    return;
+                };
+                let frame = platform::frame(foreground).unwrap_or_default();
+                if let Some((false, restore)) = self.state.toggle_fullscreen(id, frame) {
+                    self.force.insert(id);
+                    if let Some(rect) = restore {
+                        platform::place(foreground, rect);
+                    }
+                }
+                self.apply();
+            }
+            Action::Close => {
+                if !platform::is_shell_window(foreground) {
+                    platform::close(foreground);
+                }
+            }
+            Action::CycleLayout(order) => {
+                self.state.cycle_layout(monitor, order, &self.tiling);
+                self.apply();
+            }
+            Action::Resize(size) => {
+                self.state.resize(monitor, managed, size, &self.tiling);
+                self.apply();
+            }
+            Action::FocusCycle(order) => {
+                if let Some(next) = self.state.cycle(monitor, managed, order) {
+                    self.focus(Focus::Window(next));
+                }
+            }
+            Action::Swap(order) => {
+                if let Some(id) = managed
+                    && self.state.swap(id, order)
+                {
+                    self.apply();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn ask(&mut self, ask: Ask) -> std::result::Result<Value, String> {
+        let monitor = |manager: &Self, number| {
+            manager
+                .monitor_by_number(number)
+                .ok_or_else(|| "No such monitor".to_owned())
+        };
+        let workspace = |number: u8| {
+            (1..=COUNT as u8)
+                .contains(&number)
+                .then(|| usize::from(number) - 1)
+                .ok_or_else(|| "Workspaces are numbered 1 to 9".to_owned())
+        };
+        match ask {
+            Ask::Snapshot => return Ok(self.snapshot()),
+            Ask::Workspace { monitor: m, number } => {
+                let m = monitor(self, m)?;
+                self.switch(m, workspace(number)?)?;
+            }
+            Ask::Send {
+                window,
+                number,
+                monitor: m,
+            } => {
+                if !self.is_managed(window) {
+                    return Err("Aeos doesn't manage this window".into());
+                }
+                let m = m.map(|m| monitor(self, m)).transpose()?;
+                self.send(window, m, workspace(number)?)?;
+            }
+            Ask::Show(window) => {
+                if self.is_managed(window) && !self.state.is_shown(window) {
+                    self.check_switching()?;
+                    self.state.focused(window);
+                    self.apply();
+                }
+                let handle = platform::hwnd(window);
+                if platform::is_minimized(handle) {
+                    platform::restore(handle);
+                }
+                self.focus(Focus::Window(window));
+            }
+            Ask::CycleLayout(m) => {
+                let m = monitor(self, m)?;
+                self.state.cycle_layout(m, Order::Next, &self.tiling);
+                self.apply();
+            }
+            Ask::Restore => {
+                // Uninstall and revert-all stop the agent or expect every window to stay shown.
+                self.suspended = Some(
+                    "Workspace switching is off until the agent restarts, after a restore.".into(),
+                );
+                self.state.gather();
+                self.apply();
+                let left = self.hidden.show_all(&mut self.cloaker);
+                if left > 0 {
+                    return Err(format!("{left} hidden windows couldn't be shown"));
+                }
+            }
+        }
+        Ok(json!({"ok":true}))
+    }
+
+    fn snapshot(&self) -> Value {
+        let layout_name = |layout: Layout| serde_json::to_value(layout).unwrap_or(Value::Null);
+        let monitors: Vec<Value> = self
+            .state
+            .monitors
+            .iter()
+            .zip(&self.handles)
+            .map(|(monitor, &handle)| {
+                let workspaces: Vec<Value> = monitor
+                    .workspaces
+                    .iter()
+                    .enumerate()
+                    .map(|(index, space)| {
+                        let windows: Vec<Value> = space
+                            .tiles
+                            .iter()
+                            .map(|&id| (id, false))
+                            .chain(space.floats.iter().map(|&id| (id, true)))
+                            .map(|(id, floating)| {
+                                json!({"hwnd":id, "title":platform::title(platform::hwnd(id)),
+                                    "floating":floating,
+                                    "minimized":self.state.windows.get(&id).is_some_and(|w| w.minimized)})
+                            })
+                            .collect();
+                        json!({"number":index + 1,
+                            "layout":layout_name(space.layout.unwrap_or(self.tiling.layout)),
+                            "windows":windows})
+                    })
+                    .collect();
+                json!({"handle":platform::monitor_number(handle), "device":monitor.device,
+                    "active":monitor.active + 1,
+                    "layout":layout_name(monitor.workspaces[monitor.active].layout.unwrap_or(self.tiling.layout)),
+                    "workspaces":workspaces})
+            })
+            .collect();
+        let notice = self.tiling.retired.as_ref().map(|name| {
+            format!("The {name} layout was removed. The Default layout is used instead.")
+        });
+        let current = self
+            .handles
+            .get(self.current_monitor())
+            .map(|&handle| platform::monitor_number(handle));
+        json!({"ok":true, "active":true, "current":current, "suspended":self.suspended,
+            "settingsError":self.tiling_error, "layoutNotice":notice,
+            "recent":self.state.recent, "monitors":monitors})
+    }
+}

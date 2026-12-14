@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import waku.services as S
 import Aeos.Settings
+import Aeos.Services
 import Aeos.Theme
 import Aeos.Ui
 import "launcher.js" as Launcher
@@ -22,7 +23,8 @@ ShellOverlay {
                     glyph: ""
                 }
             ];
-        const matches = Launcher.entries(S.AppsService.ready ? S.AppsService.search(query.text) : [], query.text);
+        const apps = S.AppsService.ready ? S.AppsService.search(query.text) : [];
+        const matches = Launcher.entries(apps.concat(Launcher.extras(SteamGames.games.concat(MissedApps.apps), apps, query.text)), query.text);
         const result = Calculator.calculate(query.text);
         return result === null ? matches : [
             {
@@ -50,11 +52,15 @@ ShellOverlay {
             S.ControlCenter.requestAction(entry.power);
             if (!S.ControlCenter.pendingAction)
                 hide();
+        } else if (entry.target) {
+            S.Shell.open(entry.target);
+            hide();
         } else if (S.AppsService.launch(entry.id)) {
             hide();
         }
     }
     onShown: {
+        MissedApps.refresh();
         query.clear();
         results.currentIndex = 0;
         query.forceActiveFocus();

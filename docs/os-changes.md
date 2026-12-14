@@ -22,7 +22,7 @@ The README's [disclaimer](../README.md#disclaimer) explains these changes and th
 
 ## The Agent
 
-A Rust program, `aeos-agent`, does everything QML and waku can't: system settings, keyboard hooks, window tricks, and later workspaces.
+A Rust program, `aeos-agent`, does everything QML and waku can't: system settings, keyboard hooks, window tricks, and workspaces.
 
 - **Stack:** stable Rust (edition 2024) with the MSVC toolchain, for `x86_64-pc-windows-msvc` and `aarch64-pc-windows-msvc`. The agent is built and tested on Windows. Crates (versions checked 2026-12-12, all GPL-3.0-compatible):
 
@@ -75,7 +75,7 @@ Other Windows tools solve the same problems. Read them for ideas. aeos writes it
 
 | Project | License | How aeos uses it |
 | --- | --- | --- |
-| [GlazeWM](https://github.com/glzr-io/glazewm) | GPL-3.0, Rust | Ideas for the keyboard hook, window events and hiding windows. Not a dependency: its crates aren't published, need nightly Rust and use `windows` 0.52. Links below are pinned to commit `5709ad0`. |
+| [GlazeWM](https://github.com/glzr-io/glazewm) | GPL-3.0, Rust | Ideas for the keyboard hook, window events and hiding windows. The [window manager](#window-manager) declares the same undocumented `IApplicationViewCollection` interface to hide windows. Not a dependency: its crates aren't published, need nightly Rust and use `windows` 0.52. Links below are pinned to commit `5709ad0`. |
 | [komorebi](https://github.com/LGUG2Z/komorebi) | Komorebi License 2.0.0 (based on PolyForm Strict 1.0.0) | Read only. The license doesn't allow new works based on it, so never copy it, translate it line by line, or depend on it. It uses `windows` 0.62, close to aeos's version, so it shows current API usage well. Links below are pinned to commit `72aa4c9`. |
 | [win-hotkeys](https://github.com/iholston/win-hotkeys) | MIT, Rust | A published crate for global hotkeys through a low-level keyboard hook. It can be a dependency, or vendored with its notice. |
 | [ManagedShell](https://github.com/cairoshell/ManagedShell) | Apache-2.0, C# on WPF | The shell mode reference. Its logic can be ported. |
@@ -119,12 +119,12 @@ Built with [phase 1](phase-1.md#installer).
 
 ## Keyboard Hook
 
-Built alongside [phase 2](phase-2.md). The agent installs a low-level keyboard hook ([LowLevelKeyboardProc](https://learn.microsoft.com/en-us/windows/win32/winmsg/lowlevelkeyboardproc)), which `wakukeys` doesn't have ([keymap: open points](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/keymap/design.md#open-points)). [Phase 4](phase-4.md) added remaps, a `WH_MOUSE_LL` hook on the same thread for Super+drag, and Aeos panels on Windows' keys. Each is an optional change recorded in the journal. The hook thread also watches focus changes (`SetWinEventHook`), so windows Aeos floats stay above tiled ones.
+Built alongside [phase 2](phase-2.md). The agent installs a low-level keyboard hook ([LowLevelKeyboardProc](https://learn.microsoft.com/en-us/windows/win32/winmsg/lowlevelkeyboardproc)), which `wakukeys` doesn't have ([keymap: open points](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/keymap/design.md#open-points)). [Phase 4](phase-4.md) added remaps, a `WH_MOUSE_LL` hook on the same thread for Super+drag, and Aeos panels on Windows' keys. Each is an optional change recorded in the journal. Since phase 8 the [window manager](#window-manager) keeps floating windows above tiled ones.
 
 **Scope**
 
 - The agent handles global shortcuts and waku runs with `--no-keys`. The launcher handles its local shortcuts in QML.
-- **The bindings** are the i3/Sway-style defaults listed in [KEYS.md](KEYS.md). The binding table lives in `aeos-agent-core`. The agent reads only the keys modifier from the settings JSON.
+- **The bindings** are the i3/Sway-style defaults listed in [KEYS.md](KEYS.md). The default binding table lives in `aeos-agent-core`. The agent reads the keys modifier and [custom shortcuts](#custom-shortcuts) from the settings JSON.
 - **The Win key alone does nothing.** Tapping it no longer opens Start. Start stays reachable with Ctrl+Esc.
 - **Crash guard:** if aeos fails to start 3 times in a row at sign-in, the agent turns off its key handling, so Windows stays usable.
 - **Recovery hotkey:** Win+Ctrl+Alt+Backspace, handled by the agent, restores Explorer's taskbar and Start and stops aeos's key handling.
@@ -135,8 +135,8 @@ Built alongside [phase 2](phase-2.md). The agent installs a low-level keyboard h
 
 - aeos writes its own hook. win-hotkeys doesn't cover remaps, Super+drag or the recovery hotkey, and two low-level keyboard hooks in one process compete.
 - One `WH_KEYBOARD_LL` hook (`SetWindowsHookExW`, `CallNextHookEx`) on the hook thread.
-- The hook callback matches the key and queues the action. Nested input passes through. A worker runs `wakuc` with fixed arguments. For Mod+J/K in the main and stack layout, the worker can focus the target window directly through Windows. A five-second timeout ends a stalled command and drops shortcuts queued during the stall. Recovery bypasses this queue. The terminal starts through `wakuc call aeos`, because the agent never launches apps.
-- `aeosctl keys` reports hook state and the latest hook and command errors. The agent keeps errors in memory without recording keystrokes. `keys restart` replaces both hooks and clears transient input state. `keys reload` rereads the modifier.
+- The hook callback matches the key and queues the action. Nested input passes through. A worker runs `wakuc` with fixed arguments. A five-second timeout ends a stalled command and drops shortcuts queued during the stall. Recovery bypasses this queue. The terminal starts through `wakuc call aeos`, because the agent never launches apps.
+- `aeosctl keys` reports hook state and the latest hook and command errors. The agent keeps errors in memory without recording keystrokes. `keys restart` replaces both hooks and clears transient input state. `aeosctl reload` rereads the modifier, custom shortcuts, and tiling settings.
 - Windows can silently remove a hook that exceeds `LowLevelHooksTimeout` (at most 1000 ms). The hook thread reinstalls both hooks every 60 seconds. A fresh modifier press clears stale keys if both releases were missed.
 - `aeosctl keys diagnose` starts or reads a history of up to 32 actions in memory. It records action names, delays, and errors. It never records typed text or raw keystrokes. `aeosctl keys stop-diagnostics` clears the history.
 - After a Win combination, the hook sends the unassigned virtual key `0xE8`, so Start doesn't open when Win is released.
@@ -156,6 +156,31 @@ Built alongside [phase 2](phase-2.md). The agent installs a low-level keyboard h
 - Recovery turns the hook's handling off and runs `wakuc taskbar show`. Key handling returns at the next sign-in.
 - The crash guard counts a start as failed when `wakuc status` doesn't report `error=none` within 120 seconds of the agent starting.
 
+## Window Manager
+
+Built with [phase 8](phase-8.md). The agent keeps nine workspaces per monitor, tiles their windows, and hides the windows of workspaces that aren't shown. waku runs with `--no-tiling`, so its own tiler never moves a window.
+
+**How**
+
+- One agent thread owns every window operation. It has a Win32 message loop, a hidden top-level window for display, power, session, and shutdown messages, and `SetWinEventHook` hooks for window create, destroy, show, hide, focus, minimize, move, resize, and cloak events. Callbacks only queue the event and wake the thread. Keys, drags, and pipe requests reach it through a channel.
+- The layout and workspace logic lives in `aeos-agent-core` (`geometry.rs`, `layout.rs`, `tiling.rs`, `workspaces.rs`), so it is tested without Windows. The thread compares the planned frames and hidden set with the windows and applies only the difference.
+- Windows are placed one at a time with `SetWindowPos` and `SWP_ASYNCWINDOWPOS`. `DeferWindowPos` is not used: it moves the whole batch or nothing, so one window that refuses blocks every other, and it waits for each window's thread, so a hung app stalls the agent. waku's tiler made the same choice.
+- Hidden workspaces are cloaked through `IApplicationViewCollection` and `IApplicationView::SetCloak`, the undocumented interface Explorer uses for virtual desktops. It runs in a single-threaded apartment. Cloaking was verified on Windows 11 build 26300.10253, by a test (`cargo test -p aeos-agent --lib -- --ignored cloak`) and by the installed elevated agent. When it fails, the call returns an error HRESULT, or the window has no view (`GetViewForHwnd` fails), for example while Explorer restarts. The agent then retries once with fresh COM objects.
+- If cloaking still fails, the agent shows every hidden window, moves them all to the shown workspaces, turns workspace switching off until it restarts, and reports the error in `aeosctl windows` and Settings > Tiling. Tiling keeps working.
+- Before a window is cloaked, it is written to `%ProgramFiles%\aeos\hidden-<SID>.json` with its process ID, process start time, and class. Handles get reused, so a window is only shown again when all three still match. Workspace assignments and layouts are saved in `workspaces-<SID>.json` beside it and matched the same way after a restart.
+- Windows come back after an agent crash (the next start shows every journaled window before managing any), a normal shutdown or sign-out (`WM_QUERYENDSESSION`), uninstall (`aeosctl windows restore`), `revert-all`, the recovery hotkey, and the crash guard. Recovery and the crash guard stop the window manager. With the keys off, a start only shows the journaled windows. When Explorer restarts, the agent cloaks hidden windows again.
+- Display changes, work area changes, resume, and unlock refresh the monitors. Windows on a monitor that disconnects move to the same workspace numbers on a remaining monitor. A monitor that reconnects starts empty.
+- Focus moving to a window on a hidden workspace shows that workspace. For 300 ms after a shown window closes, hides, or minimizes, or after Aeos hides windows, that doesn't happen, so Windows' own focus changes don't switch workspaces.
+- The agent tells the shell about changes with `wakuc call aeos workspacesChanged`, at most every 100 ms. The shell reads the state with `aeosctl windows --json` and sends switches, moves, and layout changes through `aeosctl windows`.
+- Windows' virtual desktops are left alone. A window that another virtual desktop cloaks, or a minimized window, keeps its workspace but gets no tile.
+- Prior art: GlazeWM's window events and its `IApplicationViewCollection` declarations. Nothing was copied from komorebi.
+
+## Custom Shortcuts
+
+Settings > Keys saves overrides in `keys.bindings` and app and command definitions in `shellActions`. The agent checks every override: the action must exist, the shortcut must parse and need Win, Ctrl, or Alt, no two actions may share it, and it can't be Win+L, Ctrl+Alt+Delete, or the recovery shortcut. If any check fails, the agent uses the defaults and reports why. An override may take a shortcut Windows owns. Settings asks first and names what Windows did with it.
+
+The elevated agent never runs commands or starts apps. For an app or command shortcut it sends `wakuc call aeos runBinding <id>`, and the shell looks up the action and runs it as the user.
+
 ## Sign-In
 
 The installer and Settings offer `skip-lock-screen` and `sign-in-background`. The first sets the NoLockScreen policy for the PC. The second uses the current account's lock screen image. The agent checks the edition and registry access first. See [phase 7](phase-7.md#apis-used) for the Windows APIs and verification limits.
@@ -172,7 +197,7 @@ Each phase below has its own doc with scope, APIs, and decisions. [DEVELOPMENT.m
 - [Phase 5: Debloat and Privacy](phase-5.md) (finished): AI, ads, web and cloud features, and tracking.
 - [Phase 6: Theme Sync, Focus Border, and Wallpapers](phase-6.md) (finished): Windows' mode, accent, window frames, wallpaper, and lock screen follow the theme.
 - [Phase 7: Sign-In, Hotkeys, and UI Cleanup](phase-7.md) (finished). Skip the lock screen on supported editions, show the lock screen picture at sign-in, and optionally sign in to a local account at startup.
-- [Phase 8: Aeos Workspaces and Tiler](phase-8.md) (planned). The agent will manage windows per monitor and record each window it hides. Recovery, revert-all, and uninstall must bring those windows back. Verify cloaking and recovery on Windows before enabling workspace switching. Custom hotkeys will use the same hook. The shell will handle app and command launches.
+- [Phase 8: Aeos Workspaces and Tiler](phase-8.md) (built, hardware checks outstanding). The agent's [window manager](#window-manager) runs workspaces and tiling per monitor and records each window it hides. Recovery, revert-all, and uninstall bring those windows back. [Custom shortcuts](#custom-shortcuts) use the same hook, and the shell runs app and command shortcuts.
 
 ## After 1.0
 

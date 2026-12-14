@@ -4,7 +4,7 @@ Where Aeos stands: what is built, what has been checked on Windows, and what sti
 
 ## Status
 
-Development build. Phases 0 through 7 are finished. Phase 8 covers workspaces and tiling. Phase 9 ends with 1.0. See [Needs Testing](#needs-testing) for remaining Windows checks. Aeos targets the waku release in [`WAKU_VERSION`](../WAKU_VERSION).
+Development build. Phases 0 through 7 are finished. Phase 8, workspaces and tiling, is built and waits for its Windows checks. Phase 9 ends with 1.0. See [Needs Testing](#needs-testing) for remaining Windows checks. Aeos targets the waku release in [`WAKU_VERSION`](../WAKU_VERSION).
 
 ## Phases
 
@@ -19,16 +19,18 @@ Development build. Phases 0 through 7 are finished. Phase 8 covers workspaces an
 | [Phase 5: Debloat and Privacy](phase-5.md) | ✓ Finished | |
 | [Phase 6: Theme Sync, Focus Border, and Wallpapers](phase-6.md) | ✓ Finished | Square corners and themed title bars moved here from code injection. Hiding title bars still waits for injection. |
 | [Phase 7: Sign-In, Hotkeys, and UI Cleanup](phase-7.md) | ✓ Finished | Automatic sign-in is available only in Settings for local accounts with passwords. |
-| [Phase 8: Aeos Workspaces and Tiler](phase-8.md) | Planned | |
+| [Phase 8: Aeos Workspaces and Tiler](phase-8.md) | Built | Installed, most Windows checks outstanding. Windows are placed with `SetWindowPos` alone, without `DeferWindowPos`. The launcher also lists Steam games and Start Menu apps waku hides. |
 | [Phase 9: Hardening](phase-9.md) | Planned | Ends with the 1.0 release. |
 | [After 1.0](os-changes.md#after-10) | Planned | Code injection, shell mode, and research items. |
 
 Each note is also in [DECISIONS.md](DECISIONS.md#phases) with its reason.
 
-The agent's parts are in [os-changes.md](os-changes.md): [agent foundations](os-changes.md#agent-foundations), built with phase 1, the [keyboard hook](os-changes.md#keyboard-hook), built with phase 2, and the mouse hook and optional groups, built with [phase 4](phase-4.md).
+The agent's parts are in [os-changes.md](os-changes.md): [agent foundations](os-changes.md#agent-foundations), built with phase 1, the [keyboard hook](os-changes.md#keyboard-hook), built with phase 2, and the mouse hook and optional groups, built with [phase 4](phase-4.md), and the [window manager](os-changes.md#window-manager), built with [phase 8](phase-8.md).
 
 ## Verified
 
+- Phase 8 on Windows 11 Education x64, build 26300.10253, before installation and without admin rights: an ignored Rust test created a window, cloaked it through `IApplicationViewCollection`, saw it cloaked, and showed it again (`cargo test -p aeos-agent --lib -- --ignored cloak`). `tools/dev.sh check` passed with 44 Qt tests and 75 Rust tests. An isolated waku 0.13.4 trial with `--no-tiling` loaded without QML errors, and `wakuc` opened Settings > Keys, Tiling, and Windows, Central Command, the Win+Tab overview, and the Alt+Tab switcher with no errors in the log.
+- Phase 8 installed on Windows 11 Education x64, build 26300.10253. The installed agent managed real windows across workspaces 1 to 4 on one monitor. With workspace 4 shown, every window on workspaces 1 to 3 reported `DWMWA_CLOAKED` as cloaked by the shell, so cloaking works from the elevated agent. Removing four Windows virtual desktops with Win+Ctrl+F4 left the agent active and its workspaces intact. An isolated trial listed both Steam games and BCUninstaller in the launcher and kept "Uninstall" shortcuts hidden. The recovery checks and the rest of the [phase 8 checks](#needs-testing) are still outstanding.
 - The maintainer confirmed the [Phase 7 installed checks](phase-7.md#done-when) on December 14, 2026. These covered sign-in and recovery, cold-boot hotkeys, launcher navigation, agent status, window focus, swaps, and resizing. The cause of the earlier intermittent shortcuts remains unconfirmed.
 - On Windows 11 x64, build 26300, a direct focus test reached the main window and all three Windows Terminal windows in both directions. An isolated resize test covered all four corners with the button released before or during the sizing loop.
 - The Phase 7 build passed 30 Qt tests and 45 Rust tests. Both x64 and ARM64 installers compiled. An isolated waku 0.13.4 trial opened Keys, Windows, and the launcher without reported QML errors.
@@ -55,13 +57,19 @@ The agent's parts are in [os-changes.md](os-changes.md): [agent foundations](os-
 
 ## Known Issues
 
-- Only windows that Aeos floats, through Mod+drag and Mod+Shift+Space, stay above tiled windows. Windows that waku floats on its own, through float rules or a title-bar drag, can still end up behind tiled windows. Phase 8 covers them.
-- In admin windows, focus keys work, but keys that change the window itself (close, move, float, and resize) don't. waku runs without admin rights, and Windows stops it from moving or closing an elevated window. Phase 8 moves this to the agent.
+- Phase 8 moves floats, rule floats, title-bar drags, and admin windows to the elevated agent. Until its Windows checks pass, phase 7's issues may remain: windows floated by a rule or a title-bar drag falling behind tiles, and keys that change an admin window not working.
 - Hiding Windows' volume and brightness flyout is not built. No flyout window was found on build 26300.
 - The previous agent exited twice with `0xC0000409` during shortcut use. The new hooks pass nested input through to avoid a panic. No crash trace confirmed the cause.
 
 ## Needs Testing
 
+- Phase 8 with the installed agent, in this order:
+  - Recovery first: `aeosctl revert-all`, `revert-all --offline` with the agent stopped, the recovery hotkey, and uninstall each show every hidden window. Kill the agent during a switch, then check that its restart shows the hidden windows and leaves unrelated windows and reused handles alone.
+  - Every layout with normal and elevated windows: focus and swap order at both ends, resizing, closing, Mod+F from a tile, a float, and monocle, and floats from rules, keys, and title-bar and Mod drags.
+  - Two monitors with different scaling: switching, sending, dragging between monitors, unplugging and reconnecting a display, sleep and resume, and lock and unlock. The bar, Alt+Tab, and Win+Tab agree after each.
+  - Assignments and layouts after an agent restart and a reboot. An app with a workspace rule opening on that workspace.
+  - An upgrade from phase 7 with each retired layout and with existing rules. Custom shortcuts: record, clear, reset, each modifier, a Windows shortcut override, a protected shortcut, an optional panel conflict, invalid settings in the file, and app and command shortcuts running unelevated.
+  - Install, upgrade, uninstall, and reboot on x64 and ARM64.
 - Phase 6 with the installed agent: each Theme Sync change on and off, apps that reset their own border after 600 ms or on resize, switching between a dark and a light theme, Start and Settings picking up the accent, the focus border over an admin window, the wallpaper on every virtual desktop, the lock screen and its revert, a setting changed in Windows being left alone, uninstall's keep choices, and reboot persistence. Spotlight restore on a PC that uses Spotlight, desktops that already show different images, and ARM64.
 - Phase 5 with the installed agent on a clean install: apply and revert each change, removals, the removal confirmation in Settings and the installer, uninstall's keep choices, revert-all, and reboot persistence. Each per-user ads and privacy value against Windows' own toggle. Whether the policies work on Home and Pro. Recall on a PC that has it, Edge's managed notice, Win+W with Widgets off, Copilot removed and registered again, the Store page when Windows no longer holds a removed app, OneDrive's startup entry and uninstall, and the readable tiling layout names on the bar.
 - Repeated physical Win+2 and Win+1 presses with Win held across desktop switches, automatic restart after a real crash, and recovery staying active after a process restart until the next sign-in.
@@ -75,6 +83,4 @@ The agent's parts are in [os-changes.md](os-changes.md): [agent foundations](os-
 - An installation on ARM64.
 - Phase 4 with the installed agent: each optional change turned off again, the groups in Settings, and the uninstall questions.
 - With Alt or Ctrl+Alt as the modifier, Win+A, Win+N, Win+X, and Win+Tab stay with Windows.
-- Windows floated with Mod+drag or Mod+Shift+Space staying above tiled windows that take the focus.
-- Alt+Tab to a window on another workspace.
 - Full-day use.

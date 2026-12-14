@@ -1,28 +1,33 @@
-// The Windows virtual desktops as pills. A click shows a desktop, the wheel steps through them.
+// Aeos workspaces of this bar's monitor as pills: the ones with windows and the shown one. A click
+// shows a workspace, the wheel steps through the pills.
 pragma ComponentBehavior: Bound
 
 import QtQuick
 import waku
-import waku.services as S
 import Aeos.Theme
+import Aeos.Services
+import "workspaces.js" as Workspaces
 
 Row {
     id: root
 
     // The HMONITOR of the bar window this widget sits in.
     readonly property real monitorHandle: QsWindow.window ? QsWindow.window.monitorHandle : 0
-    // Virtual desktops belong to no monitor, so the service lists one entry with handle 0 that
-    // every bar shows.
-    readonly property var monitor: S.Workspaces.monitors.find(entry => entry.handle === monitorHandle || entry.handle === 0) ?? null
+    readonly property var monitor: WorkspaceState.monitorFor(monitorHandle)
 
-    visible: S.Workspaces.connected && monitor !== null
+    function show(number: int): void {
+        if (number > 0)
+            WorkspaceState.run(["workspace", String(number), "--monitor", String(monitorHandle)]);
+    }
+
+    visible: monitor !== null
     spacing: Tokens.pillSpacing
 
     Repeater {
-        // Rows are matched by id, so a change updates the pills in place.
+        // Rows are matched by number, so a change updates the pills in place.
         model: ScriptModel {
-            objectProp: "id"
-            values: root.monitor ? root.monitor.workspaces : []
+            objectProp: "number"
+            values: Workspaces.pills(root.monitor)
         }
 
         delegate: Rectangle {
@@ -33,7 +38,7 @@ Row {
             width: Math.max(Tokens.pillHeight, label.implicitWidth + 2 * Tokens.padding)
             height: Tokens.pillHeight
             radius: Tokens.radius
-            color: modelData.focused ? Colors.selection : hover.hovered ? Colors.hover : "transparent"
+            color: modelData.active ? Colors.selection : hover.hovered ? Colors.hover : "transparent"
             Behavior on color {
                 ColorAnimation {
                     duration: Tokens.motionDuration
@@ -44,10 +49,10 @@ Row {
                 id: label
 
                 anchors.centerIn: parent
-                color: pill.modelData.focused ? Colors.accent : pill.modelData.hasWindows ? Colors.text : Colors.textMuted
+                color: pill.modelData.active ? Colors.accent : Colors.text
                 font.family: Tokens.fontFamily
                 font.pixelSize: Tokens.smallFontPixelSize
-                text: pill.modelData.label
+                text: pill.modelData.number
             }
 
             HoverHandler {
@@ -56,12 +61,12 @@ Row {
             }
 
             TapHandler {
-                onTapped: S.Workspaces.focus(root.monitorHandle, pill.modelData.id)
+                onTapped: root.show(pill.modelData.number)
             }
         }
     }
 
     WheelHandler {
-        onWheel: event => event.angleDelta.y > 0 ? S.Workspaces.focusPrevious(root.monitorHandle) : S.Workspaces.focusNext(root.monitorHandle)
+        onWheel: event => root.show(Workspaces.wheelTarget(root.monitor, event.angleDelta.y > 0 ? -1 : 1))
     }
 }

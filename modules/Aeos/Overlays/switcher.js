@@ -23,3 +23,14 @@ function order(history, windows) {
 function step(index, count, delta) {
     return count > 0 ? ((index + delta) % count + count) % count : -1;
 }
+
+// The taskbar list may leave out windows on hidden workspaces, so the agent's windows that are
+// missing are added after it, without an icon.
+function merge(listed, managed) {
+    const extra = managed.filter(window => !listed.some(entry => entry.hwnd === window.hwnd)).map(window => ({
+                hwnd: window.hwnd,
+                title: window.title,
+                icon: ""
+            }));
+    return listed.concat(extra);
+}

@@ -25,6 +25,10 @@ import "modules/Aeos/Bar/layouts.js" as Layouts
 import "modules/Aeos/Overlays/launcher.js" as Launcher
 import "modules/Aeos/Overlays/switcher.js" as Switcher
 import "modules/Aeos/Overlays/overview.js" as Overview
+import "modules/Aeos/Bar/workspaces.js" as Workspaces
+import "modules/Aeos/Settings/bindings.js" as Bindings
+import "modules/Aeos/Services/steam.js" as Steam
+import "modules/Aeos/Services/shortcuts.js" as Shortcuts
 
 QtObject {
     function sample(locale: string, dateFormat: string, timeFormat: string): string {
@@ -95,6 +99,15 @@ QtObject {
     function layoutName(id: string): string {
         return Layouts.layoutName(id);
     }
+    function steamGame(fileName: string, text: string): string {
+        return JSON.stringify(Steam.game(fileName, text));
+    }
+    function missedApps(paths: var): string {
+        return JSON.stringify(Shortcuts.missedApps(paths).map(entry => [entry.name, entry.target]));
+    }
+    function extraMatches(games: var, apps: var, query: string): string {
+        return Launcher.extras(games.map(name => ({ name: name })), apps.map(name => ({ name: name })), query).map(entry => entry.name).join(",");
+    }
     function parseRun(text: string): string {
         return JSON.stringify(Launcher.parseRun(text));
     }
@@ -110,13 +123,48 @@ QtObject {
     function switcherStep(index: int, count: int, delta: int): int {
         return Switcher.step(index, count, delta);
     }
-    function overviewEntries(desktops: var, windows: var): string {
-        return Overview.entries(desktops.map(list => ({ windows: list })), windows.map(hwnd => ({ hwnd: hwnd })))
-            .map(entry => entry.desktop + ":" + (entry.window?.hwnd ?? "-")).join(",");
+    function spaces(lists: var): var {
+        return lists.map((list, index) => ({ number: index + 1, windows: list.map(hwnd => ({ hwnd: hwnd, title: "t" + hwnd })) }));
     }
-    function desktopStep(desktops: var, index: int, delta: int): int {
-        const listed = Overview.entries(desktops.map(list => ({ windows: list })), [{ hwnd: 1 }, { hwnd: 2 }, { hwnd: 3 }]);
-        return Overview.desktopStep(listed, index, delta, desktops.length);
+    function overviewEntries(lists: var, listed: var): string {
+        return Overview.entries(spaces(lists), listed.map(hwnd => ({ hwnd: hwnd, title: "w" + hwnd, icon: "i" })))
+            .map(entry => entry.workspace + ":" + (entry.window ? entry.window.hwnd + entry.window.title : "-")).join(",");
+    }
+    function workspaceStep(lists: var, index: int, delta: int): int {
+        return Overview.workspaceStep(Overview.entries(spaces(lists), []), index, delta, lists.length);
+    }
+    function merged(listed: var, managed: var): string {
+        return Switcher.merge(listed.map(hwnd => ({ hwnd: hwnd, title: "", icon: "i" })), managed.map(hwnd => ({ hwnd: hwnd, title: "" })))
+            .map(window => window.hwnd + window.icon).join(",");
+    }
+    function pills(lists: var, active: int): string {
+        return Workspaces.pills({ active: active, workspaces: spaces(lists) }).map(pill => pill.number + (pill.active ? "*" : "")).join(",");
+    }
+    function wheelTarget(lists: var, active: int, delta: int): int {
+        return Workspaces.wheelTarget({ active: active, workspaces: spaces(lists) }, delta);
+    }
+    function shortcutRows(category: string, query: string): string {
+        const actions = [
+            { id: "close", category: "windows", action: "close the focused window", keys: "Win+Q", default: "Win+Q" },
+            { id: "workspace-2", category: "workspaces", action: "go to workspace 2", keys: "Win+2", default: "Win+2" },
+            { id: "notes", category: "apps", action: "run an app or command", keys: null, default: null }
+        ];
+        return Bindings.rows(Bindings.withNames(actions, { notes: { name: "Notes" } }), category, query).map(action => action.id).join(",");
+    }
+    function withShortcut(bindings: string, keys: var): string {
+        return JSON.stringify(Bindings.withShortcut(JSON.parse(bindings), { id: "close", default: "Win+Q" }, keys));
+    }
+    function withRule(rules: string, index: int, rule: string): string {
+        return JSON.stringify(Settings.withRule(JSON.parse(rules), index, JSON.parse(rule)));
+    }
+    function shellActionId(name: string, actions: string): string {
+        return Settings.shellActionId(name, JSON.parse(actions));
+    }
+    function retiredLayout(layout: string): string {
+        return Settings.retiredLayout({ layout: layout });
+    }
+    function matchesSearch(query: string, texts: var): bool {
+        return Settings.matchesSearch(query, texts);
     }
 }
 """, QUrl.fromLocalFile(str(ROOT / "Test.qml")))
@@ -306,7 +354,7 @@ class CalendarTests(unittest.TestCase):
 class LayoutTests(unittest.TestCase):
     def test_layout_ids_get_readable_names(self):
         self.assertEqual(logic.layoutName("mainStack"), "Default")
-        self.assertEqual(logic.layoutName("center-main"), "Centered Main")
+        self.assertEqual(logic.layoutName("monocle"), "Monocle")
         self.assertEqual(logic.layoutName("spiral"), "spiral")
 
 
@@ -333,6 +381,32 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(logic.entryNames([], "central command"), "Central Command")
 
 
+class SteamTests(unittest.TestCase):
+    def test_steam_shortcuts_become_games(self):
+        text = "[InternetShortcut]\r\nIDList=\r\nURL=steam://rungameid/570\r\nIconFile=C:\\Steam\\games\\a.ico\r\n"
+        self.assertEqual(json.loads(logic.steamGame("Path of Exile 2.url", text)),
+                         {"name": "Path of Exile 2", "target": "steam://rungameid/570", "icon": "file:///C:/Steam/games/a.ico"})
+        self.assertEqual(json.loads(logic.steamGame("Dota 2.url", "URL=steam://rungameid/570"))["icon"], "")
+        for other in ("URL=https://example.com", "URL=steam://rungameid/570 & calc", ""):
+            self.assertIsNone(json.loads(logic.steamGame("x.url", other)), other)
+
+    def test_uninstaller_apps_come_back_but_uninstall_entries_stay_hidden(self):
+        paths = ["C:\\Users\\a\\Programs\\Tools\\Revo Uninstaller.lnk\r",
+                 "C:\\ProgramData\\Programs\\BCUninstaller\\BCUninstaller.lnk",
+                 "C:\\ProgramData\\Programs\\BCUninstaller\\Uninstall BCUninstaller.lnk",
+                 "C:\\ProgramData\\Programs\\Uninstaller-undo script changes.lnk",
+                 "C:\\ProgramData\\Programs\\revo uninstaller.lnk", "File Not Found", ""]
+        self.assertEqual(json.loads(logic.missedApps(paths)),
+                         [["BCUninstaller", "C:\\ProgramData\\Programs\\BCUninstaller\\BCUninstaller.lnk"],
+                          ["Revo Uninstaller", "C:\\Users\\a\\Programs\\Tools\\Revo Uninstaller.lnk"]])
+
+    def test_extras_match_every_word_and_skip_listed_apps(self):
+        games = ["Dota 2", "Path of Exile 2"]
+        self.assertEqual(logic.extraMatches(games, [], ""), "Dota 2,Path of Exile 2")
+        self.assertEqual(logic.extraMatches(games, [], "  exile PATH"), "Path of Exile 2")
+        self.assertEqual(logic.extraMatches(games, ["dota 2"], "2"), "Path of Exile 2")
+
+
 class SwitcherTests(unittest.TestCase):
     def test_recent_windows_come_first(self):
         self.assertEqual(logic.remember([3, 1, 2], 2), "2,3,1")
@@ -346,15 +420,97 @@ class SwitcherTests(unittest.TestCase):
 
 
 class OverviewTests(unittest.TestCase):
-    def test_empty_workspaces_get_an_entry(self):
-        self.assertEqual(logic.overviewEntries([[2, 9], [], [1]], [1, 2, 3]), "0:2,1:-,2:1")
+    def test_empty_workspaces_get_an_entry_and_windows_keep_the_taskbar_icon(self):
+        self.assertEqual(logic.overviewEntries([[2, 9], [], [1]], [1, 2, 3]), "1:2w2,1:9t9,2:-,3:1w1")
 
     def test_up_and_down_jump_to_a_workspace(self):
-        desktops = [[1, 2], [], [3]]
-        self.assertEqual(logic.desktopStep(desktops, 1, 1), 2)
-        self.assertEqual(logic.desktopStep(desktops, 3, 1), 0)
-        self.assertEqual(logic.desktopStep(desktops, 0, -1), 3)
-        self.assertEqual(logic.desktopStep(desktops, 9, 1), -1)
+        lists = [[1, 2], [], [3]]
+        self.assertEqual(logic.workspaceStep(lists, 1, 1), 2)
+        self.assertEqual(logic.workspaceStep(lists, 3, 1), 0)
+        self.assertEqual(logic.workspaceStep(lists, 0, -1), 3)
+        self.assertEqual(logic.workspaceStep(lists, 9, 1), -1)
+
+    def test_alt_tab_adds_windows_of_hidden_workspaces(self):
+        self.assertEqual(logic.merged([1, 2], [2, 5]), "1i,2i,5")
+
+
+class WorkspaceTests(unittest.TestCase):
+    def test_pills_hide_empty_workspaces_except_the_shown_one(self):
+        lists = [[1], [], [], [2], [], [], [], [], []]
+        self.assertEqual(logic.pills(lists, 3), "1,3*,4")
+        self.assertEqual(logic.pills(lists, 1), "1*,4")
+
+    def test_the_wheel_steps_through_pills_and_wraps(self):
+        lists = [[1], [], [], [2], [], [], [], [], []]
+        self.assertEqual(logic.wheelTarget(lists, 1, 1), 4)
+        self.assertEqual(logic.wheelTarget(lists, 4, 1), 1)
+        self.assertEqual(logic.wheelTarget(lists, 1, -1), 4)
+        self.assertEqual(logic.wheelTarget([[]] * 9, 1, 1), -1)
+
+
+class KeysTests(unittest.TestCase):
+    def test_categories_and_search(self):
+        self.assertEqual(logic.shortcutRows("windows", ""), "close")
+        self.assertEqual(logic.shortcutRows("apps", ""), "notes")
+        self.assertEqual(logic.shortcutRows("windows", "notes"), "notes")
+        self.assertEqual(logic.shortcutRows("windows", "WIN+2"), "workspace-2")
+        self.assertEqual(logic.shortcutRows("apps", "workspaces"), "workspace-2")
+        self.assertEqual(logic.shortcutRows("apps", "  "), "notes")
+
+    def test_overrides_drop_defaults_and_keep_disabled_actions(self):
+        self.assertEqual(json.loads(logic.withShortcut("{}", "Win+Shift+Q")), {"close": "Win+Shift+Q"})
+        self.assertEqual(json.loads(logic.withShortcut('{"close":"Win+Shift+Q"}', "Win+Q")), {})
+        self.assertEqual(json.loads(logic.withShortcut("{}", None)), {"close": None})
+
+    def test_bindings_and_shell_actions_load(self):
+        overrides = {"keys": {"bindings": {"close": None, "notes": "Win+Shift+N"}},
+                     "shellActions": {"notes": {"name": "Notes", "type": "app", "target": "Microsoft.WindowsNotepad"}}}
+        actual = json.loads(logic.resolve(defaults, json.dumps(overrides)))
+        self.assertEqual(actual["keys"], {"modifier": "win", "bindings": {"close": None, "notes": "Win+Shift+N"}})
+        self.assertEqual(actual["shellActions"]["notes"]["type"], "app")
+        for bad in ('{"keys":{"bindings":{"Close":"Win+Q"}}}', '{"keys":{"bindings":{"close":3}}}',
+                    '{"shellActions":{"x":{"name":"X","type":"script","target":"a"}}}',
+                    '{"shellActions":{"x":{"name":" ","type":"command","target":"a"}}}',
+                    '{"shellActions":{"x":{"name":"X","type":"command","target":"a","extra":1}}}'):
+            self.assertIn("Error", logic.resolve(defaults, bad), bad)
+
+    def test_shell_action_ids_come_from_names(self):
+        self.assertEqual(logic.shellActionId("Open Notes!", "{}"), "open-notes")
+        self.assertEqual(logic.shellActionId("Open Notes", '{"open-notes":{}}'), "open-notes-2")
+        self.assertEqual(logic.shellActionId("***", "{}"), "action")
+
+
+class TilingTests(unittest.TestCase):
+    def test_retired_layouts_load_and_are_named(self):
+        actual = json.loads(logic.resolve(defaults, '{"tiling":{"layout":"grid"}}'))
+        self.assertEqual(actual["tiling"]["layout"], "grid")
+        self.assertEqual(logic.retiredLayout("grid"), "grid")
+        self.assertEqual(logic.retiredLayout("monocle"), "")
+        self.assertIn("Error", logic.resolve(defaults, '{"tiling":{"layout":"spiral"}}'))
+        self.assertIn("Error", logic.resolve(defaults, '{"tiling":{"gap":201}}'))
+
+    def test_workspace_rules(self):
+        rule = {"process": "slack.exe", "action": "workspace", "workspace": 3}
+        actual = json.loads(logic.resolve(defaults, json.dumps({"tiling": {"rules": [rule]}})))
+        self.assertEqual(actual["tiling"]["rules"], [rule])
+        for bad in ({"process": "a", "action": "workspace"}, {"process": "a", "action": "workspace", "workspace": 10},
+                    {"process": "a", "action": "float", "workspace": 2}, {"process": " ", "action": "float"},
+                    {"process": "a", "action": "float", "match": "x"}):
+            self.assertIn("Error", logic.resolve(defaults, json.dumps({"tiling": {"rules": [bad]}})), bad)
+
+    def test_rule_edits(self):
+        rules = '[{"process":"a","action":"float"}]'
+        added = json.loads(logic.withRule(rules, -1, '{"class":"b","action":"ignore"}'))
+        self.assertEqual([r.get("process", r.get("class")) for r in added], ["a", "b"])
+        self.assertEqual(json.loads(logic.withRule(rules, 0, '{"title":"c","action":"ignore"}')), [{"title": "c", "action": "ignore"}])
+        self.assertEqual(json.loads(logic.withRule(rules, 0, "null")), [])
+
+
+class SearchTests(unittest.TestCase):
+    def test_every_word_must_match_ignoring_case(self):
+        self.assertTrue(logic.matchesSearch("snap BAR", ["No Snap bar"]))
+        self.assertFalse(logic.matchesSearch("snap mouse", ["No Snap bar"]))
+        self.assertTrue(logic.matchesSearch("", ["anything"]))
 
 
 if __name__ == "__main__":

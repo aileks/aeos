@@ -26,10 +26,11 @@ fn read(path: &Path) -> Result<Journal> {
     }
 }
 
-fn write(path: &Path, journal: &Journal) -> Result<()> {
+/// Replaces a file in one step, so a crash leaves the old or the new contents.
+pub(crate) fn write(path: &Path, value: &impl serde::Serialize) -> Result<()> {
     let tmp = path.with_extension("tmp");
     let mut file = fs::File::create(&tmp)?;
-    file.write_all(&serde_json::to_vec_pretty(journal)?)?;
+    file.write_all(&serde_json::to_vec_pretty(value)?)?;
     file.sync_all()?;
     drop(file);
     unsafe {

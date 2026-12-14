@@ -16,7 +16,7 @@ Aeos is in early development. Some of the changes below are planned and not buil
 These happen as part of a normal install:
 
 - The Windows taskbar is hidden, and the Aeos bar reserves its own space at the edge of the screen. waku, the engine Aeos runs on, does this and restores the taskbar when it exits.
-- Windows are tiled automatically by waku's tiler.
+- The agent tiles windows and gives each monitor nine workspaces. It hides the windows of workspaces that aren't shown with an undocumented Windows interface, the one Explorer uses for virtual desktops. It records each window before hiding it. Windows' own virtual desktops are left alone.
 - waku and Iosevka NF are installed, and Aeos starts when you sign in.
 - A helper program runs with administrator rights. It is installed in `%ProgramFiles%\aeos` and started at every sign-in by a scheduled task, without a UAC prompt. If it crashes, Windows retries up to three times, one minute apart. It applies and undoes the changes Aeos makes to Windows.
 - The agent turns off Snap Layouts, Snap Assist, and window minimize and restore animations. Some changes may need a new sign-in.
@@ -53,6 +53,7 @@ These start unchecked. The first ten groups are in the installer and Settings > 
 
 > [!WARNING]
 > - Windows updates can break changes. Some changes rely on undocumented Windows behavior. An update can make them stop working, or work differently.
+> - If hiding windows stops working, Aeos shows every hidden window and turns off workspace switching until the agent restarts. If the agent is stopped while windows are hidden, they stay hidden until it starts again or you run `revert-all`.
 > - Removed apps may not come back exactly as they were. Reinstalling them from the Microsoft Store or with `winget` is usually possible, but not guaranteed.
 > - The helper has administrator rights. It only accepts a fixed list of changes, but it is still a program running with full control of your PC.
 > - Automatic sign-in lets anyone who turns on your PC use your account. Windows stores the password as an LSA secret. Administrators can recover it. Aeos leaves Windows Hello settings alone.
@@ -62,11 +63,11 @@ These start unchecked. The first ten groups are in the installer and Settings > 
 ### Undoing Changes
 
 - Aeos records the original value before every change it makes.
-- Run `& "$env:ProgramFiles\aeos\aeosctl.exe" revert-all` to undo recorded changes. If the agent is stopped, use an elevated terminal and append `--offline`. Safe Mode recovery is untested. The agent leaves settings changed by another program alone.
+- Run `& "$env:ProgramFiles\aeos\aeosctl.exe" revert-all` to undo recorded changes. It also shows windows on hidden workspaces. If the agent is stopped, use an elevated terminal and append `--offline`. Safe Mode recovery is untested. The agent leaves settings changed by another program alone.
 - To use a restore point, open System Restore (`rstrui.exe`). Restoring system settings, the registry, and installed programs also undoes changes other programs made since that point.
-- Uninstalling asks which changes to keep. It always undoes automatic sign-in set up by Aeos and removes its saved password. Tasks, day notes, and timer state stay in `%LOCALAPPDATA%\aeos`, even if you delete your settings.
-- Win+Ctrl+Alt+Backspace turns Aeos's shortcuts off and shows the Windows taskbar until you sign in again.
-- If the shell fails to start 3 times in a row at sign-in, the agent leaves the keys to Windows.
+- Uninstalling asks which changes to keep. It always shows hidden windows and undoes automatic sign-in set up by Aeos and removes its saved password. Tasks, day notes, and timer state stay in `%LOCALAPPDATA%\aeos`, even if you delete your settings.
+- Win+Ctrl+Alt+Backspace turns Aeos's shortcuts and workspaces off, shows every hidden window, and shows the Windows taskbar until you sign in again.
+- If the shell fails to start 3 times in a row at sign-in, the agent leaves the keys to Windows and shows every hidden window.
 
 > [!IMPORTANT]
 > Undoing is best effort. If Windows, you, or another program change the same setting after Aeos does, Aeos may not be able to restore the original value. Reverting an app removal reinstalls the app where possible, but not its earlier settings or data.
