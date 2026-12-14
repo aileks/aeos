@@ -165,8 +165,8 @@ function Install-Shell {
 
 function Enable-Startup {
     # The agent's keyboard hook owns every binding, so waku never starts wakukeys, and the agent
-    # tiles windows, so waku's tiler stays off.
-    & $client --config-home $config startup enable -- --no-keys --no-tiling
+    # tiles windows, so waku's tiler stays off. The log shows why the shell stopped after a crash.
+    & $client --config-home $config startup enable -- --no-keys --no-tiling --log-file "$folder\waku.log"
     if ($LASTEXITCODE) { throw 'Could not enable startup' }
 }
 
@@ -245,6 +245,7 @@ function Remove-Shell {
     }
     if ($installed.shell -and (Test-Path -LiteralPath $config)) {
         & $client --config-home $config quit | Out-Null
+        foreach ($log in Get-ChildItem -Path "$folder\waku.log*" -File -ErrorAction SilentlyContinue) { Remove-Item -LiteralPath $log.FullName }
         Remove-Keys
         foreach ($source in Get-ChildItem -LiteralPath "$PSScriptRoot\shell" -Recurse -File) {
             $path = Join-Path $config $source.FullName.Substring("$PSScriptRoot\shell\".Length)

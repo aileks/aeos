@@ -60,6 +60,7 @@ The agent's parts are in [os-changes.md](os-changes.md): [agent foundations](os-
 - Phase 8 moves floats, rule floats, title-bar drags, and admin windows to the elevated agent. Until its Windows checks pass, phase 7's issues may remain: windows floated by a rule or a title-bar drag falling behind tiles, and keys that change an admin window not working.
 - Hiding Windows' volume and brightness flyout is not built. No flyout window was found on build 26300.
 - The previous agent exited twice with `0xC0000409` during shortcut use. The new hooks pass nested input through to avoid a panic. No crash trace confirmed the cause.
+- On December 14, 2026, the installed shell exited after Win+D, while the agent kept running. Windows recorded no crash, and four more Win+D presses didn't repeat it. The installed shell now writes `%LOCALAPPDATA%\aeos\waku.log` to catch the next one.
 
 ## Needs Testing
 

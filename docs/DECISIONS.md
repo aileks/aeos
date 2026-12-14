@@ -165,6 +165,7 @@ Shared rules and the agent are in [os-changes.md](os-changes.md). Each change is
   - Installs the waku MSIX for `WAKU_VERSION`. The MSIX is bundled and its SHA-256 checked when the installer is built.
   - Installs Iosevka NF for the current user if missing.
   - Copies the shell to `%LOCALAPPDATA%\Programs\aeos`, which becomes the config home, and runs `wakuc startup enable --config-home` there ([wakuc: startup](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#startup)).
+  - Starts the shell at sign-in with a diagnostics log at `%LOCALAPPDATA%\aeos\waku.log` ([waku: diagnostics log](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/logging.md)). waku rotates it at 5 MiB and keeps three old files. Reason: without a log, a shell that exits leaves no trace. Uninstall deletes the logs.
   - Installs the agent to `%ProgramFiles%\aeos` and registers its sign-in task.
   - Asks for the keys modifier.
   - Records the old values before disabling Snap Layouts, Snap Assist, and window animations.
