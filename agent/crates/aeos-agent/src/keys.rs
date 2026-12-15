@@ -49,6 +49,7 @@ static DISABLED: OnceLock<&str> = OnceLock::new();
 const RECOVERY: &str = "Recovery disabled hotkeys until your next sign-in.";
 const CRASH_GUARD: &str = "Hotkeys are disabled after three failed shell starts.";
 static HOOK_ERROR: Mutex<Option<String>> = Mutex::new(None);
+static JOURNAL_ERROR: OnceLock<String> = OnceLock::new();
 static COMMAND_ERROR: Mutex<Option<String>> = Mutex::new(None);
 static HOOK_ATTEMPTS: AtomicU32 = AtomicU32::new(0);
 static SHELL_READY: AtomicBool = AtomicBool::new(false);
@@ -65,6 +66,7 @@ pub fn diagnostics(enabled: bool) -> Value {
     }
     json!({"ok":true, "enabled":enabled, "active":is_active(), "hookAttempts":HOOK_ATTEMPTS.load(Ordering::Relaxed),
         "shellStarted":SHELL_READY.load(Ordering::Relaxed), "hookError":*HOOK_ERROR.lock().unwrap(),
+        "journalError": JOURNAL_ERROR.get(),
         "matched":MATCHES.load(Ordering::Relaxed), "dropped":DROPPED.load(Ordering::Relaxed),
         "commandError":*COMMAND_ERROR.lock().unwrap(), "disabledReason":DISABLED.get(), "recent":*history})
 }
@@ -209,6 +211,7 @@ pub fn status() -> Value {
         "canRestart": DISABLED.get().is_none() && HOOK_THREAD.get().is_some(),
         "disabledReason": DISABLED.get(),
         "hookError": *HOOK_ERROR.lock().unwrap(),
+        "journalError": JOURNAL_ERROR.get(),
         "commandError": *COMMAND_ERROR.lock().unwrap(),
         "bindingError": error,
         "recovery":"Win+Ctrl+Alt+Backspace", "actions":actions, "extras":extras})
@@ -754,9 +757,14 @@ fn watch_shell_start(failures: u32) {
 
 pub fn start() {
     reload();
-    if let Ok(state) = crate::journal::State::load() {
-        for change in HOOK_CHANGES {
-            set_feature(change, state.entries.contains_key(&change));
+    match crate::journal::State::load() {
+        Ok(state) => {
+            for change in HOOK_CHANGES {
+                set_feature(change, state.entries.contains_key(&change));
+            }
+        }
+        Err(error) => {
+            let _ = JOURNAL_ERROR.set(format!("Couldn't load optional hotkey changes. {error}"));
         }
     }
     if let Some(reason) =

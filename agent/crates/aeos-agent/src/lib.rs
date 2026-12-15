@@ -31,32 +31,70 @@ static THEME: Mutex<Option<theme::Theme>> = Mutex::new(None);
 pub use pipe::{send, serve};
 
 fn execute(request: Request) -> Result<Value> {
-    join_multithreaded_apartment()?;
-    // A Windows password dialog must not block recovery or other Windows changes.
-    let setup = if matches!(request, Request::ConfigureSignIn) {
-        Some(sign_in::prompt()?)
-    } else {
-        None
-    };
-    let _changing = match request {
-        Request::Status
-        | Request::Notifications
-        | Request::Keys
-        | Request::Reload
-        | Request::RecordKey(_)
-        | Request::CheckModifier(_)
-        | Request::Windows
+    match request {
+        Request::Notifications => {
+            join_multithreaded_apartment()?;
+            Ok(
+                json!({"ok":true, "bannersDisabled":false, "durationMs":catalog::message_duration_ms()?}),
+            )
+        }
+        Request::Keys => Ok(keys::status()),
+        Request::Reload => Ok(keys::reload()),
+        Request::RecordKey(id) => keys::record(&id),
+        Request::CheckModifier(modifier) => Ok(keys::check_modifier(modifier)),
+        Request::Windows
         | Request::Workspace { .. }
         | Request::SendWindow { .. }
         | Request::ShowWindow(_)
         | Request::CycleLayout(_)
-        | Request::RestoreWindows => None,
-        _ => Some(
-            CHANGING
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner()),
-        ),
+        | Request::RestoreWindows => wm::request(&request),
+        Request::RestartKeys => keys::restart(),
+        Request::DiagnoseKeys => Ok(keys::diagnostics(true)),
+        Request::StopKeyDiagnostics => Ok(keys::diagnostics(false)),
+        Request::Status => {
+            join_multithreaded_apartment()?;
+            status(&journal::State::load()?)
+        }
+        request @ (Request::PrepareWallpaper { .. }
+        | Request::ConfirmWallpaper
+        | Request::ConfigureSignIn
+        | Request::Apply(_)
+        | Request::Theme(_)
+        | Request::ConfirmedApply(_)
+        | Request::Revert(_)
+        | Request::ApplyGroup(_)
+        | Request::ConfirmedApplyGroup(_)
+        | Request::RevertGroup(_)
+        | Request::RevertAll) => execute_change(request),
+    }
+}
+
+fn execute_change(request: Request) -> Result<Value> {
+    // A Windows password dialog must not block recovery or other Windows changes.
+    let setup = if matches!(request, Request::ConfigureSignIn) {
+        join_multithreaded_apartment()?;
+        Some(sign_in::prompt()?)
+    } else {
+        None
     };
+    let _changing = CHANGING.lock().unwrap_or_else(|e| e.into_inner());
+    if matches!(request, Request::RevertAll) {
+        return revert_all(
+            || wm::request(&Request::RestoreWindows).map(|_| ()),
+            || {
+                join_multithreaded_apartment()?;
+                let mut state = journal::State::load()?;
+                let changes = state.entries.keys().copied().collect();
+                let answer = results(changes, |change| state.undo(change).map(|()| None));
+                if answer["ok"] == true {
+                    Ok(())
+                } else {
+                    Err(answer["failed"].to_string().into())
+                }
+            },
+        );
+    }
+    join_multithreaded_apartment()?;
     let mut state = journal::State::load()?;
     match request {
         Request::PrepareWallpaper { path, lock_screen } => {
@@ -64,26 +102,7 @@ fn execute(request: Request) -> Result<Value> {
             return Ok(json!({"ok":true,"current":current}));
         }
         Request::ConfirmWallpaper => state.confirm_wallpaper()?,
-        Request::Status => return status(&state),
         Request::ConfigureSignIn => state.enable_sign_in(setup.ok_or("Sign-in setup canceled")?)?,
-        Request::Notifications => {
-            return Ok(
-                json!({"ok":true, "bannersDisabled":false, "durationMs":catalog::message_duration_ms()?}),
-            );
-        }
-        Request::Keys => return Ok(keys::status()),
-        Request::Reload => return Ok(keys::reload()),
-        Request::RecordKey(id) => return keys::record(&id),
-        Request::CheckModifier(modifier) => return Ok(keys::check_modifier(modifier)),
-        Request::Windows
-        | Request::Workspace { .. }
-        | Request::SendWindow { .. }
-        | Request::ShowWindow(_)
-        | Request::CycleLayout(_)
-        | Request::RestoreWindows => return wm::request(&request),
-        Request::RestartKeys => return keys::restart(),
-        Request::DiagnoseKeys => return Ok(keys::diagnostics(true)),
-        Request::StopKeyDiagnostics => return Ok(keys::diagnostics(false)),
         Request::Apply(change) => apply(&mut state, change, false)?,
         Request::Theme(theme) => {
             if !theme.valid() {
@@ -108,17 +127,26 @@ fn execute(request: Request) -> Result<Value> {
                 state.undo(c).map(|()| None)
             }));
         }
-        Request::RevertAll => {
-            let windows = wm::request(&Request::RestoreWindows);
-            let changes: Vec<Change> = state.entries.keys().copied().collect();
-            let answer = results(changes, |change| state.undo(change).map(|()| None));
-            if answer["ok"] != true {
-                return Err(answer["failed"].to_string().into());
-            }
-            windows?;
-        }
+        _ => unreachable!("Only Windows changes reach execute_change"),
     }
     Ok(json!({"ok":true}))
+}
+
+fn revert_all(
+    restore_windows: impl FnOnce() -> Result<()>,
+    revert_changes: impl FnOnce() -> Result<()>,
+) -> Result<Value> {
+    match (restore_windows(), revert_changes()) {
+        (Ok(()), Ok(())) => Ok(json!({"ok":true})),
+        (Err(windows), Ok(())) => Err(format!("Window recovery failed: {windows}").into()),
+        (Ok(()), Err(changes)) => {
+            Err(format!("Windows settings recovery failed: {changes}").into())
+        }
+        (Err(windows), Err(changes)) => Err(format!(
+            "Window recovery failed: {windows}\nWindows settings recovery failed: {changes}"
+        )
+        .into()),
+    }
 }
 
 /// WinRT and WMI need COM. Joining the process-wide multithreaded apartment once covers every
@@ -291,4 +319,37 @@ pub fn offline_revert() -> Result<Value> {
     }
     let _lock = identity::single_instance()?;
     execute(Request::RevertAll)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn revert_all_attempts_window_recovery_first_and_reports_both_failures() {
+        for windows_failed in [false, true] {
+            let attempted_windows = Cell::new(false);
+            let error = revert_all(
+                || {
+                    attempted_windows.set(true);
+                    if windows_failed {
+                        return Err("window journal unreadable".into());
+                    }
+                    Ok(())
+                },
+                || {
+                    assert!(attempted_windows.get());
+                    Err("changes journal unreadable".into())
+                },
+            )
+            .unwrap_err()
+            .to_string();
+            assert!(error.contains("Windows settings recovery failed: changes journal unreadable"));
+            assert_eq!(
+                error.contains("Window recovery failed: window journal unreadable"),
+                windows_failed
+            );
+        }
+    }
 }

@@ -73,7 +73,7 @@ S.Process {
             modifier = reply.modifier ?? "";
             bindingError = reply.bindingError ?? "";
             canRestart = reply.canRestart === true;
-            detail = [reply.disabledReason, reply.hookError || restartError, reply.commandError].filter(Boolean).join("\n");
+            detail = [reply.disabledReason, reply.hookError || restartError, reply.journalError, reply.commandError].filter(Boolean).join("\n");
             if (!reply.active && !detail)
                 detail = "Hotkeys are disabled.";
         }

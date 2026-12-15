@@ -47,11 +47,18 @@ impl State {
     pub fn load() -> Result<Self> {
         // Keep privileged recovery data beside the protected binaries.
         let exe = std::env::current_exe()?;
-        let user_path = exe.with_file_name(format!("changes-{}.json", identity::sid()?));
-        let machine_path = exe.with_file_name("changes-machine.json");
-        let mut entries = read(&user_path)?;
+        Self::load_from(
+            exe.with_file_name(format!("changes-{}.json", identity::sid()?)),
+            exe.with_file_name("changes-machine.json"),
+        )
+    }
+
+    fn load_from(user_path: PathBuf, machine_path: PathBuf) -> Result<Self> {
+        let mut entries = read(&user_path)
+            .map_err(|e| format!("Current account Windows changes journal: {e}"))?;
         entries.extend(
-            read(&machine_path)?
+            read(&machine_path)
+                .map_err(|e| format!("All accounts Windows changes journal: {e}"))?
                 .into_iter()
                 .filter(|(change, _)| change.affects_all_accounts()),
         );
@@ -216,5 +223,28 @@ impl State {
         }
         self.entries.remove(&change);
         self.save()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unreadable_journals_report_which_scope_failed() -> Result<()> {
+        let folder = std::env::temp_dir().join(format!("aeos-journal-{}", std::process::id()));
+        fs::create_dir(&folder)?;
+        let user = folder.join("user.json");
+        let machine = folder.join("machine.json");
+        for (corrupt, scope) in [(&user, "Current account"), (&machine, "All accounts")] {
+            fs::write(corrupt, b"{")?;
+            let result = State::load_from(user.clone(), machine.clone());
+            let contents = fs::read(corrupt)?;
+            fs::remove_file(corrupt)?;
+            assert_eq!(contents, b"{");
+            assert!(result.is_err_and(|e| e.to_string().starts_with(scope)));
+        }
+        fs::remove_dir(folder)?;
+        Ok(())
     }
 }
