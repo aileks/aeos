@@ -1,12 +1,12 @@
 #!/bin/bash
-# Lint aeos's QML and JavaScript against the waku release named in WAKU_VERSION.
+# Lint aeos's QML and JavaScript against the waku release named in installer/WAKU_VERSION.
 #
 # Needs Qt 6's qmlformat and qmllint, on PATH or in the folder QT_BIN names. waku's type files (waku-qml-types.zip from the release) are cached outside
 # the repo, because waku scans every qmldir under its config home.
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-version=$(<"$repo/WAKU_VERSION")
+version=$(<"$repo/installer/WAKU_VERSION")
 version=${version%$'\r'}
 if [[ -z ${QT_BIN:-} && -n ${LOCALAPPDATA:-} ]] && command -v cygpath >/dev/null; then
     qt="$(cygpath -u "$LOCALAPPDATA")/aeos-dev/qt/Lib/site-packages/PySide6"

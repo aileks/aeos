@@ -10,7 +10,7 @@ usage: tools/dev.sh <task>
   stop                           stop the trial bar
   check                          lint, the pure logic tests, and the agent's fmt, clippy and tests
   installer [arm64] [--release]  build the installer under installer/build/<architecture> (default x64)
-                                 --release names and labels it with VERSION
+                                 --release names and labels it with the agent version
 EOF
     exit 2
 }

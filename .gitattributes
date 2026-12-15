@@ -1,2 +1,2 @@
 *.sh text eol=lf
-WAKU_VERSION text eol=lf
+installer/WAKU_VERSION text eol=lf

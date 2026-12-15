@@ -23,7 +23,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible. P
 ## Platform and Engine
 
 - **Windows 11 only, on waku.** aeos targets waku directly (`import waku`, `waku.services`). No other operating systems, no Quickshell compatibility, and no Windows 10.
-- **Pinned waku version.** `WAKU_VERSION` names the release; lint and the installer use it. Reason: the QML is checked against that release's type files ([waku releases](https://github.com/JanDeDobbeleer/waku/releases)).
+- **Pinned waku version.** `installer/WAKU_VERSION` names the release; lint and the installer use it. Reason: the QML is checked against that release's type files ([waku releases](https://github.com/JanDeDobbeleer/waku/releases)).
 - **Tiler: waku's built-in tiler** until [phase 8](phase-8.md), driven by keys through `wakukeys` and a `keys.conf` in phase 1, and through the agent's keyboard hook from phase 2. Reason: it is waku's default and what waku-ports use ([tiling design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/tiling/design.md), [wakukeys](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakukeys.md)).
 
 ## Theme and Look
@@ -187,11 +187,11 @@ Shared rules and the agent are in [os-changes.md](os-changes.md). Each change is
 
 ## Releases
 
-- **Strict [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).** The root `VERSION` file holds the version, and the agent's Cargo workspace version must match it. The installer build fails if they differ. Reason: one version for the whole project, which the shell, agent, and installer always ship together.
+- **Strict [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).** The `[workspace.package]` version in `agent/Cargo.toml` is the Aeos version. Reason: one version for the whole project, which the shell, agent, and installer always ship together, kept where Cargo already needs it.
 - **The first beta is `1.0.0-beta.1`.** Prereleases of a version use `-beta.N`, then `-rc.N`, and the final release drops the suffix. Reason: under semver, `1.0.0` means the final release.
 - **Release installers show a short label.** The wizard title says "Aeos Beta" for any `-beta.N`. A final version shows itself. Installed apps and the file properties show the full version. Other prereleases need a label in `installer/build.ps1` before they can be built. Reason: the maintainer's choice.
-- **Development installers stay DEV.** Only `tools/dev.sh installer --release` uses `VERSION`, and its file name includes the version. Reason: a development build never becomes a release by accident.
-- **Pushing a `v<VERSION>` tag** builds both release installers in GitHub Actions and creates a draft GitHub release. Versions with a suffix are marked as prereleases. The maintainer publishes the draft. Reason: nothing becomes public without a manual step. The build fails if the tag does not match `VERSION`.
+- **Development installers stay DEV.** Only `tools/dev.sh installer --release` uses the Aeos version, and its file name includes the version. Reason: a development build never becomes a release by accident.
+- **Pushing a `v<version>` tag** builds both release installers in GitHub Actions and creates a draft GitHub release. Versions with a suffix are marked as prereleases. The maintainer publishes the draft. Reason: nothing becomes public without a manual step. The build fails if the tag does not match the version in `agent/Cargo.toml`.
 - **Icon:** a white letter A on a black rounded square, in `icons/aeos.svg`. `tools/icon.py` renders it to `icons/aeos.ico`. The installer, the Installed apps entry, `aeos-agent.exe`, and `aeosctl.exe` use it. The agent embeds it with the [embed-resource](https://crates.io/crates/embed-resource) crate (MIT). Reason: the maintainer chose a plain monochrome mark that works on light and dark backgrounds.
 
 ## Wallpaper

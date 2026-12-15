@@ -6,7 +6,7 @@ Where Aeos stands: what is built, what has been checked on Windows, and what sti
 
 Phase 9 is finished. The first release is `1.0.0-beta.1`, the [1.0 beta](#releases). Its open [Windows checks](#needs-testing) and [known issues](KNOWN_ISSUES.md) are part of the beta week. Start with recovery.
 
-Aeos targets the waku release in [`WAKU_VERSION`](../WAKU_VERSION). Earlier phase docs describe the work at the time. Use [Keys](KEYS.md), [Windows changes](os-changes.md), and the [upgrade instructions](../README.md#upgrades) for current behavior.
+Aeos targets the waku release in [`installer/WAKU_VERSION`](../installer/WAKU_VERSION). Earlier phase docs describe the work at the time. Use [Keys](KEYS.md), [Windows changes](os-changes.md), and the [upgrade instructions](../README.md#upgrades) for current behavior.
 
 ## Phases
 
@@ -35,9 +35,9 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 
 To cut a release:
 
-1. Set the version in `VERSION` and in the `[workspace.package]` table of `agent/Cargo.toml`, then run `cargo update --workspace` in `agent/`.
+1. Set the version in the `[workspace.package]` table of `agent/Cargo.toml`, then run `cargo update --workspace` in `agent/`.
 2. Run `tools/dev.sh check` and commit.
-3. Push the commit to main, then push the tag `v<VERSION>`, for example `v1.0.0-beta.1`.
+3. Push the commit to main, then push the tag `v<version>`, for example `v1.0.0-beta.1`.
 4. Wait for [Windows build](../.github/workflows/build.yml) to create the draft release with both installers. Check it, then publish it.
 
 The road to 1.0:

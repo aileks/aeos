@@ -44,8 +44,6 @@ Use the [trial flags](README.md#first-run), reserve bar space to keep window tit
 ```
 shell.qml                  entry point: ShellRoot, panels, widget placement
 theme.qml                  ThemeSpec for what waku draws itself, filled from Colors and Tokens
-VERSION                    the Aeos version, in Semantic Versioning
-WAKU_VERSION               the waku release Aeos targets
 modules/Aeos/Theme/        Colors.qml (active theme by role), themes.js (built-in themes), Tokens.qml (type and sizes)
 modules/Aeos/Bar/          bar widgets
 modules/Aeos/Settings/     settings, widget selection, date and time formats, and Keys page logic (bindings.js)
@@ -60,8 +58,8 @@ tools/test.py              PySide6 tests for settings, themes, agenda, timer, we
 tools/lint.sh              qmlformat and qmllint against waku's type files
 tools/icon.py              renders icons/aeos.svg to icons/aeos.ico with PySide6
 agent/                     Rust workspace for aeos-agent-core, aeos-agent and aeosctl; the window manager is in aeos-agent's src/wm/
-installer/                 Inno Setup, build script, current choices (options.ps1), elevated setup, and per-user setup
-.github/workflows/build.yml  Windows checks and both DEV installers; a v<VERSION> tag builds release installers and drafts a GitHub release
+installer/                 Inno Setup, build script, the waku release Aeos targets (WAKU_VERSION), current choices (options.ps1), elevated setup, and per-user setup
+.github/workflows/build.yml  Windows checks and both DEV installers; a version tag builds release installers and drafts a GitHub release
 ```
 
 The repo root is the waku config home. waku puts `<config home>/modules` on the QML import path. Aeos uses named modules under `modules/Aeos/<Area>/`, each with a `qmldir`. Use `Preferences.configHome` for paths. On the pinned release `S.Shell.configHome` can ignore the CLI flag.
@@ -69,7 +67,7 @@ The repo root is the waku config home. waku puts `<config home>/modules` on the 
 ### waku References
 
 - waku's docs, pinned to the target release: `https://github.com/JanDeDobbeleer/waku/blob/v<WAKU_VERSION>/docs/` (start with `shells.md`, `architecture.md` and `wiki/QML-reference.md`).
-- waku's type files: `~/.cache/aeos/waku-<WAKU_VERSION>/` after `tools/lint.sh` has run once. They contain the `qmldir`, `.qmltypes` and QML sources of `waku`, `waku.services` and `waku.widgets`.
+- waku's type files: `~/.cache/aeos/waku-<version>/`, with the version from `installer/WAKU_VERSION`, after `tools/lint.sh` has run once. They contain the `qmldir`, `.qmltypes` and QML sources of `waku`, `waku.services` and `waku.widgets`.
 - waku's built-in widgets (`src/features/*/qml/*.qml` in the waku repo at the pinned tag) are the best examples of how each service is used.
 
 **Check waku APIs against the type files or the source at the pinned tag, not from memory.** waku changes quickly.
@@ -105,12 +103,12 @@ These apply to every [Windows change](docs/os-changes.md) and the agent.
 
 Aeos strictly follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). See [Releases](docs/DECISIONS.md#releases) for the reasons and [cutting a release](docs/DEVELOPMENT.md#releases) for the steps.
 
-- `VERSION` is the single Aeos version for the shell, agent, and installer. The `[workspace.package]` version in `agent/Cargo.toml` must match it, and `installer/build.ps1` fails if it doesn't. Change both together, then run `cargo update --workspace` in `agent/`.
+- The `[workspace.package]` version in `agent/Cargo.toml` is the single Aeos version for the shell, agent, and installer. After changing it, run `cargo update --workspace` in `agent/`.
 - Breaking changes bump the major version, new features the minor version, and fixes the patch version. Never reuse or change a version once its tag is pushed.
 - Prereleases use `-beta.N`, then `-rc.N`. The first beta is `1.0.0-beta.1`. The final release drops the suffix.
 - Release installers show a label in the wizard: `Beta` for any `-beta.N`, and the full version for a final release. Add a label in `installer/build.ps1` before building another kind of prerelease. Installed apps and the file properties show the full version.
 - Builds without `--release` are DEV builds and never carry the version.
-- Pushing the tag `v<VERSION>` builds both release installers and creates a draft GitHub release. Only the maintainer pushes tags and publishes releases.
+- Pushing the tag `v<version>`, such as `v1.0.0-beta.1`, builds both release installers and creates a draft GitHub release. Only the maintainer pushes tags and publishes releases.
 
 ## Verification
 
@@ -118,7 +116,7 @@ Aeos strictly follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0
 - Use the [PySide6 environment](docs/phase-0.md#lint) under `%LOCALAPPDATA%\aeos-dev\qt` for the full check. `QT_BIN` only selects the lint tools.
 - Record bugs and evidence in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) before fixing them. Distinguish local builds, hosted builds, and installed tests.
 - `tools/dev.sh run`, `status` and `stop` start, check and stop a trial bar from the clone.
-- Build installers with `tools/dev.sh installer`, or `tools/dev.sh installer arm64` for ARM64. Add `--release` for an installer labeled with `VERSION`. Generated packages and downloaded dependencies stay in the ignored `installer/build/` folder.
+- Build installers with `tools/dev.sh installer`, or `tools/dev.sh installer arm64` for ARM64. Add `--release` for an installer labeled with the Aeos version. Generated packages and downloaded dependencies stay in the ignored `installer/build/` folder.
 - Run `actionlint` after changing a workflow.
 - Check that every link you add in a doc resolves, including anchors.
 - When you add, remove or change a key binding, update [docs/KEYS.md](docs/KEYS.md) in the same change.

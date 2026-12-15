@@ -86,7 +86,7 @@ Use PowerShell to try the shell without installing the agent. References: [waku 
 2. Check the processor: `$env:PROCESSOR_ARCHITECTURE` (`AMD64` is x64).
 3. From the [v0.13.4 release](https://github.com/JanDeDobbeleer/waku/releases/tag/v0.13.4), download `waku-x64.msix` (or `waku-arm64.msix`) and `checksums.txt`. Use the `.msix`, not the `.appinstaller`, which tracks the latest release.
 4. Compare `Get-FileHash .\waku-x64.msix -Algorithm SHA256` with `checksums.txt`, then install it: `Add-AppxPackage -Path .\waku-x64.msix`.
-5. Check the installed version matches `WAKU_VERSION`: `(Get-AppxPackage JanDeDobbeleer.Waku).Version`. The package can update itself.
+5. Check the installed version matches [`installer/WAKU_VERSION`](installer/WAKU_VERSION): `(Get-AppxPackage JanDeDobbeleer.Waku).Version`. The package can update itself.
 6. Clone aeos, for example to `$HOME\src\aeos`.
 7. Start a trial with the Windows taskbar visible and waku's tray, keys, and tiler disabled. The bar reserves space so you can reach window titles. A clone shares `%LOCALAPPDATA%\aeos` with the installed shell and can reach a running Aeos agent.
 
@@ -107,7 +107,7 @@ Use PowerShell to try the shell without installing the agent. References: [waku 
 
 ## Installer Builds
 
-Use a disposable Windows 11 VM for installer tests. Build with stable Rust MSVC, Visual Studio C++ Build Tools, and Inno Setup 6. From the repo root, run `.\installer\build.ps1 -Architecture x64`, or `tools/dev.sh installer` from MSYS2 or Git Bash. For ARM64, add the ARM64 MSVC tools and Rust target and use `-Architecture arm64` (or `tools/dev.sh installer arm64`). The script checks the waku and font downloads and writes the installer under `installer\build\<architecture>`. These builds say DEV. Add `-Release` (or `--release`) to label the installer with the version in `VERSION`.
+Use a disposable Windows 11 VM for installer tests. Build with stable Rust MSVC, Visual Studio C++ Build Tools, and Inno Setup 6. From the repo root, run `.\installer\build.ps1 -Architecture x64`, or `tools/dev.sh installer` from MSYS2 or Git Bash. For ARM64, add the ARM64 MSVC tools and Rust target and use `-Architecture arm64` (or `tools/dev.sh installer arm64`). The script checks the waku and font downloads and writes the installer under `installer\build\<architecture>`. These builds say DEV. Add `-Release` (or `--release`) to label the installer with the Aeos version from `agent/Cargo.toml`.
 
 For a new installation, sign in as an administrator and close waku and wakukeys first. Setup stops if it finds existing waku startup tasks or a different waku version. The shell starts at the next sign-in.
 

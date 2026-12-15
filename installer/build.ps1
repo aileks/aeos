@@ -6,14 +6,14 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
-$version = (Get-Content -LiteralPath "$root\WAKU_VERSION" -Raw).Trim()
+$version = (Get-Content -LiteralPath "$PSScriptRoot\WAKU_VERSION" -Raw).Trim()
 
-$aeosVersion = (Get-Content -LiteralPath "$root\VERSION" -Raw).Trim()
-if ($aeosVersion -notmatch '^(\d+\.\d+\.\d+)(-[0-9A-Za-z.]+)?$') { throw "VERSION is not a release version: $aeosVersion" }
+# The agent's workspace version is the Aeos version.
+$cargo = Get-Content -LiteralPath "$root\agent\Cargo.toml" -Raw
+if ($cargo -notmatch '(?m)^version = "(\d+\.\d+\.\d+)(-[0-9A-Za-z.]+)?"') { throw 'Missing or invalid version in agent/Cargo.toml' }
 $fileVersion = "$($Matches[1]).0"
 $prerelease = $Matches[2]
-if ((Get-Content -LiteralPath "$root\agent\Cargo.toml" -Raw) -notmatch '(?m)^version = "([^"]+)"') { throw 'Missing agent workspace version' }
-if ($Matches[1] -ne $aeosVersion) { throw "Agent version $($Matches[1]) does not match VERSION $aeosVersion" }
+$aeosVersion = "$($Matches[1])$prerelease"
 # The wizard shows a short label. Define one here before releasing a new kind of prerelease.
 $label = switch -Regex ($prerelease) {
     '^$' { $aeosVersion }
