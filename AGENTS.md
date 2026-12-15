@@ -20,7 +20,8 @@ Use the [trial flags](README.md#first-run), reserve bar space to keep window tit
 | File | What it holds |
 | --- | --- |
 | [README.md](README.md) | What Aeos is, the **disclaimer** about the changes Aeos makes to Windows, and the manual first run on Windows. |
-| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Development status: which phases are finished, with notes, what has been verified on Windows, known issues, and what still needs testing. Update it when a phase or test result changes. Each phase note is also in DECISIONS.md with its reason. |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Development status: which phases are finished, with notes, what has been verified on Windows, and what still needs testing. Update it when a phase or test result changes. Each phase note is also in DECISIONS.md with its reason. |
+| [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | Bugs and review findings with reproduction steps and evidence, the code audit, and earlier unexplained reports. |
 | [LICENSE](LICENSE) | GPL-3.0, which covers all of Aeos. |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Every decision made so far, with its reason. Check here before proposing something that might already be settled. |
 | [docs/phase-0.md](docs/phase-0.md) | Repo structure and module rules, colors, themes and tokens, the waku facts Aeos relies on, and how to lint. |
@@ -101,7 +102,7 @@ These apply to every [Windows change](docs/os-changes.md) and the agent.
 
 - Run `tools/dev.sh check` from MSYS2 or Git Bash. It must exit 0. It runs `tools/lint.sh`, `tools/test.py`, and the agent's `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`, and stops at the first failure.
 - Use the [PySide6 environment](docs/phase-0.md#lint) under `%LOCALAPPDATA%\aeos-dev\qt` for the full check. `QT_BIN` only selects the lint tools.
-- During phase 9, record bugs and evidence in the [review](docs/DEVELOPMENT.md#phase-9-review). Leave fixes for a separate pass. Distinguish local builds, hosted builds, and installed tests.
+- During phase 9, record bugs and evidence in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md). Leave fixes for a separate pass. Distinguish local builds, hosted builds, and installed tests.
 - `tools/dev.sh run`, `status` and `stop` start, check and stop a trial bar from the clone.
 - Build installers with `tools/dev.sh installer`, or `tools/dev.sh installer arm64` for ARM64. Generated packages and downloaded dependencies stay in the ignored `installer/build/` folder.
 - Check that every link you add in a doc resolves, including anchors.
@@ -113,7 +114,7 @@ These apply to every [Windows change](docs/os-changes.md) and the agent.
 - In the shell, installer, and CLI, use short labels and plain status text. Avoid restating a selected value or explaining an obvious action. Keep unfamiliar shortcuts, warnings, and recovery steps beside the relevant control.
 - Use Enable and Disable for actions and Enabled and Disabled for states. Reserve parentheses in labels for `(requires reboot)` and `(requires relog)`. Show All accounts separately. Use Not installed when the row already names the app.
 
-- Key docs use all-uppercase file names (`README.md`, `AGENTS.md`, `CLAUDE.md`, `LICENSE`, `docs/DEVELOPMENT.md`, `docs/DECISIONS.md`, `docs/KEYS.md`). Planning docs (the phase docs and `os-changes.md`) use lowercase names.
+- Key docs use all-uppercase file names (`README.md`, `AGENTS.md`, `CLAUDE.md`, `LICENSE`, `docs/DEVELOPMENT.md`, `docs/DECISIONS.md`, `docs/KEYS.md`, `docs/KNOWN_ISSUES.md`). Planning docs (the phase docs and `os-changes.md`) use lowercase names.
 - **US English.** Plain words, short sentences, one idea per sentence.
 - **No em dashes or en dashes.** Use hyphens, commas or new sentences.
 - Don't invent terms or named concepts. Describe things literally.

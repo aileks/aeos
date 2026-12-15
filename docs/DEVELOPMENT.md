@@ -69,7 +69,7 @@ After 1.0, use type prefixes for commits and replace the phase docs with one pla
 - In an isolated waku 0.13.4 trial, the dropdown and Home both showed humidity and wind. Home rendered all five daily forecasts with sample dates crossing New Year's Day. Qt previews covered the single-column and two-column card widths.
 - On Windows 11 x64, the updated installer preserved settings byte for byte and set three agent retries one minute apart. The installed `aeosctl keys restart` replaced the hooks without changing the agent process. Rust tests cover nested input, held Win and missed releases, hook installation failures, recovery, and a stalled child process.
 - An isolated waku 0.13.4 trial opened and closed the weather popup with sample conditions, opened Weather settings, and kept the Home card. The power-user menu showed live agent status. Simulated missed checks produced one alert and a successful check produced one recovery notice. The alert destination opened Settings > Keys.
-- Phase 4 installed on Windows 11 x64 as an upgrade, with all four groups picked in the installer. `aeosctl revert-all` and the recovery hotkey worked. The tiler bindings, Caps Lock, the Copilot key, Mod+drag, Win+A, Win+N, Win+X, Win+Tab, Alt+Tab with Shift+Tab and Esc, the full right-click menu, focus follows the mouse, and the pointer and Sticky Keys and Filter Keys changes worked. Over an admin window, focus keys worked; see Known Issues.
+- Phase 4 installed on Windows 11 x64 as an upgrade, with all four groups picked in the installer. `aeosctl revert-all` and the recovery hotkey worked. The tiler bindings, Caps Lock, the Copilot key, Mod+drag, Win+A, Win+N, Win+X, Win+Tab, Alt+Tab with Shift+Tab and Esc, the full right-click menu, focus follows the mouse, and the pointer and Sticky Keys and Filter Keys changes worked. Over an admin window, focus keys worked; see [Known Issues](KNOWN_ISSUES.md#earlier-reports).
 - Phase 4 on Windows 11 x64 (build 26300) with waku 0.13.4, in isolated trials. `wakuc` opened the power-user menu and Settings > Windows. The Alt+Tab switcher opened with live thumbnails, icons, and titles of 4 windows, stepped, and closed on cancel. The Win+Tab overview opened with live thumbnails, took keyboard focus, accepted arrow keys, and closed on Esc. Dragging a window from another workspace moved it without Windows' workspace slide. The agent read every new setting through its pipe. `aeosctl` rejected a change name together with `--group`, and unknown groups.
 - The new bar defaults in an isolated trial on Windows 11 x64: media right of the workspaces and cut at 180 px, the window title in the center, and no running apps. The weather widget stayed hidden without a location, showed the temperature with one, and `toggle home` opened Central Command on Home.
 - Phase 3.5 on Windows 11 x64 with waku 0.13.4. An isolated trial scrolled through 20 sample notifications, showed the empty state, and opened the popup with the bell hidden. The agent's `wakuc` command toggled the popup. Qt clicks on sample messages separated dismiss from open.
@@ -83,31 +83,7 @@ After 1.0, use type prefixes for commits and replace the phase docs with one pla
 
 ## Known Issues
 
-### Phase 9 Review
-
-These findings come from code review, isolated tests, and installed checks. Keep fixes for a separate pass.
-
-| Area and check | Expected | Finding |
-| --- | --- | --- |
-| Upgrade. Run the x64 installer over an existing installation with Keep my settings. | Setup waits for per-user setup to finish and reports its result. | Windows 11 Education x64, build 26300.10253, December 15, 2026. Setup reported failure. WMI logged a failed query for `Aeos user setup`. PowerShell logged `Get-ScheduledTask` error `0x80070002` before the per-user script exited. After setup closed, both copies of the shell and the agent binaries matched the build. The shell, shortcuts, and window manager responded. The settings file timestamp was unchanged and the uninstaller remained registered. The cause of the failed query is unconfirmed. |
-| Recovery. Kill the agent with windows hidden on a saved workspace, then restart it. | Show every journaled window before managing any. | Code review. Startup skips showing handles retained in saved workspace state. A hidden window can stay hidden throughout startup. |
-| Recovery. In an isolated fixture, use a valid hidden-window journal and an unreadable Windows changes journal. | Window recovery still runs and reports the other failure. | Code review. Both forms of revert-all load the changes journal before reaching window recovery. A read error stops both. |
-| Identity. Simulate a handle reused by a different window class in the same process. | Reject the saved assignment. | Code review. The hidden-window journal checks the class, but saved workspace assignments compare only the process ID and start time. |
-| Keys. Add an action named Terminal, Settings, or Workspace 1. | Give the action a distinct ID. | Qt accepted IDs reserved by built-ins. The agent rejects the collision and falls back to defaults. |
-| Keys. Clear Close, assign Win+Q to another action, then reset Close. | Refuse the conflict before saving. | Code review. Reset drops the override without checking the restored default. The agent then refuses the duplicate binding. |
-| Keys. Record Win+Q for Close with Win as Mod, then switch to Alt. | A recorded shortcut stays literal. | Qt returned an empty override. The action follows Mod as if reset. The existing Qt test expects this behavior. |
-| Overview. Focus a window on the second display, then open Win+Tab. | Show the newly focused monitor. | Isolated Qt test. The monitor change handler saw monitor 1 while processing a reply for monitor 2. The current handle updates after the list. |
-| Tiling. Enter `^(?!Settings).+` as a title rule. | Reject unsupported syntax before saving. | Qt accepted the lookahead. The agent's Rust regex library rejects it, causing the agent to use default tiling settings. |
-| Tiling. Bring an ordinary tile forward on a workspace with a floating window. | The float stays above the tile without taking focus. | A floating window was reported to get buried behind tiles. Running apps brought it back. The agent now checks window order even when focus stays on the same window. Installed verification is pending. |
-| Keys. Open an edited shortcut at minimum and default window widths. | All actions fit in view. | Layout review. The buttons start 612 px into a viewport of 484 or 664 px. Clear and Reset can be clipped. |
-
-### Earlier Reports
-
-- Phase 7 reported that shortcuts could fail to change elevated windows. Phase 8 moved window management to the elevated agent. The remaining installed checks include elevated windows.
-- Hiding Windows' volume and brightness flyout is not built. No flyout window was found on build 26300.
-- The previous agent exited twice with `0xC0000409` during shortcut use. The new hooks pass nested input through to avoid a panic. No crash trace confirmed the cause.
-- On December 14, 2026, the installed shell exited after Win+D, while the agent kept running. Windows recorded no crash, and four more Win+D presses didn't repeat it. The installed shell now writes `%LOCALAPPDATA%\aeos\waku.log` to catch the next one.
-- Phase 9 review found no Application Error event 1000 for waku or the agent in the last seven days on the x64 test PC. The installed log contained no fatal error, unhandled exception, or access violation markers. The cause remains unknown.
+Bugs, review findings, and earlier unexplained reports are in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ## Needs Testing
 

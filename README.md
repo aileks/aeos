@@ -2,7 +2,7 @@
 
 A desktop shell for Windows 11 on x64 and ARM64, built on [waku](https://github.com/JanDeDobbeleer/waku).
 
-Aeos is a development build. The versioned 1.0 beta comes after [phase 9](docs/phase-9.md). Check the [known issues](docs/DEVELOPMENT.md#known-issues) before installing, especially if you rely on workspace recovery.
+Aeos is a development build. The versioned 1.0 beta comes after [phase 9](docs/phase-9.md). Check the [known issues](docs/KNOWN_ISSUES.md) before installing, especially if you rely on workspace recovery.
 
 ## Disclaimer
 
@@ -51,7 +51,7 @@ Optional changes start unchecked on a new install. [Upgrades](#upgrades) keep yo
 
 > [!WARNING]
 > - Windows updates can break changes. Some changes rely on undocumented Windows behavior. An update can make them stop working, or work differently.
-> - Windows can stay hidden after the agent stops or restarts. A damaged record of Windows changes can also block recovery. See the [recovery findings](docs/DEVELOPMENT.md#phase-9-review).
+> - Windows can stay hidden after the agent stops or restarts. A damaged record of Windows changes can also block recovery. See the [recovery findings](docs/KNOWN_ISSUES.md#phase-9-review).
 > - Removed apps may not come back exactly as they were. Reinstalling them from the Microsoft Store or with `winget` is usually possible, but not guaranteed.
 > - The helper has administrator rights. It only accepts a fixed list of changes, but it is still a program running with full control of your PC.
 > - Automatic sign-in lets anyone who turns on your PC use your account. Windows stores the password as an LSA secret. Administrators can recover it. Aeos leaves Windows Hello settings alone.

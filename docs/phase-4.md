@@ -49,7 +49,7 @@ These are default bindings. [Settings > Keys](KEYS.md#custom-shortcuts) can chan
   - Buttons for the Windows Settings pages for startup apps, Windows Update, power, and default apps.
   - Power actions stay in the power menu.
 - Alt+Tab opens a new window switcher. Windows are listed most recently used first, across all workspaces, as a row of live thumbnails with each app's icon and title. Hold Alt and press Tab or Shift+Tab to move. Release Alt to switch, or press Esc to cancel.
-- Win+Tab shows the focused monitor's nine workspaces. Click a window or use the arrows and Enter to focus it. Click an empty workspace to switch to it. Drag a thumbnail to move that window. Esc closes the overview. See the [second monitor finding](DEVELOPMENT.md#phase-9-review).
+- Win+Tab shows the focused monitor's nine workspaces. Click a window or use the arrows and Enter to focus it. Click an empty workspace to switch to it. Drag a thumbnail to move that window. Esc closes the overview. See the [second monitor finding](KNOWN_ISSUES.md#phase-9-review).
 - Planned, not built yet: Windows' volume and brightness flyout is hidden, so only Aeos's OSD shows. No flyout window was found on build 26300.
 - Windows 11 shows the full classic right-click menu.
 

@@ -63,7 +63,7 @@ A successful run of [Windows build](../.github/workflows/build.yml) checks the s
 ## Done When
 
 - Available Windows checks have results. Record unavailable hardware and deferred tests explicitly.
-- [Known issues](DEVELOPMENT.md#known-issues) include reproduction steps and evidence. Review fixes separately.
+- [Known issues](KNOWN_ISSUES.md) include reproduction steps and evidence. Review fixes separately.
 - Verify normal and clean upgrades, button states, and repeated transitions with motion on and off.
 - `tools/dev.sh check` passes locally and in CI. Download the `aeos-dev` artifact and verify that it contains both installers.
 

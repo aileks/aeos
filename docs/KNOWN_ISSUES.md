@@ -1,0 +1,42 @@
+# Known Issues
+
+Bugs and gaps found in Aeos, with how to reproduce them and the evidence. Record new findings here and keep fixes for a separate pass. Say whether each finding comes from code review, an isolated test, or an installed check. [DEVELOPMENT.md](DEVELOPMENT.md) tracks what has been verified and what still needs testing.
+
+## Phase 9 Review
+
+These findings come from code review, isolated tests, and installed checks.
+
+| Area and check | Expected | Finding |
+| --- | --- | --- |
+| Upgrade. Run the x64 installer over an existing installation with Keep my settings. | Setup waits for per-user setup to finish and reports its result. | Windows 11 Education x64, build 26300.10253, December 15, 2026. Setup reported failure. WMI logged a failed query for `Aeos user setup`. PowerShell logged `Get-ScheduledTask` error `0x80070002` before the per-user script exited. After setup closed, both copies of the shell and the agent binaries matched the build. The shell, shortcuts, and window manager responded. The settings file timestamp was unchanged and the uninstaller remained registered. The cause of the failed query is unconfirmed. Code review lead: the wait loop in `installer/setup.ps1` runs `Get-ScheduledTaskInfo` and `Get-ScheduledTask` every 500 ms with `$ErrorActionPreference = 'Stop'`. One failed query ends `setup.ps1`, unregisters the task, and reports failure while `user.ps1` keeps running to the end. That matches the evidence. `setup.log` in the installation folder would hold the message that stopped `setup.ps1`. |
+| Recovery. Kill the agent with windows hidden on a saved workspace, then restart it. | Show every journaled window before managing any. | Code review. Startup skips showing handles retained in saved workspace state. A hidden window can stay hidden throughout startup. |
+| Recovery. In an isolated fixture, use a valid hidden-window journal and an unreadable Windows changes journal. | Window recovery still runs and reports the other failure. | Code review. Both forms of revert-all load the changes journal before reaching window recovery. A read error stops both. The full audit found the load runs before every agent request. `aeosctl windows restore`, the uninstaller's window restore, workspace switching from the bar, and Settings > Keys fail the same way. At agent start, the keyboard hook also skips its optional changes, such as Caps Lock as Escape, without reporting why. |
+| Identity. Simulate a handle reused by a different window class in the same process. | Reject the saved assignment. | Code review. The hidden-window journal checks the class, but saved workspace assignments compare only the process ID and start time. |
+| Keys. Add an action named Terminal, Settings, or Workspace 1. | Give the action a distinct ID. | Qt accepted IDs reserved by built-ins. The agent rejects the collision and falls back to defaults. |
+| Keys. Clear Close, assign Win+Q to another action, then reset Close. | Refuse the conflict before saving. | Code review. Reset drops the override without checking the restored default. The agent then refuses the duplicate binding. |
+| Keys. Record Win+Q for Close with Win as Mod, then switch to Alt. | A recorded shortcut stays literal. | Qt returned an empty override. The action follows Mod as if reset. The existing Qt test expects this behavior. |
+| Overview. Focus a window on the second display, then open Win+Tab. | Show the newly focused monitor. | Isolated Qt test. The monitor change handler saw monitor 1 while processing a reply for monitor 2. The current handle updates after the list. |
+| Tiling. Enter `^(?!Settings).+` as a title rule. | Reject unsupported syntax before saving. | Qt accepted the lookahead. The agent's Rust regex library rejects it, causing the agent to use default tiling settings. |
+| Tiling. Bring an ordinary tile forward on a workspace with a floating window. | The float stays above the tile without taking focus. | A floating window was reported to get buried behind tiles. Running apps brought it back. The agent now checks window order even when focus stays on the same window. Installed verification is pending. |
+| Keys. Open an edited shortcut at minimum and default window widths. | All actions fit in view. | Layout review. The buttons start 612 px into a viewport of 484 or 664 px. Clear and Reset can be clipped. |
+
+## Code Audit
+
+A full code audit on December 15, 2026, covered the agent, the shell's logic, and the installer. These findings come from code review only. None has been reproduced on Windows.
+
+| Area and check | Expected | Finding |
+| --- | --- | --- |
+| Agent. Make one pipe connection fail before the agent accepts it, for example by closing the client at once. | The agent keeps serving other clients. | `serve` in `pipe.rs` returns on the first failed accept (`let mut stream = client?;`), so the agent process exits. Hooks and workspaces stop, and windows on hidden workspaces stay hidden until Task Scheduler restarts the agent. Whether the `interprocess` listener reports such errors is unconfirmed. |
+| Upgrade. Run the installer with windows on a hidden workspace. | Hidden windows are shown before the old agent stops. | `PrepareToInstall` in `aeos.iss` runs `Stop-ScheduledTask`, which ends the agent without its shutdown, so it never shows hidden windows. They stay hidden until `setup.ps1` starts the new agent. If setup fails first, they stay hidden. Restarting Explorer or `aeosctl revert-all --offline` shows them. |
+| Windows changes. Change a setting in Windows between the agent's record and its write. | Nothing stays recorded for a change that was never made. | `State::change` in `journal.rs` saves the entry, then reads the setting again. When the value differs it returns "Setting changed during apply" but keeps the entry. Revert then reports a change outside Aeos, and apply reports a conflict, so Settings can't clear it. |
+| Monitors. Unplug a second display that shows workspace 3 while the primary display shows workspace 1. | The windows the user was looking at stay visible, or the design says otherwise. | `set_displays` in `workspaces.rs` moves them to workspace 3 on the primary display, which is hidden, so they disappear. Its doc comment describes this move. Monitors are matched by device name, such as `\\.\DISPLAY2`. If Windows gives a returning display a new name, it starts empty and its windows stay on the primary display. |
+| Wallpaper. With lock-screen sync on, apply a wallpaper when the shell then skips setting it. | Nothing stays recorded for the lock screen. | `prepare_wallpaper` records the lock screen before the shell sets anything. `WallpaperChoice.qml` skips the change when its current wallpaper differs from the agent's reading, or when waku fails to set it, but still sends `confirm-wallpaper`. That clears only the wallpaper record. The lock-screen record stays with an image Windows never received. |
+| Agent. Ask for the workspace snapshot with several hundred windows or long titles. | The full answer arrives. | `MAX_MESSAGE_BYTES` in `pipe.rs` caps every answer at 64 KiB, and the client reads with the same cap. Titles are read up to 512 characters. Past the cap, `aeosctl` reports "Missing or invalid agent response" and the bar shows workspaces as not running. |
+
+## Earlier Reports
+
+- Phase 7 reported that shortcuts could fail to change elevated windows. Phase 8 moved window management to the elevated agent. The remaining installed checks include elevated windows.
+- Hiding Windows' volume and brightness flyout is not built. No flyout window was found on build 26300.
+- The previous agent exited twice with `0xC0000409` during shortcut use. The new hooks pass nested input through to avoid a panic. No crash trace confirmed the cause.
+- On December 14, 2026, the installed shell exited after Win+D, while the agent kept running. Windows recorded no crash, and four more Win+D presses didn't repeat it. The installed shell now writes `%LOCALAPPDATA%\aeos\waku.log` to catch the next one.
+- Phase 9 review found no Application Error event 1000 for waku or the agent in the last seven days on the x64 test PC. The installed log contained no fatal error, unhandled exception, or access violation markers. The cause remains unknown.
