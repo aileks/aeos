@@ -23,6 +23,7 @@ import "modules/Aeos/Theme/themes.js" as Themes
 import "modules/Aeos/Bar/calendar.js" as Calendar
 import "modules/Aeos/Bar/layouts.js" as Layouts
 import "modules/Aeos/Overlays/launcher.js" as Launcher
+import "modules/Aeos/Overlays/windowsTools.js" as WindowsTools
 import "modules/Aeos/Overlays/switcher.js" as Switcher
 import "modules/Aeos/Overlays/overview.js" as Overview
 import "modules/Aeos/Bar/workspaces.js" as Workspaces
@@ -114,6 +115,10 @@ QtObject {
     function entryNames(apps: var, query: string): string {
         return Launcher.entries(apps.map(name => ({ name: name })), query).map(entry => entry.name).join(",");
     }
+    function windowsSetting(change: string): string {
+        const setting = JSON.parse(change);
+        return [WindowsTools.state(setting, true), WindowsTools.action(setting, true)].join("|");
+    }
     function switcherOrder(history: var, windows: var): string {
         return Switcher.order(history, windows.map(hwnd => ({ hwnd: hwnd }))).map(window => window.hwnd).join(",");
     }
@@ -175,6 +180,21 @@ defaults = (ROOT / "defaults.json").read_text(encoding="utf-8")
 
 
 class SettingsTests(unittest.TestCase):
+    def test_windows_buttons_describe_the_feature_not_the_override(self):
+        for name, initial, applied in [
+            ("web-search", "Enabled|Disable", "Disabled|Enable"),
+            ("classic-menu", "Disabled|Enable", "Enabled|Disable"),
+            ("automatic-sign-in", "Disabled|Set up", "Enabled|Disable"),
+        ]:
+            for active, expected in [(False, initial), (True, applied)]:
+                change = {"change": name, "applied": active, "recorded": active}
+                self.assertEqual(logic.windowsSetting(json.dumps(change)), expected, name)
+        removal = {"change": "widgets-app", "confirm": True, "applied": False, "recorded": False}
+        self.assertEqual(logic.windowsSetting(json.dumps(removal)), "Installed|Remove")
+        removal.update(applied=True, recorded=True)
+        self.assertEqual(logic.windowsSetting(json.dumps(removal)), "Removed|Restore")
+        self.assertEqual(logic.windowsSetting(json.dumps(dict(removal, applied=False))), "Changed|Restore")
+
     def test_nested_overrides_replace_arrays_and_keep_defaults(self):
         changes = {"bar": {"start": ["clock"], "end": []}, "tiling": {"gap": 0}}
         actual = json.loads(logic.resolve(defaults, json.dumps(changes)))

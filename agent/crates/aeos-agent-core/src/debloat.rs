@@ -253,17 +253,14 @@ pub fn unavailable(
     if recorded {
         return None;
     }
-    match change {
-        Change::EdgeCopilot | Change::EdgePrompts if !found.edge => {
-            Some("Microsoft Edge isn't installed")
-        }
-        Change::Recall if !found.recall => Some("This PC doesn't have Recall"),
-        Change::OneDriveStartup if !found.onedrive => Some("OneDrive isn't installed"),
-        Change::CopilotApp | Change::WidgetsApp if *current == Value::Absent => {
-            Some("Not installed for this account")
-        }
-        _ => None,
-    }
+    let missing = match change {
+        Change::EdgeCopilot | Change::EdgePrompts => !found.edge,
+        Change::Recall => !found.recall,
+        Change::OneDriveStartup => !found.onedrive,
+        Change::CopilotApp | Change::WidgetsApp => *current == Value::Absent,
+        _ => false,
+    };
+    missing.then_some("Not installed")
 }
 
 #[cfg(test)]
@@ -273,7 +270,10 @@ mod tests {
     #[test]
     fn missing_apps_make_their_changes_unavailable_until_recorded() {
         let none = Found::default();
-        assert!(unavailable(Change::EdgePrompts, none, &Value::Absent, false).is_some());
+        assert_eq!(
+            unavailable(Change::EdgePrompts, none, &Value::Absent, false),
+            Some("Not installed")
+        );
         assert!(unavailable(Change::EdgePrompts, none, &Value::Absent, true).is_none());
         assert!(unavailable(Change::Recall, none, &Value::Absent, false).is_some());
         assert!(unavailable(Change::WidgetsApp, none, &Value::Number(1), false).is_none());

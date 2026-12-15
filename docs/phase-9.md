@@ -12,6 +12,7 @@ Verify recovery and everyday use, simplify upgrades, and make the shell easier t
 - Carry forward the remaining phase 8 checks and earlier Windows checks. Record the Windows build, architecture, expected result, and observation. Document bugs for a separate round of fixes.
 - Keep current settings on upgrades by default. Offer a clean installation.
 - Give standalone buttons a visible outline. Keep the bar, navigation, and list rows compact. Check light and dark themes, keyboard focus, and disabled states.
+- Shorten settings and installer labels.
 - Keep 150 ms motion. Avoid repeating the same reveal, sliding nested pages together, and scaling text on each press. Turning Motion off finishes a reveal immediately.
 - Research notification delivery. Leave Windows banners on.
 - Build both DEV installers in CI. No tags or releases.
@@ -36,6 +37,8 @@ The options page says “Your current options are checked. Uncheck an option to 
 For each option the user unchecks, setup asks the agent to restore the original before closing the shell. This lets waku reach every desktop for wallpaper restoration. Failed restores produce a warning and an entry in `%LOCALAPPDATA%\aeos\setup.log`. Other choices still run. Changes outside setup, including automatic sign-in, stay as they are.
 
 ### Buttons and Motion
+
+Settings > Windows uses the available row width for the feature name. Longer names wrap. All accounts, the current state, and the action appear separately. Enable and Disable describe the effect on the named feature. Use Remove and Restore for removable apps. Keep `(requires relog)` on the classic menu and `(requires reboot)` on Recall.
 
 [Segment](../modules/Aeos/Ui/Segment.qml) gives standalone actions a fill and border. Flat controls on the bar, in navigation, and in lists show interaction through color, selection, and focus. CPU and memory show tooltips without a click action.
 

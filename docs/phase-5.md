@@ -10,7 +10,7 @@ Turn off Windows' AI features, ads, web and cloud features, and tracking. Every 
 
 Four groups. Each change is its own checkbox in the installer, under its group's checkbox, and its own control in Settings > Windows. Checking a group checks all its changes. A change that affects all accounts on the PC says so in both places.
 
-Edge changes are shown only when Edge is installed. Recall is shown only where Windows has it.
+Settings shows Not installed beside missing apps and features. Setup hides Edge changes when Edge is missing.
 
 ### AI
 
@@ -54,7 +54,7 @@ Verified on: not yet.
 
 | Change | How | Affects |
 | --- | --- | --- |
-| Diagnostic data | `AllowTelemetry` = 0. Settings shows "Off" on Enterprise and Education, and "Required only" on other editions, where Windows treats 0 as Required. | All accounts |
+| Diagnostic data | `AllowTelemetry` = 0. This disables diagnostic data on Enterprise and Education. Other editions still send required data, so the setting reads Required diagnostic data only. | All accounts |
 | Tailored experiences, advertising ID, feedback prompts | The per-user values the Windows Settings toggles write: `Privacy\TailoredExperiencesWithDiagnosticDataEnabled` = 0, `AdvertisingInfo\Enabled` = 0, and `HKCU\Software\Microsoft\Siuf\Rules\NumberOfSIUFInPeriod` = 0. | Your account |
 | Activity history | `EnableActivityFeed`, `PublishUserActivities` and `UploadUserActivities` = 0. | All accounts |
 
@@ -80,7 +80,7 @@ Settings > Windows also keeps "revert all" and the buttons that open Windows Set
 - **OneDrive uninstall never runs elevated.** OneDrive's uninstaller lives in your own app data, which any program you run can replace, so the elevated agent must not run it. The installer's user setup, which runs without elevation, starts the uninstall entry Windows registers for this account's OneDrive. Settings sends you to Installed apps, Microsoft's own way to uninstall it. Aeos keeps no record, because only [Microsoft's download page](https://www.microsoft.com/microsoft-365/onedrive/download) can bring it back.
 - **Photos and Snipping Tool** have no policy, so Settings has buttons that open each app.
 - **External changes.** A Store update can bring a removed app back, and Windows can change a setting. Status then shows the change as not applied, and its record stays.
-- **Restart.** A change that needs one shows "Restart required" and is checked again after the next sign-in.
+- **Restart.** Recall shows `(requires reboot)`. All accounts appears separately from the label in Settings.
 - **Shared record for changes that affect all accounts.** These are recorded once, in `%ProgramFiles%\aeos\changes-machine.json`, so two accounts can't hold different originals. Changes for your account stay in `changes-<SID>.json`.
 - **Restore point.** The agent makes one before the first change that affects all accounts, and pauses those changes if System Protection is off ([Rules for Every Change](os-changes.md#rules-for-every-change)).
 - **One change at a time.** The agent's pipe handles each request on its own thread. Changes wait for one lock, so they run one after another. Status requests don't wait, so hotkey checks stay quick while a package is removed. A group reports each change as done, unavailable or failed. A partial failure keeps the records, so revert still works.

@@ -24,60 +24,6 @@ Column {
         topPadding: Tokens.spacing
     }
 
-    // Each label names what Aeos does, so "On" always means Aeos's change is in place.
-    readonly property var labels: ({
-            "snap-flyout": "No Snap Layouts flyout",
-            "snap-bar": "No Snap bar",
-            "snap-assist": "No Snap Assist",
-            "animations": "No window animations",
-            "shortcuts": "No Explorer Win shortcuts",
-            "focus-follows-mouse": "Focus follows the mouse",
-            "mouse-acceleration": "No mouse acceleration",
-            "sticky-keys-prompt": "No Sticky Keys prompt",
-            "filter-keys-prompt": "No Filter Keys prompt",
-            "aero-shake": "No Aero Shake",
-            "edge-arrange": "No arranging at screen edges",
-            "alt-tab-tabs": "Alt+Tab without Edge tabs",
-            "super-drag": "Mod+drag moves and resizes windows",
-            "quick-settings-key": "Win+A opens quick settings",
-            "notifications-key": "Win+N opens notifications",
-            "power-user-key": "Win+X opens the power-user menu",
-            "switcher-key": "Alt+Tab opens the Aeos window switcher",
-            "overview-key": "Win+Tab opens the Aeos workspace overview",
-            "classic-menu": "Full right-click menu (after you sign in again)",
-            "caps-escape": "Caps Lock",
-            "copilot-key": "Copilot key opens the launcher",
-            "copilot-app": "Remove the Copilot app",
-            "recall": "Turn off and remove Recall (after a restart)",
-            "click-to-do": "No Click to Do",
-            "paint-ai": "No AI in Paint",
-            "notepad-ai": "No AI in Notepad",
-            "edge-copilot": "No Copilot in Edge",
-            "start-recommendations": "No Start recommendations",
-            "settings-suggestions": "No suggestions in Settings",
-            "setup-reminders": "No \"finish setting up\" reminders",
-            "windows-tips": "No Windows tips",
-            "lock-screen-tips": "No tips on the lock screen",
-            "web-search": "No web results in Search",
-            "widgets": "No Widgets or news feed",
-            "widgets-app": "Remove Widgets",
-            "onedrive-startup": "OneDrive doesn't start at sign-in",
-            "edge-prompts": "No Edge prompts or background running",
-            "diagnostic-data": "Diagnostic data off",
-            "tailored-experiences": "No tailored experiences",
-            "advertising-id": "No advertising ID",
-            "feedback-prompts": "No feedback prompts",
-            "activity-history": "No activity history",
-            "windows-mode": "Windows' dark or light mode follows the theme",
-            "accent-color": "Windows' accent color follows the theme",
-            "transparency": "No transparency effects",
-            "focus-border": "Focus border in the theme's colors",
-            "square-corners": "Square window corners",
-            "themed-title-bars": "Match title bars to the theme",
-            "skip-lock-screen": "Skip the lock screen",
-            "sign-in-background": "Show lock screen picture at sign-in",
-            "automatic-sign-in": "Sign in automatically"
-        })
     // A null group holds the changes every installation makes.
     readonly property var groups: [
         {
@@ -146,9 +92,12 @@ Column {
             run(["apply", choice === "ctrl" ? "caps-ctrl" : "caps-escape"]);
     }
 
-    function label(change: var): string {
-        const name = change.change === "diagnostic-data" && !diagnosticDataOff ? "Diagnostic data at Required only" : labels[change.change] ?? change.change;
-        return change.allAccounts && change.change !== "automatic-sign-in" ? name + " (all accounts)" : name;
+    function scope(change: var): string {
+        return change.allAccounts && change.change !== "automatic-sign-in" ? "All accounts" : "";
+    }
+
+    function matches(change: var): bool {
+        return Settings.matchesSearch(query, [WindowsTools.label(change.change, diagnosticDataOff), scope(change)]);
     }
 
     // Removals run only after the user confirms them here.
@@ -159,7 +108,7 @@ Column {
         }
         confirming = {
             args: args.concat(["--confirm-removal"]),
-            names: removals.map(change => labels[change.change] ?? change.change)
+            names: removals.map(change => WindowsTools.label(change.change, diagnosticDataOff))
         };
     }
 
@@ -228,7 +177,7 @@ Column {
         }
     }
     Caption {
-        visible: windows.searching && windows.changes.every(change => !Settings.matchesSearch(windows.query, [windows.label(change)]))
+        visible: windows.searching && !windows.changes.some(change => windows.matches(change))
         text: "No matches"
         color: Colors.textMuted
     }
@@ -303,25 +252,27 @@ Column {
             required property var modelData
             readonly property var inGroup: windows.changes.filter(change => change.group === section.modelData.group && change.change !== "caps-ctrl" && (!change.windowsKey || windows.winModifier))
             // A search shows matches from every category under their category's title.
-            readonly property var members: windows.searching ? inGroup.filter(change => Settings.matchesSearch(windows.query, [windows.label(change)])) : windows.category === (section.modelData.group ?? "required") ? inGroup : []
+            readonly property var members: windows.searching ? inGroup.filter(change => windows.matches(change)) : windows.category === (section.modelData.group ?? "required") ? inGroup : []
             readonly property var offered: inGroup.filter(change => !change.unavailable)
             readonly property bool allOn: offered.every(change => change.change === "caps-escape" ? windows.capsChoice !== "off" : change.applied)
             visible: members.length > 0
             spacing: Tokens.pillSpacing
 
             Row {
+                width: windows.width
                 spacing: Tokens.pillSpacing
                 height: Tokens.rowHeight
                 Caption {
-                    width: Tokens.popupWidth
+                    width: parent.width - groupAction.width - parent.spacing
                     height: parent.height
                     text: section.modelData.title
                     font.bold: true
                 }
                 Segment {
+                    id: groupAction
                     anchors.verticalCenter: parent.verticalCenter
                     visible: section.modelData.group !== null && section.modelData.group !== "sign-in" && !windows.searching
-                    text: section.allOn ? "Turn all off" : "Turn all on"
+                    text: section.allOn ? "Restore all" : "Apply all"
                     enabled: Preferences.installed && !agent.running
                     onClicked: section.allOn ? windows.run(["revert", "--group", section.modelData.group]) : windows.confirmFirst(["apply", "--group", section.modelData.group], section.offered.filter(change => change.confirm && !change.applied))
                 }
@@ -342,65 +293,80 @@ Column {
                     // only reverts what it recorded, so that row has nothing to turn off.
                     readonly property bool fromWindows: modelData.applied && !modelData.recorded
                     readonly property bool isCaps: modelData.change === "caps-escape"
+                    width: windows.width
                     spacing: Tokens.pillSpacing
                     height: Math.max(Tokens.rowHeight, changeLabel.implicitHeight, changeState.implicitHeight)
                     Caption {
                         id: changeLabel
-                        width: Tokens.popupWidth * 2 / 3
+                        width: Math.max(0, changeRow.width - controls.width - changeRow.spacing)
                         height: parent.height
-                        text: windows.label(changeRow.modelData)
+                        text: WindowsTools.label(changeRow.modelData.change, windows.diagnosticDataOff)
+                        elide: Text.ElideNone
                         wrapMode: Text.Wrap
                     }
                     Row {
-                        visible: changeRow.isCaps
-                        spacing: Tokens.pillSpacing
+                        id: controls
+                        spacing: Tokens.spacing
                         anchors.verticalCenter: parent.verticalCenter
-                        Repeater {
-                            model: [
-                                {
-                                    value: "off",
-                                    label: "Off"
-                                },
-                                {
-                                    value: "escape",
-                                    label: "Escape"
-                                },
-                                {
-                                    value: "ctrl",
-                                    label: "Ctrl"
+                        Row {
+                            visible: changeRow.isCaps
+                            spacing: Tokens.pillSpacing
+                            anchors.verticalCenter: parent.verticalCenter
+                            Repeater {
+                                model: [
+                                    {
+                                        value: "off",
+                                        label: "Default"
+                                    },
+                                    {
+                                        value: "escape",
+                                        label: "Escape"
+                                    },
+                                    {
+                                        value: "ctrl",
+                                        label: "Ctrl"
+                                    }
+                                ]
+                                delegate: Segment {
+                                    required property var modelData
+                                    selected: windows.capsChoice === modelData.value
+                                    text: modelData.label
+                                    enabled: Preferences.installed && !agent.running
+                                    onClicked: windows.setCaps(modelData.value)
                                 }
-                            ]
-                            delegate: Segment {
-                                required property var modelData
-                                selected: windows.capsChoice === modelData.value
-                                text: modelData.label
-                                enabled: Preferences.installed && !agent.running
-                                onClicked: windows.setCaps(modelData.value)
                             }
                         }
-                    }
-                    Caption {
-                        id: changeState
-                        visible: !changeRow.isCaps
-                        width: Tokens.popupWidth / 3
-                        height: parent.height
-                        text: changeRow.modelData.unavailable ?? (changeRow.fromWindows ? "Set in Windows" : changeRow.modelData.applied ? "On" : changeRow.modelData.recorded ? "Changed" : "Off")
-                        color: Colors.textMuted
-                        wrapMode: Text.Wrap
-                    }
-                    Segment {
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: !changeRow.fromWindows && !changeRow.isCaps && !changeRow.modelData.unavailable
-                        text: changeRow.modelData.recorded ? (changeRow.modelData.applied ? "Turn off" : "Restore") : changeRow.modelData.change === "automatic-sign-in" ? "Set up" : "Turn on"
-                        enabled: Preferences.installed && !agent.running
-                        onClicked: {
-                            const change = changeRow.modelData;
-                            if (change.recorded)
-                                windows.run(["revert", change.change]);
-                            else if (change.change === "automatic-sign-in")
-                                windows.run(["configure-sign-in"]);
-                            else
-                                windows.confirmFirst(["apply", change.change], change.confirm ? [change] : []);
+                        Caption {
+                            visible: text !== ""
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: windows.scope(changeRow.modelData)
+                            color: Colors.textMuted
+                            font.pixelSize: Tokens.smallFontPixelSize
+                        }
+                        Caption {
+                            id: changeState
+                            visible: !changeRow.isCaps
+                            width: Math.min(implicitWidth, changeRow.width / 3)
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: WindowsTools.state(changeRow.modelData, windows.diagnosticDataOff)
+                            color: Colors.textMuted
+                            elide: Text.ElideNone
+                            wrapMode: Text.Wrap
+                        }
+                        Segment {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: !changeRow.fromWindows && !changeRow.isCaps && !changeRow.modelData.unavailable
+                            text: WindowsTools.action(changeRow.modelData, windows.diagnosticDataOff)
+                            enabled: Preferences.installed && !agent.running
+                            onClicked: {
+                                const change = changeRow.modelData;
+                                if (change.recorded)
+                                    windows.run(["revert", change.change]);
+                                else if (change.change === "automatic-sign-in")
+                                    windows.run(["configure-sign-in"]);
+                                else
+                                    windows.confirmFirst(["apply", change.change], change.confirm ? [change] : []);
+                            }
                         }
                     }
                 }

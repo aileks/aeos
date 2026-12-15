@@ -98,6 +98,8 @@ Reason: splitting by readiness means aeos becomes usable as early as possible. P
 
 ## Settings and Data
 
+- Name the feature and show what clicking the button will do. For example, Disable beside Web results in Search applies the Aeos change. Enable restores the recorded setting. This avoids double negatives. Keep account scope visible even when a label wraps.
+
 - **Defaults** are a JSON file committed in the repo.
 - **Your changes** are stored as overrides in `%LOCALAPPDATA%\aeos\settings.json`, outside git.
 - **Reset to defaults** deletes the overrides. Reason for the split: defaults stay versioned, and reset is simple.

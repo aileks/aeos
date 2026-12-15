@@ -1,5 +1,94 @@
 .pragma library
 
+// Applying one of these changes disables the named Windows feature.
+var disabledFeatures = {
+    "snap-flyout": "Snap Layouts flyout",
+    "snap-bar": "Snap bar",
+    "snap-assist": "Snap Assist",
+    "animations": "Window animations",
+    "shortcuts": "Explorer Win shortcuts",
+    "mouse-acceleration": "Mouse acceleration",
+    "sticky-keys-prompt": "Sticky Keys prompt",
+    "filter-keys-prompt": "Filter Keys prompt",
+    "aero-shake": "Aero Shake",
+    "edge-arrange": "Snap at screen edges",
+    "alt-tab-tabs": "Edge tabs in Alt+Tab",
+    "click-to-do": "Click to Do",
+    "paint-ai": "AI in Paint",
+    "notepad-ai": "AI in Notepad",
+    "edge-copilot": "Copilot in Edge",
+    "start-recommendations": "Start recommendations",
+    "settings-suggestions": "Settings suggestions",
+    "setup-reminders": "Setup reminders",
+    "windows-tips": "Windows tips",
+    "lock-screen-tips": "Lock screen tips",
+    "web-search": "Web results in Search",
+    "widgets": "Widgets and news feed",
+    "onedrive-startup": "OneDrive at sign-in",
+    "edge-prompts": "Edge prompts and background activity",
+    "tailored-experiences": "Tailored experiences",
+    "advertising-id": "Advertising ID",
+    "feedback-prompts": "Feedback prompts",
+    "activity-history": "Activity history",
+    "transparency": "Transparency effects",
+    "skip-lock-screen": "Lock screen"
+};
+
+var features = {
+    "focus-follows-mouse": "Focus follows mouse",
+    "super-drag": "Mod+drag to move or resize",
+    "quick-settings-key": "Win+A quick settings",
+    "notifications-key": "Win+N notifications",
+    "power-user-key": "Win+X power-user menu",
+    "switcher-key": "Alt+Tab window switcher",
+    "overview-key": "Win+Tab workspace overview",
+    "classic-menu": "Full right-click menu (requires relog)",
+    "caps-escape": "Caps Lock",
+    "copilot-key": "Copilot key opens launcher",
+    "copilot-app": "Copilot app",
+    "recall": "Recall (requires reboot)",
+    "widgets-app": "Widgets app",
+    "windows-mode": "Sync light and dark mode",
+    "accent-color": "Sync accent color",
+    "focus-border": "Themed focus border",
+    "square-corners": "Square window corners",
+    "themed-title-bars": "Themed title bars",
+    "sign-in-background": "Lock screen picture at sign-in",
+    "automatic-sign-in": "Automatic sign-in"
+};
+
+function label(change, diagnosticDataOff) {
+    if (change === "diagnostic-data")
+        return diagnosticDataOff ? "Diagnostic data" : "Required diagnostic data only";
+    return disabledFeatures[change] ?? features[change] ?? change;
+}
+
+function featureEnabled(change, diagnosticDataOff) {
+    const disables = change.change === "diagnostic-data" ? diagnosticDataOff : !!disabledFeatures[change.change];
+    return change.applied !== disables;
+}
+
+function state(change, diagnosticDataOff) {
+    if (change.unavailable)
+        return change.unavailable;
+    if (change.recorded && !change.applied)
+        return "Changed";
+    if (change.confirm)
+        return change.applied ? "Removed" : "Installed";
+    const status = featureEnabled(change, diagnosticDataOff) ? "Enabled" : "Disabled";
+    return change.applied && !change.recorded ? status + " in Windows" : status;
+}
+
+function action(change, diagnosticDataOff) {
+    if (change.recorded && !change.applied)
+        return "Restore";
+    if (change.confirm)
+        return change.recorded ? "Restore" : "Remove";
+    if (change.change === "automatic-sign-in" && !change.recorded)
+        return "Set up";
+    return featureEnabled(change, diagnosticDataOff) ? "Disable" : "Enable";
+}
+
 // Windows Settings pages Aeos links to instead of duplicating them.
 var settingsPages = [
     {
