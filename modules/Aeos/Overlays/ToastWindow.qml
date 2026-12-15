@@ -11,7 +11,6 @@ PanelWindow {
     id: root
     property int alertDuration: 5000
     property var managedApps: []
-    property double listenFrom: Date.now()
     readonly property bool available: S.Notifications.available && S.NotificationFeed.available
     readonly property bool quiet: S.ControlCenter.dndActive
     property var previous: null
@@ -85,12 +84,12 @@ PanelWindow {
 
     function updateQueue(): void {
         const items = Array.from(S.NotificationFeed.notifications.values);
-        const result = Notifications.update(previous, queue, items, quiet ? [] : managedApps, listenFrom);
+        const result = Notifications.update(previous, queue, items, quiet ? [] : managedApps);
         previous = available ? result.ids : null;
         queue = result.queue;
     }
     onQuietChanged: {
-        listenFrom = Date.now();
+        previous = null;
         updateQueue();
     }
     Connections {
@@ -106,9 +105,17 @@ PanelWindow {
             listener.check();
         }
     }
+    // Let waku populate its asynchronous history before asking the agent to take over.
+    Component.onCompleted: if (Preferences.installed)
+        S.Notifications.refresh()
     Timer {
-        interval: listener.configured ? 5000 : 15000
+        interval: 1000
         running: Preferences.installed
+        onTriggered: heartbeat.running = true
+    }
+    Timer {
+        id: heartbeat
+        interval: listener.configured ? 5000 : 15000
         triggeredOnStart: true
         repeat: true
         onTriggered: listener.check()
@@ -119,7 +126,7 @@ PanelWindow {
         property var answer: null
         property bool again: false
         function check(): void {
-            if (!Preferences.installed)
+            if (!heartbeat.running)
                 return;
             if (running) {
                 again = true;
@@ -140,7 +147,7 @@ PanelWindow {
             }
             Surfaces.notificationWarning = reply?.ok ? reply.warning ?? "" : reply?.error ?? "Check the Aeos agent.";
             if (!root.managedApps.length)
-                root.listenFrom = Date.now();
+                root.previous = null;
             root.managedApps = reply?.ok && reply.bannersDisabled ? reply.managedApps : [];
             root.updateQueue();
             if (again) {

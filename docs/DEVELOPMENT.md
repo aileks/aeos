@@ -59,7 +59,7 @@ After 1.0, replace the phase docs with one planned-features doc.
 ### Beta 2 Local Checks
 
 - `tools/dev.sh check` passed with 47 Qt tests, 82 Rust tests, and the installer checks. The interactive cloak test stayed skipped. Both release installers built locally. Actionlint passed. Local workflow checks with simulated GitHub responses covered missing notes, a mismatched tag, a new draft, an interrupted upload, and a published release.
-- On Windows 11 x64 build 26300.10253, a Windows PowerShell test toast with `SuppressPopup` set reached an isolated waku 0.13.4 trial. The trial supplied the test sender ID to Aeos. The pop-up became visible, timed out, and left the message in Windows history. This exercised the feed and shell. Testing the installed agent with Signal remains open.
+- On Windows 11 x64 build 26300.10253, a Windows PowerShell test toast with `SuppressPopup` set reached an isolated waku 0.13.4 trial. The trial supplied the test sender ID to Aeos. The pop-up became visible, timed out, and left the message in Windows history. This exercised the feed and shell. On December 15, 2026, a real Signal message showed an Aeos pop-up on the installed DEV build.
 - A separate test used temporary registry keys and a temporary journal to check banner suppression, new senders, disabled senders, manual edits, and restoration after reopening the journal.
 
 ### Phase 9 Local Checks

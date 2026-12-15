@@ -36,9 +36,9 @@ QtObject {
     function notifications(previous: string, queued: string, messages: string, enabled: bool): string {
         const queue = JSON.parse(queued).map(id => ({id}));
         const items = JSON.parse(messages).map(id => ({
-            id, aumid: id === 4 ? "Windows" : "Signal", time: new Date(id * 1000)
+            id, aumid: id === 4 ? "Windows" : "Signal", time: new Date(0)
         }));
-        const result = Notifications.update(JSON.parse(previous), queue, items, enabled ? ["signal"] : [], 2000);
+        const result = Notifications.update(JSON.parse(previous), queue, items, enabled ? ["signal"] : []);
         return JSON.stringify([result.ids, result.queue.map(entry => entry.id)]);
     }
     function sample(locale: string, dateFormat: string, timeFormat: string): string {
@@ -199,7 +199,7 @@ class NotificationTests(unittest.TestCase):
             ))
 
         self.assertEqual(update(None, [], [2, 1]), [[2, 1], []])
-        ids, queue = update([], [], [4, 3, 2, 1])
+        ids, queue = update([1], [], [4, 3, 2, 1])
         self.assertEqual(queue, [2, 3])
         self.assertEqual(update(ids, queue, [3, 1]), [[3, 1], [3]])
         self.assertEqual(update(ids, [3], ids), [ids, [3]])
