@@ -44,6 +44,7 @@ After 1.0, use type prefixes for commits and replace the phase docs with one pla
 ### Phase 9 Local Checks
 
 - Windows 11 Education x64, build 26300.10253. `tools/dev.sh check` passed with 46 Qt tests and 75 Rust tests. The interactive cloak test stayed skipped. Both x64 and ARM64 DEV installers compiled locally. The workflow passed actionlint.
+- After the floating window fix, `tools/dev.sh check` passed with 46 Qt tests and 77 Rust tests. On an isolated Windows 11 x64 desktop, build 26300.10253, raising an already-focused tile produced no reorder event. Asynchronous window moves restored the order of two floats and preserved focus and always-on-top status in the Win32 test. The installed agent still needs testing.
 - Offscreen Qt checks with the bundled Iosevka NF font covered Windows rows at 420, 484, and 664 px. The right-click menu, web search, and Widgets labels fit on one line at 484 px. A simulated app service verified Run as admin by click and Ctrl+Shift+Enter, regular Enter, additional Start Menu shortcuts, and unsupported results. No app was elevated.
 - GitHub Actions run `49439399242` stopped before packaging on `9dec9b7`. With `core.autocrlf=true`, Qt 6.12.1 wrote an extra carriage return on every line of all 83 QML and JavaScript files sent to stdout. The [lint fix](phase-0.md#lint) passed `tools/dev.sh check` with both LF and CRLF checkouts. An intentional whitespace error still failed lint.
 - An isolated Inno Setup wizard read the installed agent's status and saved preferences. It preselected all 28 active options, including both sync switches. It left 13 matching Windows settings without Aeos records unchecked. Advancing without edits requested no Windows changes or removals. A separate test edited choices across groups and checked the apply, restore, and removal lists. Neither test changed Windows.
@@ -100,11 +101,9 @@ These findings come from code review, isolated tests, and installed checks. Keep
 | Tiling. Bring an ordinary tile forward on a workspace with a floating window. | The float stays above the tile without taking focus. | A floating window was reported to get buried behind tiles. Running apps brought it back. The agent now checks window order even when focus stays on the same window. Installed verification is pending. |
 | Keys. Open an edited shortcut at minimum and default window widths. | All actions fit in view. | Layout review. The buttons start 612 px into a viewport of 484 or 664 px. Clear and Reset can be clipped. |
 
-On an isolated Windows 11 x64 desktop, build 26300.10253, raising an already-focused tile produced no reorder event. Asynchronous window moves restored the order of two floats and preserved focus and always-on-top status in the Win32 test.
-
 ### Earlier Reports
 
-- Phase 8 moves floats, rule floats, title-bar drags, and admin windows to the elevated agent. Until its Windows checks pass, phase 7's issues may remain: windows floated by a rule or a title-bar drag falling behind tiles, and keys that change an admin window not working.
+- Phase 7 reported that shortcuts could fail to change elevated windows. Phase 8 moved window management to the elevated agent. The remaining installed checks include elevated windows.
 - Hiding Windows' volume and brightness flyout is not built. No flyout window was found on build 26300.
 - The previous agent exited twice with `0xC0000409` during shortcut use. The new hooks pass nested input through to avoid a panic. No crash trace confirmed the cause.
 - On December 14, 2026, the installed shell exited after Win+D, while the agent kept running. Windows recorded no crash, and four more Win+D presses didn't repeat it. The installed shell now writes `%LOCALAPPDATA%\aeos\waku.log` to catch the next one.

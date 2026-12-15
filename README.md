@@ -14,7 +14,7 @@ Aeos is a development build. The versioned 1.0 beta comes after [phase 9](docs/p
 These happen as part of a normal install:
 
 - The Windows taskbar is hidden, and the Aeos bar reserves its own space at the edge of the screen. waku, the engine Aeos runs on, does this and restores the taskbar when it exits.
-- The agent tiles windows and gives each monitor nine workspaces. It hides the windows of workspaces that aren't shown with an undocumented Windows interface, the one Explorer uses for virtual desktops. It records each window before hiding it. Windows' own virtual desktops are left alone.
+- The agent tiles windows and gives each monitor nine workspaces. It keeps floating windows it manages above ordinary tiled windows on the same workspace. It hides the windows of workspaces that aren't shown with an undocumented Windows interface, the one Explorer uses for virtual desktops. It records each window before hiding it. Windows' own virtual desktops are left alone.
 - waku and Iosevka NF are installed, and Aeos starts when you sign in. The shell writes a diagnostics log to `%LOCALAPPDATA%\aeos\waku.log`, up to 20 MiB with its old copies. It holds your screen layout and Aeos's paths, but no window titles.
 - A helper program runs with administrator rights. It is installed in `%ProgramFiles%\aeos` and started at every sign-in by a scheduled task, without a UAC prompt. If it crashes, Windows retries up to three times, one minute apart. It applies and undoes the changes Aeos makes to Windows.
 - The agent turns off Snap Layouts, Snap Assist, and window minimize and restore animations. Some changes may need a new sign-in.
@@ -36,7 +36,7 @@ Optional changes start unchecked on a new install. [Upgrades](#upgrades) keep yo
 | --- | --- |
 | Keyboard remaps | Caps Lock sends Escape or acts as Ctrl; the Copilot key opens the launcher. |
 | Mouse and pointer | Focus follows the mouse without raising windows; turn off mouse acceleration and the Sticky Keys and Filter Keys shortcut prompts. |
-| Window behavior | Move and resize windows with the modifier key and a mouse drag, which makes the agent watch mouse input too. A window moved this way floats and stays above tiled windows; turn off Aero Shake and arranging at screen edges; limit Windows' own Alt+Tab to windows. |
+| Window behavior | Move and resize windows with the modifier key and a mouse drag, which makes the agent watch mouse input too. A tiled window floats when moved this way. This group also turns off Aero Shake and arranging at screen edges and limits Windows' own Alt+Tab to windows. |
 | Aeos panels | Alt+Tab, and with Win as the keys modifier Win+A, Win+N, Win+X, and Win+Tab, open Aeos's own panels; show the full right-click menu after you sign in again. Planned: hide Windows' volume and brightness pop-up. |
 | AI | Remove the Copilot app for your account; turn off Recall and remove its files and snapshots, for all accounts; turn off Click to Do, and AI in Paint, Notepad and Edge. Removals ask first. A removed app comes back only if Windows still has a copy, or from the Microsoft Store. |
 | Ads and suggestions | Turn off Start recommendations, suggestions in Settings, setup reminders, Windows tips, and tips on the lock screen. |
