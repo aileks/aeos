@@ -35,6 +35,11 @@ FloatingWindow {
         onClicked: chosenClicked(value)
     }
 
+    // The title bar's close button hides the native window but leaves `visible` set, so show()
+    // would do nothing until something hid the window again.
+    onBackingWindowVisibleChanged: if (!backingWindowVisible && visible)
+        hide()
+
     property string section: "home"
     onSectionChanged: {
         settingsReveal.finish();
