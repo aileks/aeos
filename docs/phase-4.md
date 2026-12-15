@@ -44,7 +44,7 @@ These are default bindings. [Settings > Keys](KEYS.md#custom-shortcuts) can chan
 
 - With Win as the keys modifier, Win+A opens quick settings and Win+N the notification popup. With Alt or Ctrl+Alt as the modifier, Windows keeps Win+A, Win+N, Win+X, and Win+Tab. The launcher stays on Mod+D, so Win+S stays with Windows.
 - Win+X opens a new power-user menu. It holds:
-  - Windows' admin tools: Terminal (admin), Task Manager, Device Manager, Disk Management, Event Viewer, Computer Management, Network Connections, System, Installed apps, and Run.
+  - Windows tools include Admin Terminal, Task Manager, Device Manager, Disk Management, Event Viewer, Computer Management, Network Connections, System, Installed apps, and Run.
   - Aeos tools include reload, agent status, revert all, and Settings. Agent status shows a notification with the agent's state and any error. Click it to open Settings > Keys.
   - Buttons for the Windows Settings pages for startup apps, Windows Update, power, and default apps.
   - Power actions stay in the power menu.
@@ -66,7 +66,7 @@ These are default bindings. [Settings > Keys](KEYS.md#custom-shortcuts) can chan
 ## Design Notes
 
 - The hook callback only matches the key and queues the action, as it does now. Each decision stays far below `LowLevelHooksTimeout`.
-- The panels group adds bindings for keys Windows owns. They go into the agent's binding table only while the group is on. Off returns each key to Windows.
+- The panels group adds bindings for keys Windows owns. Disabling a panel shortcut returns the key to Windows.
 - The journal records remaps, Mod+drag, and optional panel keys even when only the hook changes. A [clean installation](phase-9.md#installer-upgrades) can restore these options without resetting unrelated Windows settings.
 - `aeosctl apply --group <group>` and `revert --group <group>` act on `pointer`, `window-behavior`, `remaps`, or `panels`. A matching Windows value can appear as applied in `aeosctl status` without an Aeos record. Setup preselects only recorded, applied changes.
 - Super+drag moves windows from a separate thread that keeps only the latest pointer position, so a hung window can't stall the hook.
@@ -75,7 +75,7 @@ These are default bindings. [Settings > Keys](KEYS.md#custom-shortcuts) can chan
 
 ## Done When
 
-- Each group, and each change in it, turns on and off on its own. Off restores Windows' own behavior.
+- Apply and restore each group and each change separately. Verify that restoration returns Windows to its previous behavior.
 - Every new binding works, including over an admin window.
 - The recovery hotkey still returns every key to Windows.
 - `tools/dev.sh check` passes.

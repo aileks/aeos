@@ -26,7 +26,7 @@ Timer and agent alerts share a queue. Only the timer plays a sound. The installe
 
 ### Motion
 
-Settings > Look > Motion defaults to On. Popups, the launcher, the power menu, Central Command pages, toasts, and the volume and brightness display fade or slide into view. Buttons, calendar days, task and notification lists, the tray, and meters give feedback as they change. Off makes Aeos transitions immediate.
+Settings > Look > Motion defaults to Enabled. Popups, the launcher, the power menu, Central Command pages, toasts, and the volume and brightness display fade or slide into view. Buttons, calendar days, task and notification lists, the tray, and meters give feedback as they change. Select Disabled for immediate transitions.
 
 [Phase 9](phase-9.md#buttons-and-motion) keeps the 150 ms duration. Reopening a visible page leaves its reveal in progress. Moving a list row during its fade brings it to full opacity. Pressing a button changes its colors without scaling the label.
 

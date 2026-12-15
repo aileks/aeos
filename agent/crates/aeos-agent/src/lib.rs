@@ -222,7 +222,7 @@ fn skip_reason(
     confirmed: bool,
 ) -> Result<Option<&'static str>> {
     if change.needs_confirmation() && !confirmed {
-        return Ok(Some("Removals need confirmation (--confirm-removal)"));
+        return Ok(Some("Confirm removal with --confirm-removal"));
     }
     let recorded = state.entries.contains_key(&change);
     if let Some(reason) = sign_in::unavailable(change, recorded) {

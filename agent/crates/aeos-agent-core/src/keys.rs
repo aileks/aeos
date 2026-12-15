@@ -401,7 +401,7 @@ fn protected(chord: Chord) -> Option<&'static str> {
         shift: false,
     };
     if chord == RECOVERY {
-        Some("turns off Aeos's keys")
+        Some("disables Aeos shortcuts")
     } else if chord
         == (Chord {
             held: held(true, false, false),
@@ -458,7 +458,7 @@ const WINDOWS_SHORTCUTS: [(&str, &str); 38] = [
     ("Win+Ctrl+F4", "closes the virtual desktop"),
     ("Win+Ctrl+Left", "switches to the previous virtual desktop"),
     ("Win+Ctrl+Right", "switches to the next virtual desktop"),
-    ("Win+Ctrl+Enter", "turns on Narrator"),
+    ("Win+Ctrl+Enter", "enables Narrator"),
     ("Ctrl+Shift+Esc", "opens Task Manager"),
     ("Alt+F4", "closes the window"),
     ("Alt+Tab", "switches windows"),

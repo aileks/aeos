@@ -42,7 +42,7 @@ var storePages = {
 // their own elevation prompt; Terminal is started elevated on purpose.
 var adminTools = [
     {
-        label: "Terminal (admin)",
+        label: "Admin Terminal",
         elevated: "wt.exe"
     },
     {

@@ -334,7 +334,7 @@ Column {
             Caption {
                 width: Tokens.popupWidth / 2
                 height: parent.height
-                text: actionRow.modelData.keys ?? "Off"
+                text: actionRow.modelData.keys ?? "Disabled"
                 color: actionRow.modelData.keys ? Colors.text : Colors.textMuted
             }
             Caption {

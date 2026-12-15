@@ -18,8 +18,7 @@ Segment {
         Row {
             spacing: Tokens.pillSpacing
             Segment {
-                text: S.Bluetooth.radioOn ? "Bluetooth on" : "Bluetooth off"
-                selected: S.Bluetooth.radioOn
+                text: S.Bluetooth.radioOn ? "Disable Bluetooth" : "Enable Bluetooth"
                 onClicked: S.Bluetooth.setRadio(!S.Bluetooth.radioOn)
             }
             Segment {

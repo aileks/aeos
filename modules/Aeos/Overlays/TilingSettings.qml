@@ -111,7 +111,7 @@ Column {
         Caption {
             width: Tokens.popupWidth * 2 / 3
             height: Tokens.pillHeight
-            text: "Gap (pixels)"
+            text: "Gap in pixels"
         }
         EntryField {
             width: Tokens.popupWidth / 3
@@ -130,7 +130,7 @@ Column {
         Caption {
             width: Tokens.popupWidth * 2 / 3
             height: Tokens.pillHeight
-            text: "Main area (percent)"
+            text: "Main area in percent"
         }
         EntryField {
             width: Tokens.popupWidth / 3

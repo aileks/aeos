@@ -91,8 +91,7 @@ Segment {
             Row {
                 spacing: Tokens.pillSpacing
                 Segment {
-                    text: S.Network.wifiEnabled ? "Wi-Fi on" : "Wi-Fi off"
-                    selected: S.Network.wifiEnabled
+                    text: S.Network.wifiEnabled ? "Disable Wi-Fi" : "Enable Wi-Fi"
                     enabled: !S.Network.wifiSwitching
                     onClicked: S.Network.setWifiEnabled(!S.Network.wifiEnabled)
                 }

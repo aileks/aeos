@@ -111,6 +111,7 @@ These apply to every [Windows change](docs/os-changes.md) and the agent.
 ## Docs Style
 
 - In the shell, installer, and CLI, use short labels and plain status text. Avoid restating a selected value or explaining an obvious action. Keep unfamiliar shortcuts, warnings, and recovery steps beside the relevant control.
+- Use Enable and Disable for actions and Enabled and Disabled for states. Reserve parentheses in labels for `(requires reboot)` and `(requires relog)`. Show All accounts separately. Use Not installed when the row already names the app.
 
 - Key docs use all-uppercase file names (`README.md`, `AGENTS.md`, `CLAUDE.md`, `LICENSE`, `docs/DEVELOPMENT.md`, `docs/DECISIONS.md`, `docs/KEYS.md`). Planning docs (the phase docs and `os-changes.md`) use lowercase names.
 - **US English.** Plain words, short sentences, one idea per sentence.

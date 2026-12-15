@@ -262,15 +262,15 @@ FloatingWindow {
                 model: [
                     {
                         key: "focus",
-                        label: "Focus (minutes)"
+                        label: "Focus duration in minutes"
                     },
                     {
                         key: "shortBreak",
-                        label: "Short break (minutes)"
+                        label: "Short break in minutes"
                     },
                     {
                         key: "longBreak",
-                        label: "Long break (minutes)"
+                        label: "Long break in minutes"
                     },
                     {
                         key: "sessions",
@@ -337,9 +337,7 @@ FloatingWindow {
                     }
                     Segment {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: Tokens.popupWidth / 6
-                        text: widgetRow.shown ? "On" : "Off"
-                        selected: widgetRow.shown
+                        text: widgetRow.shown ? "Disable" : "Enable"
                         onClicked: Preferences.change("bar", Settings.setWidgetEnabled(bar.layout, widgetRow.modelData, !widgetRow.shown))
                     }
                     Repeater {
@@ -485,7 +483,7 @@ FloatingWindow {
                     delegate: Choice {
                         required property bool modelData
                         width: (look.width - Tokens.pillSpacing) / 2
-                        text: modelData ? "On" : "Off"
+                        text: modelData ? "Enabled" : "Disabled"
                         value: modelData
                         chosen: look.settings.motion
                         onChosenClicked: motion => Preferences.change("look", {
@@ -514,7 +512,7 @@ FloatingWindow {
                 }
             }
             Heading {
-                text: look.isCustom ? look.settings.theme + " (based on " + Themes.themes[look.base].name + ")" : "Save as a custom theme to keep your edits."
+                text: look.isCustom ? look.settings.theme + " is based on " + Themes.themes[look.base].name : "Save as a custom theme to keep your edits."
                 width: parent.width
                 wrapMode: Text.Wrap
             }

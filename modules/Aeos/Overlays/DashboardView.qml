@@ -351,7 +351,7 @@ Flickable {
                 stdout: S.SplitParser {
                     onRead: line => {
                         if (line.includes("."))
-                            specs.version = "Windows 11 (" + line + ")";
+                            specs.version = "Windows 11 build " + line.replace(/^10\.0\./, "");
                         else if (Number(line) > 0)
                             specs.boot = Number(line);
                     }

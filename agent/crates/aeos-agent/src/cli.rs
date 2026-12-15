@@ -6,7 +6,7 @@ use std::process::ExitCode;
 
 #[derive(Parser)]
 struct Cli {
-    #[arg(long, global = true, help = "Return JSON (default)")]
+    #[arg(long, global = true, help = "Return JSON by default")]
     json: bool,
     #[command(subcommand)]
     command: Command,

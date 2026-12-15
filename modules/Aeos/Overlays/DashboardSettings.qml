@@ -33,8 +33,7 @@ Column {
                 text: Settings.cardNames[card.modelData]
             }
             Segment {
-                text: card.hidden ? "Off" : "On"
-                selected: !card.hidden
+                text: card.hidden ? "Enable" : "Disable"
                 onClicked: root.save({
                     hidden: card.hidden ? root.dashboard.hidden.filter(id => id !== card.modelData) : root.dashboard.hidden.concat(card.modelData)
                 })

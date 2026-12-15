@@ -51,5 +51,5 @@ fn check(result: &DeploymentResult) -> Result<()> {
         return Ok(());
     }
     let text = result.ErrorText()?;
-    Err(format!("{} ({code})", text.to_string_lossy().trim()).into())
+    Err(format!("{} - {code}", text.to_string_lossy().trim()).into())
 }

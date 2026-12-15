@@ -68,8 +68,7 @@ Column {
     }
     component Toggle: Segment {
         required property string setting
-        text: root.look?.[setting] ? "On" : "Off"
-        selected: root.look?.[setting] ?? false
+        text: root.look?.[setting] ? "Disable" : "Enable"
         enabled: Preferences.installed && !WallpaperChoice.busy
         onClicked: {
             const changes = {};

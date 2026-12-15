@@ -154,7 +154,7 @@ impl State {
     pub fn enable_sign_in(&mut self, setup: crate::sign_in::Setup) -> Result<()> {
         let change = Change::AutomaticSignIn;
         if self.entries.contains_key(&change) {
-            return Err("Turn off automatic sign-in first".into());
+            return Err("Disable automatic sign-in first".into());
         }
         restore::before_change(change)?;
         let entry = setup.prepare()?;

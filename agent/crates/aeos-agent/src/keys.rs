@@ -47,7 +47,7 @@ static INSTALLED: AtomicBool = AtomicBool::new(false);
 // Neither a refresh nor a manual restart may undo recovery in this session.
 static DISABLED: OnceLock<&str> = OnceLock::new();
 const RECOVERY: &str = "Recovery disabled hotkeys until your next sign-in.";
-const CRASH_GUARD: &str = "Hotkeys are off after three failed shell starts.";
+const CRASH_GUARD: &str = "Hotkeys are disabled after three failed shell starts.";
 static HOOK_ERROR: Mutex<Option<String>> = Mutex::new(None);
 static COMMAND_ERROR: Mutex<Option<String>> = Mutex::new(None);
 static HOOK_ATTEMPTS: AtomicU32 = AtomicU32::new(0);
@@ -132,7 +132,7 @@ fn use_bindings(
             Some(e),
         ),
     };
-    let error = error.map(|e| format!("Custom shortcuts are off: {e}"));
+    let error = error.map(|e| format!("Custom shortcuts are disabled: {e}"));
     *BINDINGS.lock().unwrap_or_else(|e| e.into_inner()) = Some(Bindings {
         modifier,
         overrides,
@@ -218,7 +218,7 @@ pub fn status() -> Value {
 /// it, after asking when it replaces one of Windows' own shortcuts.
 pub fn record(id: &str) -> Result<Value> {
     if !is_active() {
-        return Err("Hotkeys are off".into());
+        return Err("Hotkeys are disabled".into());
     }
     if with_bindings(|b| b.list.iter().any(|binding| binding.id == id)) != Some(true) {
         return Err(format!("Unknown action {id:?}").into());
@@ -304,7 +304,7 @@ fn run_command(command: &mut Command, timeout_ms: u32) -> Result<String> {
     }
     let output = child.wait_with_output()?;
     if !output.status.success() {
-        return Err(format!("Shell command failed ({}).", output.status).into());
+        return Err(format!("Shell command failed with {}.", output.status).into());
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }

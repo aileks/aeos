@@ -844,7 +844,7 @@ impl Manager {
     /// Windows refused to hide or show a window: show everything, keep tiling, and stop
     /// switching until the agent starts again.
     fn suspend(&mut self, reason: &str) {
-        self.suspended = Some(format!("Workspace switching is off: {reason}"));
+        self.suspended = Some(format!("Workspace switching disabled: {reason}"));
         self.state.gather();
         self.hidden.show_all(&mut self.cloaker);
         self.apply();
@@ -1053,9 +1053,8 @@ impl Manager {
             }
             Ask::Restore => {
                 // Uninstall and revert-all stop the agent or expect every window to stay shown.
-                self.suspended = Some(
-                    "Workspace switching is off until the agent restarts, after a restore.".into(),
-                );
+                self.suspended =
+                    Some("Workspace switching is disabled until the agent restarts.".into());
                 self.state.gather();
                 self.apply();
                 let left = self.hidden.show_all(&mut self.cloaker);
