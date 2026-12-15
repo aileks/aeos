@@ -14,8 +14,8 @@ Choices made while planning Aeos through 1.0 (2026-12-14), with the reason for e
 - **Phase 6: theme sync, focus border, and wallpapers.** See [phase-6.md](phase-6.md). Square corners and themed title bars moved here from code injection. Hiding title bars still waits for injection. Reason: DWM attributes change corners and title bar colors on other apps' windows (checked on build 26300), but none hides a title bar.
 - **Phase 7: sign-in, hotkeys, and UI cleanup.** See [phase-7.md](phase-7.md). Cold boots exercise both sign-in and shortcut handling. Automatic sign-in requires a local account with a password and an explicit prompt in Settings to prevent unattended setup.
 - **Phase 8: Aeos workspaces and tiler.** Build workspaces and tiling first, then custom hotkeys and the Keys and Windows pages. Keep them in one phase so the editor can use the agent's final set of window actions. See [phase-8.md](phase-8.md). Windows are placed with `SetWindowPos` alone, without `DeferWindowPos` ([Windows Changes](#windows-changes)). The launcher additions ([Launcher](#launcher)) and the Default layout name came in during the phase, from daily use.
-- **Phase 9: hardening.** [Phase 9](phase-9.md) starts with the remaining recovery checks. It covers upgrades, button styling, motion, notification research, and build-only CI. Record bugs and evidence separately from the fixes so the maintainer can review them first. Record missing hardware checks without holding up the phase.
-- **1.0** is the feature-complete version. The [release schedule](DEVELOPMENT.md#releases) starts after phase 9. Both x64 and ARM64 ship. Keep the versioned beta separate so a development build never becomes a release by accident.
+- **Phase 9: hardening.** [Phase 9](phase-9.md) starts with the remaining recovery checks. It covers upgrades, button styling, motion, notification research, and build-only CI. Record bugs and evidence separately from the fixes so the maintainer can review them first. Record missing hardware checks without holding up the phase. Phase 9 finished with its installed checks and [known issues](KNOWN_ISSUES.md) still open. They move to the beta week. Reason: daily use of the beta covers most of those checks, and the beta week already ends in a round of fixes.
+- **1.0** is the feature-complete version. The [release schedule](DEVELOPMENT.md#releases) starts after phase 9. Both x64 and ARM64 ship. Keep the versioned beta separate so a development build never becomes a release by accident ([Releases](#releases)).
 - **After 1.0** the phase docs are cleared from `docs/`, and a planned-features doc tracks what comes next. Code injection, shell mode, and the research items wait until then ([os-changes.md](os-changes.md#after-10)). Reason: documented and registry-based changes survive Windows updates better, so they come first, and shell mode needs phase 8's workspaces, because waku reads virtual desktops from Explorer.
 
 Reason: splitting by readiness means aeos becomes usable as early as possible. Phases 4 to 8 used to be stages of a separate Windows track. One numbered sequence shows the whole path to 1.0 in one place.
@@ -183,7 +183,16 @@ Shared rules and the agent are in [os-changes.md](os-changes.md). Each change is
 
 - `tools/lint.sh` (qmlformat and qmllint) and unit tests for pure logic, run locally.
 - The agent's `aeos-agent-core` crate has unit tests (`cargo test`) that check the change logic without touching the system. They run on Windows.
-- GitHub Actions runs the local checks and builds both DEV installers on Windows. Keeping the builds in one job lets both reuse the same verified wallpapers. Releases come later.
+- GitHub Actions runs the local checks and builds both DEV installers on Windows. Keeping the builds in one job lets both reuse the same verified wallpapers. Version tags build release installers in the same job ([Releases](#releases)).
+
+## Releases
+
+- **Strict [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).** The root `VERSION` file holds the version, and the agent's Cargo workspace version must match it. The installer build fails if they differ. Reason: one version for the whole project, which the shell, agent, and installer always ship together.
+- **The first beta is `1.0.0-beta.1`.** Prereleases of a version use `-beta.N`, then `-rc.N`, and the final release drops the suffix. Reason: under semver, `1.0.0` means the final release.
+- **Release installers show a short label.** The wizard title says "Aeos Beta" for any `-beta.N`. A final version shows itself. Installed apps and the file properties show the full version. Other prereleases need a label in `installer/build.ps1` before they can be built. Reason: the maintainer's choice.
+- **Development installers stay DEV.** Only `tools/dev.sh installer --release` uses `VERSION`, and its file name includes the version. Reason: a development build never becomes a release by accident.
+- **Pushing a `v<VERSION>` tag** builds both release installers in GitHub Actions and creates a draft GitHub release. Versions with a suffix are marked as prereleases. The maintainer publishes the draft. Reason: nothing becomes public without a manual step. The build fails if the tag does not match `VERSION`.
+- **Icon:** a white letter A on a black rounded square, in `icons/aeos.svg`. `tools/icon.py` renders it to `icons/aeos.ico`. The installer, the Installed apps entry, `aeos-agent.exe`, and `aeosctl.exe` use it. The agent embeds it with the [embed-resource](https://crates.io/crates/embed-resource) crate (MIT). Reason: the maintainer chose a plain monochrome mark that works on light and dark backgrounds.
 
 ## Wallpaper
 

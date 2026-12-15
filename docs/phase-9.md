@@ -1,6 +1,6 @@
 # Phase 9: Hardening
 
-Status: in progress. [Local checks](DEVELOPMENT.md#phase-9-local-checks) pass with both LF and CRLF line endings. The [hosted build](DEVELOPMENT.md#hosted-build) and [installed checks](DEVELOPMENT.md#needs-testing) remain open. Start installed testing with recovery.
+Status: finished. [Local checks](DEVELOPMENT.md#phase-9-local-checks) pass with both LF and CRLF line endings. The [hosted build](DEVELOPMENT.md#hosted-build), [installed checks](DEVELOPMENT.md#needs-testing), and [known issues](KNOWN_ISSUES.md) moved to the [beta week](DEVELOPMENT.md#releases).
 
 ## Goal
 
@@ -60,7 +60,7 @@ Compare numbered test notifications with the Windows history, the feed, and the 
 
 ### Build Workflow
 
-A successful run of [Windows build](../.github/workflows/build.yml) checks the shell and agent, compiles the x64 and ARM64 DEV installers, and uploads `aeos-x64.exe` and `aeos-arm64.exe` together as `aeos-dev`. Cross-compiling the ARM64 installer leaves hardware checks open. The workflow creates no tags or releases.
+A successful run of [Windows build](../.github/workflows/build.yml) checks the shell and agent, compiles the x64 and ARM64 DEV installers, and uploads `aeos-x64.exe` and `aeos-arm64.exe` together as `aeos-dev`. Cross-compiling the ARM64 installer leaves hardware checks open. The workflow creates no tags or releases. After this phase, version tags also create draft releases ([Releases](DECISIONS.md#releases)).
 
 ## Done When
 

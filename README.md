@@ -2,7 +2,7 @@
 
 A desktop shell for Windows 11 on x64 and ARM64, built on [waku](https://github.com/JanDeDobbeleer/waku).
 
-Aeos is a development build. The versioned 1.0 beta comes after [phase 9](docs/phase-9.md). Check the [known issues](docs/KNOWN_ISSUES.md) before installing, especially if you rely on workspace recovery.
+Aeos is in beta. The first release is 1.0.0-beta.1, and its installers say Beta. Check the [known issues](docs/KNOWN_ISSUES.md) before installing, especially if you rely on workspace recovery.
 
 ## Disclaimer
 
@@ -107,7 +107,7 @@ Use PowerShell to try the shell without installing the agent. References: [waku 
 
 ## Installer Builds
 
-Use a disposable Windows 11 VM for installer tests. Build with stable Rust MSVC, Visual Studio C++ Build Tools, and Inno Setup 6. From the repo root, run `.\installer\build.ps1 -Architecture x64`, or `tools/dev.sh installer` from MSYS2 or Git Bash. For ARM64, add the ARM64 MSVC tools and Rust target and use `-Architecture arm64` (or `tools/dev.sh installer arm64`). The script checks the waku and font downloads and writes the installer under `installer\build\<architecture>`.
+Use a disposable Windows 11 VM for installer tests. Build with stable Rust MSVC, Visual Studio C++ Build Tools, and Inno Setup 6. From the repo root, run `.\installer\build.ps1 -Architecture x64`, or `tools/dev.sh installer` from MSYS2 or Git Bash. For ARM64, add the ARM64 MSVC tools and Rust target and use `-Architecture arm64` (or `tools/dev.sh installer arm64`). The script checks the waku and font downloads and writes the installer under `installer\build\<architecture>`. These builds say DEV. Add `-Release` (or `--release`) to label the installer with the version in `VERSION`.
 
 For a new installation, sign in as an administrator and close waku and wakukeys first. Setup stops if it finds existing waku startup tasks or a different waku version. The shell starts at the next sign-in.
 

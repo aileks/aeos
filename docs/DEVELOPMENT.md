@@ -4,7 +4,7 @@ Where Aeos stands: what is built, what has been checked on Windows, and what sti
 
 ## Status
 
-Phase 9 is in progress. Both DEV installers build locally. The [Windows lint fix](#phase-9-local-checks) still needs a hosted run. Start installed [Windows checks](#needs-testing) with recovery. The [versioned 1.0 beta](#releases) follows this phase.
+Phase 9 is finished. The first release is `1.0.0-beta.1`, the [1.0 beta](#releases). Its open [Windows checks](#needs-testing) and [known issues](KNOWN_ISSUES.md) are part of the beta week. Start with recovery.
 
 Aeos targets the waku release in [`WAKU_VERSION`](../WAKU_VERSION). Earlier phase docs describe the work at the time. Use [Keys](KEYS.md), [Windows changes](os-changes.md), and the [upgrade instructions](../README.md#upgrades) for current behavior.
 
@@ -22,7 +22,7 @@ Aeos targets the waku release in [`WAKU_VERSION`](../WAKU_VERSION). Earlier phas
 | [Phase 6: Theme Sync, Focus Border, and Wallpapers](phase-6.md) | ✓ Finished | Square corners and themed title bars moved here from code injection. Hiding title bars still waits for injection. |
 | [Phase 7: Sign-In, Hotkeys, and UI Cleanup](phase-7.md) | ✓ Finished | Automatic sign-in is available only in Settings for local accounts with passwords. |
 | [Phase 8: Aeos Workspaces and Tiler](phase-8.md) | Built | Installed, most Windows checks outstanding. Windows are placed with `SetWindowPos` alone, without `DeferWindowPos`. The launcher also lists Steam games and Start Menu apps waku hides. |
-| [Phase 9: Hardening](phase-9.md) | In progress | Recovery, bug review, upgrades, buttons, motion, notification research, and build-only CI. |
+| [Phase 9: Hardening](phase-9.md) | ✓ Finished | Installed checks and known issues moved to the beta week. |
 | [After 1.0](os-changes.md#after-10) | Planned | Code injection, shell mode, and research items. |
 
 Each note is also in [DECISIONS.md](DECISIONS.md#phases) with its reason.
@@ -31,9 +31,18 @@ The agent's parts are in [os-changes.md](os-changes.md): [agent foundations](os-
 
 ## Releases
 
-After phase 9, build both x64 and ARM64 releases in GitHub Actions.
+Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). See the [versioning rules](../AGENTS.md#versioning). GitHub Actions builds both x64 and ARM64 releases.
 
-1. Use the versioned 1.0 beta as the only desktop for a full week, without Explorer's taskbar.
+To cut a release:
+
+1. Set the version in `VERSION` and in the `[workspace.package]` table of `agent/Cargo.toml`, then run `cargo update --workspace` in `agent/`.
+2. Run `tools/dev.sh check` and commit.
+3. Push the commit to main, then push the tag `v<VERSION>`, for example `v1.0.0-beta.1`.
+4. Wait for [Windows build](../.github/workflows/build.yml) to create the draft release with both installers. Check it, then publish it.
+
+The road to 1.0:
+
+1. Use `1.0.0-beta.1` as the only desktop for a full week, without Explorer's taskbar. Run the open [Windows checks](#needs-testing) during this week and confirm the [known issues](KNOWN_ISSUES.md).
 2. Fix the bugs found in that week. Use the release candidate for a second full week.
 3. Release 1.0 once every bug found during both weeks is fixed.
 
@@ -112,6 +121,7 @@ Coordinate disruptive tests on a restorable desktop. Record the build and archit
 ### Hosted Build
 
 - Verify that [Windows build](../.github/workflows/build.yml) passes and the `aeos-dev` artifact contains both installers.
+- Verify that the `v1.0.0-beta.1` tag creates a draft prerelease with both installers, each showing "Aeos Beta" and the icon.
 
 ### Earlier Windows Checks
 
