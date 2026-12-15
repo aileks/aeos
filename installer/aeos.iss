@@ -25,61 +25,61 @@ UsePreviousTasks=no
 [Tasks]
 Name: "remaps"; Description: "Keyboard remaps"; GroupDescription: "Optional Windows settings"; Flags: unchecked
 Name: "remaps\capsescape"; Description: "Use Caps Lock as Escape"; Flags: unchecked
-Name: "remaps\copilotkey"; Description: "The Copilot key opens the launcher"; Flags: unchecked
+Name: "remaps\copilotkey"; Description: "Open launcher with Copilot key"; Flags: unchecked
 Name: "pointer"; Description: "Mouse and pointer"; GroupDescription: "Optional Windows settings"; Flags: unchecked
-Name: "pointer\focusfollowsmouse"; Description: "Focus follows the mouse"; Flags: unchecked
-Name: "pointer\mouseacceleration"; Description: "No mouse acceleration"; Flags: unchecked
-Name: "pointer\stickykeysprompt"; Description: "No Sticky Keys prompt"; Flags: unchecked
-Name: "pointer\filterkeysprompt"; Description: "No Filter Keys prompt"; Flags: unchecked
+Name: "pointer\focusfollowsmouse"; Description: "Enable focus follows mouse"; Flags: unchecked
+Name: "pointer\mouseacceleration"; Description: "Disable mouse acceleration"; Flags: unchecked
+Name: "pointer\stickykeysprompt"; Description: "Disable Sticky Keys prompt"; Flags: unchecked
+Name: "pointer\filterkeysprompt"; Description: "Disable Filter Keys prompt"; Flags: unchecked
 Name: "windowbehavior"; Description: "Window behavior"; GroupDescription: "Optional Windows settings"; Flags: unchecked
-Name: "windowbehavior\superdrag"; Description: "Drag with the modifier key to move or resize windows"; Flags: unchecked
-Name: "windowbehavior\aeroshake"; Description: "No Aero Shake"; Flags: unchecked
-Name: "windowbehavior\edgearrange"; Description: "No arranging at screen edges"; Flags: unchecked
-Name: "windowbehavior\alttabtabs"; Description: "Alt+Tab without Edge tabs"; Flags: unchecked
+Name: "windowbehavior\superdrag"; Description: "Enable Mod+drag to move or resize"; Flags: unchecked
+Name: "windowbehavior\aeroshake"; Description: "Disable Aero Shake"; Flags: unchecked
+Name: "windowbehavior\edgearrange"; Description: "Disable snapping at screen edges"; Flags: unchecked
+Name: "windowbehavior\alttabtabs"; Description: "Disable Edge tabs in Alt+Tab"; Flags: unchecked
 Name: "panels"; Description: "Aeos panels"; GroupDescription: "Optional Windows settings"; Flags: unchecked
-Name: "panels\switcherkey"; Description: "Alt+Tab opens the Aeos window switcher"; Flags: unchecked
-Name: "panels\quicksettingskey"; Description: "Win+A opens quick settings (with Win as the modifier)"; Flags: unchecked
-Name: "panels\notificationskey"; Description: "Win+N opens notifications (with Win as the modifier)"; Flags: unchecked
-Name: "panels\poweruserkey"; Description: "Win+X opens the power-user menu (with Win as the modifier)"; Flags: unchecked
-Name: "panels\overviewkey"; Description: "Win+Tab opens the workspace overview (with Win as the modifier)"; Flags: unchecked
-Name: "panels\classicmenu"; Description: "Full right-click menu"; Flags: unchecked
+Name: "panels\switcherkey"; Description: "Use Aeos for Alt+Tab"; Flags: unchecked
+Name: "panels\quicksettingskey"; Description: "Win+A quick settings with Win modifier"; Flags: unchecked
+Name: "panels\notificationskey"; Description: "Win+N notifications with Win modifier"; Flags: unchecked
+Name: "panels\poweruserkey"; Description: "Win+X power-user menu with Win modifier"; Flags: unchecked
+Name: "panels\overviewkey"; Description: "Win+Tab overview with Win modifier"; Flags: unchecked
+Name: "panels\classicmenu"; Description: "Full right-click menu (requires relog)"; Flags: unchecked
 Name: "ai"; Description: "AI"; GroupDescription: "Optional Windows settings"; Flags: unchecked
 Name: "ai\copilotapp"; Description: "Remove the Copilot app"; Flags: unchecked
-Name: "ai\recall"; Description: "Turn off and remove Recall, if this PC has it (all accounts, after a restart)"; Flags: unchecked
-Name: "ai\clicktodo"; Description: "No Click to Do"; Flags: unchecked
-Name: "ai\paintai"; Description: "No AI in Paint (all accounts)"; Flags: unchecked
-Name: "ai\notepadai"; Description: "No AI in Notepad (all accounts)"; Flags: unchecked
-Name: "ai\edgecopilot"; Description: "No Copilot in Edge (all accounts)"; Flags: unchecked; Check: EdgeInstalled
+Name: "ai\recall"; Description: "Remove Recall for all accounts (requires reboot)"; Flags: unchecked
+Name: "ai\clicktodo"; Description: "Disable Click to Do"; Flags: unchecked
+Name: "ai\paintai"; Description: "Disable AI in Paint for all accounts"; Flags: unchecked
+Name: "ai\notepadai"; Description: "Disable AI in Notepad for all accounts"; Flags: unchecked
+Name: "ai\edgecopilot"; Description: "Disable Edge Copilot for all accounts"; Flags: unchecked; Check: EdgeInstalled
 Name: "ads"; Description: "Ads and suggestions"; GroupDescription: "Optional Windows settings"; Flags: unchecked
-Name: "ads\startrecommendations"; Description: "No Start recommendations"; Flags: unchecked
-Name: "ads\settingssuggestions"; Description: "No suggestions in Settings"; Flags: unchecked
-Name: "ads\setupreminders"; Description: "No ""finish setting up"" reminders"; Flags: unchecked
-Name: "ads\windowstips"; Description: "No Windows tips"; Flags: unchecked
-Name: "ads\lockscreentips"; Description: "No tips on the lock screen"; Flags: unchecked
+Name: "ads\startrecommendations"; Description: "Disable Start recommendations"; Flags: unchecked
+Name: "ads\settingssuggestions"; Description: "Disable Settings suggestions"; Flags: unchecked
+Name: "ads\setupreminders"; Description: "Disable setup reminders"; Flags: unchecked
+Name: "ads\windowstips"; Description: "Disable Windows tips"; Flags: unchecked
+Name: "ads\lockscreentips"; Description: "Disable lock screen tips"; Flags: unchecked
 Name: "webcloud"; Description: "Web and cloud"; GroupDescription: "Optional Windows settings"; Flags: unchecked
-Name: "webcloud\websearch"; Description: "No web results in Search (all accounts)"; Flags: unchecked
-Name: "webcloud\widgets"; Description: "No Widgets or news feed (all accounts)"; Flags: unchecked
+Name: "webcloud\websearch"; Description: "Disable web results in Search for all accounts"; Flags: unchecked
+Name: "webcloud\widgets"; Description: "Disable Widgets and news for all accounts"; Flags: unchecked
 Name: "webcloud\widgetsapp"; Description: "Remove Widgets"; Flags: unchecked
-Name: "webcloud\onedrivestartup"; Description: "OneDrive doesn't start at sign-in"; Flags: unchecked
+Name: "webcloud\onedrivestartup"; Description: "Disable OneDrive at sign-in"; Flags: unchecked
 Name: "webcloud\onedriveuninstall"; Description: "Uninstall OneDrive"; Flags: unchecked
-Name: "webcloud\edgeprompts"; Description: "No Edge prompts or background running (all accounts)"; Flags: unchecked; Check: EdgeInstalled
+Name: "webcloud\edgeprompts"; Description: "Disable Edge prompts and background activity for all accounts"; Flags: unchecked; Check: EdgeInstalled
 Name: "privacy"; Description: "Privacy"; GroupDescription: "Optional Windows settings"; Flags: unchecked
-Name: "privacy\diagnosticdata"; Description: "Lowest diagnostic data level (all accounts)"; Flags: unchecked
-Name: "privacy\tailoredexperiences"; Description: "No tailored experiences"; Flags: unchecked
-Name: "privacy\advertisingid"; Description: "No advertising ID"; Flags: unchecked
-Name: "privacy\feedbackprompts"; Description: "No feedback prompts"; Flags: unchecked
-Name: "privacy\activityhistory"; Description: "No activity history (all accounts)"; Flags: unchecked
+Name: "privacy\diagnosticdata"; Description: "Minimize diagnostic data for all accounts"; Flags: unchecked
+Name: "privacy\tailoredexperiences"; Description: "Disable tailored experiences"; Flags: unchecked
+Name: "privacy\advertisingid"; Description: "Disable advertising ID"; Flags: unchecked
+Name: "privacy\feedbackprompts"; Description: "Disable feedback prompts"; Flags: unchecked
+Name: "privacy\activityhistory"; Description: "Disable activity history for all accounts"; Flags: unchecked
 Name: "themesync"; Description: "Theme Sync"; GroupDescription: "Optional Windows settings"; Flags: unchecked
-Name: "themesync\windowsmode"; Description: "Windows' dark or light mode follows the theme"; Flags: unchecked
-Name: "themesync\accentcolor"; Description: "Windows' accent color follows the theme"; Flags: unchecked
-Name: "themesync\transparency"; Description: "No transparency effects"; Flags: unchecked
-Name: "themesync\focusborder"; Description: "Focus border in the theme's colors"; Flags: unchecked
+Name: "themesync\windowsmode"; Description: "Sync light and dark mode with theme"; Flags: unchecked
+Name: "themesync\accentcolor"; Description: "Sync accent color with theme"; Flags: unchecked
+Name: "themesync\transparency"; Description: "Disable transparency effects"; Flags: unchecked
+Name: "themesync\focusborder"; Description: "Use themed focus border"; Flags: unchecked
 Name: "themesync\squarecorners"; Description: "Square window corners"; Flags: unchecked
-Name: "themesync\themedtitlebars"; Description: "Title bars in the theme's colors"; Flags: unchecked
+Name: "themesync\themedtitlebars"; Description: "Use themed title bars"; Flags: unchecked
 Name: "themesync\wallpapersync"; Description: "Sync wallpaper with theme on every desktop"; Flags: unchecked
 Name: "themesync\lockscreensync"; Description: "Sync lock screen with wallpaper"; Flags: unchecked
 Name: "signin"; Description: "Sign-in"; GroupDescription: "Optional Windows settings"; Flags: unchecked
-Name: "signin\skiplockscreen"; Description: "Skip the lock screen (all accounts, Pro, Education, or Enterprise)"; Flags: unchecked; Check: SupportsSkipLockScreen
+Name: "signin\skiplockscreen"; Description: "Skip lock screen for all accounts"; Flags: unchecked; Check: SupportsSkipLockScreen
 Name: "signin\background"; Description: "Use the lock screen picture at sign-in"; Flags: unchecked
 
 [InstallDelete]
@@ -508,7 +508,7 @@ begin
     Keep := Keep + ',panels';
   if MsgBox('Keep the AI changes? Removed apps stay removed either way if Windows can''t register them again.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
     Keep := Keep + ',ai';
-  if MsgBox('Keep ads and suggestions off?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+  if MsgBox('Keep ads and suggestions disabled?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
     Keep := Keep + ',ads';
   if MsgBox('Keep the web and cloud changes?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
     Keep := Keep + ',web-and-cloud';
