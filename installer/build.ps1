@@ -10,17 +10,21 @@ $version = (Get-Content -LiteralPath "$PSScriptRoot\WAKU_VERSION" -Raw).Trim()
 
 # The agent's workspace version is the Aeos version.
 $cargo = Get-Content -LiteralPath "$root\agent\Cargo.toml" -Raw
-if ($cargo -notmatch '(?m)^version = "(\d+\.\d+\.\d+)(-[0-9A-Za-z.]+)?"') { throw 'Missing or invalid version in agent/Cargo.toml' }
+if ($cargo -cnotmatch '(?m)^version = "(\d+\.\d+\.\d+)(-beta\.[1-9]\d*|-rc)?"\r?$') { throw 'Missing or invalid version in agent/Cargo.toml' }
 $fileVersion = "$($Matches[1]).0"
 $prerelease = $Matches[2]
 $aeosVersion = "$($Matches[1])$prerelease"
-# The wizard shows a short label. Define one here before releasing a new kind of prerelease.
+# The wizard shows a short label. File names include the full release version.
 $label = switch -Regex ($prerelease) {
     '^$' { $aeosVersion }
-    '^-beta$' { 'Beta' }
+    '^-beta\.([1-9]\d*)$' { "Beta $($Matches[1])" }
+    '^-rc$' { 'RC' }
     default { throw "No installer label for $aeosVersion" }
 }
 if ($Release) {
+    if (!(Get-Item -LiteralPath "$root\docs\release-notes\$aeosVersion.md" -ErrorAction SilentlyContinue).Length) {
+        throw "Missing release notes for $aeosVersion"
+    }
     $output = "aeos-$aeosVersion-$Architecture"
 } else {
     $aeosVersion = 'DEV'

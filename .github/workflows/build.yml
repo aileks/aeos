@@ -10,13 +10,14 @@ permissions:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || github.event.created
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Check tag matches the agent version and has release notes
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push'
         shell: bash
         run: |
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' agent/Cargo.toml)
@@ -54,17 +55,17 @@ jobs:
         shell: bash
         run: |
           release=()
-          if [[ $GITHUB_REF == refs/tags/v* ]]; then release=(--release); fi
+          if [[ $GITHUB_EVENT_NAME == push ]]; then release=(--release); fi
           tools/dev.sh installer "${release[@]}"
           tools/dev.sh installer arm64 "${release[@]}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ startsWith(github.ref, 'refs/tags/v') && 'aeos-release' || 'aeos-dev' }}
+          name: ${{ github.event_name == 'push' && 'aeos-release' || 'aeos-dev' }}
           path: installer/build/*/aeos-*.exe
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -78,17 +79,24 @@ jobs:
         with:
           name: aeos-release
           path: installers
-      - name: Draft or update the GitHub release
+      - name: Draft the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           version=${GITHUB_REF_NAME#v}
           notes=docs/release-notes/$version.md
-          # Beta and RC tags move forward, so their release may already exist. Replace its notes and installers.
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release edit "$GITHUB_REF_NAME" --notes-file "$notes"
-            gh release upload "$GITHUB_REF_NAME" installers/*/aeos-*.exe --clobber
+          # A retry can finish an interrupted upload to a draft.
+          if release=$(gh release view "$GITHUB_REF_NAME" --json isDraft,assets); then
+            if ! jq -e '.isDraft' <<<"$release" >/dev/null; then
+              echo "Release $version is already published"
+              exit 1
+            fi
+            for file in installers/*/aeos-*.exe; do
+              if ! jq -e --arg name "${file##*/}" 'any(.assets[]; .name == $name)' <<<"$release" >/dev/null; then
+                gh release upload "$GITHUB_REF_NAME" "$file"
+              fi
+            done
             exit 0
           fi
           prerelease=()
