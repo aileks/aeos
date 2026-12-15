@@ -9,7 +9,9 @@ Rules and orientation for AI agents working on Aeos. Read this before you change
 
 Aeos is a desktop shell for **Windows 11 only**, written in QML on [waku](https://github.com/JanDeDobbeleer/waku), a Quickshell-compatible shell runtime for Windows. It is built in phases toward a full desktop replacement.
 
-Windows 11 is available for development. Use the trial flags in the README. Reserve bar space during interactive tests to avoid covering window titles. Stop trial instances afterward. Installer and keyboard hook tests run on the development machine. `aeosctl revert-all` and the recovery hotkey are the safety net, so check both still work before testing anything else.
+Windows 11 x64 is available for development. Run safe local checks first. Coordinate disruptive tests with the maintainer. Start installed testing with the [recovery checks](docs/DEVELOPMENT.md#needs-testing) on a restorable desktop. Record unavailable hardware and untested cases separately from passes.
+
+Use the [trial flags](README.md#first-run), reserve bar space to keep window titles accessible, and stop trial instances afterward. A clone shares the user's settings folder and can reach an installed agent.
 
 ## Project Layout
 
@@ -34,7 +36,7 @@ Windows 11 is available for development. Use the trial flags in the README. Rese
 | [docs/phase-9.md](docs/phase-9.md) | Windows checks, bug review, installer upgrades, buttons, motion, notification research, and build-only CI. The versioned beta follows phase 9. |
 | [docs/KEYS.md](docs/KEYS.md) | The default key bindings. Update it whenever a binding changes. |
 | [docs/focus-keys.md](docs/focus-keys.md) | Research, not built: directional Mod+H/J/K/L outside the main and stack layout, and taking Win+L from Windows. |
-| [docs/os-changes.md](docs/os-changes.md) | What every Windows change shares: the rules, the Rust agent, its built parts (agent foundations and the keyboard hook), links to the phases that plan each change, and the work after 1.0. |
+| [docs/os-changes.md](docs/os-changes.md) | Windows changes, the Rust agent, hooks, window management, recovery, and work after 1.0. |
 
 ### Code
 
@@ -98,7 +100,8 @@ These apply to every [Windows change](docs/os-changes.md) and the agent.
 ## Verification
 
 - Run `tools/dev.sh check` from MSYS2 or Git Bash. It must exit 0. It runs `tools/lint.sh`, `tools/test.py`, and the agent's `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`, and stops at the first failure.
-- Lint needs Qt 6 QML tools; set up PySide6 or `QT_BIN` as described in [docs/phase-0.md](docs/phase-0.md#lint). PySide6 6.12 matches waku's Qt version.
+- Use the [PySide6 environment](docs/phase-0.md#lint) under `%LOCALAPPDATA%\aeos-dev\qt` for the full check. `QT_BIN` only selects the lint tools.
+- During phase 9, record bugs and evidence in the [review](docs/DEVELOPMENT.md#phase-9-review). Leave fixes for a separate pass. Distinguish local builds, hosted builds, and installed tests.
 - `tools/dev.sh run`, `status` and `stop` start, check and stop a trial bar from the clone.
 - Build installers with `tools/dev.sh installer`, or `tools/dev.sh installer arm64` for ARM64. Generated packages and downloaded dependencies stay in the ignored `installer/build/` folder.
 - Check that every link you add in a doc resolves, including anchors.

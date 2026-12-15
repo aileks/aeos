@@ -1,15 +1,13 @@
 # Aeos
 
-A desktop shell for Windows, built on [waku](https://github.com/JanDeDobbeleer/waku).
+A desktop shell for Windows 11 on x64 and ARM64, built on [waku](https://github.com/JanDeDobbeleer/waku).
 
-Aeos is in active development with constant breaking changes. Clone and build at your own risk. Current status is in [DEVELOPMENT.md](docs/DEVELOPMENT.md).
+Aeos is a development build. The versioned 1.0 beta comes after [phase 9](docs/phase-9.md). Check the [known issues](docs/DEVELOPMENT.md#known-issues) before installing, especially if you rely on workspace recovery.
 
 ## Disclaimer
 
 > [!CAUTION]
-> **Aeos changes how Windows works.** It replaces parts of the Windows desktop and can change system settings, remove built-in apps, create System Restore points, run a helper with administrator rights and, in later versions, inject code into Explorer and other programs. Read this section before you install it. Use it at your own risk.
-
-Aeos is in early development. Some of the changes below are planned and not built yet. This section describes what Aeos does or will do, so you can decide before it does any of it.
+> Aeos changes how Windows works. It replaces parts of the desktop, runs a helper with administrator rights, and can change system settings, remove built-in apps, and create System Restore points. Code injection and replacing Explorer are planned for after 1.0. Read this section before installing. Use Aeos at your own risk.
 
 ### Default Changes
 
@@ -32,7 +30,7 @@ Weather is off until you choose a location. Submitting a search sends the city o
 
 ### Optional Tweaks
 
-These start unchecked on a new install. Upgrades keep your choices by default. If you choose Clean installation during an upgrade, the installer checks the options Aeos has turned on. Unchecking one asks Aeos to restore its previous value where possible. The first ten groups are in the installer and Settings > Windows. Automatic sign-in requires a separate step in Settings. Changes marked "all accounts" affect everyone who uses the PC.
+Optional changes start unchecked on a new install. [Upgrades](#upgrades) keep your choices by default. The first ten groups are in the installer and Settings > Windows. Automatic sign-in requires a separate step in Settings. Changes marked "all accounts" affect everyone who uses the PC.
 
 | Area | What Aeos can change |
 | --- | --- |
@@ -44,7 +42,7 @@ These start unchecked on a new install. Upgrades keep your choices by default. I
 | Ads and suggestions | Turn off Start recommendations, suggestions in Settings, setup reminders, Windows tips, and tips on the lock screen. |
 | Web and cloud | Turn off web results in Search, Widgets and its news feed, and Edge's prompts and background running; remove Widgets for your account; stop OneDrive starting, or uninstall it. Uninstalling OneDrive can interrupt sync and access to files that are only online, and Aeos can't reinstall it. |
 | Privacy | Set Windows' diagnostic data policy to its lowest level, and turn off tailored experiences, the advertising ID, feedback prompts, and activity history. |
-| Theme sync | Windows' dark or light mode and accent color follow the theme; color the focus border and title bars with the theme; square window corners; turn off transparency; switching themes sets the theme's wallpaper on every desktop, and on the lock screen. If you change one of these in Windows, Aeos leaves it alone. Window frames stay as they are if the agent stops, until those windows close. |
+| Theme sync | Match Windows mode, accent, focus borders, and title bars to the theme. Square window corners or turn off transparency. Sync the wallpaper across desktops and optionally the lock screen. Aeos normally leaves later Windows changes alone. It cannot compare lock screen pictures before restoring the original. If the agent stops, window frames keep their changes until those windows close. |
 | Sign-in | Skip the lock screen on Pro, Education, and Enterprise (all accounts). Show your lock screen picture at sign-in. Set up automatic sign-in for your current local account in Settings > Windows. |
 | Code injection (after 1.0) | Load code into Explorer and other programs to hide title bars and change similar details. |
 | Shell replacement (after 1.0) | Run Aeos instead of Explorer as your Windows shell. |
@@ -53,7 +51,7 @@ These start unchecked on a new install. Upgrades keep your choices by default. I
 
 > [!WARNING]
 > - Windows updates can break changes. Some changes rely on undocumented Windows behavior. An update can make them stop working, or work differently.
-> - If hiding windows stops working, Aeos shows every hidden window and turns off workspace switching until the agent restarts. If the agent is stopped while windows are hidden, they stay hidden until it starts again or you run `revert-all`.
+> - Windows can stay hidden after the agent stops or restarts. A damaged record of Windows changes can also block recovery. See the [recovery findings](docs/DEVELOPMENT.md#phase-9-review).
 > - Removed apps may not come back exactly as they were. Reinstalling them from the Microsoft Store or with `winget` is usually possible, but not guaranteed.
 > - The helper has administrator rights. It only accepts a fixed list of changes, but it is still a program running with full control of your PC.
 > - Automatic sign-in lets anyone who turns on your PC use your account. Windows stores the password as an LSA secret. Administrators can recover it. Aeos leaves Windows Hello settings alone.
@@ -62,12 +60,12 @@ These start unchecked on a new install. Upgrades keep your choices by default. I
 
 ### Undoing Changes
 
-- Aeos records the original value before every change it makes.
-- Run `& "$env:ProgramFiles\aeos\aeosctl.exe" revert-all` to undo recorded changes. It also shows windows on hidden workspaces. If the agent is stopped, use an elevated terminal and append `--offline`. Safe Mode recovery is untested. The agent leaves settings changed by another program alone.
+- For immediate recovery while the agent is running, press Win+Ctrl+Alt+Backspace. The agent turns off Aeos shortcuts, tiling, and workspace switching for this sign-in. It tries to show hidden windows and the Windows taskbar.
+- To bring windows back without undoing other Windows settings, run `& "$env:ProgramFiles\aeos\aeosctl.exe" windows restore` in PowerShell. This gathers windows on the visible workspaces and pauses switching until the agent restarts.
+- To undo recorded changes as well, run `& "$env:ProgramFiles\aeos\aeosctl.exe" revert-all`. With the agent stopped, open PowerShell as administrator under the installing account and append `--offline`. Safe Mode recovery is untested.
 - To use a restore point, open System Restore (`rstrui.exe`). Restoring system settings, the registry, and installed programs also undoes changes other programs made since that point.
-- Uninstalling asks which changes to keep. It always shows hidden windows and undoes automatic sign-in set up by Aeos and removes its saved password. Tasks, day notes, and timer state stay in `%LOCALAPPDATA%\aeos`, even if you delete your settings.
-- Win+Ctrl+Alt+Backspace turns Aeos's shortcuts and workspaces off, shows every hidden window, and shows the Windows taskbar until you sign in again.
-- If the shell fails to start 3 times in a row at sign-in, the agent leaves the keys to Windows and shows every hidden window.
+- Uninstall asks which changes to keep. It first tries to restore hidden windows and undo Aeos automatic sign-in, including deleting its saved password. If recovery fails, keep the agent installed. Tasks, day notes, and timer state stay in `%LOCALAPPDATA%\aeos`, even if you delete your settings.
+- If the shell fails to start three times in a row at sign-in, the agent disables its shortcuts and window management and tries to show hidden windows.
 
 > [!IMPORTANT]
 > Undoing is best effort. If Windows, you, or another program change the same setting after Aeos does, Aeos may not be able to restore the original value. Reverting an app removal reinstalls the app where possible, but not its earlier settings or data.
@@ -90,7 +88,7 @@ Use PowerShell to try the shell without installing the agent. References: [waku 
 4. Compare `Get-FileHash .\waku-x64.msix -Algorithm SHA256` with `checksums.txt`, then install it: `Add-AppxPackage -Path .\waku-x64.msix`.
 5. Check the installed version matches `WAKU_VERSION`: `(Get-AppxPackage JanDeDobbeleer.Waku).Version`. The package can update itself.
 6. Clone aeos, for example to `$HOME\src\aeos`.
-7. Start a trial run that leaves the taskbar, tray, keys and tiler alone. The bar reserves space so you can reach window titles. Add `--no-app-bar` only if you want it to overlap windows.
+7. Start a trial with the Windows taskbar visible and waku's tray, keys, and tiler disabled. The bar reserves space so you can reach window titles. A clone shares `%LOCALAPPDATA%\aeos` with the installed shell and can reach a running Aeos agent.
 
    ```powershell
    waku --config-home $HOME\src\aeos --watch --keep-taskbar --no-tray --no-keys --no-tiling --log-file $env:TEMP\waku.log
@@ -99,23 +97,32 @@ Use PowerShell to try the shell without installing the agent. References: [waku 
    From MSYS2 or Git Bash in the clone, `tools/dev.sh run` starts the same trial. `tools/dev.sh status` and `tools/dev.sh stop` do steps 8 and 10.
 
 8. In a second terminal: `wakuc --config-home $HOME\src\aeos status`. Exit code 0 means the bar runs, and the output shows any shell error. Exit code 2 means no bar is running.
-9. Check:
-   - a bar on every monitor, in the theme's colors, with Iosevka NF text;
-   - the clock shows the right time and changes on the minute;
-   - the workspace pills match your virtual desktops, and a click or the mouse wheel switches desktops (compare with `wakuc --config-home $HOME\src\aeos desktop status`). If Windows has no desktop list yet, open Win+Tab and add a second desktop;
-   - saving a `.qml` file reloads the bar;
-   - a deliberate mistake in a `.qml` file shows waku's error pill in the theme's error color, and `wakuc ... status` reports it.
+9. Check the trial.
+   - Each configured monitor has a bar in the theme's colors and the selected font.
+   - The clock shows the right time and changes on the minute.
+   - The launcher opens from the bar and closes with Esc. Workspace pills and the layout control stay hidden without an active window manager. With an installed agent, these controls affect its workspaces.
+   - Saving a `.qml` file reloads the bar.
+   - A deliberate mistake in a `.qml` file shows a themed error pill and appears in `wakuc ... status`. Undo the mistake and check that the bar reloads.
 10. Stop it with `wakuc --config-home $HOME\src\aeos quit`. If waku won't start your config, `waku --safe` runs the built-in bar. The log format is in [waku's logging docs](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/logging.md).
 
 ## Installer Builds
 
 Use a disposable Windows 11 VM for installer tests. Build with stable Rust MSVC, Visual Studio C++ Build Tools, and Inno Setup 6. From the repo root, run `.\installer\build.ps1 -Architecture x64`, or `tools/dev.sh installer` from MSYS2 or Git Bash. For ARM64, add the ARM64 MSVC tools and Rust target and use `-Architecture arm64` (or `tools/dev.sh installer arm64`). The script checks the waku and font downloads and writes the installer under `installer\build\<architecture>`.
 
-Install as the signed-in administrator. Close waku and wakukeys first. A new install stops if it finds existing waku startup tasks or a different waku version. The shell starts at the next sign-in.
+For a new installation, sign in as an administrator and close waku and wakukeys first. Setup stops if it finds existing waku startup tasks or a different waku version. The shell starts at the next sign-in.
 
-Running the installer over an existing Aeos stops the agent and the shell, replaces both, and starts them again. Choose Keep my settings to skip the setup questions. Silent upgrades also keep your settings. Upgrading from the first version removes the obsolete `keys.unavailable` setting, undoes the Explorer shortcut changes, and removes `keys.conf` and its `wakukeys` task.
+## Upgrades
 
-Clean installation resets Aeos preferences, including themes, shortcuts, and tiling rules. You choose the modifier, font, and optional Windows changes again. Tasks, notes, and timer data stay. Windows changes outside the installer, including automatic sign-in, stay as they are. Restoring a removed app may require the Microsoft Store. Aeos cannot reinstall OneDrive.
+Run the installer as the account that installed Aeos. Leave the agent and shell running so setup can read your current choices and restore wallpaper. Setup restarts both during the upgrade.
+
+- Keep my settings is the default. It skips the modifier, font, and Windows options. Silent upgrades always use this path.
+- Clean installation resets all Aeos preferences, including the theme, shortcuts, and tiling rules. It keeps tasks, day notes, and timer data. You can choose the modifier, font, and Windows options again.
+
+Clean installation starts with your current choices checked. It reads wallpaper and lock screen sync from your preferences. For other Windows options, it checks only changes Aeos recorded that are still in effect. If setup cannot read your choices, start the agent and try again or choose Keep my settings.
+
+Uncheck an option to restore its original value where possible. New removals ask for confirmation. Restoring an app may require the Microsoft Store. Aeos cannot reinstall OneDrive. Changes outside the installer, including automatic sign-in, stay as they are. If setup reports a restore failure, check `%LOCALAPPDATA%\aeos\setup.log`.
+
+Upgrades from the first version also remove the obsolete `keys.unavailable` setting, undo the Explorer shortcut changes, and remove `keys.conf` and its `wakukeys` task.
 
 ## License
 

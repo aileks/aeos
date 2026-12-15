@@ -17,7 +17,7 @@ Set up the repo so later phases have a fixed place for everything. Put the built
 
 ## Layout
 
-The repo root is the waku config home: waku is started with `--config-home` pointing at it.
+The repo root is the waku config home. Start waku with `--config-home` pointing at it. This is the original layout. See [Project Layout](../AGENTS.md#project-layout) for the current tree.
 
 ```
 shell.qml                  ShellRoot: one top Panel per screen and what goes in it
@@ -111,10 +111,10 @@ It leaves ThemeSpec's `onAccent` alone. In QML a name that starts with `on` and 
 
 ## The Bar
 
-`shell.qml` declares one `Panel` on the top edge of every screen. `exclusive: true` reserves its height in the work area: `Panel` defaults to `false` ([QML reference](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/QML-reference.md#common-types)). waku sizes a window's content to the window, so `BarSections` sets no size of its own.
+`shell.qml` declares a top `Panel` on each configured screen. `exclusive: true` reserves its height in the work area. `ConfiguredBar` fills the sections from the user's settings.
 
-- `BarClock` uses a Qt timer aligned to the next minute with the same 20 ms allowance as waku's Clock. This also lets the clock run in Qt without waku.
-- `BarWorkspaces`: the `S.Workspaces` service. Virtual desktops belong to no monitor, so the service lists one entry with handle 0 that every bar shows ([workspaces design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/workspaces/design.md)). A `ScriptModel` keyed by `id` updates the pills in place. A click calls `S.Workspaces.focus`, the wheel calls `focusNext` and `focusPrevious`. Modeled on waku's built-in [Workspaces.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/workspaces/qml/Workspaces.qml).
+- `BarClock` uses a Qt timer aligned to the next minute with the same 20 ms allowance as waku's Clock. It displays the date and time in the user's selected formats.
+- `BarWorkspaces` originally used waku's Windows virtual desktops. Since [phase 8](phase-8.md#workspaces-and-tiling), it reads `WorkspaceState` for the bar's monitor. It shows the active workspace and those with windows. A click selects a workspace and the wheel steps through visible pills.
 
 ## Facts About waku
 
@@ -125,7 +125,7 @@ Checked against v0.13.4 ([release](https://github.com/JanDeDobbeleer/waku/releas
 - waku checks every `qmldir` under the config home for plugin lines before a reload ([architecture](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/architecture.md#user-built-qml-plugins)). Keep foreign module folders, such as waku's type files, out of the repo.
 - Input masks are enforced by polling the cursor, with a 6 px pad; give click targets a few pixels of slack ([shells.md: masks](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/shells.md#input-regions-mask)).
 - `waku.PopupWindow` is themed; `Quickshell.PopupWindow` is bare ([shells.md: PopupWindow](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/shells.md#popupwindow)). Only the Basic style of Qt Quick Controls ships ([shells.md: Controls](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/shells.md#qt-quick-controls)).
-- Workspaces are Windows virtual desktops, the only provider. The tiler is built in. waku's docs say it is on by default, but on the pinned release it reports `enabled=no` until the shell sets `S.Tiling.enabled = true`, which `shell.qml` does; `wakukeys` starts with waku when `keys.conf` exists, which Aeos stopped using with the [keyboard hook](os-changes.md#keyboard-hook) ([wakuc: tiling](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#window-tiling), [wakukeys](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakukeys.md)).
+- waku provides Windows virtual desktops and its own tiler. Aeos starts waku with `--no-tiling` and `--no-keys` because the agent handles [window management](os-changes.md#window-manager) and [global shortcuts](os-changes.md#keyboard-hook).
 - The MSIX contains an App Installer file and may update itself ([Installation: updates](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/Installation.md#updates)). Compare the installed version with `WAKU_VERSION`.
 
 ## Lint
@@ -151,7 +151,7 @@ What was checked in phase 0, with Qt 6.12.1 from PySide6:
 - Deliberate typos are flagged: a token name, a `SystemClock` enum value, an `S.Workspaces` method, and a `Panel` property.
 - `Aeos.Theme` loads in a QML engine with the expected values, and every built-in theme sets every role with a valid color.
 
-On Windows, use Git Bash. The script detects PySide6 in the environment below. It uses Windows tar when unzip is missing and ignores line-ending differences in formatter output.
+On Windows, use Git Bash. The lint script detects PySide6 in the environment below and uses Windows tar when unzip is missing. It requests `qmlformat --newline unix` because Windows adds a carriage return to each newline on stdout. `diff --strip-trailing-cr` then accepts LF and CRLF checkouts without ignoring other whitespace changes.
 
 ```powershell
 $venv = "$env:LOCALAPPDATA\aeos-dev\qt"
@@ -160,10 +160,12 @@ python -m venv $venv
 & "$env:ProgramFiles\Git\bin\bash.exe" tools/lint.sh
 ```
 
+For the full check, install stable Rust MSVC with rustfmt and Clippy, then run `tools/dev.sh check` in Git Bash. It runs lint, the Qt tests, Rust formatting, Clippy, and the Rust tests in order. The Qt tests use the Python environment above even when `QT_BIN` points elsewhere.
+
 ## Done When
 
 - `tools/lint.sh` passes. (Done.)
-- The [first run on Windows](../README.md#first-run) passes. Checked the font and colors, clock rollover, desktop clicks and wheel, reload, themed error pill, recovery and quit. Multiple displays remain untested.
+- The original Windows test covered the font, colors, clock rollover, virtual desktop clicks and scrolling, reload, the themed error pill, recovery, and quit. Use the current [trial instructions](../README.md#first-run) for a clone. Test Aeos workspaces with the [installed agent](DEVELOPMENT.md#needs-testing).
 
 ## Links
 

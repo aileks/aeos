@@ -1,21 +1,21 @@
 # Windows Changes
 
-Status: the agent, client, and installer build for x64 and ARM64. The agent's changes, revert-all, and the recovery hotkey have been tested on Windows 11 x64. See [development](DEVELOPMENT.md) for what still needs testing.
+Status: the agent, client, and installers build locally for x64 and ARM64. Earlier x64 recovery tests predate the new window manager. Its [recovery checks](DEVELOPMENT.md#needs-testing) are still open.
 
 ## Goal
 
-Turn aeos from a bar into a full Windows desktop replacement, one opt-in change at a time. The changes reach core parts of Windows: keys and input, Explorer's own UI, AI, ads and cloud features, privacy, theming, sign-in, workspaces, and after 1.0 window decoration and even the shell itself.
+Aeos replaces parts of the Windows 11 desktop. Installation includes required changes to taskbar behavior, input, and window management. Optional changes cover Windows panels, AI, ads, cloud features, privacy, theming, and sign-in.
 
-This doc holds what every Windows change shares: the rules, the agent, and the parts already built. The changes themselves are planned in [phases 4 to 8](#changes-by-phase). The choices behind them are in [DECISIONS.md](DECISIONS.md#windows-changes).
+The [phase index](#changes-by-phase) lists the changes in each phase. [DECISIONS.md](DECISIONS.md#windows-changes) explains the choices behind them.
 
 The README's [disclaimer](../README.md#disclaimer) explains these changes and their risks for people installing Aeos. Keep it in step with this doc.
 
 ## Rules for Every Change
 
 - **Installation.** A new install includes the required shell changes in the README. Optional groups start unchecked. Upgrades keep existing choices unless the user asks for a clean installation. Running a development clone leaves those settings alone.
-- **Recorded and revertible.** Before writing, the agent saves the original and intended values in `%ProgramFiles%\aeos\changes-<SID>.json`, or in `changes-machine.json` for a change that affects all accounts. It only restores a setting when the current value matches the recorded change. A conflict leaves the setting and the record intact.
+- **Recovery records.** The agent saves original and intended values in `%ProgramFiles%\aeos\changes-<SID>.json` for the user and `changes-machine.json` for all accounts. It normally restores a value only if it still matches the recorded change. A conflict leaves the setting and record intact. Windows cannot report the [lock screen image](#manual-wallpaper) for comparison. [OneDrive uninstall](phase-5.md) has no recovery record.
 - **Restore point.** Before the first machine-wide change in a session, the agent creates a System Restore point ([SRSetRestorePointW](https://learn.microsoft.com/en-us/windows/win32/api/srrestoreptapi/nf-srrestoreptapi-srsetrestorepointw)), labeled as made by Aeos. Windows allows one per 24 hours by default, so a second change the same day reuses the earlier point. Windows only creates restore points when System Protection is on for the system drive.
-- Uninstall asks which changes to keep. It always reverses Aeos automatic sign-in before removing the agent.
+- Uninstall asks which changes to keep. It requests window recovery and reversal of Aeos automatic sign-in first. If either fails, setup reports the error and stops removal.
 - **Windows 11 only.** Every change that relies on undocumented behavior is listed with the Windows build it was verified on and what happens if it fails, the way waku lists its [undocumented APIs](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/architecture.md).
 - **Any method, injection last.** Documented APIs and settings come first, then undocumented registry values and window tricks. Code injection is allowed, but only [after 1.0](#injection).
 - **No duplicate system panels.** Where Windows Settings already does the job (startup apps, Windows Update, power, default apps), aeos shows a button that opens the right page ([ms-settings URIs](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings-app)) or Control Panel applet.
@@ -114,7 +114,7 @@ Built with [phase 1](phase-1.md#installer).
 **Decisions**
 
 - The journal is a JSON object keyed by change name. Missing registry values are distinct from zero. The protected directory prevents ordinary processes from supplying recovery data to the elevated agent.
-- `aeosctl status --json` reports recorded and applied states. Use `apply` or `revert` with `snap-flyout`, `snap-bar`, `snap-assist`, `animations` or `shortcuts`. The first three use Explorer Advanced values EnableSnapAssistFlyout, EnableSnapBar and SnapAssist. Shortcuts extend DisabledHotkeys. Animations use SystemParametersInfo. These are per-user changes. Registry effects still need verification after sign-in. Windows banners stay on until listener delivery is verified.
+- `aeosctl status --json` reports `recorded` and `applied` separately. A Windows setting can already match without a record. Use `apply` or `revert` with `snap-flyout`, `snap-bar`, `snap-assist`, or `animations`. The first three use the Explorer values `EnableSnapAssistFlyout`, `EnableSnapBar`, and `SnapAssist`. Animations use `SystemParametersInfo`. Upgrades undo the former `shortcuts` change to `DisabledHotkeys`.
 - Use `aeosctl revert-all` while the agent is running. With it stopped, run the installed `aeosctl revert-all --offline` from an elevated terminal as the same account. Test Safe Mode separately.
 - If System Protection is off, pause machine-wide changes and ask the user to enable it before retrying.
 
@@ -126,9 +126,9 @@ Built alongside [phase 2](phase-2.md). The agent installs a low-level keyboard h
 
 - The agent handles global shortcuts and waku runs with `--no-keys`. The launcher handles its local shortcuts in QML.
 - **The bindings** are the i3/Sway-style defaults listed in [KEYS.md](KEYS.md). The default binding table lives in `aeos-agent-core`. The agent reads the keys modifier and [custom shortcuts](#custom-shortcuts) from the settings JSON.
-- **The Win key alone does nothing.** Tapping it no longer opens Start. Start stays reachable with Ctrl+Esc.
+- With Win as the modifier, tapping Win alone does nothing. Ctrl+Esc still opens Start.
 - **Crash guard:** if aeos fails to start 3 times in a row at sign-in, the agent turns off its key handling, so Windows stays usable.
-- **Recovery hotkey:** Win+Ctrl+Alt+Backspace, handled by the agent, restores Explorer's taskbar and Start and stops aeos's key handling.
+- **Recovery hotkey.** Win+Ctrl+Alt+Backspace stops shortcut handling and the window manager for this sign-in. The agent attempts to show the Windows taskbar and the windows it hid. Other Windows changes remain in effect.
 - **Agent crashes:** the scheduled task retries up to three times at one-minute intervals. The installer updates this task on upgrade. The agent saves recovery and crash guard decisions with the sign-in time in `%ProgramFiles%\aeos\recovery-<SID>.txt`. A restart honors that decision until the next sign-in. Uninstall removes the file.
 - **Retired with the hook:** `keys.conf`, `wakukeys` and its sign-in task, `aeosctl check-keys`, and the `shortcuts` change. An upgrade reverts `shortcuts` through the journal before removing it from the catalog.
 
@@ -167,9 +167,11 @@ Built with [phase 8](phase-8.md). The agent keeps nine workspaces per monitor, t
 - The layout and workspace logic lives in `aeos-agent-core` (`geometry.rs`, `layout.rs`, `tiling.rs`, `workspaces.rs`), so it is tested without Windows. The thread compares the planned frames and hidden set with the windows and applies only the difference.
 - Windows are placed one at a time with `SetWindowPos` and `SWP_ASYNCWINDOWPOS`. `DeferWindowPos` is not used: it moves the whole batch or nothing, so one window that refuses blocks every other, and it waits for each window's thread, so a hung app stalls the agent. waku's tiler made the same choice.
 - Hidden workspaces are cloaked through `IApplicationViewCollection` and `IApplicationView::SetCloak`, the undocumented interface Explorer uses for virtual desktops. It runs in a single-threaded apartment. Cloaking was verified on Windows 11 build 26300.10253, by a test (`cargo test -p aeos-agent --lib -- --ignored cloak`) and by the installed elevated agent. When it fails, the call returns an error HRESULT, or the window has no view (`GetViewForHwnd` fails), for example while Explorer restarts. The agent then retries once with fresh COM objects.
-- If cloaking still fails, the agent shows every hidden window, moves them all to the shown workspaces, turns workspace switching off until it restarts, and reports the error in `aeosctl windows` and Settings > Tiling. Tiling keeps working.
-- Before a window is cloaked, it is written to `%ProgramFiles%\aeos\hidden-<SID>.json` with its process ID, process start time, and class. Handles get reused, so a window is only shown again when all three still match. Workspace assignments and layouts are saved in `workspaces-<SID>.json` beside it and matched the same way after a restart.
-- Windows come back after an agent crash (the next start shows every journaled window before managing any), a normal shutdown or sign-out (`WM_QUERYENDSESSION`), uninstall (`aeosctl windows restore`), `revert-all`, the recovery hotkey, and the crash guard. Recovery and the crash guard stop the window manager. With the keys off, a start only shows the journaled windows. When Explorer restarts, the agent cloaks hidden windows again.
+- If cloaking still fails, the agent suspends workspace switching until it restarts. It gathers windows on the visible workspaces, tries to show hidden windows, and reports the error in `aeosctl windows` and Settings > Tiling. Tiling keeps working.
+- Before hiding a window, the agent records its handle, process ID, process start time, and class in `%ProgramFiles%\aeos\hidden-<SID>.json`. Restoring through that journal checks all three identity fields. The separate `workspaces-<SID>.json` stores assignments and layouts. Startup checks only the process ID and start time when reusing assignments.
+- Startup tries to show journaled windows that have no retained assignment. A window on a saved hidden workspace can stay hidden across a restart. See the [recovery and identity findings](DEVELOPMENT.md#phase-9-review).
+- `aeosctl windows restore` gathers windows and suspends switching until the agent restarts. Uninstall and live `revert-all` request the same operation. The live commands and offline `revert-all` load the Windows changes journal before window recovery. A read failure can block recovery even if the hidden-window journal is intact.
+- Normal shutdown, sign-out, the recovery hotkey, and the crash guard also request window recovery. With keys disabled, startup attempts to show the journaled windows without starting the window manager.
 - Display changes, work area changes, resume, and unlock refresh the monitors. Windows on a monitor that disconnects move to the same workspace numbers on a remaining monitor. A monitor that reconnects starts empty.
 - Focus moving to a window on a hidden workspace shows that workspace. For 300 ms after a shown window closes, hides, or minimizes, or after Aeos hides windows, that doesn't happen, so Windows' own focus changes don't switch workspaces.
 - The agent tells the shell about changes with `wakuc call aeos workspacesChanged`, at most every 100 ms. The shell reads the state with `aeosctl windows --json` and sends switches, moves, and layout changes through `aeosctl windows`.
@@ -198,7 +200,8 @@ Each phase below has its own doc with scope, APIs, and decisions. [DEVELOPMENT.m
 - [Phase 5: Debloat and Privacy](phase-5.md) (finished): AI, ads, web and cloud features, and tracking.
 - [Phase 6: Theme Sync, Focus Border, and Wallpapers](phase-6.md) (finished): Windows' mode, accent, window frames, wallpaper, and lock screen follow the theme.
 - [Phase 7: Sign-In, Hotkeys, and UI Cleanup](phase-7.md) (finished). Skip the lock screen on supported editions, show the lock screen picture at sign-in, and optionally sign in to a local account at startup.
-- [Phase 8: Aeos Workspaces and Tiler](phase-8.md) (built, hardware checks outstanding). The agent's [window manager](#window-manager) runs workspaces and tiling per monitor and records each window it hides. Recovery, revert-all, and uninstall bring those windows back. [Custom shortcuts](#custom-shortcuts) use the same hook, and the shell runs app and command shortcuts.
+- [Phase 8: Aeos Workspaces and Tiler](phase-8.md) moved workspaces and tiling into the agent's [window manager](#window-manager). The hook handles [custom shortcuts](#custom-shortcuts), and the shell runs apps and commands.
+- [Phase 9: Hardening](phase-9.md) adds upgrade choices and carries forward the [installed checks](DEVELOPMENT.md#needs-testing), starting with recovery.
 
 ## After 1.0
 

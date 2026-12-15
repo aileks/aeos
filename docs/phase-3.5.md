@@ -20,11 +20,15 @@ The bell opens a popup on its own bar. Mod+Shift+N and the launcher use the prim
 
 The count and Clear all stay at the top. Scroll the list, click a message to open it, or click its X to dismiss it. Escape and clicking away close the popup. Empty and unavailable states have separate messages.
 
+Windows banners stay on. The popup reads Windows notification history. [Phase 9 research](phase-9.md#notifications) explains why a simulated queue cannot establish whether every real notification arrives.
+
 Timer and agent alerts share a queue. Only the timer plays a sound. The installed shell checks the agent every 15 seconds and retries a missed check after 3 seconds. Two missed checks show one alert. The next successful check shows a recovery notice. Turning hotkeys off with the recovery shortcut leaves the agent reachable.
 
 ### Motion
 
 Settings > Look > Motion defaults to On. Popups, the launcher, the power menu, Central Command pages, toasts, and the volume and brightness display fade or slide into view. Buttons, calendar days, task and notification lists, the tray, and meters give feedback as they change. Off makes Aeos transitions immediate.
+
+[Phase 9](phase-9.md#buttons-and-motion) keeps the 150 ms duration. Reopening a visible page leaves its reveal in progress. Moving a list row during its fade brings it to full opacity. Pressing a button changes its colors without scaling the label.
 
 ## APIs Used
 

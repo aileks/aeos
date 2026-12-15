@@ -33,9 +33,11 @@ Each monitor has nine workspaces. Opening an app that a rule assigns to a worksp
 
 ## Custom Shortcuts
 
-Settings > Keys changes, clears, or resets the shortcut of any action above, and adds apps and commands with shortcuts of their own. Each action has one shortcut. Only the defaults follow the modifier: a shortcut you set stays as you pressed it.
+Use Settings > Keys to change, clear, or reset an action's shortcut, or to add an app or command. Each action has one shortcut. Defaults follow Mod. A saved override stays literal. Recording the current default removes the override, so that shortcut follows Mod too.
 
 Settings saves custom shortcuts in `keys.bindings` in `%LOCALAPPDATA%\aeos\settings.json`, by the IDs above. A missing ID keeps its default, and `null` turns the action off. Apps and commands live in `shellActions` by their own IDs.
+
+[Normal and silent upgrades](../README.md#upgrades) keep these shortcuts. Clean installation removes custom shortcuts and app and command definitions. Defaults use the modifier you choose during setup.
 
 A shortcut needs Win, Ctrl, or Alt. Two actions can't share one, and none can take Win+L, Ctrl+Alt+Delete, or the recovery shortcut. Settings asks before a shortcut replaces one of Windows' own and names what Windows did with it. Changing the modifier, or turning on a change in Settings > Windows that takes a Windows key, is checked against your shortcuts the same way. If the saved shortcuts are invalid, the agent uses the defaults and Settings > Keys shows why.
 
@@ -57,11 +59,11 @@ These work only in the launcher's search field. Other text editing shortcuts kee
 - Win+L stays with Windows and locks the PC. [focus-keys.md](focus-keys.md) has research on taking Win+L.
 - With Win as the modifier, Aeos takes Win+Shift+Space (input language switch), Win+Minus and Win+Plus (Magnifier). Win+Space still switches input languages.
 - Ctrl+Esc opens Start. With Win as the modifier, tapping Win alone does nothing.
-- Win+Ctrl+Alt+Backspace turns Aeos's keys off and shows the Windows taskbar, until you sign in again.
+- Win+Ctrl+Alt+Backspace disables Aeos shortcuts, tiling, and workspace switching for this sign-in. It requests [window and taskbar recovery](../README.md#undoing-changes).
 
 ## Optional Keys
 
-These work only while their change is on in Settings > Windows, or after picking their group in the installer. Win+A, Win+N, Win+X, and Win+Tab work only with Win as the modifier. With Alt or Ctrl+Alt, Windows keeps them.
+These work while the corresponding option is enabled in the installer or Settings > Windows. Win+A, Win+N, Win+X, and Win+Tab require Win as the modifier. With Alt or Ctrl+Alt, Windows keeps them.
 
 | Keys | Action | Group |
 | --- | --- | --- |
@@ -75,7 +77,7 @@ These work only while their change is on in Settings > Windows, or after picking
 | Alt+Tab | open the window switcher, or move to the next window; release Alt to switch | Aeos panels |
 | Alt+Shift+Tab | open the window switcher, or move to the previous window | Aeos panels |
 | Esc (switcher open) | close the window switcher without switching | Aeos panels |
-| Win+Tab | toggle the workspace overview: click or Enter picks a window or workspace, and dragging a window onto a workspace moves it there | Aeos panels |
+| Win+Tab | show the nine workspaces on the focused monitor. Click or press Enter to choose a window or workspace. Drag a window to move it. | Aeos panels |
 
 ## How Keys Are Handled
 
@@ -84,6 +86,8 @@ The agent's [keyboard hook](os-changes.md#keyboard-hook) handles global bindings
 If the shell fails to start 3 times in a row at sign-in, the agent leaves the keys to Windows.
 
 ## Troubleshooting
+
+If the agent falls back to defaults, check Settings > Keys. Resetting a shortcut can restore a combination another action uses. A new action named Terminal, Settings, or Workspace 1 can also reuse a built-in ID. See the [known shortcut issues](DEVELOPMENT.md#phase-9-review).
 
 For intermittent shortcuts, run `aeosctl keys diagnose`, try the shortcut, then run the command again. Compare the number of matches and dropped actions. The last 32 actions include queue time, command duration, and errors. The counters cover the agent's lifetime. Action history starts on request and stays in memory. Run `aeosctl keys stop-diagnostics` to clear it and stop recording.
 

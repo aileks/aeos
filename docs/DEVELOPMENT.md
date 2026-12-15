@@ -4,7 +4,9 @@ Where Aeos stands: what is built, what has been checked on Windows, and what sti
 
 ## Status
 
-Development build. Phases 0 through 7 are finished. Phase 8 is built. Phase 9 is in progress and includes the remaining [Windows checks](#needs-testing). Aeos targets the waku release in [`WAKU_VERSION`](../WAKU_VERSION).
+Phase 9 is in progress. Both DEV installers build locally. The [Windows lint fix](#phase-9-local-checks) still needs a hosted run. Start installed [Windows checks](#needs-testing) with recovery. The [versioned 1.0 beta](#releases) follows this phase.
+
+Aeos targets the waku release in [`WAKU_VERSION`](../WAKU_VERSION). Earlier phase docs describe the work at the time. Use [Keys](KEYS.md), [Windows changes](os-changes.md), and the [upgrade instructions](../README.md#upgrades) for current behavior.
 
 ## Phases
 
@@ -39,12 +41,17 @@ After 1.0, use type prefixes for commits and replace the phase docs with one pla
 
 ## Verified
 
-- Phase 9 on Windows 11 Education x64, build 26300.10253. `tools/dev.sh check` passed with 44 Qt tests and 75 Rust tests. The interactive cloak test stayed skipped. Both DEV installers compiled. The workflow passed actionlint locally. No hosted run yet.
-- A read-only check matched the installed agent's choices and the two sync settings. An isolated Inno Setup test selected three options across different groups, kept the existing removal out of the confirmation, and produced the expected apply and restore lists after editing them. No Windows changes were applied.
+### Phase 9 Local Checks
+
+- Windows 11 Education x64, build 26300.10253. `tools/dev.sh check` passed with 44 Qt tests and 75 Rust tests. The interactive cloak test stayed skipped. Both x64 and ARM64 DEV installers compiled locally. The workflow passed actionlint.
+- GitHub Actions run `49439399242` stopped before packaging on `9dec9b7`. With `core.autocrlf=true`, Qt 6.12.1 wrote an extra carriage return on every line of all 83 QML and JavaScript files sent to stdout. The [lint fix](phase-0.md#lint) passed `tools/dev.sh check` with both LF and CRLF checkouts. An intentional whitespace error still failed lint.
+- An isolated Inno Setup wizard read the installed agent's status and saved preferences. It preselected all 28 active options, including both sync switches. It left 13 matching Windows settings without Aeos records unchecked. Advancing without edits requested no Windows changes or removals. A separate test edited choices across groups and checked the apply, restore, and removal lists. Neither test changed Windows.
 - Windows PowerShell tests with temporary settings verified a new install, a byte-for-byte normal upgrade, the legacy migration, a clean reset with and without sync, and continued restoration after a simulated package failure.
 - Offscreen Qt checks at 100% and 150% scaling with Dustveil and Catppuccin Latte covered button outlines, flat rows, selection, disabled opacity, keyboard focus, Space and Return, repeated reveals, hiding mid-animation, and turning motion off. These checks used the shared controls with a substitute for the waku tooltip.
 - In an offscreen list, inserting four rows 45 ms apart and moving the first interrupted their fades. After the motion change all four rows reached full opacity and their expected positions.
 - A simulated notification list covered startup, a burst of messages, repeated updates, removal, clearing, Do Not Disturb, and loss and return of access. The queue kept arrival order and did not replay old messages. This tested the shell handler only.
+
+### Earlier Checks
 
 - Phase 8 on Windows 11 Education x64, build 26300.10253, before installation and without admin rights: an ignored Rust test created a window, cloaked it through `IApplicationViewCollection`, saw it cloaked, and showed it again (`cargo test -p aeos-agent --lib -- --ignored cloak`). `tools/dev.sh check` passed with 44 Qt tests and 75 Rust tests. An isolated waku 0.13.4 trial with `--no-tiling` loaded without QML errors, and `wakuc` opened Settings > Keys, Tiling, and Windows, Central Command, the Win+Tab overview, and the Alt+Tab switcher with no errors in the log.
 - Phase 8 installed on Windows 11 Education x64, build 26300.10253. The installed agent managed real windows across workspaces 1 to 4 on one monitor. With workspace 4 shown, every window on workspaces 1 to 3 reported `DWMWA_CLOAKED` as cloaked by the shell, so cloaking works from the elevated agent. Removing four Windows virtual desktops with Win+Ctrl+F4 left the agent active and its workspaces intact. An isolated trial listed both Steam games and BCUninstaller in the launcher and kept "Uninstall" shortcuts hidden. The recovery checks and the rest of the [phase 8 checks](#needs-testing) are still outstanding.
@@ -76,7 +83,7 @@ After 1.0, use type prefixes for commits and replace the phase docs with one pla
 
 ### Phase 9 Review
 
-These findings are from code review and isolated tests. The installed desktop still needs verification. Keep fixes for a separate pass.
+These findings come from code review and isolated tests. The installed desktop still needs verification. Keep fixes for a separate pass.
 
 | Area and check | Expected | Finding |
 | --- | --- | --- |
@@ -85,7 +92,7 @@ These findings are from code review and isolated tests. The installed desktop st
 | Identity. Simulate a handle reused by a different window class in the same process. | Reject the saved assignment. | Code review. The hidden-window journal checks the class, but saved workspace assignments compare only the process ID and start time. |
 | Keys. Add an action named Terminal, Settings, or Workspace 1. | Give the action a distinct ID. | Qt accepted IDs reserved by built-ins. The agent rejects the collision and falls back to defaults. |
 | Keys. Clear Close, assign Win+Q to another action, then reset Close. | Refuse the conflict before saving. | Code review. Reset drops the override without checking the restored default. The agent then refuses the duplicate binding. |
-| Keys. Record Win+Q for Close with Win as Mod, then switch to Alt. | A recorded shortcut stays literal. | Qt returned an empty override. The action follows Mod as if reset. The existing Qt test expects this behavior, contrary to the key docs. |
+| Keys. Record Win+Q for Close with Win as Mod, then switch to Alt. | A recorded shortcut stays literal. | Qt returned an empty override. The action follows Mod as if reset. The existing Qt test expects this behavior. |
 | Overview. Focus a window on the second display, then open Win+Tab. | Show the newly focused monitor. | Isolated Qt test. The monitor change handler saw monitor 1 while processing a reply for monitor 2. The current handle updates after the list. |
 | Tiling. Enter `^(?!Settings).+` as a title rule. | Reject unsupported syntax before saving. | Qt accepted the lookahead. The agent's Rust regex library rejects it, causing the agent to use default tiling settings. |
 | Keys. Open an edited shortcut at minimum and default window widths. | All actions fit in view. | Layout review. The buttons start 612 px into a viewport of 484 or 664 px. Clear and Reset can be clipped. |
@@ -100,29 +107,37 @@ These findings are from code review and isolated tests. The installed desktop st
 
 ## Needs Testing
 
-- Phase 9 starts with the remaining phase 8 checks on the installed agent. Coordinate disruptive tests on a restorable desktop. Record the build and architecture for each result.
+### Installed Windows Checks
+
+Coordinate disruptive tests on a restorable desktop. Record the build and architecture for each result. Start on x64. Record ARM64 tests as pending until hardware is available. Both architectures remain release targets.
+
+- Complete the remaining phase 8 checks on the installed agent.
   - Recovery first: `aeosctl revert-all`, `revert-all --offline` with the agent stopped, the recovery hotkey, and uninstall each show every hidden window. Kill the agent during a switch, then check that its restart shows the hidden windows and leaves unrelated windows and reused handles alone.
   - In Safe Mode, run `aeosctl revert-all --offline` from an elevated terminal as the installing account. Check the restored values and remaining journal entries after a normal boot.
   - Every layout with normal and elevated windows: focus and swap order at both ends, resizing, closing, Mod+F from a tile, a float, and monocle, and floats from rules, keys, and title-bar and Mod drags.
   - Two monitors with different scaling: switching, sending, dragging between monitors, unplugging and reconnecting a display, sleep and resume, and lock and unlock. The bar, Alt+Tab, and Win+Tab agree after each.
   - Assignments and layouts after an agent restart and a reboot. An app with a workspace rule opening on that workspace.
   - An upgrade from phase 7 with each retired layout and with existing rules. Custom shortcuts: record, clear, reset, each modifier, a Windows shortcut override, a protected shortcut, an optional panel conflict, invalid settings in the file, and app and command shortcuts running unelevated.
-  - Install, upgrade, uninstall, and reboot on x64 and ARM64.
+- Test a new install, the font page, upgrade, uninstall, and reboot on each available architecture.
 - Upgrade after editing preferences in the shell. Verify Keep my settings and silent upgrades skip the options, including when the old agent is unavailable. Compare the settings file and Windows changes before and after.
 - Try Clean installation with empty, partial, and full groups. Check the notice, modifier, font, both sync settings, Back, Cancel, and an unavailable agent. Verify unchecked options restore only recorded changes, unchanged removals stay untouched, and new removals ask first. Verify preferences reset and tasks, notes, and timer data survive.
 - Check standalone buttons, bar widgets, and list rows in the installed shell. Try keyboard and mouse, light and dark themes, minimum window sizes, mixed scaling, quick page changes, list edits, and consecutive toasts with motion on and off.
-- Run the [notification checks](phase-9.md#notifications) on a restorable machine. Run the build workflow on GitHub and verify both installer artifacts.
+- Run the [notification checks](phase-9.md#notifications) with real Windows notifications, multiple bars, and Mod+Shift+N.
+
+### Hosted Build
+
+- Verify that [Windows build](../.github/workflows/build.yml) passes and the `aeos-dev` artifact contains both installers.
+
+### Earlier Windows Checks
+
 - Phase 6 with the installed agent: each Theme Sync change on and off, apps that reset their own border after 600 ms or on resize, switching between a dark and a light theme, Start and Settings picking up the accent, the focus border over an admin window, the wallpaper on every virtual desktop, the lock screen and its revert, a setting changed in Windows being left alone, uninstall's keep choices, and reboot persistence. Spotlight restore on a PC that uses Spotlight, desktops that already show different images, and ARM64.
 - Phase 5 with the installed agent on a clean install: apply and revert each change, removals, the removal confirmation in Settings and the installer, uninstall's keep choices, revert-all, and reboot persistence. Each per-user ads and privacy value against Windows' own toggle. Whether the policies work on Home and Pro. Recall on a PC that has it, Edge's managed notice, Win+W with Widgets off, Copilot removed and registered again, the Store page when Windows no longer holds a removed app, OneDrive's startup entry and uninstall, and the readable tiling layout names on the bar.
 - Repeated physical Win+2 and Win+1 presses with Win held across desktop switches, automatic restart after a real crash, and recovery staying active after a process restart until the next sign-in.
-- Live revert-all, the Phase 3.5 upgrade, manual wallpaper apply, recovery, and uninstall on a restorable desktop.
-- Mod+Shift+N with the installed agent, multiple bars, and opening, dismissing, and clearing real Windows notifications.
+- Upgrade from phase 3.5 and apply a wallpaper manually.
 - Real keyboard and clipboard use, timer audio, sleep and resume, multiple monitors, and display scaling.
-- A new installation, including the font page.
 - A lone Win tap and Ctrl+Esc.
 - The crash guard.
 - The popups on the installed shell: quick settings, the clock popup, the tray chevron, the OSD, and the launcher's actions and run commands.
-- An installation on ARM64.
 - Phase 4 with the installed agent: each optional change turned off again, the groups in Settings, and the uninstall questions.
 - With Alt or Ctrl+Alt as the modifier, Win+A, Win+N, Win+X, and Win+Tab stay with Windows.
 - Full-day use.

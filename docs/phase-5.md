@@ -73,8 +73,9 @@ Settings > Windows also keeps "revert all" and the buttons that open Windows Set
 
 ## Design Notes
 
-- **Editions.** Microsoft documents most of these policies for Pro, Enterprise and Education. Aeos writes them on Home too. Each one is listed here with the Home build it was verified on. One that does nothing on Home shows as unavailable there, with the reason. Every control is also gated by build, and by whether Edge or Recall is present.
+- **Editions.** Microsoft documents most of these policies for Pro, Enterprise, and Education. Aeos writes them on Home too. [Windows checks](DEVELOPMENT.md#needs-testing) still need to confirm which policies take effect on Home and Pro.
 - **Confirmation before removals.** Removing Copilot, Recall or Widgets first shows one confirmation in Settings and in the installer, and `aeosctl apply` refuses them without `--confirm-removal`. The installer's confirmation also covers uninstalling OneDrive. It names what will be removed, and Cancel is the default. It warns that Recall's snapshots are deleted, that app settings may be lost, and that OneDrive sync and online-only files may stop working. Silent installs skip removals.
+- **Upgrades.** [Clean installation](phase-9.md#installer-upgrades) asks only about newly selected removals. Leaving an existing removal checked skips it. Unchecking it requests restoration where possible. Setup reports failed restores in `%LOCALAPPDATA%\aeos\setup.log` and continues with the other choices. OneDrive uninstall has no recorded original.
 - **Reverting a removal.** For Copilot and Widgets, the agent registers the package again if Windows still holds it. Otherwise Settings offers the app's Microsoft Store page. For Recall, revert deletes the policy. If Recall doesn't come back by itself, it can be turned on again in Windows Features. Aeos never downloads or runs installers itself. Earlier app settings and data don't come back.
 - **OneDrive uninstall never runs elevated.** OneDrive's uninstaller lives in your own app data, which any program you run can replace, so the elevated agent must not run it. The installer's user setup, which runs without elevation, starts the uninstall entry Windows registers for this account's OneDrive. Settings sends you to Installed apps, Microsoft's own way to uninstall it. Aeos keeps no record, because only [Microsoft's download page](https://www.microsoft.com/microsoft-365/onedrive/download) can bring it back.
 - **Photos and Snipping Tool** have no policy, so Settings has buttons that open each app.
@@ -86,7 +87,7 @@ Settings > Windows also keeps "revert all" and the buttons that open Windows Set
 
 ## Done When
 
-- Each change, and each group, applies and reverts cleanly from the installer, Settings, and `aeosctl`. A reboot doesn't undo it.
+- Check individual and group changes in setup, Settings, and `aeosctl`. Verify reversible changes after a reboot. Test OneDrive uninstall separately on a restorable system.
 - Removals ask first. Cancel changes nothing.
 - Reverting restores the recorded values, and registers or links to removed apps as described above.
 - Unavailable changes say why.

@@ -12,13 +12,13 @@ New tiler bindings for every install, and four optional groups. In the installer
 
 ### Tiler Bindings
 
-These are ordinary bindings, always on, like the ones in [KEYS.md](KEYS.md).
+These are default bindings. [Settings > Keys](KEYS.md#custom-shortcuts) can change or clear them.
 
 - Mod+Shift+Space floats or tiles the focused window.
-- Mod+[ and Mod+] switch to the next and previous of waku's layouts.
+- Mod+[ and Mod+] cycle the layouts on the active workspace, forward and backward.
 - Mod+Minus and Mod+Equals shrink and grow the main area.
 - Mod+J and Mod+K focus the next and previous tiled window. Mod+arrows focus by direction.
-- [Phase 7](phase-7.md) adds Mod+Shift+J/K to swap windows in the main and stack layout.
+- [Phase 7](phase-7.md) added Mod+Shift+J/K for swaps in main and stack. [Phase 8](phase-8.md#workspaces-and-tiling) extended swaps to every layout.
 - With Win as the modifier, these take Win+Shift+Space (input language switch), Win+Minus and Win+Plus (Magnifier) from Windows.
 
 ### Keyboard Remaps
@@ -35,7 +35,7 @@ These are ordinary bindings, always on, like the ones in [KEYS.md](KEYS.md).
 
 ### Window Behavior
 
-- Super+left-drag moves a window, and Super+right-drag resizes it from the corner nearest the pointer, from anywhere in the window. Super+left-dragging a tiled window floats it, the way waku already treats a mouse move. Super+right-drag starts Windows' own sizing loop, the one a border drag starts, so a tiled window stays tiled and waku resizes its layout. Windows that Aeos floats stay above other windows (see Design Notes). Super is the keys modifier, so with Alt as the modifier it is Alt+drag.
+- Mod+left-drag moves the window under the pointer and floats it if tiled. Mod+right-drag resizes from the nearest corner and keeps a tiled window tiled. Both follow the configured modifier.
 - Aero Shake off.
 - No maximizing or arranging when a window is dragged to a screen edge.
 - Windows' own Alt+Tab shows windows only, without Edge tabs. This matters only while the Aeos switcher is off.
@@ -49,7 +49,7 @@ These are ordinary bindings, always on, like the ones in [KEYS.md](KEYS.md).
   - Buttons for the Windows Settings pages for startup apps, Windows Update, power, and default apps.
   - Power actions stay in the power menu.
 - Alt+Tab opens a new window switcher. Windows are listed most recently used first, across all workspaces, as a row of live thumbnails with each app's icon and title. Hold Alt and press Tab or Shift+Tab to move. Release Alt to switch, or press Esc to cancel.
-- Win+Tab opens a new overview: a grid of every workspace with live thumbnails of its windows. Click a window, or pick it with the arrows and Enter, to focus it and go to its workspace. Click an empty workspace to go there. Drag a thumbnail onto another workspace to move that window. Esc closes the overview.
+- Win+Tab shows the focused monitor's nine workspaces. Click a window or use the arrows and Enter to focus it. Click an empty workspace to switch to it. Drag a thumbnail to move that window. Esc closes the overview. See the [second monitor finding](DEVELOPMENT.md#phase-9-review).
 - Planned, not built yet: Windows' volume and brightness flyout is hidden, so only Aeos's OSD shows. No flyout window was found on build 26300.
 - Windows 11 shows the full classic right-click menu.
 
@@ -60,19 +60,18 @@ These are ordinary bindings, always on, like the ones in [KEYS.md](KEYS.md).
 - Super+drag moves windows with `SetWindowPos`. For resize, the agent posts `WM_SYSCOMMAND` with `SC_SIZE` and the corner. When the right button comes up, the agent posts `WM_LBUTTONUP` to the same window. This ends the native border drag even if the release was queued before Windows started resizing.
 - The flyout would be hidden with `FindWindowW` and `ShowWindow`. This is a window trick with no setting behind it, so it is listed with the Windows build it was verified on.
 - The classic context menu is a registry value.
-- The switcher and overview use waku's live window previews ([WindowThumbnail](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/shells.md#live-window-previews-windowthumbnail)) and `S.TaskbarModel`.
+- The switcher and overview use waku's live window previews ([WindowThumbnail](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/shells.md#live-window-previews-windowthumbnail)) and the agent's `WorkspaceState`. The switcher combines managed windows with waku's taskbar list.
 - Prior art for the hooks: GlazeWM's [keyboard_hook.rs](https://github.com/glzr-io/glazewm/blob/5709ad0a3c7c386bbc3e38166a865ffc12937515/packages/wm-platform/src/platform_impl/windows/keyboard_hook.rs) and [win-hotkeys](https://github.com/iholston/win-hotkeys). For an Alt+Tab window list, see komorebi's [windows_api.rs](https://github.com/LGUG2Z/komorebi/blob/72aa4c97ade72b802a008bdba4bf59cca04df665/komorebi/src/windows_api.rs) (read only).
 
 ## Design Notes
 
 - The hook callback only matches the key and queues the action, as it does now. Each decision stays far below `LowLevelHooksTimeout`.
 - The panels group adds bindings for keys Windows owns. They go into the agent's binding table only while the group is on. Off returns each key to Windows.
-- Every change goes through the agent's catalog and journal, like the existing changes. Changes that only alter the hook's behavior (remaps, Super+drag, panel keys) are journal entries too, so the agent still reads nothing but the modifier from the settings file.
-- `aeosctl apply --group <group>` and `revert --group <group>` act on a whole group (`pointer`, `window-behavior`, and later `remaps` and `panels`). The installer and Settings use them. `aeosctl status` reports each change's group, and reports a change as on when Windows already has Aeos's value.
+- The journal records remaps, Mod+drag, and optional panel keys even when only the hook changes. A [clean installation](phase-9.md#installer-upgrades) can restore these options without resetting unrelated Windows settings.
+- `aeosctl apply --group <group>` and `revert --group <group>` act on `pointer`, `window-behavior`, `remaps`, or `panels`. A matching Windows value can appear as applied in `aeosctl status` without an Aeos record. Setup preselects only recorded, applied changes.
 - Super+drag moves windows from a separate thread that keeps only the latest pointer position, so a hung window can't stall the hook.
-- waku 0.13.4 doesn't say which windows float, and a tiled window that takes the focus covers them. The agent records the windows it floats itself, through Super+drag and Mod+Shift+Space, and raises them with `SetWindowPos(HWND_TOP, SWP_ASYNCWINDOWPOS)` when another top-level window takes the focus (`EVENT_SYSTEM_FOREGROUND`). Windows that waku floats on its own, through float rules or a title-bar drag, are not covered. Phase 8, where the agent owns the tiler, covers every floating window.
+- Phase 4 could raise only windows floated through the agent. The [window manager](os-changes.md#window-manager) now tracks floats from rules and title-bar drags too. Their stacking order still needs installed testing.
 - While the switcher is open, the hook sends Tab, Shift+Tab, Esc and the Alt release to the shell instead of Windows.
-- Update [KEYS.md](KEYS.md) with the new bindings when this phase lands.
 
 ## Done When
 

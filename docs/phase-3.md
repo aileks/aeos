@@ -45,18 +45,18 @@ Arithmetic appears ahead of app matches. Enter copies the result. Supports paren
 
 ### Wallpaper
 
-Settings > Wallpaper shows the chosen local image and other images from the same folder. [Phase 6](phase-6.md) replaced the image remembered per theme with each theme's bundled image. Apply changes the current desktop only. Restore the original on that desktop before changing another. Development runs only preview images. Automatic changes and the lock screen belong to [phase 6](phase-6.md).
+Settings > Wallpaper previews local images. Development runs only preview them. Phase 3 applied an image to one desktop. Since [phase 6](phase-6.md#wallpaper), Apply sets every Windows virtual desktop and optionally the lock screen. Wallpaper sync uses each theme's bundled image. Aeos workspaces have no separate wallpaper.
 
 ## APIs Used
 
 - The waku `FloatingWindow` keeps its `settings` surface name. Use `wakuc call aeos toggle central` to toggle it or replace `central` with `home`, `settings`, `tasks`, `timer`, or `calendar` to select a page.
 - The dashboard uses `S.ControlCenter`, `S.AudioOutput`, `S.Media`, `S.Cpu`, `S.Memory`, `S.Disks`, and `S.AppsService`. A fixed, non-elevated PowerShell query gets Windows version and uptime. The calculator writes `S.ClipboardText.text`.
 - Open-Meteo provides [location search](https://open-meteo.com/en/docs/geocoding-api) and [forecasts](https://open-meteo.com/en/docs) over HTTPS. No IP lookup.
-- The [waku wallpaper service](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/wallpapers/design.md) lists images and applies the chosen picture without lock-screen sync. The [agent](os-changes.md#manual-wallpaper) records and verifies the change.
+- The [waku wallpaper service](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/wallpapers/design.md) lists images and applies the chosen picture with lock screen sync enabled only when the agent recorded the lock screen. The [agent](os-changes.md#manual-wallpaper) records and verifies the change.
 
 ## Design Notes
 
-`Aeos.Services` shares state across windows and monitors. Tasks, notes, and timer state use separate files in `%LOCALAPPDATA%\aeos`. Dates use local calendar days stored as `YYYY-MM-DD`. Writes are atomic. Invalid files block writes and show an error. Resetting settings leaves these files alone.
+`Aeos.Services` shares state across windows and monitors. Tasks, notes, and timer state use separate files in `%LOCALAPPDATA%\aeos`. Dates use local calendar days stored as `YYYY-MM-DD`. Writes are atomic. Invalid files block writes and show an error. [Clean installation](../README.md#upgrades) keeps these files but resets preferences such as timer durations, dashboard shortcuts, and the weather location.
 
 ## Done When
 

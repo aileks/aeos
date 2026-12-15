@@ -1,6 +1,6 @@
 # Focus Keys
 
-Status: research. Mod+J and Mod+K now focus the next and previous window in every layout, and Mod+H and Mod+L are unbound. Notes for two further changes: J and K become directional outside the main and stack layout, and Aeos takes Win+L from Windows so Mod+H/J/K/L work with Win as the modifier.
+Status: research only. The [current bindings](KEYS.md#bindings) keep directional focus on the arrows and leave Win+L with Windows. The ideas below are outside phase 9.
 
 ## Goal
 
@@ -10,10 +10,12 @@ Status: research. Mod+J and Mod+K now focus the next and previous window in ever
 
 ## What Aeos Does Now
 
-- Mod+arrows run `wakuc tile focus left|down|up|right` ([KEYS.md](KEYS.md)). In `mainStack`, Mod+J and Mod+K follow the visible tiles from the main window down the stack and back. The agent uses `wakuc tile focus next|previous` in other layouts and when it can't identify the complete stack.
-- Mod+H and Mod+L are unbound, so Win+L stays with Windows, which locks the PC.
+- The [agent's window manager](os-changes.md#window-manager) handles Mod+arrows directly. Mod+J/K follows each layout's tile order and wraps. Mod+Shift+J/K swaps in that same order.
+- Mod+H and Mod+L have no default binding. The agent rejects custom shortcuts that take Win+L.
 
-## waku's Tiler
+## Earlier waku Research
+
+These observations predate the [phase 8 tiler](phase-8.md#workspaces-and-tiling). Aeos now starts waku with `--no-tiling`.
 
 From the [tiling design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/tiling/design.md) and `tiling_engine.cpp` at the pinned tag:
 
@@ -25,13 +27,9 @@ From the [tiling design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src
 
 ## Layout-Aware J and K
 
-The agent's hook picks the action, and a worker thread runs it as a `wakuc` command. The hook can't block on a reply, so the choice by layout happens on the worker thread or in the shell.
+The agent already knows the focused monitor, active workspace, layout, and tile order. It could select a direction or step through the order without asking waku or passing the layout through the shell.
 
-1. **The agent asks first.** The worker runs `wakuc tile status`, reads `layout=`, then runs `tile focus next|previous` or `tile focus down|up`. No new request or shell code. Two calls per key press, about 100 ms in total. The parsing depends on waku's status text, which can change between releases.
-2. **The shell decides.** A new IPC function, for example `wakuc call aeos focusStack next`, calls `S.Tiling.focusNext()` in `mainStack`. Other layouts need directional focus, which QML doesn't offer, so the shell would have to run `wakuc` itself. One call in `mainStack`, more elsewhere.
-3. **The shell tells the agent the layout.** The shell sends `S.Tiling.currentLayout` to the agent whenever it changes, like `aeosctl keys reload` for the modifier. The agent then picks the command with no extra call. This needs a new request, and the agent's copy can be stale for a moment after a workspace switch.
-
-Option 1 is the simplest and needs no new request. Measure the delay on a real key press before choosing option 3.
+The open design question is how directional J/K would affect swaps. Currently, moving focus and swapping use the same order in every layout.
 
 Mod+H and Mod+L would be directional in `mainStack`, so they move between the main window and the stack. Mod+arrows keep working in every layout.
 
@@ -47,13 +45,13 @@ Mod+H and Mod+L would be directional in `mainStack`, so they move between the ma
 
 - An optional change in the Aeos panels group, for example `win-l-key`, recorded in the journal like the other Windows keys. It takes effect only with Win as the modifier. With Alt or Ctrl+Alt, Aeos doesn't need it.
 - While it is on, the agent writes `DisableLockWorkstation` and binds Win+L to focus right.
-- Aeos offers its own lock: a Lock entry in the power menu and a key, for example Mod+Shift+L, which is now "move right". The agent clears the value, calls `LockWorkStation`, and sets the value again on `WTS_SESSION_UNLOCK`.
+- A proposed replacement lock command would need a dedicated shortcut and a power menu entry. It would need to restore the policy reliably after unlocking.
 - Revert-all, uninstall, and the recovery hotkey give Win+L back. If the agent stops while the value is set, Win+L and locking stay off until revert or a restart of the agent. That needs a clear note in the README disclaimer.
 - [Phase 7](phase-7.md) changes the lock screen too. The two have to be checked together.
 
 ## Open Questions
 
-- Should `mainStackTop` and `centerMain` also use the stack order for J and K?
+- How should directional focus work in monocle, where all tiled windows share one frame?
 - Does `DisableLockWorkstation` take effect at once on build 26300, or only after signing in again?
 - With the value set, does the agent's hook see Win+L as an ordinary key?
 - Which automatic locks does the value stop: idle lock, lock on resume, Dynamic Lock, and screen saver lock?

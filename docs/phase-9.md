@@ -1,6 +1,6 @@
 # Phase 9: Hardening
 
-Status: in progress. [Development](DEVELOPMENT.md) tracks results, bugs, and outstanding Windows checks.
+Status: in progress. [Local checks](DEVELOPMENT.md#phase-9-local-checks) pass with both LF and CRLF line endings. The [hosted build](DEVELOPMENT.md#hosted-build) and [installed checks](DEVELOPMENT.md#needs-testing) remain open. Start installed testing with recovery.
 
 ## Goal
 
@@ -25,13 +25,21 @@ Verify recovery and everyday use, simplify upgrades, and make the shell easier t
 
 ### Installer Upgrades
 
-Choosing Keep my settings skips the modifier, font, and Windows options. Silent upgrades always take that path. The installer still migrates the obsolete `keys.unavailable` field.
+Keep my settings is the default. It skips the modifier, font, and Windows options. Silent upgrades always take that path. Setup preserves the settings file unless it needs to remove the obsolete `keys.unavailable` field.
 
-Clean installation reads the installed agent's `status --json` before stopping it. Only changes with both `recorded` and `applied` count as on. Read the modifier, font, and two sync switches from the user's settings. If the choices cannot be read, offer a retry or a normal upgrade. Revisiting the options page preserves edits.
+For Clean installation, [options.ps1](../installer/options.ps1) reads the installed agent's `status --json` before setup stops it. Only Windows changes marked both `recorded` and `applied` start checked. The modifier, font, and two sync switches come from the user's settings. If setup cannot read the choices, retry or choose Keep my settings.
 
-Replace the preference overrides with the chosen modifier, font, and sync options. Keep tasks, notes, timer data, and the recovery records. Pass only newly selected Windows changes to setup. Confirm new removals. OneDrive uninstall has no reversible record.
+The options page says “Your current options are checked. Uncheck an option to undo it where possible.” Going back and returning preserves edits. Hidden options do not count as unchecked.
 
-For an option the user unchecks, ask the agent to restore the recorded original. Restore wallpaper while the old shell can still reach every desktop. Report failed restores and continue with the other choices. Changes outside the installer, including automatic sign-in, stay alone.
+[Per-user setup](../installer/user.ps1) replaces preference overrides with the selected modifier, font, and sync settings. This resets themes, shortcuts, tiling rules, and other preferences. Tasks, notes, timer data, and recovery records stay. Setup applies only newly selected Windows changes and asks before new removals. OneDrive uninstall has no reversible record.
+
+For each option the user unchecks, setup asks the agent to restore the original before closing the shell. This lets waku reach every desktop for wallpaper restoration. Failed restores produce a warning and an entry in `%LOCALAPPDATA%\aeos\setup.log`. Other choices still run. Changes outside setup, including automatic sign-in, stay as they are.
+
+### Buttons and Motion
+
+[Segment](../modules/Aeos/Ui/Segment.qml) gives standalone actions a fill and border. Flat controls on the bar, in navigation, and in lists show interaction through color, selection, and focus. CPU and memory show tooltips without a click action.
+
+[Reveal](../modules/Aeos/Ui/Reveal.qml) ignores repeat requests during a transition. Hiding the surface or disabling Motion finishes the reveal. Only the changing page moves. [AnimatedList](../modules/Aeos/Ui/AnimatedList.qml) returns displaced rows to full opacity even when a move interrupts their fade. The duration stays at 150 ms.
 
 ### Notifications
 
@@ -41,12 +49,16 @@ The [waku 0.13.4 listener](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/s
 
 Compare numbered test notifications with the Windows history, the feed, and the Aeos popup. Try single messages, bursts, quick withdrawals, activation, dismissal, clearing, Do Not Disturb, permission loss and recovery, and shell restart. Check for missing, duplicate, and replayed messages. Repeat with banners suppressed only on a restorable test system. Delivery without banners remains unverified.
 
+### Build Workflow
+
+A successful run of [Windows build](../.github/workflows/build.yml) checks the shell and agent, compiles the x64 and ARM64 DEV installers, and uploads `aeos-x64.exe` and `aeos-arm64.exe` together as `aeos-dev`. Cross-compiling the ARM64 installer leaves hardware checks open. The workflow creates no tags or releases.
+
 ## Done When
 
 - Available Windows checks have results. Record unavailable hardware and deferred tests explicitly.
 - [Known issues](DEVELOPMENT.md#known-issues) include reproduction steps and evidence. Review fixes separately.
 - Verify normal and clean upgrades, button states, and repeated transitions with motion on and off.
-- `tools/dev.sh check` passes. CI builds both installers and keeps them as workflow artifacts.
+- `tools/dev.sh check` passes locally and in CI. Download the `aeos-dev` artifact and verify that it contains both installers.
 
 ## Decisions at Phase Start
 

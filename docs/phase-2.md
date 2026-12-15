@@ -19,9 +19,9 @@ The work ships in slices, in this order. Each slice is committed once it passes 
 
 ### Settings Window
 
-A normal window (waku's `FloatingWindow`) that you can move, Alt+Tab to, and close. It edits the settings model from phase 1. Each change is saved at once and applies right away. Reset to defaults deletes the overrides file. It opens from the launcher, a key (see [KEYS.md](KEYS.md)), and `wakuc call aeos toggle settings`.
+Settings originally opened in a movable `FloatingWindow`. [Central Command](phase-3.md#central-command) now hosts Settings. Open it from the launcher, with Mod+Comma, or through `wakuc call aeos toggle settings`. Changes save immediately.
 
-A sidebar holds four sections:
+The original sidebar had four sections. [Phase 8](phase-8.md#settings-redesign) added Tiling, custom shortcuts, categories, and search.
 
 - **Bar.** One row per widget, with an on/off switch, a menu for its bar section (start, center or end), and up and down buttons. Monitors: which screens get a bar (default all). `Panel.screens` takes `"all"`, `"primary"` or screen names ([QML reference](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/QML-reference.md#common-types)). Reset to defaults.
 - **Look.**
@@ -53,14 +53,14 @@ A greeting with your name (`S.ControlCenter.userName`), a large time, an analog 
 
 ### Bar Extras
 
-Media and the window title are on by default. The others are off, and the settings window adds them. Each hides itself when it has nothing to show: media when nothing plays, the tiler layout when tiling is off, and the title when no window has focus. CPU and memory update every 2 seconds, waku's default. A click on the tiler layout moves to the next layout until the shell reloads.
+Media and the window title are on by default. The others can be enabled in Settings > Bar. Media hides when nothing plays and the title hides when no window has focus. CPU and memory show readings and tooltips without a click action. The layout control needs a running agent. Clicking it cycles the layout of the visible workspace on that monitor.
 
 | Widget | Data source | waku reference |
 | --- | --- | --- |
 | Media | `S.Media` (`title`, `artist`, `playing`, `playPause`, `next`, `previous`) | [Media.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/media/qml/Media.qml) |
 | Focused window title | the activated row of `S.TaskbarModel`, or `S.WindowControl.foreground()` | [Taskbar.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/taskbar/qml/Taskbar.qml) |
 | CPU, memory | `Cpu`, `Memory` from `waku.services` | [Cpu.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/system_stats/qml/Cpu.qml), [Memory.qml](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/system_stats/qml/Memory.qml) |
-| Tiler layout | `S.Tiling.currentLayout`, `active` | [tiling design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/tiling/design.md) |
+| Tiler layout | `WorkspaceState` for the bar's monitor | [Aeos window manager](os-changes.md#window-manager) |
 
 ### Collapsible Tray
 
@@ -75,7 +75,7 @@ The tray widget starts collapsed to a chevron. The chevron shows the tray icons 
 
 ### Installer Font Choice
 
-The installer offers the text font from the installed fonts, with Iosevka NF as the default, and writes it to the settings overrides. The page appears after the modifier page on a new install only; an upgrade keeps the current font. Font names with quotes, backslashes or control characters are left out, because they would break the per-user setup's command line. Setup writes `look.font` only when the choice isn't Iosevka NF.
+New and [clean installations](phase-9.md#installer-upgrades) show the font page after the modifier. Iosevka NF is the default. A clean installation starts with the saved font if available. Normal and silent upgrades skip both pages. Setup omits names with quotes, backslashes, or control characters and writes `look.font` only for a non-default choice.
 
 ## Done When
 

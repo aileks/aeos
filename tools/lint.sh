@@ -47,7 +47,8 @@ mapfile -t files < <(git ls-files --cached --others --exclude-standard -- '*.qml
 
 status=0
 for file in "${files[@]}"; do
-    if ! "$qmlformat" "$file" | diff --strip-trailing-cr -u --label "$file" --label "$file (qmlformat)" "$file" -; then
+    # Windows stdout adds a carriage return even when qmlformat already emits CRLF.
+    if ! "$qmlformat" --newline unix "$file" | diff --strip-trailing-cr -u --label "$file" --label "$file (qmlformat)" "$file" -; then
         status=1
     fi
 done

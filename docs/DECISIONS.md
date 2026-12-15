@@ -41,8 +41,8 @@ Reason: splitting by readiness means aeos becomes usable as early as possible. P
 - **Monitors:** a setting. Default: a bar on every monitor.
 - **Maximized windows:** keep waku's auto-hide with no excluded applications. Start with mainStack, an 8 px gap, and a 0.5 ratio.
 - **Central Command floats by default.** waku skips its own windows. A rule matching `waku.exe` and the exact window title also covers Central Command from a separate trial process.
-- **Motion** defaults to 150 ms fades and slides. Settings > Look can turn them off throughout Aeos. Windows minimize and restore animations are a separate agent setting.
-- **Buttons** use a visible border at rest so an action is distinct from a label. Bar widgets, navigation, and list rows stay flat to keep groups compact. A press changes the fill and outline. Scaling text on each press made rapid clicks jump.
+- **Buttons.** Give standalone actions a visible fill and outline so users can find them before hovering. Keep bar controls, navigation, and list rows flat at rest to save space. Show hover, press, selection, and keyboard focus where applicable. CPU and memory only show readings and tooltips.
+- **Motion.** Use 150 ms for fades and slides. Only the changing page should move. Repeating a reveal while it runs should leave it in progress. Turning Motion off in Settings > Look finishes the reveal immediately. Use color changes on press because scaling text made rapid clicks jump. Windows minimize and restore animations are a separate agent setting.
 - **The look of reference screenshots is not copied**; only the ideas behind them are used.
 
 ## Bar
@@ -61,14 +61,14 @@ Reason: splitting by readiness means aeos becomes usable as early as possible. P
 
 - **Scheme:** i3/Sway-style defaults with Super (the Win key): Super+Enter terminal, Super+D launcher, Super+1-9 workspaces, Super+arrows to focus, with Shift to move, and Super+J/K for the next and previous window. **Super+Q closes a window** (no Shift). The full table is in [KEYS.md](KEYS.md).
 - **Modifier:** Win by default. The installer asks for it (phase 1) and settings can change it (phase 2).
-- **Tapping Win alone does nothing** (the [keyboard hook](os-changes.md#keyboard-hook)). Start stays reachable with Ctrl+Esc.
+- **Tapping Win alone does nothing** when Win is the modifier. Ctrl+Esc still opens Start.
 - **One place builds the bindings.** In phase 1 the shell wrote `keys.conf` from its settings; from phase 2 the agent's table does. The installer only stores the chosen modifier in settings. Reason: the installer and the settings window cannot disagree.
 - **One owner for keys from phase 2:** the agent's keyboard hook takes over every binding and waku runs with `--no-keys`. Reason: the hook can override Windows' own Win shortcuts and do what `wakukeys` can't (remaps, Win tap, Alt+Tab, Super+drag).
 - **The keyboard hook is required.** It shipped with phase 2. Reason: Windows owns many Win shortcuts that `RegisterHotKey` can't take, and one setup is simpler to keep working than two.
-- **The binding table lives in the agent** (`aeos-agent-core`) from phase 2. The agent reads only the modifier from settings, and from phase 8 the custom bindings too. `keys.conf`, `wakukeys` and `aeosctl check-keys` are retired then. Reason: one generator, and the elevated agent parses as little untrusted input as possible.
+- **The binding table lives in the agent** (`aeos-agent-core`). The [keyboard hook](os-changes.md#keyboard-hook) retired `keys.conf`, `wakukeys`, and `aeosctl check-keys` in phase 2. The agent validates the modifier, custom bindings, and action IDs. Command lines stay in the shell so the agent cannot launch them with administrator rights.
 - **Custom hotkeys** (phase 8) rebind built-in actions, launch apps, and run commands. They are edited in Settings > Keys. The agent reads them from settings with strict parsing. A shell action is only an id: the agent asks the shell to run it, and the shell launches through waku. Reason: phase 8 changes most key actions anyway, and the elevated agent must never run commands or launch apps.
 - A custom binding can replace a Windows shortcut such as Win+E after Settings names the Windows action and asks for confirmation. This makes the lost shortcut clear before saving. Win+L, Ctrl+Alt+Del, and recovery stay protected.
-- Each action has one editable shortcut. Only defaults follow Mod so changing it preserves recorded combinations. Optional panel shortcuts stay separate because they have their own Windows toggles.
+- Each action has one editable shortcut. Only defaults should follow Mod so changing it preserves recorded combinations. [Phase 9 review](DEVELOPMENT.md#phase-9-review) found an exception when recording the current default. Optional panel shortcuts stay separate because they have their own Windows toggles.
 - **Settings.** Keys and Windows get categories and page-wide search in phase 8 so users can browse or find a specific control. Tiling gets its own page for layout, gap, ratio, and float, ignore, and workspace rules so editing them no longer requires JSON.
 - **aeos writes its own hook** instead of using win-hotkeys. Reason: win-hotkeys doesn't cover remaps, Super+drag or the recovery hotkey, and two hooks in one process compete.
 - **Recovery hotkey:** Win+Ctrl+Alt+Backspace. Reason: hard to press by accident, and Windows doesn't use it.
@@ -83,7 +83,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible. P
 ## Notifications
 
 - **Notification center and toasts.** A scrollable popup opens under the bell like other bar widgets. The launcher and shortcut use the primary bar or the first available bar. Windows notification toasts remain off while Windows displays banners. Timer alerts use a separate Aeos toast and a Windows sound.
-- **Risk to check in phase 1:** turning the banners off must not stop waku's notification listener from receiving notifications.
+- [Notification research](phase-9.md#notifications) found that the listener can miss a message withdrawn before the next read. Test delivery against Windows history before suppressing banners.
 - Keep Windows banners until delivery is verified. Aeos toasts use the Windows display duration and appear below the bar on the primary monitor at the right.
 
 ## Launcher
@@ -137,7 +137,7 @@ Shared rules and the agent are in [os-changes.md](os-changes.md). Each change is
 - **Win+X** holds Windows' admin tools, Aeos tools (reload, agent status, revert all, Settings), and Windows Settings shortcuts. Power actions stay in the power menu.
 - **Alt+Tab** lists windows most recently used first, across all workspaces, as live thumbnails. Hold Alt to cycle, release to switch. **Win+Tab** shows a grid of every workspace with live thumbnails, and dragging a thumbnail to another workspace moves the window.
 - **Caps Lock** becomes Escape or Ctrl; the installer picks Escape. **Super+drag** uses the keys modifier. A move floats a tiled window, and a resize keeps it tiled. **Windows Aeos floats stay on top** of other windows: the agent raises them when another window takes the focus. **Focus follows the mouse** without raising.
-- **Hook-only changes** (remaps, Super+drag, panel keys) are journal entries. Reason: the elevated agent reads as little as possible from the untrusted settings file: the modifier, and from phase 8 the strictly parsed custom bindings.
+- **Hook-only changes** such as remaps, Mod+drag, and panel keys are journal entries. That keeps their recovery and upgrade behavior consistent with other Windows changes.
 - **App removal** (phase 5) is for the current user only and asks first, with Cancel as the default. Reverting registers the app again when Windows still holds it, or opens its download or Store page. Aeos never downloads or runs installers. OneDrive is one setting: stop it starting, or uninstall it. The uninstall never runs in the elevated agent, because OneDriveSetup.exe lives where any of your programs can replace it. The installer's unelevated user setup runs it, and Settings opens Installed apps.
 - **Recall** is turned off with its `AllowRecallEnablement` policy, not DISM. Reason: it is documented, removes Recall's files, and avoids long servicing inside the agent.
 - **Phase 5 methods:** ads use the per-user values Windows Settings writes, because Microsoft's ad and Spotlight policies only work on Enterprise and Education. Policies are written on every edition, Home included, and each is listed with the build it was verified on. Edge changes are offered only when Edge is installed.
@@ -149,7 +149,7 @@ Shared rules and the agent are in [os-changes.md](os-changes.md). Each change is
 - Only Settings offers automatic sign-in, for the current local account. The agent displays the Windows prompt so no password crosses the pipe. Group actions and the installer cannot enable it. Uninstall removes the saved password.
 - **Workspaces.** In phase 8 the agent replaces waku's tiler and Windows virtual desktops for window management. Cloaking lets each monitor switch independently among workspaces 1 to 9. Keyboard switches use the focused window's monitor, falling back to the pointer. The bar controls its own monitor.
 - Sending a window leaves the current workspace active so work can continue there. Follow a newly opened app to its assigned workspace so it is ready to use. When a monitor disconnects, keep its windows together by workspace number on a remaining monitor. Reconnecting leaves them where the user is working.
-- **Windows are hidden by cloaking** (`IApplicationViewCollection`, the interface Explorer uses for virtual desktops), verified on build 26300.10253. Each window is recorded before it is cloaked and matched by process ID, process start time, and class before it is shown again. If cloaking fails, every hidden window is shown and switching stops until the agent restarts. Reason: minimizing or moving windows off screen changes their state and shows in the taskbar and Alt+Tab, and a failed hide must never strand a window.
+- **Window recovery.** Cloaking through `IApplicationViewCollection` preserves window state and was verified on build 26300.10253. Record windows before hiding them. Check process ID, process start time, and class before showing a journaled window. If cloaking fails, suspend switching and try to show every hidden window. [Recovery review](DEVELOPMENT.md#phase-9-review) found gaps in startup and saved identity checks.
 - **One agent thread owns every window operation**, and the layout and workspace logic lives in `aeos-agent-core`. Reason: Windows' window calls are not safe to mix across threads, and the logic can be tested without Windows.
 - **Windows are placed one at a time** with `SetWindowPos` and `SWP_ASYNCWINDOWPOS`, not `DeferWindowPos`. Reason: `DeferWindowPos` moves a batch all or nothing, so one window that refuses blocks the rest, and it waits for each window's thread, so a hung app would stall the agent. waku's tiler made the same choice.
 - **The agent saves workspace state** (assignments and per-workspace layouts) beside its journal, separate from settings. Reason: settings hold the user's defaults, and the state changes with every switch.
@@ -168,12 +168,12 @@ Shared rules and the agent are in [os-changes.md](os-changes.md). Each change is
   - Copies the shell to `%LOCALAPPDATA%\Programs\aeos`, which becomes the config home, and runs `wakuc startup enable --config-home` there ([wakuc: startup](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#startup)).
   - Starts the shell at sign-in with a diagnostics log at `%LOCALAPPDATA%\aeos\waku.log` ([waku: diagnostics log](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/logging.md)). waku rotates it at 5 MiB and keeps three old files. Reason: without a log, a shell that exits leaves no trace. Uninstall deletes the logs.
   - Installs the agent to `%ProgramFiles%\aeos` and registers its sign-in task.
-  - Asks for the keys modifier.
+  - Asks for the modifier and font on a new install or an explicit clean installation.
   - Records the old values before disabling Snap Layouts, Snap Assist, and window animations.
   - Starts with optional groups unchecked on a new install. Normal and silent upgrades keep existing choices without asking for them again.
   - Offers Clean installation during interactive upgrades. Reset preferences, keep tasks, notes, and timer data, and offer the current installer choices again. Read the agent and the saved sync settings because choices can change between installs. Restore only options the user unchecks. A matching Windows setting without an Aeos record has no original for Aeos to restore.
 - Uninstall removes what it installed and asks which groups to keep. The agent always reverses Aeos automatic sign-in.
-- **Development** runs from the git clone: `waku --config-home <clone> --watch`.
+- **Development** uses the [trial flags](../README.md#first-run) to keep the Windows taskbar visible and leave waku's own keys and tiler off.
 
 ## Tests
 
@@ -187,6 +187,6 @@ Phase 3 added a manual Apply. The agent records the original for recovery. [Phas
 
 - **Bundled wallpapers** (phase 6): one image per theme, so a dark and a light image per family, except Dustveil and Dracula, which have no light theme. They come from sources published for download. Only their URLs are kept; no license notices. The build script downloads them from pinned commits and checks each SHA-256, like the waku MSIX. They install to `%LOCALAPPDATA%\Programs\aeos\wallpapers\<family>\`. Reason: offline installs, and a broken source can't break an install.
 - **Dustveil's wallpaper** is Aeos's own and lives in the repo at `wallpapers/dustveil/`.
-- **Switching themes resets the wallpaper to the theme's default** on every virtual desktop when wallpaper sync is on, and the lock screen uses the same image. The user can still pick any image in Settings > Wallpaper, but the next theme switch replaces it. Phase 3's per-theme memory goes away. Reason: a theme switch should always look right, as in Omarchy.
+- **Wallpaper follows the theme only when wallpaper sync is on.** A theme change replaces any manual choice on every Windows virtual desktop. The lock screen follows only if its own sync option is on. Using the bundled image on each switch keeps the background consistent with the selected theme.
 - **Wallpaper sync starts only while every virtual desktop shows the same image**, so one recorded original covers them all. Revert-all with the shell stopped restores the current desktop only, because setting every desktop goes through waku.
 - **Lock-screen revert** restores a plain picture, or writes Spotlight's value back. If Spotlight doesn't return, Settings opens Settings > Lock screen. Reason: no single file brings Spotlight or a slideshow back.

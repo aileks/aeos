@@ -8,7 +8,7 @@ The agent manages workspaces and tiling independently of Windows virtual desktop
 
 ## Scope
 
-Build workspaces and tiling first. Then add custom hotkeys and finish the Settings pages in the same phase.
+This scope describes the intended behavior. [Phase 9 review](DEVELOPMENT.md#phase-9-review) records gaps in recovery, shortcut handling, rule validation, and the overview.
 
 ### Workspaces and Tiling
 
@@ -58,13 +58,13 @@ Build workspaces and tiling first. Then add custom hotkeys and finish the Settin
 ### Recovery
 
 - Record each window before hiding it. Skip windows already cloaked by another owner. Check that a saved handle still belongs to the same window before restoring it. Keep failed restores in the journal for retry.
-- On startup, recover windows from an interrupted session before managing new ones. If cloaking fails, stop switching, restore the windows Aeos hid, and report the failure. Do not hide more windows while recovery is pending.
-- Normal exit, uninstall, `aeosctl revert-all`, and the recovery hotkey restore hidden windows. Recovery stops tiling and workspace switching for the rest of the sign-in, including across agent restarts.
+- Startup should recover every window hidden during an interruption. Currently it skips windows retained in saved assignments. Restoring through the hidden-window journal checks the window class, but matching saved assignments checks only process ID and start time.
+- Normal exit, uninstall, `aeosctl revert-all`, and the recovery hotkey request window recovery. The hotkey stops tiling and workspace switching for this sign-in. `aeosctl windows restore` gathers windows and pauses switching until the agent restarts. See [window management](os-changes.md#window-manager) for failure cases.
 
 ### State and Settings
 
 - Keep the layout calculations and workspace operations in `aeos-agent-core`. The Windows agent tracks live windows and applies the results. The shell reads a snapshot through `aeosctl` at startup and after a `wakuc call aeos` notification.
-- Keep `tiling.layout`, `gap`, `ratio`, and `rules` in place. Use the shipped defaults for missing settings (main and stack, 8 px, and 0.5). Preserve user overrides. Keep per-workspace layout choices separate from the default.
+- Keep `tiling.layout`, `gap`, `ratio`, and `rules` in place. Use the shipped defaults for missing settings (main and stack, 8 px, and 0.5). Normal and silent upgrades preserve overrides. [Clean installation](phase-9.md#installer-upgrades) resets the default layout, rules, and custom shortcuts. Keep per-workspace layout choices separate from the default.
 - Accept the old values `mainStackTop`, `centerMain`, `rows`, and `grid`. Use main and stack and show a notice naming the saved layout. Keep the saved value until the user edits the default layout, even when saving other tiling settings.
 - Store only overrides in `keys.bindings`, keyed by built-in action or shell action ID. Each value is one literal combination or `null` to disable a default. Reset removes the entry. Missing entries inherit the agent's defaults. Keep each workspace number and direction independently editable.
 - Recheck conflicts when editing a binding, changing Mod, or enabling a panel shortcut. Resolve defaults first. Refuse conflicting edits and name both actions. Never silently replace another Aeos binding.
