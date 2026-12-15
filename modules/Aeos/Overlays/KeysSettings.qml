@@ -320,50 +320,61 @@ Column {
     }
     Repeater {
         model: root.shown
-        delegate: Row {
+        delegate: Item {
             id: actionRow
             required property var modelData
             readonly property bool overridden: Object.prototype.hasOwnProperty.call(root.keys.bindings, modelData.id)
-            spacing: Tokens.pillSpacing
+            width: root.width
             height: Tokens.rowHeight
-            Caption {
-                width: Tokens.popupWidth * 2 / 3
+            Row {
+                width: parent.width - actionButtons.width - Tokens.pillSpacing
                 height: parent.height
-                text: actionRow.modelData.name ?? actionRow.modelData.action
+                spacing: Tokens.pillSpacing
+                Caption {
+                    id: actionName
+                    width: Tokens.popupWidth * 2 / 3
+                    height: parent.height
+                    text: actionRow.modelData.name ?? actionRow.modelData.action
+                }
+                Caption {
+                    id: actionKeys
+                    width: Tokens.popupWidth / 2
+                    height: parent.height
+                    text: actionRow.modelData.keys ?? "Disabled"
+                    color: actionRow.modelData.keys ? Colors.text : Colors.textMuted
+                }
+                Caption {
+                    width: Math.max(0, parent.width - actionName.width - actionKeys.width - 2 * parent.spacing)
+                    height: parent.height
+                    color: Colors.textMuted
+                    text: root.query.trim() ? Bindings.categoryName(actionRow.modelData.category) : ""
+                }
             }
-            Caption {
-                width: Tokens.popupWidth / 2
-                height: parent.height
-                text: actionRow.modelData.keys ?? "Disabled"
-                color: actionRow.modelData.keys ? Colors.text : Colors.textMuted
-            }
-            Caption {
-                width: Tokens.popupWidth / 2
-                height: parent.height
-                color: Colors.textMuted
-                text: root.query.trim() ? Bindings.categoryName(actionRow.modelData.category) : actionRow.overridden && actionRow.modelData.default ? "Default " + actionRow.modelData.default : ""
-            }
-            Segment {
+            Row {
+                id: actionButtons
+                anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Change"
-                enabled: keyList.reachable && !recorder.running
-                onClicked: root.record(actionRow.modelData)
-            }
-            Segment {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Clear"
-                visible: !!actionRow.modelData.keys
-                enabled: !recorder.running
-                onClicked: root.setShortcut(actionRow.modelData, null)
-            }
-            Segment {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Reset"
-                visible: actionRow.overridden
-                enabled: !recorder.running
-                onClicked: Preferences.change("keys", {
-                    bindings: Bindings.withoutOverride(root.keys.bindings, actionRow.modelData.id)
-                })
+                spacing: Tokens.pillSpacing
+                Segment {
+                    text: "Change"
+                    enabled: keyList.reachable && !recorder.running
+                    onClicked: root.record(actionRow.modelData)
+                }
+                Segment {
+                    text: "Clear"
+                    visible: !!actionRow.modelData.keys
+                    enabled: !recorder.running
+                    onClicked: root.setShortcut(actionRow.modelData, null)
+                }
+                Segment {
+                    text: "Reset"
+                    hint: "Default " + (actionRow.modelData.default || "Disabled")
+                    visible: actionRow.overridden
+                    enabled: !recorder.running
+                    onClicked: Preferences.change("keys", {
+                        bindings: Bindings.withoutOverride(root.keys.bindings, actionRow.modelData.id)
+                    })
+                }
             }
         }
     }
@@ -471,6 +482,18 @@ Column {
                     width: Tokens.popupWidth
                     placeholderText: "Search apps"
                     onTextEdited: parent.appQuery = text
+                    // Adds the chosen app, or the first result when none is chosen.
+                    onAccepted: {
+                        const apps = parent.apps;
+                        const app = apps.find(entry => entry.id === root.adding?.target) ?? apps[0];
+                        if (!app)
+                            return;
+                        root.adding = Object.assign({}, root.adding, {
+                            name: app.name,
+                            target: app.id
+                        });
+                        root.addShellAction();
+                    }
                 }
                 Repeater {
                     model: parent.apps
