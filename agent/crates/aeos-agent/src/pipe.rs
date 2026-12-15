@@ -19,7 +19,7 @@ fn name() -> Result<String> {
 }
 
 /// Large enough for a status answer with every change in the catalog.
-const MAX_MESSAGE_BYTES: usize = 64 * 1024;
+pub(crate) const MAX_MESSAGE_BYTES: usize = 64 * 1024;
 /// How long the agent waits for a client to send its request.
 const REQUEST_WAIT: Duration = Duration::from_secs(5);
 /// How long a client waits for the answer. A restore point or an app removal can take minutes.
@@ -65,6 +65,7 @@ pub fn serve() -> Result<()> {
     let _lock = identity::single_instance()?;
     let listener = listener(name()?)?;
     crate::keys::start();
+    crate::notifications::start();
     crate::wm::start();
     if let Ok(state) = crate::journal::State::load() {
         crate::frames::start(&state.entries);

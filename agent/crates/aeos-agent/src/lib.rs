@@ -6,6 +6,7 @@ mod identity;
 mod journal;
 mod keys;
 mod lock_screen;
+mod notifications;
 mod packages;
 mod pipe;
 mod restore;
@@ -32,11 +33,9 @@ pub use pipe::{send, serve};
 
 fn execute(request: Request) -> Result<Value> {
     match request {
-        Request::Notifications => {
+        Request::Notifications | Request::NotificationListener { .. } => {
             join_multithreaded_apartment()?;
-            Ok(
-                json!({"ok":true, "bannersDisabled":false, "durationMs":catalog::message_duration_ms()?}),
-            )
+            notifications::status(request)
         }
         Request::Keys => Ok(keys::status()),
         Request::Reload => Ok(keys::reload()),
@@ -169,7 +168,14 @@ fn status(state: &journal::State) -> Result<Value> {
     let mut changes = vec![];
     for &change in CATALOG {
         let recorded = state.entries.get(&change);
-        let (value, unreadable) = match catalog::read(change) {
+        let current = if change == Change::NotificationPopups {
+            Ok(aeos_agent_core::Value::Number(u32::from(
+                recorded.is_some(),
+            )))
+        } else {
+            catalog::read(change)
+        };
+        let (value, unreadable) = match current {
             Ok(value) => (value, None),
             Err(_) if change.group() == Some(Group::SignIn) => {
                 (aeos_agent_core::Value::Absent, Some("Unavailable"))
@@ -198,6 +204,9 @@ fn status(state: &journal::State) -> Result<Value> {
 }
 
 fn apply(state: &mut journal::State, change: Change, confirmed: bool) -> Result<()> {
+    if change == Change::NotificationPopups {
+        return notifications::enable(state);
+    }
     if change == Change::AutomaticSignIn {
         return Err("Use Settings > Windows to set up automatic sign-in".into());
     }
@@ -249,6 +258,9 @@ fn skip_reason(
     change: Change,
     confirmed: bool,
 ) -> Result<Option<&'static str>> {
+    if change == Change::NotificationPopups {
+        return Ok(None);
+    }
     if change.needs_confirmation() && !confirmed {
         return Ok(Some("Confirm removal with --confirm-removal"));
     }

@@ -20,6 +20,7 @@ windows = { version = "0.101", features = [
     "Storage",
     "Storage_Streams",
     "System_UserProfile",
+    "UI_Notifications_Management",
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",

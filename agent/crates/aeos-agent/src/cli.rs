@@ -28,7 +28,10 @@ enum Command {
     /// Verify the wallpaper change.
     ConfirmWallpaper,
     /// Show notification preferences.
-    Notifications,
+    Notifications {
+        #[arg(long, hide = true)]
+        listener: Option<bool>,
+    },
     /// Reread shortcuts, the keys modifier, and tiling from settings.
     Reload,
     /// Show bindings and hotkey status.
@@ -158,7 +161,10 @@ fn main() -> ExitCode {
         Command::ConfirmWallpaper => aeos_agent::send(Request::ConfirmWallpaper),
         Command::Status => aeos_agent::send(Request::Status),
         Command::ConfigureSignIn => aeos_agent::send(Request::ConfigureSignIn),
-        Command::Notifications => aeos_agent::send(Request::Notifications),
+        Command::Notifications { listener } => aeos_agent::send(match listener {
+            Some(available) => Request::NotificationListener { available },
+            None => Request::Notifications,
+        }),
         Command::Reload => aeos_agent::send(Request::Reload),
         Command::Keys { verb } => aeos_agent::send(match verb {
             None => Request::Keys,

@@ -37,6 +37,7 @@ pub enum Change {
     SuperDrag,
     QuickSettingsKey,
     NotificationsKey,
+    NotificationPopups,
     PowerUserKey,
     ClassicMenu,
     SwitcherKey,
@@ -151,6 +152,7 @@ pub const CATALOG: &[Change] = &[
     Change::SuperDrag,
     Change::QuickSettingsKey,
     Change::NotificationsKey,
+    Change::NotificationPopups,
     Change::PowerUserKey,
     Change::ClassicMenu,
     Change::SwitcherKey,
@@ -204,6 +206,7 @@ impl Change {
             }
             Change::QuickSettingsKey
             | Change::NotificationsKey
+            | Change::NotificationPopups
             | Change::PowerUserKey
             | Change::ClassicMenu
             | Change::SwitcherKey
@@ -264,7 +267,9 @@ impl Change {
             Change::SnapFlyout | Change::SnapBar | Change::SnapAssist | Change::Animations => {
                 Value::Number(0)
             }
-            Change::FocusFollowsMouse | Change::AeroShake => Value::Number(1),
+            Change::FocusFollowsMouse | Change::AeroShake | Change::NotificationPopups => {
+                Value::Number(1)
+            }
             Change::EdgeArrange => Value::Number(0),
             Change::AltTabTabs => Value::Number(3),
             Change::MouseAcceleration => Value::Numbers(vec![0, 0, 0]),
@@ -346,8 +351,17 @@ pub struct SignIn {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Banner {
+    Original(Option<u32>),
+    ChangedOutsideAeos,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Value {
+    Banners {
+        banners: BTreeMap<String, Banner>,
+    },
     Number(u32),
     Text(String),
     Numbers(Vec<u32>),
@@ -400,6 +414,9 @@ pub type Journal = BTreeMap<Change, Entry>;
 pub enum Request {
     Status,
     Notifications,
+    NotificationListener {
+        available: bool,
+    },
     Keys,
     /// Read the keys and tiling settings again.
     Reload,

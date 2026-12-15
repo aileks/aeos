@@ -53,7 +53,7 @@ impl State {
         )
     }
 
-    fn load_from(user_path: PathBuf, machine_path: PathBuf) -> Result<Self> {
+    pub(crate) fn load_from(user_path: PathBuf, machine_path: PathBuf) -> Result<Self> {
         let mut entries = read(&user_path)
             .map_err(|e| format!("Current account Windows changes journal: {e}"))?;
         entries.extend(
@@ -69,7 +69,7 @@ impl State {
         })
     }
 
-    fn save(&self) -> Result<()> {
+    pub(crate) fn save(&self) -> Result<()> {
         let (machine, user): (Journal, Journal) = self
             .entries
             .iter()
@@ -177,6 +177,10 @@ impl State {
     pub fn undo(&mut self, change: Change) -> Result<()> {
         if !self.entries.contains_key(&change) {
             return Ok(());
+        }
+        if change == Change::NotificationPopups {
+            crate::notifications::restore(self)?;
+            return self.change(change, Step::Forget);
         }
         if change == Change::AutomaticSignIn {
             crate::sign_in::restore(&self.entries[&change])?;
