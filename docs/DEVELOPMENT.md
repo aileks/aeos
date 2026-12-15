@@ -120,8 +120,7 @@ Coordinate disruptive tests on a restorable desktop. Record the build and archit
 
 ### Hosted Build
 
-- Verify that [Windows build](../.github/workflows/build.yml) passes and the `aeos-dev` artifact contains both installers.
-- Verify that the `v1.0.0-beta.1` tag creates a draft prerelease with both installers, each showing "Aeos Beta" and the icon.
+- Verify that [Windows build](../.github/workflows/build.yml) passes for the `v1.0.0-beta.1` tag and creates a draft prerelease with both installers, each showing "Aeos Beta" and the icon.
 
 ### Earlier Windows Checks
 

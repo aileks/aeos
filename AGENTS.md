@@ -59,7 +59,7 @@ tools/lint.sh              qmlformat and qmllint against waku's type files
 tools/icon.py              renders icons/aeos.svg to icons/aeos.ico with PySide6
 agent/                     Rust workspace for aeos-agent-core, aeos-agent and aeosctl; the window manager is in aeos-agent's src/wm/
 installer/                 Inno Setup, build script, the waku release Aeos targets (WAKU_VERSION), current choices (options.ps1), elevated setup, and per-user setup
-.github/workflows/build.yml  Windows checks and both DEV installers; a version tag builds release installers and drafts a GitHub release
+.github/workflows/build.yml  runs only for version tags and manual runs: Windows checks and both installers; a tag also drafts a GitHub release
 ```
 
 The repo root is the waku config home. waku puts `<config home>/modules` on the QML import path. Aeos uses named modules under `modules/Aeos/<Area>/`, each with a `qmldir`. Use `Preferences.configHome` for paths. On the pinned release `S.Shell.configHome` can ignore the CLI flag.

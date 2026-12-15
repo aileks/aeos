@@ -183,7 +183,7 @@ Shared rules and the agent are in [os-changes.md](os-changes.md). Each change is
 
 - `tools/lint.sh` (qmlformat and qmllint) and unit tests for pure logic, run locally.
 - The agent's `aeos-agent-core` crate has unit tests (`cargo test`) that check the change logic without touching the system. They run on Windows.
-- GitHub Actions runs the local checks and builds both DEV installers on Windows. Keeping the builds in one job lets both reuse the same verified wallpapers. Version tags build release installers in the same job ([Releases](#releases)).
+- GitHub Actions runs only for version tags and manual runs, not for pull requests or pushes to main. It runs the local checks and builds both installers on Windows. Keeping the builds in one job lets both reuse the same verified wallpapers. Tags build release installers ([Releases](#releases)), and manual runs build DEV installers. Reason: the maintainer runs the checks locally before pushing.
 
 ## Releases
 
