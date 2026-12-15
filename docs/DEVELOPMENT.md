@@ -84,10 +84,11 @@ After 1.0, use type prefixes for commits and replace the phase docs with one pla
 
 ### Phase 9 Review
 
-These findings come from code review and isolated tests. The installed desktop still needs verification. Keep fixes for a separate pass.
+These findings come from code review, isolated tests, and installed checks. Keep fixes for a separate pass.
 
 | Area and check | Expected | Finding |
 | --- | --- | --- |
+| Upgrade. Run the x64 installer over an existing installation with Keep my settings. | Setup waits for per-user setup to finish and reports its result. | Windows 11 Education x64, build 26300.10253, December 15, 2026. Setup reported failure. WMI logged a failed query for `Aeos user setup`. PowerShell logged `Get-ScheduledTask` error `0x80070002` before the per-user script exited. After setup closed, both copies of the shell and the agent binaries matched the build. The shell, shortcuts, and window manager responded. The settings file timestamp was unchanged and the uninstaller remained registered. The cause of the failed query is unconfirmed. |
 | Recovery. Kill the agent with windows hidden on a saved workspace, then restart it. | Show every journaled window before managing any. | Code review. Startup skips showing handles retained in saved workspace state. A hidden window can stay hidden throughout startup. |
 | Recovery. In an isolated fixture, use a valid hidden-window journal and an unreadable Windows changes journal. | Window recovery still runs and reports the other failure. | Code review. Both forms of revert-all load the changes journal before reaching window recovery. A read error stops both. |
 | Identity. Simulate a handle reused by a different window class in the same process. | Reject the saved assignment. | Code review. The hidden-window journal checks the class, but saved workspace assignments compare only the process ID and start time. |
