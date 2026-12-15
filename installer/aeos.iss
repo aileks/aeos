@@ -20,6 +20,8 @@ OutputBaseFilename={#Output}
 Compression=lzma2
 SolidCompression=yes
 UninstallDisplayName=Aeos
+SetupIconFile=..\icons\aeos.ico
+UninstallDisplayIcon={app}\aeos-agent.exe
 CloseApplications=no
 ; Upgrades keep the live configuration, including edits made after installation.
 UsePreviousTasks=no
