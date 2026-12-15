@@ -122,13 +122,31 @@ pub fn set_topmost(window: HWND, topmost: bool) {
     );
 }
 
-pub fn raise(window: HWND) {
-    set_position(
-        window,
-        Some(HWND_TOP),
-        Rect::default(),
-        SWP_NOMOVE | SWP_NOSIZE,
-    );
+pub fn is_topmost(window: HWND) -> bool {
+    unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 }
+}
+
+/// Puts a normal window just above another normal window without changing focus.
+pub fn stack_before(window: HWND, tile: HWND) {
+    if !exists(tile)
+        || is_topmost(tile)
+        || is_topmost(window)
+        || unsafe { IsHungAppWindow(window).as_bool() }
+    {
+        return;
+    }
+    let after = unsafe { GetWindow(tile, GW_HWNDPREV) }
+        .ok()
+        .filter(|&previous| !is_topmost(previous))
+        .unwrap_or(HWND_TOP);
+    if after != window {
+        set_position(
+            window,
+            Some(after),
+            Rect::default(),
+            SWP_NOMOVE | SWP_NOSIZE,
+        );
+    }
 }
 
 pub fn close(window: HWND) {

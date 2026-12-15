@@ -48,6 +48,7 @@ const RETRY_MS: u32 = 250;
 /// A window without a title is checked this many times before it is left alone.
 const RETRIES: u8 = 20;
 const SAVE_MS: u32 = 1000;
+const STACK_MS: u32 = 100;
 /// The shell hears about changes at most this often.
 const NOTIFY_WAIT: Duration = Duration::from_millis(100);
 
@@ -55,6 +56,7 @@ const SETTLE_TIMER: usize = 1;
 const DISPLAY_TIMER: usize = 2;
 const RETRY_TIMER: usize = 3;
 const SAVE_TIMER: usize = 4;
+const STACK_TIMER: usize = 5;
 
 // Values from WinUser.h and WtsApi32.h.
 const SPI_SETWORKAREA: usize = 0x2F;
@@ -296,6 +298,7 @@ struct Manager {
     pending: BTreeMap<WindowId, u8>,
     maximized: BTreeSet<WindowId>,
     topmost: BTreeSet<WindowId>,
+    stack_timer_running: bool,
     /// Windows placed even though they cover their monitor, after leaving fullscreen.
     force: BTreeSet<WindowId>,
     /// The window being moved or resized with the mouse, and its bounds when it started.
@@ -327,6 +330,7 @@ impl Manager {
             pending: BTreeMap::new(),
             maximized: BTreeSet::new(),
             topmost: BTreeSet::new(),
+            stack_timer_running: false,
             force: BTreeSet::new(),
             moving: None,
             notify: notifier(),
@@ -419,6 +423,7 @@ impl Manager {
                 self.window.stop_timer(id);
                 self.save();
             }
+            STACK_TIMER if self.stack_timer_running => self.stack_floats(),
             _ => {}
         }
     }
@@ -681,20 +686,54 @@ impl Manager {
         if self.state.focused(id) {
             self.apply();
         }
-        if !self.state.is_floating(id)
-            && let Some((monitor, _)) = self.state.locate(id)
-        {
-            self.raise_floats(monitor);
-        }
         self.window.start_timer(SAVE_TIMER, SAVE_MS);
     }
 
-    fn raise_floats(&self, monitor: usize) {
-        let m = &self.state.monitors[monitor];
-        for &id in &m.workspaces[m.active].floats {
-            let window = platform::hwnd(id);
-            if !platform::is_minimized(window) {
-                platform::raise(window);
+    fn update_stack_timer(&mut self) {
+        let mixed = self.state.monitors.iter().any(|monitor| {
+            let space = &monitor.workspaces[monitor.active];
+            !space.tiles.is_empty() && !space.floats.is_empty()
+        });
+        if mixed != self.stack_timer_running {
+            self.stack_timer_running = mixed;
+            if mixed {
+                // Windows can reorder top-level windows without a focus or reorder event.
+                self.window.start_timer(STACK_TIMER, STACK_MS);
+            } else {
+                self.window.stop_timer(STACK_TIMER);
+            }
+        }
+    }
+
+    fn stack_floats(&self) {
+        let order = platform::top_level_windows();
+        for monitor in &self.state.monitors {
+            let space = &monitor.workspaces[monitor.active];
+            if space.tiles.is_empty() || space.floats.is_empty() {
+                continue;
+            }
+            let windows = order.iter().copied().filter_map(|window| {
+                let id = platform::id(window);
+                let floating = space.floats.contains(&id);
+                if !floating && !space.tiles.contains(&id) {
+                    return None;
+                }
+                if self.hidden.contains(id)
+                    || self.topmost.contains(&id)
+                    || !platform::is_visible(window)
+                    || platform::is_minimized(window)
+                    || platform::is_cloaked(window)
+                    || platform::is_topmost(window)
+                    || (!floating && platform::frame(window) == Some(monitor.bounds))
+                {
+                    return None;
+                }
+                Some((id, floating))
+            });
+            // Move one float per monitor and read the order again on the next tick. Windows
+            // can apply asynchronous moves to windows on different threads out of order.
+            if let Some((floating, tile)) = float_below_tile(windows) {
+                platform::stack_before(platform::hwnd(floating), platform::hwnd(tile));
             }
         }
     }
@@ -811,6 +850,7 @@ impl Manager {
             }
             self.place(placement);
         }
+        self.update_stack_timer();
         self.changed();
     }
 
@@ -955,12 +995,8 @@ impl Manager {
             }
             Action::Float => {
                 if let Some(id) = managed {
-                    let floating = !self.state.is_floating(id);
-                    self.state.set_floating(id, floating);
+                    self.state.set_floating(id, !self.state.is_floating(id));
                     self.apply();
-                    if floating {
-                        platform::raise(foreground);
-                    }
                 }
             }
             Action::Fullscreen => {
@@ -1111,5 +1147,33 @@ impl Manager {
         json!({"ok":true, "active":true, "current":current, "suspended":self.suspended,
             "settingsError":self.tiling_error, "layoutNotice":notice,
             "recent":self.state.recent, "monitors":monitors})
+    }
+}
+
+/// The first float below the first tile, so successive moves preserve the order of floats.
+fn float_below_tile(
+    mut order: impl Iterator<Item = (WindowId, bool)>,
+) -> Option<(WindowId, WindowId)> {
+    let (tile, _) = order.find(|&(_, floating)| !floating)?;
+    let (floating, _) = order.find(|&(_, floating)| floating)?;
+    Some((floating, tile))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::float_below_tile;
+
+    #[test]
+    fn places_only_the_first_misordered_float_above_the_highest_tile() {
+        let order = [(1, true), (2, false), (3, false), (4, true), (5, true)];
+        assert_eq!(float_below_tile(order.into_iter()), Some((4, 2)));
+        let order = [(1, true), (4, true), (2, false), (3, false), (5, true)];
+        assert_eq!(float_below_tile(order.into_iter()), Some((5, 2)));
+    }
+
+    #[test]
+    fn leaves_a_valid_window_order_alone() {
+        let order = [(1, true), (2, true), (3, false), (4, false)];
+        assert_eq!(float_below_tile(order.into_iter()), None);
     }
 }

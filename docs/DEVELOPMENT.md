@@ -97,7 +97,10 @@ These findings come from code review, isolated tests, and installed checks. Keep
 | Keys. Record Win+Q for Close with Win as Mod, then switch to Alt. | A recorded shortcut stays literal. | Qt returned an empty override. The action follows Mod as if reset. The existing Qt test expects this behavior. |
 | Overview. Focus a window on the second display, then open Win+Tab. | Show the newly focused monitor. | Isolated Qt test. The monitor change handler saw monitor 1 while processing a reply for monitor 2. The current handle updates after the list. |
 | Tiling. Enter `^(?!Settings).+` as a title rule. | Reject unsupported syntax before saving. | Qt accepted the lookahead. The agent's Rust regex library rejects it, causing the agent to use default tiling settings. |
+| Tiling. Bring an ordinary tile forward on a workspace with a floating window. | The float stays above the tile without taking focus. | A floating window was reported to get buried behind tiles. Running apps brought it back. The agent now checks window order even when focus stays on the same window. Installed verification is pending. |
 | Keys. Open an edited shortcut at minimum and default window widths. | All actions fit in view. | Layout review. The buttons start 612 px into a viewport of 484 or 664 px. Clear and Reset can be clipped. |
+
+On an isolated Windows 11 x64 desktop, build 26300.10253, raising an already-focused tile produced no reorder event. Asynchronous window moves restored the order of two floats and preserved focus and always-on-top status in the Win32 test.
 
 ### Earlier Reports
 
@@ -117,6 +120,7 @@ Coordinate disruptive tests on a restorable desktop. Record the build and archit
   - Recovery first: `aeosctl revert-all`, `revert-all --offline` with the agent stopped, the recovery hotkey, and uninstall each show every hidden window. Kill the agent during a switch, then check that its restart shows the hidden windows and leaves unrelated windows and reused handles alone.
   - In Safe Mode, run `aeosctl revert-all --offline` from an elevated terminal as the installing account. Check the restored values and remaining journal entries after a normal boot.
   - Every layout with normal and elevated windows: focus and swap order at both ends, resizing, closing, Mod+F from a tile, a float, and monocle, and floats from rules, keys, and title-bar and Mod drags.
+  - With overlapping floats, click an already-focused tile with Focus follows the mouse on and off. Repeat after opening or restoring a window and switching workspaces. Check that floats stay above ordinary tiles, keep their order, and leave focus on the tile.
   - Two monitors with different scaling: switching, sending, dragging between monitors, unplugging and reconnecting a display, sleep and resume, and lock and unlock. The bar, Alt+Tab, and Win+Tab agree after each.
   - Assignments and layouts after an agent restart and a reboot. An app with a workspace rule opening on that workspace.
   - An upgrade from phase 7 with each retired layout and with existing rules. Custom shortcuts: record, clear, reset, each modifier, a Windows shortcut override, a protected shortcut, an optional panel conflict, invalid settings in the file, and app and command shortcuts running unelevated.
