@@ -38,7 +38,7 @@ To cut a new version:
 1. Set the version in the `[workspace.package]` table of `agent/Cargo.toml`, then run `cargo update --workspace` in `agent/`.
 2. Write `docs/release-notes/<version>.md`. Run `tools/dev.sh check` and commit.
 3. Push the commit to main. Tag it with `git tag -m "Aeos <version>" v<version>` and push the tag.
-4. Wait for [Windows build](../.github/workflows/build.yml) to create the draft release with both installers. Check it, then publish it.
+4. Wait for [Windows build](../.github/workflows/build.yml) to create the draft release with both installers. A beta's draft is titled "Aeos Beta <number>". Check it, then publish it.
 
 Count the published `v1.0.0-beta` as Beta 1. Use `v1.0.0-beta.2`, then `v1.0.0-beta.3`, and so on. Each tag and release is permanent. Retry a failed upload on the original workflow run to add missing installers to its draft.
 

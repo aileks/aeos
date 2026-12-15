@@ -112,6 +112,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 - The installer wizard shows `Beta 2` for `-beta.2`, `RC` for `-rc`, and the full version for a final release. Installed apps and file properties show the full version.
 - Builds without `--release` are DEV builds and never carry the version.
 - Each version needs release notes in `docs/release-notes/<version>.md`, or the release build fails. Summarize changes since the previous release in one line, then short bullets under New Features and Fixes.
+- A beta's GitHub release is titled `Aeos Beta <number>`, such as `Aeos Beta 2`.
 - A new `v<version>` tag builds both installers and drafts a GitHub release. A retry can finish missing draft uploads. Only the maintainer pushes tags and publishes releases. Never move a tag or replace a published build.
 
 ## Verification

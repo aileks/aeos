@@ -101,4 +101,6 @@ jobs:
           fi
           prerelease=()
           if [[ $version == *-* ]]; then prerelease=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" installers/*/aeos-*.exe --draft --verify-tag --title "Aeos $version" --notes-file "$notes" "${prerelease[@]}"
+          title="Aeos $version"
+          if [[ $version =~ -beta\.([1-9][0-9]*)$ ]]; then title="Aeos Beta ${BASH_REMATCH[1]}"; fi
+          gh release create "$GITHUB_REF_NAME" installers/*/aeos-*.exe --draft --verify-tag --title "$title" --notes-file "$notes" "${prerelease[@]}"
