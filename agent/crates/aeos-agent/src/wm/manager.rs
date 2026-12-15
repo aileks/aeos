@@ -2,7 +2,7 @@
 //! the state has one owner. Callbacks only queue what happened and wake the loop: calls into the
 //! shell's COM objects pump messages, so a callback must never touch the state itself.
 
-use super::{Ask, Command, MANAGER, WAKE, cloak, hidden, platform, set_off};
+use super::{Ask, Command, LIFECYCLE, MANAGER, WAKE, cloak, hidden, platform, set_off};
 use crate::{Result, identity, journal, settings};
 use aeos_agent_core::{
     geometry::Rect,
@@ -254,7 +254,16 @@ fn state_path() -> Result<PathBuf> {
     Ok(std::env::current_exe()?.with_file_name(format!("workspaces-{}.json", identity::sid()?)))
 }
 
-pub(super) fn run(sender: Sender<Command>, commands: Receiver<Command>) {
+pub(super) fn run(sender: Sender<Command>, commands: Receiver<Command>, started: Sender<()>) {
+    let mut startup = Some(LIFECYCLE.lock().unwrap_or_else(|e| e.into_inner()));
+    let _ = started.send(());
+    if let Some(reason) = crate::keys::disabled() {
+        set_off(reason);
+        if let Err(error) = hidden::recover() {
+            set_off(&format!("{reason} Window recovery failed: {error}"));
+        }
+        return;
+    }
     platform::per_monitor_aware();
     let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
     THREAD.set(unsafe { GetCurrentThreadId() });
@@ -263,9 +272,11 @@ pub(super) fn run(sender: Sender<Command>, commands: Receiver<Command>) {
         let _hooks = Hooks::new()?;
         let mut manager = Manager::start(window)?;
         *MANAGER.lock().unwrap_or_else(|e| e.into_inner()) = Some((THREAD.get(), sender));
+        drop(startup.take());
         manager.run(&commands);
         Ok(())
     }));
+    let _lifecycle = startup.unwrap_or_else(|| LIFECYCLE.lock().unwrap_or_else(|e| e.into_inner()));
     *MANAGER.lock().unwrap_or_else(|e| e.into_inner()) = None;
     let failure = match outcome {
         Ok(Ok(())) => None,
@@ -307,8 +318,7 @@ struct Manager {
 }
 
 impl Manager {
-    /// Reads the saved state, shows windows an earlier run left hidden that no longer belong to
-    /// a hidden workspace, and takes over the windows that are open.
+    /// Shows every window an earlier run left hidden before applying the saved workspaces.
     fn start(window: MessageWindow) -> Result<Self> {
         let path = state_path()?;
         let saved = fs::read(&path)
@@ -335,18 +345,18 @@ impl Manager {
             moving: None,
             notify: notifier(),
         };
+        let previously_hidden = manager.hidden.restore_at_start(&mut manager.cloaker)?;
         manager.read_displays();
         manager.state.retain(|id, saved| {
             let window = platform::hwnd(id);
-            platform::identity(window) == Some(saved.identity)
-                && (manager.hidden.contains(id)
-                    || (platform::is_visible(window) && !platform::is_cloaked(window)))
-        });
-        for id in manager.hidden.ids() {
-            if !manager.state.windows.contains_key(&id) {
-                manager.hidden.show(id, &mut manager.cloaker)?;
+            if let Some(hidden) = previously_hidden.get(&id) {
+                hidden.identity == saved.identity && hidden.matches(id)
+            } else {
+                platform::identity(window) == Some(saved.identity)
+                    && platform::is_visible(window)
+                    && !platform::is_cloaked(window)
             }
-        }
+        });
         manager.forget_fullscreen();
         let shown: Vec<usize> = manager.state.monitors.iter().map(|m| m.active).collect();
         for window in platform::top_level_windows() {

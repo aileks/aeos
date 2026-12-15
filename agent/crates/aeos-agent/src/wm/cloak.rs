@@ -86,7 +86,10 @@ pub fn set(cloaker: &mut Option<Cloaker>, window: HWND, hidden: bool) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::wm::platform;
+    use crate::wm::{
+        hidden::{Saved, test_journal},
+        platform,
+    };
     use std::time::{Duration, Instant};
     use windows::{
         Win32::{
@@ -155,13 +158,25 @@ mod tests {
             .unwrap();
             pump(Duration::from_millis(500));
             let mut cloaker = None;
-            set(&mut cloaker, window, true).unwrap();
-            pump(Duration::from_millis(200));
-            assert!(platform::is_cloaked(window));
-            set(&mut cloaker, window, false).unwrap();
-            pump(Duration::from_millis(200));
-            assert!(!platform::is_cloaked(window));
+            let (mut hidden, path) = test_journal("cloak-test");
+            let id = platform::id(window);
+            let saved = Saved {
+                identity: platform::identity(window).unwrap(),
+                class: platform::class(window),
+            };
+            for _ in 0..2 {
+                hidden.add(id, saved.clone()).unwrap();
+                set(&mut cloaker, window, true).unwrap();
+                pump(Duration::from_millis(200));
+                assert!(platform::is_cloaked(window));
+                let recovered = hidden.restore_at_start(&mut cloaker).unwrap();
+                pump(Duration::from_millis(200));
+                assert!(!platform::is_cloaked(window));
+                assert!(!hidden.contains(id));
+                assert!(recovered[&id].matches(id));
+            }
             DestroyWindow(window).unwrap();
+            std::fs::remove_file(path).unwrap();
         }
     }
 }

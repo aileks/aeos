@@ -17,6 +17,12 @@ pub struct Saved {
     pub class: String,
 }
 
+impl Saved {
+    pub fn matches(&self, id: WindowId) -> bool {
+        platform::is_same(platform::hwnd(id), self.identity, &self.class)
+    }
+}
+
 pub struct Hidden {
     path: PathBuf,
     windows: BTreeMap<WindowId, Saved>,
@@ -26,6 +32,10 @@ impl Hidden {
     pub fn load() -> Result<Self> {
         let path =
             std::env::current_exe()?.with_file_name(format!("hidden-{}.json", identity::sid()?));
+        Self::load_from(path)
+    }
+
+    fn load_from(path: PathBuf) -> Result<Self> {
         let windows = match fs::read(&path) {
             Ok(bytes) => serde_json::from_slice(&bytes)?,
             Err(e) if e.kind() == ErrorKind::NotFound => BTreeMap::new(),
@@ -53,8 +63,11 @@ impl Hidden {
     }
 
     pub fn remove(&mut self, id: WindowId) -> Result<()> {
-        if self.windows.remove(&id).is_some() {
-            self.save()?;
+        if let Some(saved) = self.windows.remove(&id)
+            && let Err(error) = self.save()
+        {
+            self.windows.insert(id, saved);
+            return Err(error);
         }
         Ok(())
     }
@@ -65,9 +78,8 @@ impl Hidden {
         let Some(saved) = self.windows.get(&id) else {
             return Ok(());
         };
-        let window = platform::hwnd(id);
-        if platform::is_same(window, saved.identity, &saved.class) {
-            cloak::set(cloaker, window, false)?;
+        if saved.matches(id) {
+            cloak::set(cloaker, platform::hwnd(id), false)?;
         }
         self.remove(id)
     }
@@ -78,6 +90,19 @@ impl Hidden {
             .into_iter()
             .filter(|&id| self.show(id, cloaker).is_err())
             .count()
+    }
+
+    /// Keeps the former journal entries for checking saved assignments after recovery.
+    pub fn restore_at_start(
+        &mut self,
+        cloaker: &mut Option<cloak::Cloaker>,
+    ) -> Result<BTreeMap<WindowId, Saved>> {
+        let previously_hidden = self.windows.clone();
+        let remaining = self.show_all(cloaker);
+        if remaining != 0 {
+            return Err(format!("{remaining} hidden windows couldn't be recovered").into());
+        }
+        Ok(previously_hidden)
     }
 }
 
@@ -103,4 +128,62 @@ pub fn recover() -> Result<()> {
     .join()
     .map_err(|_| "Window recovery stopped unexpectedly")?
     .map_err(Into::into)
+}
+
+#[cfg(test)]
+pub(super) fn test_journal(name: &str) -> (Hidden, PathBuf) {
+    let path = std::env::temp_dir().join(format!("aeos-{name}-{}.json", std::process::id()));
+    let hidden = Hidden {
+        path: path.clone(),
+        windows: BTreeMap::new(),
+    };
+    (hidden, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::{
+        Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WINDOW_STYLE,
+        },
+        core::w,
+    };
+
+    #[test]
+    fn startup_rejects_a_reused_handle_with_the_same_process_and_a_different_class() -> Result<()> {
+        let window = unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("STATIC"),
+                w!(""),
+                WINDOW_STYLE(0),
+                0,
+                0,
+                0,
+                0,
+                None,
+                None,
+                None,
+                None,
+            )?
+        };
+        let (mut hidden, path) = test_journal("reused-handle");
+        let id = platform::id(window);
+        let identity = platform::identity(window).unwrap();
+        hidden.add(
+            id,
+            Saved {
+                identity,
+                class: "Button".into(),
+            },
+        )?;
+        let recovered = hidden.restore_at_start(&mut None)?;
+        assert!(!hidden.contains(id));
+        assert_eq!(recovered[&id].identity, identity);
+        assert!(!recovered[&id].matches(id));
+        unsafe { DestroyWindow(window)? };
+        fs::remove_file(path)?;
+        Ok(())
+    }
 }

@@ -58,7 +58,7 @@ This scope describes the intended behavior. [Phase 9 review](KNOWN_ISSUES.md#pha
 ### Recovery
 
 - Record each window before hiding it. Skip windows already cloaked by another owner. Check that a saved handle still belongs to the same window before restoring it. Keep failed restores in the journal for retry.
-- Startup should recover every window hidden during an interruption. Currently it skips windows retained in saved assignments. Restoring through the hidden-window journal checks the window class, but matching saved assignments checks only process ID and start time.
+- Startup attempts to show every journaled window before resuming saved workspaces. Windows on inactive workspaces can be hidden again. A recovered window's saved assignment must match its process ID, process start time, and class.
 - Normal exit, uninstall, `aeosctl revert-all`, and the recovery hotkey request window recovery. The hotkey stops tiling and workspace switching for this sign-in. `aeosctl windows restore` gathers windows and pauses switching until the agent restarts. See [window management](os-changes.md#window-manager) for failure cases.
 
 ### State and Settings

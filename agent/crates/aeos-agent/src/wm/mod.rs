@@ -62,16 +62,21 @@ enum Command {
 
 /// The running window manager's thread and its command queue.
 static MANAGER: Mutex<Option<(u32, Sender<Command>)>> = Mutex::new(None);
+/// Serializes startup and fallback recovery, when the journal has no running manager.
+static LIFECYCLE: Mutex<()> = Mutex::new(());
 /// Why the window manager isn't running.
 static OFF_REASON: Mutex<Option<String>> = Mutex::new(None);
 
-fn post(command: Command) -> bool {
+fn post(command: Command) -> Result<bool> {
     let manager = MANAGER.lock().unwrap_or_else(|e| e.into_inner());
     let Some((thread, sender)) = manager.as_ref() else {
-        return false;
+        return Ok(false);
     };
-    sender.send(command).is_ok()
-        && unsafe { PostThreadMessageW(*thread, WAKE, WPARAM(0), LPARAM(0)) }.is_ok()
+    sender
+        .send(command)
+        .map_err(|_| "The window manager isn't accepting commands")?;
+    unsafe { PostThreadMessageW(*thread, WAKE, WPARAM(0), LPARAM(0)) }?;
+    Ok(true)
 }
 
 fn set_off(reason: &str) {
@@ -81,13 +86,10 @@ fn set_off(reason: &str) {
 /// Starts the window manager, unless recovery or the crash guard turned Aeos's keys off for this
 /// sign-in. Then it only shows the windows an earlier run left hidden.
 pub fn start() {
-    if let Some(reason) = crate::keys::disabled() {
-        set_off(reason);
-        let _ = hidden::recover();
-        return;
-    }
     let (sender, commands) = channel();
-    thread::spawn(move || manager::run(sender, commands));
+    let (started, starting) = channel();
+    thread::spawn(move || manager::run(sender, commands, started));
+    let _ = starting.recv();
 }
 
 /// Answers the shell's window requests.
@@ -112,14 +114,17 @@ pub fn request(request: &Request) -> Result<Value> {
     let restore = matches!(ask, Ask::Restore);
     let snapshot = matches!(ask, Ask::Snapshot);
     let (reply, answer) = channel();
-    if post(Command::Ask(ask, reply)) {
+    let recovery = restore.then(|| LIFECYCLE.lock().unwrap_or_else(|e| e.into_inner()));
+    let posted = post(Command::Ask(ask, reply))?;
+    if !posted && restore {
+        hidden::recover()?;
+        return Ok(json!({"ok":true}));
+    }
+    drop(recovery);
+    if posted {
         return Ok(answer
             .recv_timeout(ANSWER_WAIT)
             .map_err(|_| "The window manager didn't answer")??);
-    }
-    if restore {
-        hidden::recover()?;
-        return Ok(json!({"ok":true}));
     }
     let reason = OFF_REASON
         .lock()
@@ -133,33 +138,39 @@ pub fn request(request: &Request) -> Result<Value> {
 }
 
 pub fn key(action: Action) {
-    post(Command::Key(action));
+    let _ = post(Command::Key(action));
 }
 
 /// Floats a window and waits briefly, so it no longer takes a tile when a drag moves it.
 pub fn float(window: HWND) {
     let (reply, done) = channel();
-    if post(Command::Float(platform::id(window), reply)) {
+    if matches!(post(Command::Float(platform::id(window), reply)), Ok(true)) {
         let _ = done.recv_timeout(Duration::from_secs(1));
     }
 }
 
 pub fn dropped(window: HWND) {
-    post(Command::Dropped(platform::id(window)));
+    let _ = post(Command::Dropped(platform::id(window)));
 }
 
 /// Reads the tiling settings again.
 pub fn reload() {
-    post(Command::Reload);
+    let _ = post(Command::Reload);
 }
 
 /// Shows every window and stops managing them, for recovery and the crash guard.
 pub fn stop(reason: &str) {
+    let lifecycle = LIFECYCLE.lock().unwrap_or_else(|e| e.into_inner());
     set_off(reason);
     let (reply, done) = channel();
-    if post(Command::Stop(reply)) {
-        let _ = done.recv_timeout(ANSWER_WAIT);
-    } else {
-        let _ = hidden::recover();
+    match post(Command::Stop(reply)) {
+        Ok(true) => {
+            drop(lifecycle);
+            let _ = done.recv_timeout(ANSWER_WAIT);
+        }
+        Ok(false) => {
+            let _ = hidden::recover();
+        }
+        Err(_) => {}
     }
 }
