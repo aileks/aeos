@@ -38,6 +38,7 @@ Use the [trial flags](README.md#first-run), reserve bar space to keep window tit
 | [docs/KEYS.md](docs/KEYS.md) | The default key bindings. Update it whenever a binding changes. |
 | [docs/focus-keys.md](docs/focus-keys.md) | Research, not built: directional Mod+H/J/K/L outside the main and stack layout, and taking Win+L from Windows. |
 | [docs/os-changes.md](docs/os-changes.md) | Windows changes, the Rust agent, hooks, window management, recovery, and work after 1.0. |
+| [docs/release-notes/](docs/release-notes/) | Release notes, one file per version, used as the GitHub release text. Plain, short bullets under New Features and Fixes. |
 
 ### Code
 
@@ -109,7 +110,8 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), w
 - Every beta update goes to the same tag, `v1.0.0-beta`, with no version change, until the RC. The RC works the same way until the final release. Semver says a released version never changes, so this is a deliberate exception.
 - Release installers show a label in the wizard: `Beta` for `-beta`, and the full version for a final release. Add a label for `-rc` in `installer/build.ps1` before building the RC. Installed apps and the file properties show the full version.
 - Builds without `--release` are DEV builds and never carry the version.
-- The first push of a `v<version>` tag builds both release installers and creates a draft GitHub release. Each later push of the moved tag replaces the installers on that release, draft or published. Only the maintainer pushes or moves tags and publishes releases.
+- Each version needs release notes in `docs/release-notes/<version>.md`, or the release build fails. Write them in plain language: a one-line summary, then short bullets under New Features and Fixes. Add fixes to the beta or RC notes as they land.
+- The first push of a `v<version>` tag builds both release installers and creates a draft GitHub release with those notes. Each later push of the moved tag replaces the notes and installers on that release, draft or published. Only the maintainer pushes or moves tags and publishes releases.
 
 ## Verification
 

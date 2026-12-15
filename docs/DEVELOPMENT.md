@@ -36,18 +36,18 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), e
 To cut a new version:
 
 1. Set the version in the `[workspace.package]` table of `agent/Cargo.toml`, then run `cargo update --workspace` in `agent/`.
-2. Run `tools/dev.sh check` and commit.
+2. Write `docs/release-notes/<version>.md`. Run `tools/dev.sh check` and commit.
 3. Push the commit to main. Tag it with `git tag -m "Aeos <version>" v<version>` and push the tag.
 4. Wait for [Windows build](../.github/workflows/build.yml) to create the draft release with both installers. Check it, then publish it.
 
-To update the beta or RC, keep the version. Run `tools/dev.sh check`, push to main, then move the tag to the new commit and push it again:
+To update the beta or RC, keep the version. Add the changes to its release notes, run `tools/dev.sh check`, push to main, then move the tag to the new commit and push it again:
 
 ```sh
 git tag -f -m "Aeos 1.0.0-beta" v1.0.0-beta
 git push --force origin v1.0.0-beta
 ```
 
-The workflow replaces the installers on the existing release.
+The workflow replaces the notes and installers on the existing release.
 
 The road to 1.0:
 
