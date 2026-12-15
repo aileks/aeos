@@ -4,7 +4,7 @@ Where Aeos stands: what is built, what has been checked on Windows, and what sti
 
 ## Status
 
-Phase 9 is finished. The first release is `1.0.0-beta.1`, the [1.0 beta](#releases). Its open [Windows checks](#needs-testing) and [known issues](KNOWN_ISSUES.md) are part of the beta week. Start with recovery.
+Phase 9 is finished. Aeos is now [in beta](#releases). The open [Windows checks](#needs-testing) and [known issues](KNOWN_ISSUES.md) are part of the beta week. Start with recovery.
 
 Aeos targets the waku release in [`installer/WAKU_VERSION`](../installer/WAKU_VERSION). Earlier phase docs describe the work at the time. Use [Keys](KEYS.md), [Windows changes](os-changes.md), and the [upgrade instructions](../README.md#upgrades) for current behavior.
 
@@ -31,18 +31,27 @@ The agent's parts are in [os-changes.md](os-changes.md): [agent foundations](os-
 
 ## Releases
 
-Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). See the [versioning rules](../AGENTS.md#versioning). GitHub Actions builds both x64 and ARM64 releases.
+Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), except that beta and RC tags move forward. See the [versioning rules](../AGENTS.md#versioning). GitHub Actions builds both x64 and ARM64 releases.
 
-To cut a release:
+To cut a new version:
 
 1. Set the version in the `[workspace.package]` table of `agent/Cargo.toml`, then run `cargo update --workspace` in `agent/`.
 2. Run `tools/dev.sh check` and commit.
-3. Push the commit to main, then push the tag `v<version>`, for example `v1.0.0-beta.1`.
+3. Push the commit to main, then push the tag `v<version>`, for example `v1.0.0-beta`.
 4. Wait for [Windows build](../.github/workflows/build.yml) to create the draft release with both installers. Check it, then publish it.
+
+To update the beta or RC, keep the version. Run `tools/dev.sh check`, push to main, then move the tag to the new commit and push it again:
+
+```sh
+git tag -f v1.0.0-beta
+git push --force origin v1.0.0-beta
+```
+
+The workflow replaces the installers on the existing release.
 
 The road to 1.0:
 
-1. Use `1.0.0-beta.1` as the only desktop for a full week, without Explorer's taskbar. Run the open [Windows checks](#needs-testing) during this week and confirm the [known issues](KNOWN_ISSUES.md).
+1. Use `1.0.0-beta` as the only desktop for a full week, without Explorer's taskbar. Run the open [Windows checks](#needs-testing) during this week and confirm the [known issues](KNOWN_ISSUES.md).
 2. Fix the bugs found in that week. Use the release candidate for a second full week.
 3. Release 1.0 once every bug found during both weeks is fixed.
 
@@ -120,7 +129,7 @@ Coordinate disruptive tests on a restorable desktop. Record the build and archit
 
 ### Hosted Build
 
-- Verify that [Windows build](../.github/workflows/build.yml) passes for the `v1.0.0-beta.1` tag and creates a draft prerelease with both installers, each showing "Aeos Beta" and the icon.
+- Verify that [Windows build](../.github/workflows/build.yml) passes for the `v1.0.0-beta` tag and creates a draft prerelease with both installers, each showing "Aeos Beta" and the icon.
 
 ### Earlier Windows Checks
 

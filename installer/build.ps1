@@ -17,7 +17,7 @@ $aeosVersion = "$($Matches[1])$prerelease"
 # The wizard shows a short label. Define one here before releasing a new kind of prerelease.
 $label = switch -Regex ($prerelease) {
     '^$' { $aeosVersion }
-    '^-beta\.\d+$' { 'Beta' }
+    '^-beta$' { 'Beta' }
     default { throw "No installer label for $aeosVersion" }
 }
 if ($Release) {

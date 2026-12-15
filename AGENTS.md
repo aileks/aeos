@@ -101,14 +101,15 @@ These apply to every [Windows change](docs/os-changes.md) and the agent.
 
 ## Versioning
 
-Aeos strictly follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). See [Releases](docs/DECISIONS.md#releases) for the reasons and [cutting a release](docs/DEVELOPMENT.md#releases) for the steps.
+Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), with one exception: beta and RC tags move forward. See [Releases](docs/DECISIONS.md#releases) for the reasons and [cutting a release](docs/DEVELOPMENT.md#releases) for the steps.
 
 - The `[workspace.package]` version in `agent/Cargo.toml` is the single Aeos version for the shell, agent, and installer. After changing it, run `cargo update --workspace` in `agent/`.
-- Breaking changes bump the major version, new features the minor version, and fixes the patch version. Never reuse or change a version once its tag is pushed.
-- Prereleases use `-beta.N`, then `-rc.N`. The first beta is `1.0.0-beta.1`. The final release drops the suffix.
-- Release installers show a label in the wizard: `Beta` for any `-beta.N`, and the full version for a final release. Add a label in `installer/build.ps1` before building another kind of prerelease. Installed apps and the file properties show the full version.
+- Breaking changes bump the major version, new features the minor version, and fixes the patch version. A final release's tag never moves, and its version is never reused.
+- Prereleases use `-beta`, then `-rc`, with no number. The current version is `1.0.0-beta`. The final release drops the suffix.
+- Every beta update goes to the same tag, `v1.0.0-beta`, with no version change, until the RC. The RC works the same way until the final release. Semver says a released version never changes, so this is a deliberate exception.
+- Release installers show a label in the wizard: `Beta` for `-beta`, and the full version for a final release. Add a label for `-rc` in `installer/build.ps1` before building the RC. Installed apps and the file properties show the full version.
 - Builds without `--release` are DEV builds and never carry the version.
-- Pushing the tag `v<version>`, such as `v1.0.0-beta.1`, builds both release installers and creates a draft GitHub release. Only the maintainer pushes tags and publishes releases.
+- The first push of a `v<version>` tag builds both release installers and creates a draft GitHub release. Each later push of the moved tag replaces the installers on that release, draft or published. Only the maintainer pushes or moves tags and publishes releases.
 
 ## Verification
 

@@ -70,11 +70,16 @@ jobs:
         with:
           name: aeos-release
           path: installers
-      - name: Draft the GitHub release
+      - name: Draft or update the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          # Beta and RC tags move forward, so their release may already exist. Replace its installers.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" installers/*/aeos-*.exe --clobber
+            exit 0
+          fi
           version=${GITHUB_REF_NAME#v}
           prerelease=()
           if [[ $version == *-* ]]; then prerelease=(--prerelease); fi

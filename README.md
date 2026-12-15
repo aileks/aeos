@@ -1,8 +1,8 @@
 # Aeos
 
-A desktop shell for Windows 11 on x64 and ARM64, built on [waku](https://github.com/JanDeDobbeleer/waku).
+A desktop shell for Windows 11 on x64 and ARM64, built on [waku](https://github.com/JanDeDobbeleer/waku). Now in beta!
 
-Aeos is in beta. The first release is 1.0.0-beta.1, and its installers say Beta. Check the [known issues](docs/KNOWN_ISSUES.md) before installing, especially if you rely on workspace recovery.
+Check the [known issues](docs/KNOWN_ISSUES.md) before installing.
 
 ## Disclaimer
 
