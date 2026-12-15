@@ -50,6 +50,8 @@ stop) exec wakuc --config-home "$home" quit ;;
 check)
     step lint "$repo/tools/lint.sh"
     step tests "$(cygpath -u "$LOCALAPPDATA")/aeos-dev/qt/Scripts/python.exe" "$(cygpath -w "$repo/tools/test.py")"
+    unset PSModulePath
+    step "installer tests" powershell.exe -NoProfile -File "$(cygpath -w "$repo/installer/test-setup.ps1")"
     step "cargo fmt" cargo fmt --manifest-path "$manifest" --check
     step "cargo clippy" cargo clippy --manifest-path "$manifest" --workspace --all-targets -- -D warnings
     step "cargo test" cargo test --manifest-path "$manifest" --workspace

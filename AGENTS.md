@@ -100,7 +100,7 @@ These apply to every [Windows change](docs/os-changes.md) and the agent.
 
 ## Verification
 
-- Run `tools/dev.sh check` from MSYS2 or Git Bash. It must exit 0. It runs `tools/lint.sh`, `tools/test.py`, and the agent's `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`, and stops at the first failure.
+- Run `tools/dev.sh check` from MSYS2 or Git Bash. It must exit 0. It runs `tools/lint.sh`, `tools/test.py`, `installer/test-setup.ps1`, and the agent's `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace`. It stops at the first failure.
 - Use the [PySide6 environment](docs/phase-0.md#lint) under `%LOCALAPPDATA%\aeos-dev\qt` for the full check. `QT_BIN` only selects the lint tools.
 - During phase 9, record bugs and evidence in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md). Leave fixes for a separate pass. Distinguish local builds, hosted builds, and installed tests.
 - `tools/dev.sh run`, `status` and `stop` start, check and stop a trial bar from the clone.
@@ -138,8 +138,8 @@ These apply to every [Windows change](docs/os-changes.md) and the agent.
 
 - Don't commit, push, amend, rebase or create branches unless asked. The branch for a new phase is the one exception.
 - Start each new phase on its own branch. Name it after the overall goal or feature, in lowercase kebab-case, with no mention of the phase or slice (`settings-window`, not `phase-2`).
-- Commit messages: one line, lowercase, no prefix, short and descriptive.
-- After the [1.0 release](docs/DEVELOPMENT.md#releases), prefix every commit with its type (`feat`, `fix`, `docs`, and so on), for example `feat: add ability to drag and drop widgets`.
+- Use one short, lowercase line. Prefix every commit with its type (`feat:`, `fix:`, `docs:`, and so on).
+- For a bug fix, put `fix:` before the exact bug fixed. For example, use `fix: restore hidden windows before resuming workspaces`.
 - When asked to push, push to every configured remote (`git remote -v`).
 - Never commit secrets, tokens or personal data.
 - Aeos is GPL-3.0. Only copy or vendor code whose license is compatible with GPL-3.0, and keep its notices. Bundled wallpapers come from sources published for download. Keep only their URLs, not license notices.

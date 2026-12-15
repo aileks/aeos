@@ -21,7 +21,7 @@ $agent = 'Aeos agent'
 $setup = 'Aeos user setup'
 $log = Join-Path $PSScriptRoot 'setup.log'
 
-function Invoke-UserSetup {
+function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(4)) {
     $argsList = "-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ""$PSScriptRoot\user.ps1"" -Mode $Mode -Modifier $Modifier -Font ""$Font"""
     foreach ($option in 'KeepSnap','KeepAnimations','KeepWallpaper','DeleteSettings','Clean') {
         if (Get-Variable -Name $option -ValueOnly) { $argsList += " -$option" }
@@ -33,23 +33,67 @@ function Invoke-UserSetup {
     $action = New-ScheduledTaskAction -Execute "$PSHOME\powershell.exe" -Argument $argsList
     $principal = New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Limited
     Register-ScheduledTask -TaskName $setup -Action $action -Principal $principal -Settings $policy | Out-Null
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $started = $finished = $false
+    $failure = $cleanupError = $lastQueryError = $null
     try {
-        $before = (Get-ScheduledTaskInfo -TaskName $setup).LastRunTime
-        Start-ScheduledTask -TaskName $setup
-        $limit = (Get-Date).AddMinutes(4)
-        do {
-            Start-Sleep -Milliseconds 500
-            $info = Get-ScheduledTaskInfo -TaskName $setup
-            if ((Get-Date) -gt $limit) {
-                Stop-ScheduledTask -TaskName $setup
-                throw 'User setup timed out'
+        while ($clock.Elapsed -lt $Timeout) {
+            $command = 'Get-ScheduledTaskInfo'
+            $info = $null
+            try {
+                $info = Get-ScheduledTaskInfo -TaskName $setup
+                if ($started -and $info -and $info.LastRunTime -ne $before) {
+                    $command = 'Get-ScheduledTask'
+                    if ((Get-ScheduledTask -TaskName $setup).State -eq 'Ready') {
+                        # The first result may have been read while the task was still running.
+                        $command = 'Get-ScheduledTaskInfo'
+                        $info = Get-ScheduledTaskInfo -TaskName $setup
+                        if ($info -and $info.LastRunTime -ne $before) {
+                            $finished = $true
+                            break
+                        }
+                    }
+                }
+            } catch {
+                $lastQueryError = "${command}: $($_.Exception.Message)"
+                $info = $null
             }
-        } while ($info.LastRunTime -eq $before -or (Get-ScheduledTask -TaskName $setup).State -ne 'Ready')
-        if ($Clean -and $info.LastTaskResult -eq 2) { exit 2 }
-        if ($info.LastTaskResult -ne 0) { throw 'User setup failed. See %LOCALAPPDATA%\aeos\setup.log.' }
+            if (!$started -and $info) {
+                $before = $info.LastRunTime
+                $started = $true
+                try {
+                    Start-ScheduledTask -TaskName $setup
+                } catch {
+                    throw "Start-ScheduledTask: $($_.Exception.Message)"
+                }
+            }
+            Start-Sleep -Milliseconds 500
+        }
+        if (!$finished) {
+            if ($lastQueryError) { throw "User setup timed out. $lastQueryError" }
+            throw 'User setup timed out'
+        }
+        if ($info.LastTaskResult -ne 0 -and !($Clean -and $info.LastTaskResult -eq 2)) {
+            throw "User setup failed (exit code $($info.LastTaskResult)). See %LOCALAPPDATA%\aeos\setup.log."
+        }
+    } catch {
+        $failure = $_.Exception.Message
     } finally {
-        Unregister-ScheduledTask -TaskName $setup -Confirm:$false
+        try {
+            if ($started -and !$finished) {
+                $command = 'Stop-ScheduledTask'
+                Stop-ScheduledTask -TaskName $setup
+            }
+            $command = 'Unregister-ScheduledTask'
+            Unregister-ScheduledTask -TaskName $setup -Confirm:$false
+        } catch {
+            $cleanupError = "${command}: $($_.Exception.Message)"
+        }
     }
+    if ($failure -and $cleanupError) { throw "$failure`n$cleanupError" }
+    if ($failure) { throw $failure }
+    if ($cleanupError) { throw $cleanupError }
+    return $info.LastTaskResult
 }
 
 try {
@@ -79,7 +123,7 @@ try {
         Start-Sleep -Milliseconds 250
     }
     if ((Get-ScheduledTask -TaskName $agent).State -ne 'Running') { throw 'Agent did not start' }
-    Invoke-UserSetup
+    if ((Invoke-UserSetup) -eq 2) { exit 2 }
     if ($Mode -eq 'Remove') {
         Stop-ScheduledTask -TaskName $agent
         Unregister-ScheduledTask -TaskName $agent -Confirm:$false

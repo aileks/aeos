@@ -28,6 +28,8 @@ Verify recovery and everyday use, simplify upgrades, and make the shell easier t
 
 Keep my settings is the default. It skips the modifier, font, and Windows options. Silent upgrades always take that path. Setup preserves the settings file unless it needs to remove the obsolete `keys.unavailable` field.
 
+Setup retries failed Task Scheduler queries while it waits for the per-user task. It reads the exit code after a new run finishes and allows four minutes for the task and its status queries.
+
 For Clean installation, [options.ps1](../installer/options.ps1) reads the installed agent's `status --json` before setup stops it. Only Windows changes marked both `recorded` and `applied` start checked. The modifier, font, and two sync switches come from the user's settings. If setup cannot read the choices, retry or choose Keep my settings.
 
 The options page says “Your current options are checked. Uncheck an option to undo it where possible.” Going back and returning preserves edits. Hidden options do not count as unchecked.

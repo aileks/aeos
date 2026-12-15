@@ -37,7 +37,9 @@ After phase 9, build both x64 and ARM64 releases in GitHub Actions.
 2. Fix the bugs found in that week. Use the release candidate for a second full week.
 3. Release 1.0 once every bug found during both weeks is fixed.
 
-After 1.0, use type prefixes for commits and replace the phase docs with one planned-features doc.
+Use type prefixes for commits now. For bugs, use `fix:` followed by the exact bug fixed. See the [commit rules](../AGENTS.md#git).
+
+After 1.0, replace the phase docs with one planned-features doc.
 
 ## Verified
 
@@ -45,6 +47,7 @@ After 1.0, use type prefixes for commits and replace the phase docs with one pla
 
 - Windows 11 Education x64, build 26300.10253. `tools/dev.sh check` passed with 46 Qt tests and 75 Rust tests. The interactive cloak test stayed skipped. Both x64 and ARM64 DEV installers compiled locally. The workflow passed actionlint.
 - After the floating window fix, `tools/dev.sh check` passed with 46 Qt tests and 77 Rust tests. On an isolated Windows 11 x64 desktop, build 26300.10253, raising an already-focused tile produced no reorder event. Asynchronous window moves restored the order of two floats and preserved focus and always-on-top status in the Win32 test. The installed agent still needs testing.
+- After the recovery and installer fixes, `tools/dev.sh check` passed on Windows 11 Education x64 build 26300.10253 with 46 Qt tests, 80 Rust tests, and simulated Task Scheduler queries. Both DEV installers built locally. Installed recovery and upgrade checks are pending.
 - Offscreen Qt checks with the bundled Iosevka NF font covered Windows rows at 420, 484, and 664 px. The right-click menu, web search, and Widgets labels fit on one line at 484 px. A simulated app service verified Run as admin by click and Ctrl+Shift+Enter, regular Enter, additional Start Menu shortcuts, and unsupported results. No app was elevated.
 - GitHub Actions run `49439399242` stopped before packaging on `9dec9b7`. With `core.autocrlf=true`, Qt 6.12.1 wrote an extra carriage return on every line of all 83 QML and JavaScript files sent to stdout. The [lint fix](phase-0.md#lint) passed `tools/dev.sh check` with both LF and CRLF checkouts. An intentional whitespace error still failed lint.
 - An isolated Inno Setup wizard read the installed agent's status and saved preferences. It preselected all 28 active options, including both sync switches. It left 13 matching Windows settings without Aeos records unchecked. Advancing without edits requested no Windows changes or removals. A separate test edited choices across groups and checked the apply, restore, and removal lists. Neither test changed Windows.
