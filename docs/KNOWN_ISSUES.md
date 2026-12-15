@@ -2,6 +2,14 @@
 
 Bugs and gaps found in Aeos, with how to reproduce them and the evidence. Record new findings here and keep fixes for a separate pass. Say whether each finding comes from code review, an isolated test, or an installed check. [DEVELOPMENT.md](DEVELOPMENT.md) tracks what has been verified and what still needs testing.
 
+## Beta
+
+Found while using the beta.
+
+| Area and check | Expected | Finding |
+| --- | --- | --- |
+| Theme Sync. With themed title bars and the focus border on, open Notepad and Task Manager. | Apps that draw tabs or a search box in their title bar look the same as without Aeos, apart from the border color. | Installed beta on Windows 11 x64, December 15, 2026, with Dustveil. Started after Theme Sync was turned on. Screenshots show a solid `#171717` band, the theme's `bar` color, across the top of each window behind Notepad's tabs and Task Manager's search box. The rest of each window keeps the app's own colors (`#202020` to `#2c2c2c`), so the top strip doesn't match. The `#d6c99a` focus border runs along the top edge, and in Task Manager also down the left edge. The likely cause is `DWMWA_CAPTION_COLOR` painting over apps that draw their own content in the title bar. Not confirmed. |
+
 ## Phase 9 Review
 
 These findings come from code review, isolated tests, and installed checks.
