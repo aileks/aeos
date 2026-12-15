@@ -35,6 +35,25 @@ ShellOverlay {
         ].concat(matches);
     }
 
+    S.Process {
+        id: elevatedShortcut
+        elevated: true
+    }
+
+    function runAsAdmin(index: int): void {
+        const entry = entries[index];
+        if (!Launcher.canRunAsAdmin(entry))
+            return;
+        if (entry.id) {
+            if (S.AppsService.launchAsAdmin(entry.id))
+                hide();
+        } else {
+            elevatedShortcut.command = [entry.target];
+            elevatedShortcut.startDetached();
+            hide();
+        }
+    }
+
     function launch(index: int): void {
         const entry = entries[index];
         if (!entry)
@@ -100,6 +119,12 @@ ShellOverlay {
                 }
                 onAccepted: root.launch(results.currentIndex)
                 Keys.onPressed: event => {
+                    if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & ~Qt.KeypadModifier) === (Qt.ControlModifier | Qt.ShiftModifier)) {
+                        event.accepted = true;
+                        if (!event.isAutoRepeat)
+                            root.runAsAdmin(results.currentIndex);
+                        return;
+                    }
                     if (event.modifiers !== Qt.ControlModifier)
                         return;
                     if (event.key === Qt.Key_N)
@@ -136,18 +161,35 @@ ShellOverlay {
                 text: S.AppsService.ready ? "No matches" : "Loading apps..."
                 color: Colors.textMuted
             }
-            delegate: Segment {
+            delegate: Row {
+                id: resultRow
                 required property var modelData
                 required property int index
                 width: results.width
-                flat: true
-                alignment: Qt.AlignLeft
                 height: Tokens.rowHeight
-                text: (modelData.power && S.ControlCenter.pendingAction === modelData.power ? "Confirm " : "") + modelData.name
-                image: modelData.icon ?? ""
-                glyph: modelData.glyph ?? ""
-                selected: ListView.isCurrentItem
-                onClicked: root.launch(index)
+                spacing: Tokens.pillSpacing
+                HoverHandler {
+                    id: hover
+                }
+                Segment {
+                    width: resultRow.width - (admin.visible ? admin.width + resultRow.spacing : 0)
+                    height: resultRow.height
+                    flat: true
+                    alignment: Qt.AlignLeft
+                    text: (resultRow.modelData.power && S.ControlCenter.pendingAction === resultRow.modelData.power ? "Confirm " : "") + resultRow.modelData.name
+                    image: resultRow.modelData.icon ?? ""
+                    glyph: resultRow.modelData.glyph ?? ""
+                    selected: resultRow.ListView.isCurrentItem
+                    onClicked: root.launch(resultRow.index)
+                }
+                Segment {
+                    id: admin
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: (resultRow.ListView.isCurrentItem || hover.hovered) && Launcher.canRunAsAdmin(resultRow.modelData)
+                    text: "Run as admin"
+                    hint: "Run as admin with Ctrl+Shift+Enter"
+                    onClicked: root.runAsAdmin(resultRow.index)
+                }
             }
         }
     }

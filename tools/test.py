@@ -115,6 +115,9 @@ QtObject {
     function entryNames(apps: var, query: string): string {
         return Launcher.entries(apps.map(name => ({ name: name })), query).map(entry => entry.name).join(",");
     }
+    function canRunAsAdmin(entry: string): bool {
+        return Launcher.canRunAsAdmin(JSON.parse(entry));
+    }
     function windowsSetting(change: string): string {
         const setting = JSON.parse(change);
         return [WindowsTools.state(setting, true), WindowsTools.action(setting, true)].join("|");
@@ -379,6 +382,13 @@ class LayoutTests(unittest.TestCase):
 
 
 class LauncherTests(unittest.TestCase):
+    def test_run_as_admin_requires_a_supported_app(self):
+        self.assertTrue(logic.canRunAsAdmin(json.dumps({"id": "terminal", "actions": [{"id": "admin"}]})))
+        self.assertTrue(logic.canRunAsAdmin(json.dumps({"target": r"C:\Start Menu\BCUninstaller.lnk"})))
+        for entry in [None, {"id": "store", "actions": []}, {"target": "steam://rungameid/42"},
+                      {"power": "shutdown"}, {"surface": "settings"}, {"result": 4}, {"name": "Run: dir"}]:
+            self.assertFalse(logic.canRunAsAdmin(json.dumps(entry)), entry)
+
     def test_calculator(self):
         for query, result in {"(-2 + .5) * 4": "-6", "2^3^2": "512", "-2^2": "-4", "2^-2": "0.25",
                               "0.1 + 0.2": "0.3", "3*0": "0"}.items():

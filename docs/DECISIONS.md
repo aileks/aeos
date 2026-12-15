@@ -89,6 +89,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible. P
 ## Launcher
 
 - Ctrl+N and Ctrl+P select results. Ctrl+G dismisses the launcher. These shortcuts stay local to the search field so other apps and normal Windows text editing keep their shortcuts.
+- Run as admin and Ctrl+Shift+Enter request elevation through waku for supported apps. Keep this separate from ordinary launches so Enter, app shortcuts, and typed commands cannot request elevation by mistake.
 
 - Phase 1: installed apps only.
 - Phase 2: shell actions (power, settings, and so on) and a run command. `>` runs the rest of the line hidden through `S.Shell.command`; `>>` runs it in Windows Terminal.

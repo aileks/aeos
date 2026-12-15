@@ -53,6 +53,9 @@ These work only in the launcher's search field. Other text editing shortcuts kee
 | Ctrl+P, Up | select the previous result |
 | Ctrl+G, Esc | close the launcher |
 | Enter | use the selected result |
+| Ctrl+Shift+Enter | run the selected app as administrator |
+
+Select or hover over a supported app to see Run as admin. Windows handles the elevation prompt. The shortcut does nothing for unsupported apps, Steam links, calculations, shell actions, and commands.
 
 ## Windows Keys
 

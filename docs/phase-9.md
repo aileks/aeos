@@ -12,7 +12,7 @@ Verify recovery and everyday use, simplify upgrades, and make the shell easier t
 - Carry forward the remaining phase 8 checks and earlier Windows checks. Record the Windows build, architecture, expected result, and observation. Document bugs for a separate round of fixes.
 - Keep current settings on upgrades by default. Offer a clean installation.
 - Give standalone buttons a visible outline. Keep the bar, navigation, and list rows compact. Check light and dark themes, keyboard focus, and disabled states.
-- Shorten settings and installer labels.
+- Shorten settings and installer labels. Add an explicit Run as admin action for launcher apps.
 - Keep 150 ms motion. Avoid repeating the same reveal, sliding nested pages together, and scaling text on each press. Turning Motion off finishes a reveal immediately.
 - Research notification delivery. Leave Windows banners on.
 - Build both DEV installers in CI. No tags or releases.
@@ -43,6 +43,10 @@ Settings > Windows uses the available row width for the feature name. Longer nam
 [Segment](../modules/Aeos/Ui/Segment.qml) gives standalone actions a fill and border. Flat controls on the bar, in navigation, and in lists show interaction through color, selection, and focus. CPU and memory show tooltips without a click action.
 
 [Reveal](../modules/Aeos/Ui/Reveal.qml) ignores repeat requests during a transition. Hiding the surface or disabling Motion finishes the reveal. Only the changing page moves. [AnimatedList](../modules/Aeos/Ui/AnimatedList.qml) returns displaced rows to full opacity even when a move interrupts their fade. The duration stays at 150 ms.
+
+### Launcher
+
+Run as admin and [Ctrl+Shift+Enter](KEYS.md#launcher) use `AppsService.launchAsAdmin` when waku offers the app's admin action. For additional Start Menu shortcuts, the shell passes the shortcut path to an elevated waku process. Windows handles consent. The Aeos agent never starts the app. Steam links, commands, calculations, and shell actions have no admin action.
 
 ### Notifications
 

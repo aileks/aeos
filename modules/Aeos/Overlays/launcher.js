@@ -65,6 +65,12 @@ function entries(apps, query) {
     return first.concat(apps, matches.filter(action => !first.includes(action)));
 }
 
+function canRunAsAdmin(entry) {
+    if (entry?.id)
+        return !!entry.actions?.some(action => action.id === "admin");
+    return /\.lnk$/i.test(entry?.target ?? "");
+}
+
 function parseRun(text) {
     if (text.startsWith(">>"))
         return {

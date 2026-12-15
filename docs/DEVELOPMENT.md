@@ -43,8 +43,8 @@ After 1.0, use type prefixes for commits and replace the phase docs with one pla
 
 ### Phase 9 Local Checks
 
-- Windows 11 Education x64, build 26300.10253. `tools/dev.sh check` passed with 45 Qt tests and 75 Rust tests. The interactive cloak test stayed skipped. Both x64 and ARM64 DEV installers compiled locally. The workflow passed actionlint.
-- Offscreen Qt checks with the bundled Iosevka NF font covered Windows rows at 420, 484, and 664 px. The right-click menu, web search, and Widgets labels fit on one line at 484 px.
+- Windows 11 Education x64, build 26300.10253. `tools/dev.sh check` passed with 46 Qt tests and 75 Rust tests. The interactive cloak test stayed skipped. Both x64 and ARM64 DEV installers compiled locally. The workflow passed actionlint.
+- Offscreen Qt checks with the bundled Iosevka NF font covered Windows rows at 420, 484, and 664 px. The right-click menu, web search, and Widgets labels fit on one line at 484 px. A simulated app service verified Run as admin by click and Ctrl+Shift+Enter, regular Enter, additional Start Menu shortcuts, and unsupported results. No app was elevated.
 - GitHub Actions run `49439399242` stopped before packaging on `9dec9b7`. With `core.autocrlf=true`, Qt 6.12.1 wrote an extra carriage return on every line of all 83 QML and JavaScript files sent to stdout. The [lint fix](phase-0.md#lint) passed `tools/dev.sh check` with both LF and CRLF checkouts. An intentional whitespace error still failed lint.
 - An isolated Inno Setup wizard read the installed agent's status and saved preferences. It preselected all 28 active options, including both sync switches. It left 13 matching Windows settings without Aeos records unchecked. Advancing without edits requested no Windows changes or removals. A separate test edited choices across groups and checked the apply, restore, and removal lists. Neither test changed Windows.
 - Windows PowerShell tests with temporary settings verified a new install, a byte-for-byte normal upgrade, the legacy migration, a clean reset with and without sync, and continued restoration after a simulated package failure.
@@ -124,6 +124,7 @@ Coordinate disruptive tests on a restorable desktop. Record the build and archit
 - Try Clean installation with empty, partial, and full groups. Check the notice, modifier, font, both sync settings, Back, Cancel, and an unavailable agent. Verify unchecked options restore only recorded changes, unchanged removals stay untouched, and new removals ask first. Verify preferences reset and tasks, notes, and timer data survive.
 - Check standalone buttons, bar widgets, and list rows in the installed shell. Try keyboard and mouse, light and dark themes, minimum window sizes, mixed scaling, quick page changes, list edits, and consecutive toasts with motion on and off.
 - Run the [notification checks](phase-9.md#notifications) with real Windows notifications, multiple bars, and Mod+Shift+N.
+- Try Run as admin by click and Ctrl+Shift+Enter with a desktop shortcut and a supported Store app. Check both accepting and canceling the Windows prompt, then verify that Enter still launches normally.
 
 ### Hosted Build
 
