@@ -5,11 +5,12 @@ set -euo pipefail
 usage() {
     cat >&2 <<'EOF'
 usage: tools/dev.sh <task>
-  run                start a trial bar from this clone
-  status             show whether the trial bar runs; exit code 2 means it doesn't
-  stop               stop the trial bar
-  check              lint, the pure logic tests, and the agent's fmt, clippy and tests
-  installer [arm64]  build the installer under installer/build/<architecture> (default x64)
+  run                            start a trial bar from this clone
+  status                         show whether the trial bar runs; exit code 2 means it doesn't
+  stop                           stop the trial bar
+  check                          lint, the pure logic tests, and the agent's fmt, clippy and tests
+  installer [arm64] [--release]  build the installer under installer/build/<architecture> (default x64)
+                                 --release names and labels it with VERSION
 EOF
     exit 2
 }
@@ -57,9 +58,19 @@ check)
     step "cargo test" cargo test --manifest-path "$manifest" --workspace
     ;;
 installer)
+    shift
+    architecture=x64
+    release=()
+    for arg in "$@"; do
+        case $arg in
+        x64 | arm64) architecture=$arg ;;
+        --release) release=(-Release) ;;
+        *) usage ;;
+        esac
+    done
     # Let Windows PowerShell find its own modules when Git Bash inherited PowerShell 7's paths.
     unset PSModulePath
-    exec powershell.exe -NoProfile -File "$(cygpath -w "$repo/installer/build.ps1")" -Architecture "${2:-x64}"
+    exec powershell.exe -NoProfile -File "$(cygpath -w "$repo/installer/build.ps1")" -Architecture "$architecture" "${release[@]}"
     ;;
 *) usage ;;
 esac

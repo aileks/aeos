@@ -2,7 +2,11 @@
 [Setup]
 AppId=Aeos
 AppName=Aeos
-AppVersion=DEV
+; build.ps1 sets the version, label, and file name. Development builds use DEV.
+AppVersion={#Version}
+AppVerName=Aeos {#Label}
+VersionInfoVersion={#FileVersion}
+VersionInfoProductTextVersion={#Version}
 DefaultDirName={commonpf64}\aeos
 UsePreviousAppDir=no
 DisableDirPage=yes
@@ -12,7 +16,7 @@ ArchitecturesAllowed={#Arch}
 ArchitecturesInstallIn64BitMode={#Arch}
 MinVersion=10.0.22000
 OutputDir=build\{#Arch}
-OutputBaseFilename=aeos-{#Arch}
+OutputBaseFilename={#Output}
 Compression=lzma2
 SolidCompression=yes
 UninstallDisplayName=Aeos

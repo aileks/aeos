@@ -1,11 +1,32 @@
 param(
     [ValidateSet('x64', 'arm64')][string]$Architecture = 'x64',
-    [string]$Compiler = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+    [string]$Compiler = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
+    [switch]$Release
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $version = (Get-Content -LiteralPath "$root\WAKU_VERSION" -Raw).Trim()
+
+$aeosVersion = (Get-Content -LiteralPath "$root\VERSION" -Raw).Trim()
+if ($aeosVersion -notmatch '^(\d+\.\d+\.\d+)(-[0-9A-Za-z.]+)?$') { throw "VERSION is not a release version: $aeosVersion" }
+$fileVersion = "$($Matches[1]).0"
+$prerelease = $Matches[2]
+if ((Get-Content -LiteralPath "$root\agent\Cargo.toml" -Raw) -notmatch '(?m)^version = "([^"]+)"') { throw 'Missing agent workspace version' }
+if ($Matches[1] -ne $aeosVersion) { throw "Agent version $($Matches[1]) does not match VERSION $aeosVersion" }
+# The wizard shows a short label. Define one here before releasing a new kind of prerelease.
+$label = switch -Regex ($prerelease) {
+    '^$' { $aeosVersion }
+    '^-beta\.\d+$' { 'Beta' }
+    default { throw "No installer label for $aeosVersion" }
+}
+if ($Release) {
+    $output = "aeos-$aeosVersion-$Architecture"
+} else {
+    $aeosVersion = 'DEV'
+    $label = 'DEV'
+    $output = "aeos-$Architecture"
+}
 $target = if ($Architecture -eq 'x64') { 'x86_64' } else { 'aarch64' }
 $target += '-pc-windows-msvc'
 $build = Join-Path $PSScriptRoot "build\$Architecture"
@@ -22,11 +43,11 @@ function Get-VerifiedFile([string]$Url, [string]$Name, [string]$Hash, [string]$F
     if ((Get-FileHash -LiteralPath $path).Hash -ne $Hash) { throw "Invalid checksum for $Name" }
 }
 
-$release = "https://github.com/JanDeDobbeleer/waku/releases/download/v$version"
-$sums = (Invoke-WebRequest -Uri "$release/checksums.txt" -UseBasicParsing).Content
+$wakuRelease = "https://github.com/JanDeDobbeleer/waku/releases/download/v$version"
+$sums = (Invoke-WebRequest -Uri "$wakuRelease/checksums.txt" -UseBasicParsing).Content
 if ($sums -is [byte[]]) { $sums = [Text.Encoding]::UTF8.GetString($sums) }
 if ($sums -notmatch "(?m)^([a-f0-9]{64})\s+waku-$Architecture\.msix\s*$") { throw 'Missing waku checksum' }
-Get-VerifiedFile "$release/waku-$Architecture.msix" "waku-$version.msix" $Matches[1]
+Get-VerifiedFile "$wakuRelease/waku-$Architecture.msix" "waku-$version.msix" $Matches[1]
 $font = 'https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.5.1/patched-fonts/Iosevka'
 Get-VerifiedFile "$font/IosevkaNerdFont-Regular.ttf" 'IosevkaNerdFont-Regular.ttf' '5E3F3B0A70FCDC5F1ACE66ECAD69B9913DFD8822FEE221DC5E552C7DBC8C17DF'
 Get-VerifiedFile "$font/LICENSE.md" 'Iosevka-LICENSE.md' '7484961B97B41985D54C21700E53F7142A7007D72401ACBD32C0B9C6A5A0B558'
@@ -53,6 +74,6 @@ foreach ($image in @(
 cargo build --locked --manifest-path "$root\agent\Cargo.toml" --release --target $target
 if ($LASTEXITCODE) { throw 'Agent build failed' }
 if (!(Test-Path -LiteralPath $Compiler)) { $Compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe' }
-& $Compiler /Q "/DArch=$Architecture" "/DTarget=$target" "/DWaku=$version" "$PSScriptRoot\aeos.iss"
+& $Compiler /Q "/DArch=$Architecture" "/DTarget=$target" "/DWaku=$version" "/DVersion=$aeosVersion" "/DLabel=$label" "/DFileVersion=$fileVersion" "/DOutput=$output" "$PSScriptRoot\aeos.iss"
 if ($LASTEXITCODE) { throw 'Installer compilation failed' }
-Get-FileHash "$build\aeos-$Architecture.exe"
+Get-FileHash "$build\$output.exe"
