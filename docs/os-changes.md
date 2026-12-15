@@ -101,7 +101,7 @@ Built with [phase 1](phase-1.md#installer).
 
 - The agent: single instance (`CreateMutexW`), scheduled-task autostart, the named pipe (`interprocess`, with the security descriptor from [Known Gaps](#the-agent)), a check of who connected (`GetNamedPipeClientProcessId`), `aeosctl`, the `wakuc call` bridge.
 - The change engine: catalog, journal, revert one, revert all, restore point (`SRSetRestorePointW`).
-- It handles Snap Layouts, Snap Assist, window animations, and supported Win shortcuts. Leave banners on until notification delivery has been verified.
+- It handles Snap Layouts, Snap Assist, window animations, supported Win shortcuts, and optional notification pop-ups.
 - Inno Setup installs the agent in Program Files and registers its elevated sign-in task. A temporary task runs the per-user setup without elevation. The first installer checked the generated bindings with `aeosctl check-keys` and omitted shortcuts Windows already owned, until the [keyboard hook](#keyboard-hook) retired both. The uninstaller asks which changes to keep.
 - [Clean installation](phase-9.md#installer-upgrades) during an upgrade resets Aeos preferences. It preselects changes recorded and still applied by Aeos, plus the two wallpaper preferences. Unchecking an option requests its recorded original through the agent. Settings that already matched in Windows and options outside setup stay alone. Previous removals are never repeated just because they remain checked.
 
@@ -117,6 +117,16 @@ Built with [phase 1](phase-1.md#installer).
 - `aeosctl status --json` reports `recorded` and `applied` separately. A Windows setting can already match without a record. Use `apply` or `revert` with `snap-flyout`, `snap-bar`, `snap-assist`, or `animations`. The first three use the Explorer values `EnableSnapAssistFlyout`, `EnableSnapBar`, and `SnapAssist`. Animations use `SystemParametersInfo`. Upgrades undo the former `shortcuts` change to `DisabledHotkeys`.
 - Use `aeosctl revert-all` while the agent is running. With it stopped, run the installed `aeosctl revert-all --offline` from an elevated terminal as the same account. Test Safe Mode separately.
 - If System Protection is off, pause machine-wide changes and ask the user to enable it before retrying.
+
+## Notification Pop-ups
+
+Enable Aeos notification pop-ups under Aeos Panels in setup or Settings > Windows. The agent records `notification-popups` for the current account. This works independently of Win+N. Keep Windows notifications and history enabled. Apps that draw their own windows bypass the Windows notification feed.
+
+The installed shell reports listener availability to `aeosctl notifications` every five seconds while enabled. The agent also checks Windows listener access. It enumerates senders under `HKCU\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings`, including nested app IDs. It skips senders with `Enabled` or `ShowInActionCenter` set to zero. It records each original `ShowBanner` DWORD or its absence before writing zero. It leaves history, sound, and Do Not Disturb settings alone. A new app can show a Windows banner before the next check.
+
+The shell queues messages for the returned app IDs, including apps whose banners were already off. The journal stores sender IDs and settings only. The agent restores its writes on disable, uninstall, recovery, loss of access, or a missed heartbeat for 15 seconds, checked every five seconds. It preserves later manual banner changes. If both processes stop, restarting the agent or using offline recovery restores recorded settings.
+
+These registry settings are undocumented. On Windows 11 x64 build 26300.10253, turning off Signal banners set `ShowBanner` to zero. A Windows PowerShell notification used a nested sender key. Installed suppression and restoration still need the [notification checks](phase-9.md#notifications).
 
 ## Keyboard Hook
 

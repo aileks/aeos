@@ -14,7 +14,7 @@ Verify recovery and everyday use, simplify upgrades, and make the shell easier t
 - Give standalone buttons a visible outline. Keep the bar, navigation, and list rows compact. Check light and dark themes, keyboard focus, and disabled states.
 - Shorten settings and installer labels. Add an explicit Run as admin action for launcher apps.
 - Keep 150 ms motion. Avoid repeating the same reveal, sliding nested pages together, and scaling text on each press. Turning Motion off finishes a reveal immediately.
-- Research notification delivery. Leave Windows banners on.
+- Research notification delivery. Leave Windows banners on by default.
 - Build both DEV installers in CI. No tags or releases.
 
 ## APIs Used
@@ -54,7 +54,7 @@ Run as admin and [Ctrl+Shift+Enter](KEYS.md#launcher) use `AppsService.launchAsA
 
 The [waku 0.13.4 listener](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/notifications/win32/notifications_system.cpp) reads the current toast list after a 100 ms delay. The [notification feed](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/notifications/design.md) shares that listener. Its `toastAdded` signal excludes old notifications at startup. It cannot recover a toast removed before the list was read.
 
-[Microsoft's listener documentation](https://learn.microsoft.com/en-us/windows/apps/develop/notifications/app-notifications/notification-listener) warns that revoking permission can silently return an empty list. A count alone cannot prove delivery. The agent reports `bannersDisabled: false`. Aeos keeps its timer and agent alerts separate.
+[Microsoft's listener documentation](https://learn.microsoft.com/en-us/windows/apps/develop/notifications/app-notifications/notification-listener) warns that revoking permission can silently return an empty list. A count alone cannot prove delivery. In Beta 2 the agent checks listener access before suppressing banners for each eligible app. Aeos keeps its timer and agent alerts separate.
 
 Compare numbered test notifications with the Windows history, the feed, and the Aeos popup. Try single messages, bursts, quick withdrawals, activation, dismissal, clearing, Do Not Disturb, permission loss and recovery, and shell restart. Check for missing, duplicate, and replayed messages. Repeat with banners suppressed only on a restorable test system. Delivery without banners remains unverified.
 
@@ -73,4 +73,4 @@ A successful run of [Windows build](../.github/workflows/build.yml) checks the s
 
 - Test recovery first. Keep unrelated fixes separate from the review.
 - Ship both architectures when releases start. Missing ARM64 hardware does not block this phase.
-- Keep Windows banners until delivery is verified. Keep publication outside phase 9.
+- Windows banners were the only option in phase 9. Verify optional replacement before publishing Beta 2.

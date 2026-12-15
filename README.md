@@ -19,7 +19,7 @@ These happen as part of a normal install:
 - A helper program runs with administrator rights. It is installed in `%ProgramFiles%\aeos` and started at every sign-in by a scheduled task, without a UAC prompt. If it crashes, Windows retries up to three times, one minute apart. It applies and undoes the changes Aeos makes to Windows.
 - The agent turns off Snap Layouts, Snap Assist, and window minimize and restore animations. Some changes may need a new sign-in.
 - The agent watches all keyboard input to provide Aeos's shortcuts, listed in [docs/KEYS.md](docs/KEYS.md). If you choose Win as the modifier, tapping the Windows key alone no longer opens Start. Ctrl+Esc still opens Start.
-- Windows notification banners stay on until we verify that Aeos can receive notifications without them.
+- Windows shows app banners by default. The Aeos bell reads Windows notification history.
 - The default changes affect your account only. Some optional changes affect every account on the PC. The agent creates a System Restore point before the first of those. If System Protection is off, the agent pauses that change.
 
 ### Wallpaper and Weather
@@ -37,7 +37,7 @@ Optional changes start unchecked on a new install. [Upgrades](#upgrades) keep yo
 | Keyboard remaps | Caps Lock sends Escape or acts as Ctrl; the Copilot key opens the launcher. |
 | Mouse and pointer | Focus follows the mouse without raising windows; turn off mouse acceleration and the Sticky Keys and Filter Keys shortcut prompts. |
 | Window behavior | Move and resize windows with the modifier key and a mouse drag, which makes the agent watch mouse input too. A tiled window floats when moved this way. This group also turns off Aero Shake and arranging at screen edges and limits Windows' own Alt+Tab to windows. |
-| Aeos panels | Alt+Tab, and with Win as the keys modifier Win+A, Win+N, Win+X, and Win+Tab, open Aeos's own panels; show the full right-click menu after you sign in again. Planned: hide Windows' volume and brightness pop-up. |
+| Aeos panels | Replace Windows banners with Aeos notification pop-ups. Use Aeos for Alt+Tab and, with Win as the modifier, Win+A, Win+N, Win+X, and Win+Tab. Show the full right-click menu after you sign in again. Planned: hide Windows' volume and brightness pop-up. |
 | AI | Remove the Copilot app for your account; turn off Recall and remove its files and snapshots, for all accounts; turn off Click to Do, and AI in Paint, Notepad and Edge. Removals ask first. A removed app comes back only if Windows still has a copy, or from the Microsoft Store. |
 | Ads and suggestions | Turn off Start recommendations, suggestions in Settings, setup reminders, Windows tips, and tips on the lock screen. |
 | Web and cloud | Turn off web results in Search, Widgets and its news feed, and Edge's prompts and background running; remove Widgets for your account; stop OneDrive starting, or uninstall it. Uninstalling OneDrive can interrupt sync and access to files that are only online, and Aeos can't reinstall it. |
@@ -46,6 +46,10 @@ Optional changes start unchecked on a new install. [Upgrades](#upgrades) keep yo
 | Sign-in | Skip the lock screen on Pro, Education, and Enterprise (all accounts). Show your lock screen picture at sign-in. Set up automatic sign-in for your current local account in Settings > Windows. |
 | Code injection (after 1.0) | Load code into Explorer and other programs to hide title bars and change similar details. |
 | Shell replacement (after 1.0) | Run Aeos instead of Explorer as your Windows shell. |
+
+In Settings > Windows > Aeos Panels, enable Aeos notification pop-ups to see messages below the bar. Keep Windows notifications and notification history on. Aeos turns off banners for registered apps and shows messages even from apps whose banners were already off. A new app's first banner can still come from Windows. Click to open, close to dismiss, or let a message time out to keep it in the bell.
+
+The agent restores the previous banner settings when you disable the option, uninstall, use recovery, or lose notification access. If the shell stops responding, restoration can take up to 20 seconds while the agent is running. If the agent also stops, use the recovery steps below.
 
 ### Risks
 

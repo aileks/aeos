@@ -42,6 +42,7 @@ These are default bindings. [Settings > Keys](KEYS.md#custom-shortcuts) can chan
 
 ### Aeos Panels
 
+- Beta 2 adds optional [notification pop-ups](os-changes.md#notification-pop-ups) for all key modifiers.
 - With Win as the keys modifier, Win+A opens quick settings and Win+N the notification popup. With Alt or Ctrl+Alt as the modifier, Windows keeps Win+A, Win+N, Win+X, and Win+Tab. The launcher stays on Mod+D, so Win+S stays with Windows.
 - Win+X opens a new power-user menu. It holds:
   - Windows tools include Admin Terminal, Task Manager, Device Manager, Disk Management, Event Viewer, Computer Management, Network Connections, System, Installed apps, and Run.

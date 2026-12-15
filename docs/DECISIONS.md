@@ -5,7 +5,7 @@ Choices made while planning Aeos through 1.0 (2026-12-14), with the reason for e
 ## Phases
 
 - **Phase 0: structure and docs.** Repo layout, theme wiring, a minimal bar, lint, these docs. See [phase-0.md](phase-0.md).
-- **Phase 1: daily driver.** The minimum to replace the Windows taskbar day to day. See [phase-1.md](phase-1.md). Windows notification banners stay on until Aeos's notification delivery is verified. Reason: turning the banners off might stop waku's notification listener from receiving notifications ([Notifications](#notifications)).
+- **Phase 1: daily driver.** The minimum to replace the Windows taskbar day to day. See [phase-1.md](phase-1.md). Windows notification banners stay on by default ([Notifications](#notifications)).
 - **Phase 2: polish.** Settings UI and the gaps phase 1 leaves. See [phase-2.md](phase-2.md). Phase 3 moved the settings window into Central Command. Reason: one movable window keeps editing possible while switching apps.
 - **Phase 3: extras.** Nice-to-haves. See [phase-3.md](phase-3.md). Phase 6 replaced the wallpaper remembered per theme with a bundled wallpaper per theme. Reason: a theme switch should always look right ([Wallpaper](#wallpaper)).
 - **Phase 3.5: shell polish.** Regional formats, the notification popup, and motion. See [phase-3.5.md](phase-3.5.md).
@@ -82,9 +82,9 @@ Reason: splitting by readiness means aeos becomes usable as early as possible. P
 
 ## Notifications
 
-- **Notification center and toasts.** A scrollable popup opens under the bell like other bar widgets. The launcher and shortcut use the primary bar or the first available bar. Windows notification toasts remain off while Windows displays banners. Timer alerts use a separate Aeos toast and a Windows sound.
+- **Notification center and toasts.** A scrollable popup opens under the bell like other bar widgets. The launcher and shortcut use the primary bar or the first available bar. Timer alerts use a separate Aeos toast and a Windows sound.
 - [Notification research](phase-9.md#notifications) found that the listener can miss a message withdrawn before the next read. Test delivery against Windows history before suppressing banners.
-- Keep Windows banners until delivery is verified. Aeos toasts use the Windows display duration and appear below the bar on the primary monitor at the right.
+- **Beta 2** adds optional notification pop-ups under Aeos Panels, independent of Win+N. Include all senders that use Windows history, even those with banners already off. This lets users replace app banners with one choice. The agent records and restores per-app banner settings so history and notification sounds keep working. Aeos respects Do Not Disturb and the Windows display duration. Pop-ups appear below the bar on the primary monitor at the right. Click to open, close to dismiss, or let the message time out to keep it in the bell.
 
 ## Launcher
 
@@ -188,12 +188,12 @@ Shared rules and the agent are in [os-changes.md](os-changes.md). Each change is
 ## Releases
 
 - **Strict [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).** The `[workspace.package]` version in `agent/Cargo.toml` is the Aeos version. Reason: one version for the whole project, which the shell, agent, and installer always ship together, kept where Cargo already needs it.
-- **The beta is `1.0.0-beta`.** Prereleases of a version use `-beta`, then `-rc`, with no number, and the final release drops the suffix. Reason: under semver, `1.0.0` means the final release.
-- **Beta and RC tags move forward.** Every beta update goes to the same tag, `v1.0.0-beta`, with no version change, until the RC. The RC works the same way until the final release. Final release tags never move. Reason: the maintainer's choice, so testers follow one beta and one RC. This is a deliberate exception to semver, which says a released version never changes.
+- **Number each beta.** The published `1.0.0-beta` counts as Beta 1. Continue with `1.0.0-beta.2`, `1.0.0-beta.3`, and so on. Each version has a permanent tag, release, notes, and installers so testers can identify the exact build they used.
+- **Publish one RC.** After `1.0.0-rc`, track every report in [KNOWN_ISSUES.md](KNOWN_ISSUES.md). The maintainer fixes and tests on local branches and pushes verified fixes to main. A local build must pass every reported case before `1.0.0`. This makes bug resolution the release criterion.
 - **Automatic updates come before the RC.** How they work is not decided yet. Reason: the maintainer's choice.
-- **Release installers show a short label.** The wizard title says "Aeos Beta" for `-beta`. A final version shows itself. Installed apps and the file properties show the full version. Other prereleases need a label in `installer/build.ps1` before they can be built. Reason: the maintainer's choice.
+- **Release installers show a short label.** The wizard shows "Aeos Beta 2" for `-beta.2`, "Aeos RC" for `-rc`, and the full final version. Installed apps and file properties show the full version so testers can report it.
 - **Development installers stay DEV.** Only `tools/dev.sh installer --release` uses the Aeos version, and its file name includes the version. Reason: a development build never becomes a release by accident.
-- **Pushing a `v<version>` tag** builds both release installers in GitHub Actions and creates a draft GitHub release. Versions with a suffix are marked as prereleases. The maintainer publishes the draft. When a moved beta or RC tag is pushed again, the workflow replaces the notes and installers on the existing release. The release text comes from `docs/release-notes/<version>.md`, and the build fails without it. Reason: nothing becomes public without a manual step, and GitHub's generated notes are just a list of commits. The build fails if the tag does not match the version in `agent/Cargo.toml`.
+- **Pushing a new `v<version>` tag** builds both installers and drafts a GitHub release. Suffixes mark prereleases. The build checks the tag against `agent/Cargo.toml` and requires `docs/release-notes/<version>.md`. A retry can complete a draft's missing uploads. The maintainer publishes the draft after checking the installers and notes.
 - **Icon:** a white letter A on a black rounded square, in `icons/aeos.svg`. `tools/icon.py` renders it to `icons/aeos.ico`. The installer, the Installed apps entry, `aeos-agent.exe`, and `aeosctl.exe` use it. The agent embeds it with the [embed-resource](https://crates.io/crates/embed-resource) crate (MIT). Reason: the maintainer chose a plain monochrome mark that works on light and dark backgrounds.
 
 ## Wallpaper

@@ -55,7 +55,7 @@ defaults.json              shipped settings
 wallpapers/<family>/       wallpapers that ship with Aeos (Dustveil's lives here; the rest are downloaded at build time)
 icons/                     the Aeos icon: aeos.svg is the source, and tools/icon.py generates aeos.ico from it
 tools/dev.sh               development tasks: trial run, checks, installer build
-tools/test.py              PySide6 tests for settings, themes, agenda, timer, weather, calendar, launcher, workspace, and key logic
+tools/test.py              PySide6 tests for settings, themes, notifications, agenda, timer, weather, calendar, launcher, workspace, and key logic
 tools/lint.sh              qmlformat and qmllint against waku's type files
 tools/icon.py              renders icons/aeos.svg to icons/aeos.ico with PySide6
 agent/                     Rust workspace for aeos-agent-core, aeos-agent and aeosctl; the window manager is in aeos-agent's src/wm/
@@ -93,6 +93,7 @@ The repo root is the waku config home. waku puts `<config home>/modules` on the 
 These apply to every [Windows change](docs/os-changes.md) and the agent.
 
 - **Record and reverse Windows changes.** New installations start with optional groups unchecked. Upgrades keep settings by default. Only an explicit clean installation resets preferences and offers current options again. Keep tasks, notes, and timer data. Development runs never apply the installer changes.
+- **Notification pop-ups** are optional. Only the installed shell can ask the agent to suppress per-app banners. Keep Windows notification history, honor Do Not Disturb, and restore banner preferences on loss of access, recovery, disable, and uninstall. Test live delivery on a restorable desktop.
 - Automatic sign-in requires an explicit Windows prompt in the agent. Never send passwords through the shell, CLI, or pipe. Keep them out of the journal, settings, and logs. Test sign-in changes on a disposable local account.
 - **Changes go through the agent's fixed catalog.** The agent never runs arbitrary commands, writes arbitrary paths, or launches the user's apps. Launches go through waku.
 - **Wallpaper changes** use the agent's prepare and confirm commands. waku's lock-screen sync is on only when the agent recorded the lock screen. Preview only in development. See [manual wallpaper](docs/os-changes.md#manual-wallpaper).
@@ -102,16 +103,16 @@ These apply to every [Windows change](docs/os-changes.md) and the agent.
 
 ## Versioning
 
-Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), with one exception: beta and RC tags move forward. See [Releases](docs/DECISIONS.md#releases) for the reasons and [cutting a release](docs/DEVELOPMENT.md#releases) for the steps.
+Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). See [Releases](docs/DECISIONS.md#releases) for the reasons and [cutting a release](docs/DEVELOPMENT.md#releases) for the steps.
 
 - The `[workspace.package]` version in `agent/Cargo.toml` is the single Aeos version for the shell, agent, and installer. After changing it, run `cargo update --workspace` in `agent/`.
 - Breaking changes bump the major version, new features the minor version, and fixes the patch version. A final release's tag never moves, and its version is never reused.
-- Prereleases use `-beta`, then `-rc`, with no number. The current version is `1.0.0-beta`. The final release drops the suffix.
-- Every beta update goes to the same tag, `v1.0.0-beta`, with no version change, until the RC. The RC works the same way until the final release. Semver says a released version never changes, so this is a deliberate exception.
-- Release installers show a label in the wizard: `Beta` for `-beta`, and the full version for a final release. Add a label for `-rc` in `installer/build.ps1` before building the RC. Installed apps and the file properties show the full version.
+- The published `1.0.0-beta` counts as Beta 1. The current version is `1.0.0-beta.2`. Increment the beta number for each new beta. Every release has its own permanent version, tag, notes, and installers.
+- Publish one `1.0.0-rc`. Track all RC reports in [KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md). The maintainer fixes and tests on local branches and pushes to main only after verifying the fixes. Release `1.0.0` once all reported bugs are fixed and verified locally.
+- The installer wizard shows `Beta 2` for `-beta.2`, `RC` for `-rc`, and the full version for a final release. Installed apps and file properties show the full version.
 - Builds without `--release` are DEV builds and never carry the version.
-- Each version needs release notes in `docs/release-notes/<version>.md`, or the release build fails. Write them in plain language: a one-line summary, then short bullets under New Features and Fixes. Add fixes to the beta or RC notes as they land.
-- The first push of a `v<version>` tag builds both release installers and creates a draft GitHub release with those notes. Each later push of the moved tag replaces the notes and installers on that release, draft or published. Only the maintainer pushes or moves tags and publishes releases.
+- Each version needs release notes in `docs/release-notes/<version>.md`, or the release build fails. Summarize changes since the previous release in one line, then short bullets under New Features and Fixes.
+- A new `v<version>` tag builds both installers and drafts a GitHub release. A retry can finish missing draft uploads. Only the maintainer pushes tags and publishes releases. Never move a tag or replace a published build.
 
 ## Verification
 
@@ -152,7 +153,8 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), w
 
 ## Git
 
-- Don't commit, push, amend, rebase or create branches unless asked. The branch for a new phase is the one exception.
+- **Make focused commits as you work.** Verify and commit each logical change before starting the next. Include related tests and docs in the same commit. Stage only your own changes. Local commits do not require a separate request.
+- Don't push, amend, rebase, or create branches unless asked. The branch for a new phase is the one exception.
 - Start each new phase on its own branch. Name it after the overall goal or feature, in lowercase kebab-case, with no mention of the phase or slice (`settings-window`, not `phase-2`).
 - Use one short, lowercase line. Prefix every commit with its type (`feat:`, `fix:`, `docs:`, and so on).
 - For a bug fix, put `fix:` before the exact bug fixed. For example, use `fix: restore hidden windows before resuming workspaces`.

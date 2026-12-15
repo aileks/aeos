@@ -1,6 +1,6 @@
 # Phase 1: Daily Driver
 
-Status: finished. Windows notification banners stay on until Aeos's notification delivery is verified. See [development](DEVELOPMENT.md) for Windows checks.
+Status: finished. Beta 2 adds optional Aeos notification pop-ups. See [development](DEVELOPMENT.md) for Windows checks.
 
 ## Goal
 
@@ -54,7 +54,7 @@ The launcher and power menu are named `PanelWindow` overlays with `layer: WlrLay
 - **Launcher.** Phase 1 used `S.AppsService` for installed apps. The [current launcher](DECISIONS.md#launcher) also offers shell actions, commands, calculations, Steam games, and additional Start Menu entries.
 - **Power menu**: lock, sleep, hibernate, sign out, restart, shut down through `S.ControlCenter.requestAction(id)`. Lock, sleep and hibernate run at once. Sign out, restart and shut down run only after a second call with the same id; the first call sets `pendingAction`, and `cancelAction()` clears it ([control_center_service.h](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/control_center/qml/control_center_service.h)).
 - **Notification center** uses `S.Notifications.items`, `dismiss`, `activate`, and `clear`. [Phase 3.5](phase-3.5.md#notifications) moves it to a scrollable bar popup. Use `wakuc call aeos toggle notifications`.
-- **Toasts**: aeos draws a toast for each new notification, but only while Windows banners are off and Do Not Disturb is off. The agent reports the banner state and the Windows display duration.
+- **Toasts**: With Aeos notification pop-ups enabled, the agent reports managed app IDs and the Windows display duration. The shell shows new messages from those apps while Do Not Disturb is off.
 
 ### Windows and Keys
 
@@ -72,7 +72,7 @@ An Inno Setup `.exe` ([Inno Setup help](https://jrsoftware.org/ishelp/)), runnin
 4. Install the agent to `%ProgramFiles%\aeos` and register its sign-in task ([Windows changes: the agent](os-changes.md#the-agent)). Installs and upgrades both set three retries a minute apart if it crashes. Normal upgrades leave settings untouched unless they contain the obsolete `keys.unavailable` field. [Phase 9](phase-9.md#installer-upgrades) adds an optional clean installation.
 5. On new and clean installations, ask for the modifier and font. The defaults are Win and Iosevka NF.
 6. Run `wakuc --config-home <install dir> startup enable` ([wakuc: startup](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#startup)).
-7. On a new install, record the original values and disable Snap Layouts, Snap Assist, and window minimize and restore animations. Windows notification banners stay on.
+7. On a new install, record the original values and disable Snap Layouts, Snap Assist, and window minimize and restore animations. Windows notification banners stay on by default.
 8. Offer the optional [Windows changes](os-changes.md#changes-by-phase) on a new or clean installation. A new install starts unchecked. A clean installation preselects current choices. Automatic sign-in requires a separate step in Settings.
 
 Uninstall asks which Windows changes to keep. It requests window recovery, reverses Aeos automatic sign-in, and reverts the other changes you chose to undo before removing the shell and agent. The option to delete settings removes only `settings.json`. Tasks, day notes, and timer data remain.
@@ -85,7 +85,7 @@ Exactly how each Windows setting is applied (registry value, system call, Explor
 
 ## Risks
 
-- **Notification banners off vs the listener.** waku reads notifications through Windows' notification listener ([architecture: threads](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/architecture.md#threading)). Check that the chosen way of hiding banners (per-app banner setting, or Do Not Disturb) still delivers notifications to it. If not, keep Windows banners until a way is found.
+- **Notification delivery.** waku reads notifications through Windows' notification listener ([architecture: threads](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/architecture.md#threading)). Verify delivery with per-app banners off before publishing Beta 2.
 - **Win-key combinations.** Win+L stays with Windows. Use `aeosctl keys` or Settings > Keys to inspect the current bindings.
 
 ## Done When

@@ -20,7 +20,7 @@ The bell opens a popup on its own bar. Mod+Shift+N and the launcher use the prim
 
 The count and Clear all stay at the top. Scroll the list, click a message to open it, or click its X to dismiss it. Escape and clicking away close the popup. Empty and unavailable states have separate messages.
 
-Windows banners stay on. The popup reads Windows notification history. [Phase 9 research](phase-9.md#notifications) explains why a simulated queue cannot establish whether every real notification arrives.
+The bell reads Windows notification history. Beta 2 optionally replaces Windows banners with Aeos pop-ups. [Phase 9 research](phase-9.md#notifications) explains why a simulated queue cannot establish whether every real notification arrives.
 
 Timer and agent alerts share a queue. Only the timer plays a sound. The installed shell checks the agent every 15 seconds and retries a missed check after 3 seconds. Two missed checks show one alert. The next successful check shows a recovery notice. Turning hotkeys off with the recovery shortcut leaves the agent reachable.
 

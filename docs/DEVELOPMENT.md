@@ -13,7 +13,7 @@ Aeos targets the waku release in [`installer/WAKU_VERSION`](../installer/WAKU_VE
 | Phase | State | Notes |
 | --- | --- | --- |
 | [Phase 0: Structure and Docs](phase-0.md) | ✓ Finished | |
-| [Phase 1: Daily Driver](phase-1.md) | ✓ Finished | Windows notification banners stay on until Aeos's notification delivery is verified. |
+| [Phase 1: Daily Driver](phase-1.md) | ✓ Finished | Beta 2 adds optional Aeos notification pop-ups. Installed delivery checks are pending. |
 | [Phase 2: Polish](phase-2.md) | ✓ Finished | Phase 3 moved the settings window into Central Command. |
 | [Phase 3: Extras](phase-3.md) | ✓ Finished | Phase 6 replaced the wallpaper remembered per theme with a bundled wallpaper per theme. |
 | [Phase 3.5: Shell Polish](phase-3.5.md) | ✓ Finished | |
@@ -31,7 +31,7 @@ The agent's parts are in [os-changes.md](os-changes.md): [agent foundations](os-
 
 ## Releases
 
-Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), except that beta and RC tags move forward. See the [versioning rules](../AGENTS.md#versioning). GitHub Actions builds both x64 and ARM64 releases.
+Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). See the [versioning rules](../AGENTS.md#versioning). GitHub Actions builds both x64 and ARM64 releases.
 
 To cut a new version:
 
@@ -40,28 +40,27 @@ To cut a new version:
 3. Push the commit to main. Tag it with `git tag -m "Aeos <version>" v<version>` and push the tag.
 4. Wait for [Windows build](../.github/workflows/build.yml) to create the draft release with both installers. Check it, then publish it.
 
-To update the beta or RC, keep the version. Add the changes to its release notes, run `tools/dev.sh check`, push to main, then move the tag to the new commit and push it again:
-
-```sh
-git tag -f -m "Aeos 1.0.0-beta" v1.0.0-beta
-git push --force origin v1.0.0-beta
-```
-
-The workflow replaces the notes and installers on the existing release.
+Count the published `v1.0.0-beta` as Beta 1. Use `v1.0.0-beta.2`, then `v1.0.0-beta.3`, and so on. Each tag and release is permanent. Retry a failed upload on the original workflow run to add missing installers to its draft.
 
 The road to 1.0:
 
 1. Use `1.0.0-beta` as the only desktop for a full week, without Explorer's taskbar. Run the open [Windows checks](#needs-testing) during this week and confirm the [known issues](KNOWN_ISSUES.md).
 2. Fix the bugs found in that week.
 3. Add automatic updates. Not planned yet.
-4. Use the release candidate for a second full week.
-5. Release 1.0 once every bug found during both weeks is fixed.
+4. Publish a single `1.0.0-rc` on GitHub. Record every issue reported by the maintainer or testers in [KNOWN_ISSUES.md](KNOWN_ISSUES.md), including reproduction steps and verification results.
+5. The maintainer fixes and tests on local branches. Push fixes to main only after they pass local testing. Release `1.0.0` when a local build passes verification for every reported bug.
 
 Use type prefixes for commits now. For bugs, use `fix:` followed by the exact bug fixed. See the [commit rules](../AGENTS.md#git).
 
 After 1.0, replace the phase docs with one planned-features doc.
 
 ## Verified
+
+### Beta 2 Local Checks
+
+- `tools/dev.sh check` passed with 47 Qt tests, 82 Rust tests, and the installer checks. The interactive cloak test stayed skipped. Both release installers built locally. Actionlint passed. Local workflow checks with simulated GitHub responses covered missing notes, a mismatched tag, a new draft, an interrupted upload, and a published release.
+- On Windows 11 x64 build 26300.10253, a Windows PowerShell test toast with `SuppressPopup` set reached an isolated waku 0.13.4 trial. The trial supplied the test sender ID to Aeos. The pop-up became visible, timed out, and left the message in Windows history. This exercised the feed and shell. Testing the installed agent with Signal remains open.
+- A separate test used temporary registry keys and a temporary journal to check banner suppression, new senders, disabled senders, manual edits, and restoration after reopening the journal.
 
 ### Phase 9 Local Checks
 
@@ -126,12 +125,12 @@ Coordinate disruptive tests on a restorable desktop. Record the build and archit
 - Upgrade after editing preferences in the shell. Verify Keep my settings and silent upgrades skip the options, including when the old agent is unavailable. Compare the settings file and Windows changes before and after.
 - Try Clean installation with empty, partial, and full groups. Check the notice, modifier, font, both sync settings, Back, Cancel, and an unavailable agent. Verify unchecked options restore only recorded changes, unchanged removals stay untouched, and new removals ask first. Verify preferences reset and tasks, notes, and timer data survive.
 - Check standalone buttons, bar widgets, and list rows in the installed shell. Try keyboard and mouse, light and dark themes, minimum window sizes, mixed scaling, quick page changes, list edits, and consecutive toasts with motion on and off.
-- Run the [notification checks](phase-9.md#notifications) with real Windows notifications, multiple bars, and Mod+Shift+N.
+- Run the [notification checks](phase-9.md#notifications) with Signal, another desktop app, a packaged app, multiple bars, and Mod+Shift+N. Verify opt-in, new senders, access loss, shell failure, and exact restoration after disable and uninstall. Check upgrades from Beta 1. Missing or duplicate pop-ups block release.
 - Try Run as admin by click and Ctrl+Shift+Enter with a desktop shortcut and a supported Store app. Check both accepting and canceling the Windows prompt, then verify that Enter still launches normally.
 
 ### Hosted Build
 
-- Verify that [Windows build](../.github/workflows/build.yml) passes for the `v1.0.0-beta` tag and creates a draft prerelease with both installers, each showing "Aeos Beta" and the icon.
+- Verify that [Windows build](../.github/workflows/build.yml) passes for the `v1.0.0-beta.2` tag and creates a new draft prerelease with both installers, each showing "Aeos Beta 2" and the icon.
 
 ### Earlier Windows Checks
 
