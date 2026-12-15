@@ -229,6 +229,8 @@ function Update-Shell {
 function Remove-Shell {
     # Windows on hidden workspaces come back before anything else changes.
     Invoke-Agent windows restore
+    # The shell that replaces banners is about to be removed, even if the user keeps other panels.
+    Invoke-Agent revert notification-popups
     Invoke-Agent revert automatic-sign-in
     if (!$KeepSnap) {
         foreach ($change in 'snap-assist','snap-bar','snap-flyout') { Invoke-Agent revert $change }

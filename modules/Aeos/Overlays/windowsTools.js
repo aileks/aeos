@@ -39,6 +39,7 @@ var features = {
     "super-drag": "Mod+drag to move or resize",
     "quick-settings-key": "Win+A quick settings",
     "notifications-key": "Win+N notifications",
+    "notification-popups": "Aeos notification pop-ups",
     "power-user-key": "Win+X power-user menu",
     "switcher-key": "Alt+Tab window switcher",
     "overview-key": "Win+Tab workspace overview",

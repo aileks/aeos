@@ -24,6 +24,7 @@ import "modules/Aeos/Bar/calendar.js" as Calendar
 import "modules/Aeos/Bar/layouts.js" as Layouts
 import "modules/Aeos/Overlays/launcher.js" as Launcher
 import "modules/Aeos/Overlays/windowsTools.js" as WindowsTools
+import "modules/Aeos/Overlays/notifications.js" as Notifications
 import "modules/Aeos/Overlays/switcher.js" as Switcher
 import "modules/Aeos/Overlays/overview.js" as Overview
 import "modules/Aeos/Bar/workspaces.js" as Workspaces
@@ -32,6 +33,14 @@ import "modules/Aeos/Services/steam.js" as Steam
 import "modules/Aeos/Services/shortcuts.js" as Shortcuts
 
 QtObject {
+    function notifications(previous: string, queued: string, messages: string, enabled: bool): string {
+        const queue = JSON.parse(queued).map(id => ({id}));
+        const items = JSON.parse(messages).map(id => ({
+            id, aumid: id === 4 ? "Windows" : "Signal", time: new Date(id * 1000)
+        }));
+        const result = Notifications.update(JSON.parse(previous), queue, items, enabled ? ["signal"] : [], 2000);
+        return JSON.stringify([result.ids, result.queue.map(entry => entry.id)]);
+    }
     function sample(locale: string, dateFormat: string, timeFormat: string): string {
         const region = Qt.locale(locale);
         const day = Formats.date(new Date(2028, 1, 29), region, dateFormat, Locale.ShortFormat);
@@ -180,6 +189,22 @@ if not component.isReady():
     raise RuntimeError(component.errorString())
 logic = component.create()
 defaults = (ROOT / "defaults.json").read_text(encoding="utf-8")
+
+
+class NotificationTests(unittest.TestCase):
+    def test_history_bursts_removal_and_quiet_mode(self):
+        def update(previous, queue, messages, enabled=True):
+            return json.loads(logic.notifications(
+                json.dumps(previous), json.dumps(queue), json.dumps(messages), enabled
+            ))
+
+        self.assertEqual(update(None, [], [2, 1]), [[2, 1], []])
+        ids, queue = update([], [], [4, 3, 2, 1])
+        self.assertEqual(queue, [2, 3])
+        self.assertEqual(update(ids, queue, [3, 1]), [[3, 1], [3]])
+        self.assertEqual(update(ids, [3], ids), [ids, [3]])
+        ids, queue = update(ids, queue, [5, 3], False)
+        self.assertEqual(update(ids, queue, [5, 3]), [[5, 3], []])
 
 
 class SettingsTests(unittest.TestCase):

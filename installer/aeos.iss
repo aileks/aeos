@@ -46,6 +46,7 @@ Name: "panels"; Description: "Aeos panels"; GroupDescription: "Optional Windows 
 Name: "panels\switcherkey"; Description: "Use Aeos for Alt+Tab"; Flags: unchecked
 Name: "panels\quicksettingskey"; Description: "Win+A quick settings with Win modifier"; Flags: unchecked
 Name: "panels\notificationskey"; Description: "Win+N notifications with Win modifier"; Flags: unchecked
+Name: "panels\notificationpopups"; Description: "Use Aeos notification pop-ups"; Flags: unchecked
 Name: "panels\poweruserkey"; Description: "Win+X power-user menu with Win modifier"; Flags: unchecked
 Name: "panels\overviewkey"; Description: "Win+Tab overview with Win modifier"; Flags: unchecked
 Name: "panels\classicmenu"; Description: "Full right-click menu (requires relog)"; Flags: unchecked
@@ -114,7 +115,7 @@ Source: "..\modules\Aeos\qmldir"; DestDir: "{app}\shell\modules\Aeos"; Flags: re
 
 [Code]
 const
-  TaskCount = 48;
+  TaskCount = 49;
 
 var
   UpgradePage: TInputOptionWizardPage;
@@ -282,6 +283,7 @@ begin
     45: Result := 'themesync\lockscreensync';
     46: Result := 'signin\skiplockscreen';
     47: Result := 'signin\background';
+    48: Result := 'panels\notificationpopups';
   end;
 end;
 
@@ -337,6 +339,7 @@ begin
     45: Result := 'lock-screen-sync';
     46: Result := 'skip-lock-screen';
     47: Result := 'sign-in-background';
+    48: Result := 'notification-popups';
   end;
 end;
 

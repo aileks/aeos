@@ -5,11 +5,15 @@ import Aeos.Settings
 import Aeos.Services
 import Aeos.Theme
 import Aeos.Ui
+import "notifications.js" as Notifications
 
 PanelWindow {
     id: root
-    property int durationMs: 0
     property int alertDuration: 5000
+    property var managedApps: []
+    property double listenFrom: Date.now()
+    readonly property bool available: S.Notifications.available && S.NotificationFeed.available
+    readonly property bool quiet: S.ControlCenter.dndActive
     property var previous: null
     property var queue: []
     property var alerts: []
@@ -79,31 +83,91 @@ PanelWindow {
     color: Colors.surface
     visible: current !== null
 
-    S.Process {
-        running: Preferences.installed
-        command: [Preferences.aeosctl, "notifications", "--json"]
-        stdout: S.SplitParser {
-            onRead: line => {
-                const state = JSON.parse(line);
-                if (state.durationMs > 0)
-                    root.alertDuration = state.durationMs;
-                if (state.bannersDisabled)
-                    root.durationMs = state.durationMs;
-            }
+    function updateQueue(): void {
+        const items = Array.from(S.NotificationFeed.notifications.values);
+        const result = Notifications.update(previous, queue, items, quiet ? [] : managedApps, listenFrom);
+        previous = available ? result.ids : null;
+        queue = result.queue;
+    }
+    onQuietChanged: {
+        listenFrom = Date.now();
+        updateQueue();
+    }
+    Connections {
+        target: S.NotificationFeed.notifications
+        function onValuesChanged(): void {
+            // A refresh inserts each row separately. Process the completed list once.
+            Qt.callLater(root.updateQueue);
         }
     }
     Connections {
-        target: S.Notifications
-        function onChanged(): void {
-            const items = S.Notifications.items;
-            const ids = items.map(entry => entry.id);
-            if (root.previous && root.durationMs && !S.ControlCenter.dndActive) {
-                const fresh = items.filter(entry => !root.previous.includes(entry.id));
-                root.queue = root.queue.filter(entry => ids.includes(entry.id)).concat(fresh.reverse());
-            } else {
-                root.queue = [];
+        target: Surfaces
+        function onNotificationSettingsChanged(): void {
+            listener.check();
+        }
+    }
+    Timer {
+        interval: listener.configured ? 5000 : 15000
+        running: Preferences.installed
+        triggeredOnStart: true
+        repeat: true
+        onTriggered: listener.check()
+    }
+    S.Process {
+        id: listener
+        property bool configured: false
+        property var answer: null
+        property bool again: false
+        function check(): void {
+            if (!Preferences.installed)
+                return;
+            if (running) {
+                again = true;
+                return;
             }
-            root.previous = S.Notifications.available ? ids : null;
+            if (configured)
+                S.Notifications.refresh();
+            answer = null;
+            command = [Preferences.aeosctl, "notifications", "--listener", String(root.available), "--json"];
+            watchdog.restart();
+            running = true;
+        }
+        function complete(reply: var): void {
+            if (reply?.ok) {
+                configured = reply.enabled;
+                if (reply.durationMs > 0)
+                    root.alertDuration = reply.durationMs;
+            }
+            Surfaces.notificationWarning = reply?.ok ? reply.warning ?? "" : reply?.error ?? "Check the Aeos agent.";
+            if (!root.managedApps.length)
+                root.listenFrom = Date.now();
+            root.managedApps = reply?.ok && reply.bannersDisabled ? reply.managedApps : [];
+            root.updateQueue();
+            if (again) {
+                again = false;
+                Qt.callLater(check);
+            }
+        }
+        stdout: S.SplitParser {
+            onRead: line => {
+                try {
+                    listener.answer = JSON.parse(line);
+                } catch (e) {
+                    listener.answer = null;
+                }
+            }
+        }
+        onExited: if (watchdog.running) {
+            watchdog.stop();
+            complete(answer);
+        }
+    }
+    Timer {
+        id: watchdog
+        interval: 6000
+        onTriggered: {
+            listener.running = false;
+            listener.complete(null);
         }
     }
     onCurrentChanged: if (current) {
@@ -112,7 +176,7 @@ PanelWindow {
     }
     Timer {
         id: timeout
-        interval: root.alert ? root.alertDuration : root.durationMs
+        interval: root.alertDuration
         onTriggered: root.dismiss()
     }
     Column {
@@ -123,13 +187,31 @@ PanelWindow {
             shown: root.visible
             animateOnShow: false
         }
-        anchors.centerIn: parent
-        width: parent.width - 2 * Tokens.padding
+        anchors.left: parent.left
+        anchors.leftMargin: Tokens.padding
+        anchors.verticalCenter: parent.verticalCenter
+        width: parent.width - 2 * Tokens.padding - (closeButton.visible ? closeButton.width + Tokens.pillSpacing : 0)
         spacing: Tokens.pillSpacing
-        Caption {
+        Row {
             width: parent.width
-            text: root.current?.app ?? ""
-            color: Colors.accent
+            height: Tokens.pillHeight
+            spacing: Tokens.pillSpacing
+            Image {
+                id: icon
+                anchors.verticalCenter: parent.verticalCenter
+                width: Tokens.iconSize
+                height: width
+                visible: status === Image.Ready
+                source: root.current?.icon ? "file:///" + root.current.icon.replace(/\\/g, "/") : ""
+                asynchronous: true
+                cache: false
+            }
+            Caption {
+                height: parent.height
+                width: parent.width - (icon.visible ? icon.width + parent.spacing : 0)
+                text: root.current?.app ?? ""
+                color: Colors.accent
+            }
         }
         Caption {
             width: parent.width
@@ -138,6 +220,7 @@ PanelWindow {
         Caption {
             width: parent.width
             text: root.current?.body ?? ""
+            maximumLineCount: Math.max(1, Math.floor(Tokens.overlayHeight / Tokens.rowHeight))
             visible: text !== ""
             wrapMode: Text.Wrap
             color: Colors.textMuted
@@ -147,6 +230,8 @@ PanelWindow {
         }
         TapHandler {
             onTapped: {
+                if (!root.current)
+                    return;
                 if (root.alert) {
                     const destination = root.alert.destination;
                     root.dismiss();
@@ -157,6 +242,23 @@ PanelWindow {
                 root.queue = root.queue.slice(1);
                 S.Notifications.activate(id);
             }
+        }
+    }
+    Segment {
+        id: closeButton
+        visible: !root.alert && root.current !== null
+        anchors.right: parent.right
+        anchors.rightMargin: Tokens.padding
+        anchors.top: parent.top
+        anchors.topMargin: Tokens.padding
+        opacity: reveal.progress
+        width: Tokens.pillHeight
+        glyph: "\ue711"
+        hint: "Dismiss"
+        onClicked: {
+            const id = root.current.id;
+            root.dismiss();
+            S.Notifications.dismiss(id);
         }
     }
 }

@@ -144,6 +144,7 @@ Column {
             }
             windows.storeChange = "";
             if (result.changes) {
+                Surfaces.notificationSettingsChanged();
                 windows.changes = result.changes;
                 windows.diagnosticDataOff = result.diagnosticDataOff;
             } else {
@@ -276,6 +277,13 @@ Column {
                     enabled: Preferences.installed && !agent.running
                     onClicked: section.allOn ? windows.run(["revert", "--group", section.modelData.group]) : windows.confirmFirst(["apply", "--group", section.modelData.group], section.offered.filter(change => change.confirm && !change.applied))
                 }
+            }
+            Caption {
+                visible: section.modelData.group === "panels" && text !== ""
+                width: windows.width
+                wrapMode: Text.Wrap
+                color: Colors.error
+                text: Surfaces.notificationWarning
             }
             Caption {
                 visible: section.modelData.group === "sign-in"
