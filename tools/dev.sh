@@ -55,6 +55,8 @@ check)
     step "cargo test" cargo test --manifest-path "$manifest" --workspace
     ;;
 installer)
+    # Let Windows PowerShell find its own modules when Git Bash inherited PowerShell 7's paths.
+    unset PSModulePath
     exec powershell.exe -NoProfile -File "$(cygpath -w "$repo/installer/build.ps1")" -Architecture "${2:-x64}"
     ;;
 *) usage ;;

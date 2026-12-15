@@ -70,7 +70,7 @@ An Inno Setup `.exe` ([Inno Setup help](https://jrsoftware.org/ishelp/)), runnin
 1. Install the bundled waku MSIX for `WAKU_VERSION` (`Add-AppxPackage`). Stop if a different version is already installed ([Installation](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/Installation.md)).
 2. Install Iosevka NF for the current user if missing.
 3. Copy the shell to `%LOCALAPPDATA%\Programs\aeos`.
-4. Install the agent to `%ProgramFiles%\aeos` and register its sign-in task ([Windows changes: the agent](os-changes.md#the-agent)). Installs and upgrades both set three retries a minute apart if it crashes. Upgrades leave settings untouched unless they contain the obsolete `keys.unavailable` field.
+4. Install the agent to `%ProgramFiles%\aeos` and register its sign-in task ([Windows changes: the agent](os-changes.md#the-agent)). Installs and upgrades both set three retries a minute apart if it crashes. Normal upgrades leave settings untouched unless they contain the obsolete `keys.unavailable` field. [Phase 9](phase-9.md#installer-upgrades) adds an optional clean installation.
 5. Ask for the keys modifier (default Win) and write it to the settings overrides.
 6. Run `wakuc --config-home <install dir> startup enable` ([wakuc: startup](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakuc.md#startup)).
 7. Have the agent apply these Windows changes and record the old values:

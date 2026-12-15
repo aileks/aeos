@@ -14,8 +14,8 @@ Choices made while planning Aeos through 1.0 (2026-12-14), with the reason for e
 - **Phase 6: theme sync, focus border, and wallpapers.** See [phase-6.md](phase-6.md). Square corners and themed title bars moved here from code injection. Hiding title bars still waits for injection. Reason: DWM attributes change corners and title bar colors on other apps' windows (checked on build 26300), but none hides a title bar.
 - **Phase 7: sign-in, hotkeys, and UI cleanup.** See [phase-7.md](phase-7.md). Cold boots exercise both sign-in and shortcut handling. Automatic sign-in requires a local account with a password and an explicit prompt in Settings to prevent unattended setup.
 - **Phase 8: Aeos workspaces and tiler.** Build workspaces and tiling first, then custom hotkeys and the Keys and Windows pages. Keep them in one phase so the editor can use the agent's final set of window actions. See [phase-8.md](phase-8.md). Windows are placed with `SetWindowPos` alone, without `DeferWindowPos` ([Windows Changes](#windows-changes)). The launcher additions ([Launcher](#launcher)) and the Default layout name came in during the phase, from daily use.
-- **Phase 9: hardening.** See [phase-9.md](phase-9.md). It also makes buttons clearly different from text and cleans up animations, since both touch the whole shell and are polish rather than features. It ends with the 1.0 release. Reason: phase 9 proves that everything built so far works on real hardware, so 1.0 ships tested and feature-complete.
-- **1.0** is the feature-complete version, released at the end of phase 9. It goes out as a beta, then a release candidate, then 1.0. The beta is used full time for a week. The release candidate follows that week and gets a second week. 1.0 ships once every bug found is fixed. Commits get type prefixes after it.
+- **Phase 9: hardening.** [Phase 9](phase-9.md) starts with the remaining recovery checks. It covers upgrades, button styling, motion, notification research, and build-only CI. Record bugs and evidence separately from the fixes so the maintainer can review them first. Record missing hardware checks without holding up the phase.
+- **1.0** is the feature-complete version. The [release schedule](DEVELOPMENT.md#releases) starts after phase 9. Both x64 and ARM64 ship. Keep the versioned beta separate so a development build never becomes a release by accident.
 - **After 1.0** the phase docs are cleared from `docs/`, and a planned-features doc tracks what comes next. Code injection, shell mode, and the research items wait until then ([os-changes.md](os-changes.md#after-10)). Reason: documented and registry-based changes survive Windows updates better, so they come first, and shell mode needs phase 8's workspaces, because waku reads virtual desktops from Explorer.
 
 Reason: splitting by readiness means aeos becomes usable as early as possible. Phases 4 to 8 used to be stages of a separate Windows track. One numbered sequence shows the whole path to 1.0 in one place.
@@ -42,6 +42,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible. P
 - **Maximized windows:** keep waku's auto-hide with no excluded applications. Start with mainStack, an 8 px gap, and a 0.5 ratio.
 - **Central Command floats by default.** waku skips its own windows. A rule matching `waku.exe` and the exact window title also covers Central Command from a separate trial process.
 - **Motion** defaults to 150 ms fades and slides. Settings > Look can turn them off throughout Aeos. Windows minimize and restore animations are a separate agent setting.
+- **Buttons** use a visible border at rest so an action is distinct from a label. Bar widgets, navigation, and list rows stay flat to keep groups compact. A press changes the fill and outline. Scaling text on each press made rapid clicks jump.
 - **The look of reference screenshots is not copied**; only the ideas behind them are used.
 
 ## Bar
@@ -169,8 +170,8 @@ Shared rules and the agent are in [os-changes.md](os-changes.md). Each change is
   - Installs the agent to `%ProgramFiles%\aeos` and registers its sign-in task.
   - Asks for the keys modifier.
   - Records the old values before disabling Snap Layouts, Snap Assist, and window animations.
-  - Upgrades an existing install in place, keeping settings and Windows changes.
-  - Offers optional groups as unchecked boxes once they are implemented.
+  - Starts with optional groups unchecked on a new install. Normal and silent upgrades keep existing choices without asking for them again.
+  - Offers Clean installation during interactive upgrades. Reset preferences, keep tasks, notes, and timer data, and offer the current installer choices again. Read the agent and the saved sync settings because choices can change between installs. Restore only options the user unchecks. A matching Windows setting without an Aeos record has no original for Aeos to restore.
 - Uninstall removes what it installed and asks which groups to keep. The agent always reverses Aeos automatic sign-in.
 - **Development** runs from the git clone: `waku --config-home <clone> --watch`.
 
@@ -178,7 +179,7 @@ Shared rules and the agent are in [os-changes.md](os-changes.md). Each change is
 
 - `tools/lint.sh` (qmlformat and qmllint) and unit tests for pure logic, run locally.
 - The agent's `aeos-agent-core` crate has unit tests (`cargo test`) that check the change logic without touching the system. They run on Windows.
-- No CI until phase 9. Then GitHub CI runs the checks and builds the releases. Reason: releases need repeatable builds for x64 and ARM64.
+- GitHub Actions runs the local checks and builds both DEV installers on Windows. Keeping the builds in one job lets both reuse the same verified wallpapers. Releases come later.
 
 ## Wallpaper
 

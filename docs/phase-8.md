@@ -1,6 +1,6 @@
 # Phase 8: Aeos Workspaces and Tiler
 
-Status: built. The Windows checks in [Done When](#done-when) are outstanding. See [development](DEVELOPMENT.md#needs-testing).
+Status: built. [Phase 9](phase-9.md) takes over the outstanding [Windows checks](DEVELOPMENT.md#needs-testing), starting with recovery.
 
 ## Goal
 

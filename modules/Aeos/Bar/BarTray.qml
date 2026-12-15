@@ -28,7 +28,7 @@ Row {
             height: width
             visible: root.expanded && !model.hidden
             radius: Tokens.radius
-            color: hover.hovered ? Colors.hover : "transparent"
+            color: tap.pressed ? Colors.selection : hover.hovered ? Colors.hover : "transparent"
             Behavior on color {
                 ColorAnimation {
                     duration: Tokens.motionDuration
@@ -43,11 +43,13 @@ Row {
             }
             HoverHandler {
                 id: hover
+                cursorShape: Qt.PointingHandCursor
             }
             Tooltip {
                 text: icon.model.tooltip
             }
             TapHandler {
+                id: tap
                 acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                 onTapped: (point, button) => {
                     if (button === Qt.LeftButton && tapCount === 2)
@@ -58,6 +60,7 @@ Row {
         }
     }
     Segment {
+        flat: true
         glyph: root.expanded ? "\ue76c" : "\ue76b"
         hint: root.expanded ? "Hide tray icons" : "Show tray icons"
         onClicked: root.expanded = !root.expanded

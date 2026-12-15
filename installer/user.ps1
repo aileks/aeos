@@ -4,6 +4,8 @@ param(
     [ValidatePattern('^[^"\\\x00-\x1f]{1,100}$')][string]$Font = 'Iosevka NF',
     [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepWallpaper, [switch]$DeleteSettings,
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Changes = '',
+    [switch]$Clean,
+    [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Restore = '',
     [ValidatePattern('^((remaps|pointer|window-behavior|panels|ai|ads|web-and-cloud|privacy|theme-sync|sign-in)(,|$))*$')][string]$KeepGroups = ''
 )
 
@@ -64,8 +66,7 @@ function Set-Changes([string[]]$Requested) {
     if ($LASTEXITCODE) { throw 'Could not read the agent status' }
     foreach ($change in $Requested) {
         if ($change -eq 'onedrive-uninstall') { Uninstall-OneDrive; continue }
-        if ($change -eq 'wallpaper-sync') { Set-LookOn wallpaperSync; continue }
-        if ($change -eq 'lock-screen-sync') { Set-LookOn lockScreenSync; continue }
+        if ($change -in 'wallpaper-sync','lock-screen-sync') { continue }
         if ($change -eq 'onedrive-startup' -and 'onedrive-uninstall' -in $Requested) { continue }
         $entry = $status.changes | Where-Object { $_.change -eq $change }
         if (!$entry) { throw "Unknown change $change" }
@@ -74,45 +75,46 @@ function Set-Changes([string[]]$Requested) {
     }
 }
 
-# Wallpaper and lock-screen sync are shell settings; the shell records the originals through the
-# agent before it sets an image.
-function Set-LookOn([string]$Name) {
-    $overrides = [pscustomobject]@{}
-    if (Test-Path -LiteralPath $settings) {
-        $overrides = Get-Content -Raw -Encoding UTF8 -LiteralPath $settings | ConvertFrom-Json
-        if ($overrides -isnot [pscustomobject]) { throw 'Invalid settings.json' }
-    }
-    if (!$overrides.PSObject.Properties['look']) { $overrides | Add-Member look ([pscustomobject]@{}) }
-    if ($overrides.look -isnot [pscustomobject]) { throw 'Invalid look settings' }
-    $overrides.look | Add-Member $Name $true -Force
-    $temp = Join-Path $folder ([IO.Path]::GetRandomFileName())
-    [IO.File]::WriteAllText($temp, ($overrides | ConvertTo-Json -Depth 64), $utf8)
-    Move-Item -LiteralPath $temp -Destination $settings -Force
+function Split-Choices([string]$List) {
+    @($List -split ',' | Where-Object { $_ })
 }
 
-function Split-Groups([string]$List) {
-    @($List -split ',' | Where-Object { $_ })
+function Restore-Choices {
+    foreach ($choice in (Split-Choices $Restore)) {
+        $targets = switch ($choice) {
+            'wallpaper-sync' { 'wallpaper'; 'all-desktops-wallpaper' }
+            'lock-screen-sync' { 'lock-screen' }
+            default { $choice }
+        }
+        foreach ($target in $targets) {
+            try { Invoke-Agent revert $target }
+            catch { "Could not restore $target. Check aeosctl status." }
+        }
+    }
 }
 
 # keys.unavailable is obsolete since the agent's keyboard hook took over the bindings.
 function Update-Settings {
     $overrides = [pscustomobject]@{}
-    if (Test-Path -LiteralPath $settings) {
+    if (!$Clean -and (Test-Path -LiteralPath $settings)) {
         $overrides = Get-Content -Raw -Encoding UTF8 -LiteralPath $settings | ConvertFrom-Json
         if ($overrides -isnot [pscustomobject]) { throw 'Invalid settings.json' }
     }
-    if ($Mode -eq 'Upgrade' -and (!$overrides.keys -or !$overrides.keys.PSObject.Properties['unavailable'])) { return }
+    if ($Mode -eq 'Upgrade' -and !$Clean -and (!$overrides.keys -or !$overrides.keys.PSObject.Properties['unavailable'])) { return }
     if (!$overrides.PSObject.Properties['keys']) { $overrides | Add-Member keys ([pscustomobject]@{}) }
     if ($overrides.keys -isnot [pscustomobject]) { throw 'Invalid key settings' }
-    if ($Mode -eq 'Install') {
+    if ($Mode -eq 'Install' -or $Clean) {
         $overrides.keys | Add-Member modifier (@{ Win='win'; Alt='alt'; CtrlAlt='ctrl + alt' }[$Modifier]) -Force
+        $chosen = Split-Choices $Changes
+        if ($Font -ne 'Iosevka NF' -or 'wallpaper-sync' -in $chosen -or 'lock-screen-sync' -in $chosen) {
+            if (!$overrides.PSObject.Properties['look']) { $overrides | Add-Member look ([pscustomobject]@{}) }
+            if ($overrides.look -isnot [pscustomobject]) { throw 'Invalid look settings' }
+            if ($Font -ne 'Iosevka NF') { $overrides.look | Add-Member font $Font -Force }
+            if ('wallpaper-sync' -in $chosen) { $overrides.look | Add-Member wallpaperSync $true -Force }
+            if ('lock-screen-sync' -in $chosen) { $overrides.look | Add-Member lockScreenSync $true -Force }
+        }
     }
     $overrides.keys.PSObject.Properties.Remove('unavailable')
-    if ($Mode -eq 'Install' -and $Font -ne 'Iosevka NF') {
-        if (!$overrides.PSObject.Properties['look']) { $overrides | Add-Member look ([pscustomobject]@{}) }
-        if ($overrides.look -isnot [pscustomobject]) { throw 'Invalid look settings' }
-        $overrides.look | Add-Member font $Font -Force
-    }
     $temp = Join-Path $folder ([IO.Path]::GetRandomFileName())
     [IO.File]::WriteAllText($temp, ($overrides | ConvertTo-Json -Depth 64), $utf8)
     Move-Item -LiteralPath $temp -Destination $settings -Force
@@ -199,6 +201,8 @@ function Update-Shell {
     foreach ($key in 'package','font','shell','startup') { $state[$key] = $installed.$key }
     Save-Receipt
     Invoke-Agent revert shortcuts
+    # Restoring the wallpaper on every desktop needs the running shell.
+    if ($Clean) { $warnings = @(Restore-Choices) }
     & $client --config-home $config quit | Out-Null
     Remove-Keys
     # The config home holds only Aeos's own files; settings live in %LOCALAPPDATA%\aeos.
@@ -208,11 +212,17 @@ function Update-Shell {
     }
     Copy-Item -Path "$PSScriptRoot\shell\*" -Destination $config -Recurse -Force
     Update-Settings
+    if ($Clean) { Invoke-Agent reload }
     if ($installed.startup) {
         & $client --config-home $config startup disable
         if ($LASTEXITCODE) { throw 'Could not replace the startup tasks' }
         Enable-Startup
         Start-ScheduledTask -TaskName 'waku'
+    }
+    if ($Clean -and $Changes) { Set-Changes (Split-Choices $Changes) }
+    if ($warnings) {
+        Set-Content -LiteralPath "$folder\setup.log" -Value $warnings
+        exit 2
     }
 }
 
@@ -230,7 +240,7 @@ function Remove-Shell {
     }
     if (!$KeepAnimations) { Invoke-Agent revert animations }
     Invoke-Agent revert shortcuts
-    $kept = Split-Groups $KeepGroups
+    $kept = Split-Choices $KeepGroups
     foreach ($group in $optionalGroups) {
         if ($group -notin $kept) { Invoke-Agent revert --group $group }
     }
@@ -279,12 +289,13 @@ try {
     New-Item -ItemType Directory -Path $folder -Force | Out-Null
     $state = @{id=$installId; package=$null; font=$false; shell=$false; startup=$false}
     switch ($Mode) {
-        'Install' { Install-Shell }
+        'Install' {
+            Install-Shell
+            if ($Changes) { Set-Changes (Split-Choices $Changes) }
+        }
         'Upgrade' { Update-Shell }
         'Remove' { Remove-Shell }
     }
-    # Unchecked changes stay as they are, so an upgrade keeps what Settings turned on or off.
-    if ($Changes) { Set-Changes (Split-Groups $Changes) }
 } catch {
     Set-Content -LiteralPath "$folder\setup.log" -Value $_.Exception.Message
     exit 1

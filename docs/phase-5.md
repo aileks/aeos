@@ -4,7 +4,7 @@ Status: finished. Some changes still need testing on Windows. See [development](
 
 ## Goal
 
-Turn off Windows' AI features, ads, web and cloud features, and tracking. Every change is optional and starts unchecked.
+Turn off Windows' AI features, ads, web and cloud features, and tracking. Every change is optional and starts unchecked on a new install.
 
 ## Scope
 

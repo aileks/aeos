@@ -6,6 +6,7 @@ import Aeos.Theme
 
 Segment {
     id: root
+    flat: true
     visible: S.Bluetooth.available
     glyph: "\ue702"
     selected: S.Bluetooth.connectedCount > 0

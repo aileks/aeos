@@ -107,7 +107,7 @@ PanelWindow {
         }
     }
     onCurrentChanged: if (current) {
-        reveal.play();
+        Qt.callLater(reveal.play);
         timeout.restart();
     }
     Timer {
@@ -121,6 +121,7 @@ PanelWindow {
         transform: Reveal {
             id: reveal
             shown: root.visible
+            animateOnShow: false
         }
         anchors.centerIn: parent
         width: parent.width - 2 * Tokens.padding
@@ -140,6 +141,9 @@ PanelWindow {
             visible: text !== ""
             wrapMode: Text.Wrap
             color: Colors.textMuted
+        }
+        HoverHandler {
+            cursorShape: Qt.PointingHandCursor
         }
         TapHandler {
             onTapped: {

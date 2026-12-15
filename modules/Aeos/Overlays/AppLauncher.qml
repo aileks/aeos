@@ -124,6 +124,7 @@ ShellOverlay {
         }
         ListView {
             id: results
+            highlightMoveDuration: Tokens.motionDuration
             anchors.top: field.bottom
             anchors.topMargin: Tokens.spacing
             anchors.bottom: parent.bottom
@@ -139,6 +140,7 @@ ShellOverlay {
                 required property var modelData
                 required property int index
                 width: results.width
+                flat: true
                 alignment: Qt.AlignLeft
                 height: Tokens.rowHeight
                 text: (modelData.power && S.ControlCenter.pendingAction === modelData.power ? "Confirm " : "") + modelData.name

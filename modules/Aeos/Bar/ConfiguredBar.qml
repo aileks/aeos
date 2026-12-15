@@ -74,6 +74,7 @@ BarSections {
     Component {
         id: tasks
         Segment {
+            flat: true
             glyph: "\ue73e"
             hint: "Tasks"
             onClicked: Surfaces.toggle("tasks")
@@ -82,6 +83,7 @@ BarSections {
     Component {
         id: central
         Segment {
+            flat: true
             glyph: "\ue80f"
             hint: "Central Command"
             onClicked: Surfaces.toggle("central")
@@ -90,6 +92,7 @@ BarSections {
     Component {
         id: launcher
         Segment {
+            flat: true
             glyph: "\ue721"
             hint: "Launcher"
             onClicked: Surfaces.toggle("launcher")
@@ -122,6 +125,7 @@ BarSections {
     Component {
         id: battery
         Segment {
+            flat: true
             property S.Battery source: S.Battery {}
             visible: source.available
             glyph: source.charging ? "\ue945" : "\ue850"
@@ -168,6 +172,7 @@ BarSections {
         id: bell
         Segment {
             id: button
+            flat: true
             Component.onCompleted: root.bellButton = button
             glyph: S.Notifications.unread ? "\ued0c" : "\ue91c"
             hint: S.Notifications.available ? "Notifications" : "Notification access unavailable"
@@ -177,6 +182,7 @@ BarSections {
     Component {
         id: power
         Segment {
+            flat: true
             glyph: "\ue7e8"
             hint: "Power"
             onClicked: Surfaces.toggle("power")

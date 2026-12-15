@@ -42,6 +42,7 @@ Column {
         delegate: Segment {
             required property var modelData
             width: root.width
+            flat: true
             alignment: Qt.AlignLeft
             text: modelData.location
             onClicked: {

@@ -38,7 +38,8 @@ Row {
             width: Math.max(Tokens.pillHeight, label.implicitWidth + 2 * Tokens.padding)
             height: Tokens.pillHeight
             radius: Tokens.radius
-            color: modelData.active ? Colors.selection : hover.hovered ? Colors.hover : "transparent"
+            color: modelData.active || tap.pressed ? Colors.selection : hover.hovered ? Colors.hover : "transparent"
+            border.color: tap.pressed ? Colors.accent : hover.hovered ? Colors.border : "transparent"
             Behavior on color {
                 ColorAnimation {
                     duration: Tokens.motionDuration
@@ -61,6 +62,7 @@ Row {
             }
 
             TapHandler {
+                id: tap
                 onTapped: root.show(pill.modelData.number)
             }
         }

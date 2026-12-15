@@ -121,10 +121,14 @@ ShellOverlay {
                 // The card holding a dragged window draws above the others.
                 z: root.dragged?.workspace === number ? 1 : 0
                 radius: Tokens.radius
-                color: drop.containsDrag ? Colors.hover : "transparent"
+                color: drop.containsDrag || cardHover.hovered ? Colors.hover : "transparent"
                 border.color: number === root.monitor?.active ? Colors.accent : Colors.border
                 readonly property bool emptySelected: root.entries[root.selected]?.workspace === number && !root.entries[root.selected]?.window
 
+                HoverHandler {
+                    id: cardHover
+                    cursorShape: Qt.PointingHandCursor
+                }
                 TapHandler {
                     onTapped: root.goTo(card.number)
                 }
@@ -162,6 +166,11 @@ ShellOverlay {
                             required property var modelData
                             openWindow: modelData.window
                             selected: root.entries.indexOf(modelData) === root.selected
+                            border.color: selected ? Colors.accent : tileHover.hovered ? Colors.textMuted : "transparent"
+                            HoverHandler {
+                                id: tileHover
+                                cursorShape: Qt.PointingHandCursor
+                            }
                             live: root.visible
                             width: (tiles.width - (tiles.columns - 1) * tiles.spacing) / tiles.columns
                             height: (tiles.height - (tiles.rows - 1) * tiles.spacing) / tiles.rows

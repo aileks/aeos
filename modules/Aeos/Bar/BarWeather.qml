@@ -6,6 +6,7 @@ import Aeos.Ui
 
 Segment {
     id: root
+    flat: true
     readonly property var reading: WeatherFeed.forecast
     visible: !!WeatherFeed.endpoint && !!reading
     text: reading ? reading.temperature + (WeatherFeed.imperial ? "°F" : "°C") : ""

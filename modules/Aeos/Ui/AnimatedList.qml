@@ -11,6 +11,12 @@ ListView {
         }
     }
     displaced: Transition {
+        // Moving a row can interrupt its fade before it reaches full opacity.
+        NumberAnimation {
+            property: "opacity"
+            to: 1
+            duration: Tokens.motionDuration
+        }
         NumberAnimation {
             property: "y"
             duration: Tokens.motionDuration

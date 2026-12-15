@@ -5,6 +5,7 @@ import Aeos.Ui
 
 Segment {
     id: root
+    flat: true
     visible: S.Media.available && S.Media.title !== ""
     glyph: S.Media.playing ? "" : ""
     text: S.Media.title

@@ -1,50 +1,55 @@
 # Phase 9: Hardening
 
-Status: planned. See [development](DEVELOPMENT.md).
+Status: in progress. [Development](DEVELOPMENT.md) tracks results, bugs, and outstanding Windows checks.
 
 ## Goal
 
-Prove that everything built so far works on real hardware, then release 1.0, the feature-complete version, through a beta and a release candidate.
+Verify recovery and everyday use, simplify upgrades, and make the shell easier to use. The [versioned beta](DEVELOPMENT.md#releases) follows this phase.
 
 ## Scope
 
-- Verify every item in the [Needs Testing](DEVELOPMENT.md#needs-testing) list on x64 and ARM64.
-- Fix every [known issue](DEVELOPMENT.md#known-issues), including reinstalls and upgrades overwriting user settings.
-- Turn Windows notification banners off once Aeos toasts are shown to receive every notification.
-- Test `aeosctl revert-all --offline` in Safe Mode.
-- Set up GitHub CI to build and publish the releases.
-- **Buttons look like buttons.** Across the shell, controls you can click are clearly different from plain text.
-- **Animations are cleaned up,** so transitions are consistent and don't stutter or jump.
-
-### Release Schedule
-
-1. **Beta.** Released for the first full week of using Aeos as the only desktop, with no fallback to Explorer's taskbar.
-2. **Release candidate.** Released after the first week, with the fixes it needed. A second full week of use follows.
-3. **1.0.** Released once every bug found in the beta and the release candidate is fixed.
+- Start installed testing with [recovery](DEVELOPMENT.md#needs-testing). Coordinate tests that interrupt the desktop, undo settings, remove apps, or require a restart. Use a restorable system for installer tests.
+- Carry forward the remaining phase 8 checks and earlier Windows checks. Record the Windows build, architecture, expected result, and observation. Document bugs for a separate round of fixes.
+- Keep current settings on upgrades by default. Offer a clean installation.
+- Give standalone buttons a visible outline. Keep the bar, navigation, and list rows compact. Check light and dark themes, keyboard focus, and disabled states.
+- Keep 150 ms motion. Avoid repeating the same reveal, sliding nested pages together, and scaling text on each press. Turning Motion off finishes a reveal immediately.
+- Research notification delivery. Leave Windows banners on.
+- Build both DEV installers in CI. No tags or releases.
 
 ## APIs Used
 
-- GitHub Actions on Windows runners builds the agent and the installers for x64 and ARM64, and attaches them to a GitHub release.
+- Inno Setup reads the current choices through [ExecAndCaptureOutput](https://jrsoftware.org/inno-setup/documentation/topic_isxfunc_execandcaptureoutput.htm) and selects individual tasks with [WizardSelectTasks](https://jrsoftware.org/inno-setup/documentation/topic_isxfunc_wizardselecttasks.htm).
+- GitHub Actions runs [the build workflow](../.github/workflows/build.yml) on Windows 2025 for pull requests, pushes to main, and manual runs. It uses Python 3.13, PySide6-Essentials 6.12.1, stable Rust MSVC, and Inno Setup 6.7.3. The existing installer script fetches waku, the font, and wallpapers and checks their hashes.
 
 ## Design Notes
 
-- Bugs found here are fixed here. New features wait for after 1.0.
-- CI runs the same checks as `tools/dev.sh check` before it builds a release.
-- After 1.0:
-  - The phase docs are cleared from `docs/`. A single planned-features doc tracks what comes next.
-  - Every commit gets a type prefix (`feat`, `fix`, `docs`, and so on).
+### Installer Upgrades
+
+Choosing Keep my settings skips the modifier, font, and Windows options. Silent upgrades always take that path. The installer still migrates the obsolete `keys.unavailable` field.
+
+Clean installation reads the installed agent's `status --json` before stopping it. Only changes with both `recorded` and `applied` count as on. Read the modifier, font, and two sync switches from the user's settings. If the choices cannot be read, offer a retry or a normal upgrade. Revisiting the options page preserves edits.
+
+Replace the preference overrides with the chosen modifier, font, and sync options. Keep tasks, notes, timer data, and the recovery records. Pass only newly selected Windows changes to setup. Confirm new removals. OneDrive uninstall has no reversible record.
+
+For an option the user unchecks, ask the agent to restore the recorded original. Restore wallpaper while the old shell can still reach every desktop. Report failed restores and continue with the other choices. Changes outside the installer, including automatic sign-in, stay alone.
+
+### Notifications
+
+The [waku 0.13.4 listener](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/notifications/win32/notifications_system.cpp) reads the current toast list after a 100 ms delay. The [notification feed](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/notifications/design.md) shares that listener. Its `toastAdded` signal excludes old notifications at startup. It cannot recover a toast removed before the list was read.
+
+[Microsoft's listener documentation](https://learn.microsoft.com/en-us/windows/apps/develop/notifications/app-notifications/notification-listener) warns that revoking permission can silently return an empty list. A count alone cannot prove delivery. The agent reports `bannersDisabled: false`. Aeos keeps its timer and agent alerts separate.
+
+Compare numbered test notifications with the Windows history, the feed, and the Aeos popup. Try single messages, bursts, quick withdrawals, activation, dismissal, clearing, Do Not Disturb, permission loss and recovery, and shell restart. Check for missing, duplicate, and replayed messages. Repeat with banners suppressed only on a restorable test system. Delivery without banners remains unverified.
 
 ## Done When
 
-- The Needs Testing list is empty, and the Known Issues list is empty.
-- Banners are off, and Aeos toasts show every notification.
-- Safe Mode recovery works.
-- The beta and the release candidate each pass a full week of use.
-- CI publishes the 1.0 release.
-- `tools/dev.sh check` passes.
+- Available Windows checks have results. Record unavailable hardware and deferred tests explicitly.
+- [Known issues](DEVELOPMENT.md#known-issues) include reproduction steps and evidence. Review fixes separately.
+- Verify normal and clean upgrades, button states, and repeated transitions with motion on and off.
+- `tools/dev.sh check` passes. CI builds both installers and keeps them as workflow artifacts.
 
 ## Decisions at Phase Start
 
-- Settled: the checks above gate 1.0. Releases go beta, then release candidate, then 1.0, each built by GitHub CI.
-- Settled: buttons are made clearly different from text, and animations are cleaned up, before the beta.
-- Still to settle: version numbers and tags for the beta and the release candidate, and how the CI workflow gets the waku MSIX and the wallpapers.
+- Test recovery first. Keep unrelated fixes separate from the review.
+- Ship both architectures when releases start. Missing ARM64 hardware does not block this phase.
+- Keep Windows banners until delivery is verified. Keep publication outside phase 9.

@@ -95,6 +95,7 @@ Column {
             required property var modelData
             text: "Add " + modelData.name
             width: Tokens.popupWidth
+            flat: true
             alignment: Qt.AlignLeft
             onClicked: {
                 root.save({

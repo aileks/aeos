@@ -8,6 +8,7 @@ import Aeos.Ui
 
 Segment {
     id: root
+    flat: true
     glyph: ""
     hint: "Quick settings"
     property bool preferred: false
@@ -96,6 +97,7 @@ Segment {
             delegate: Segment {
                 required property var modelData
                 width: Tokens.popupWidth
+                flat: true
                 alignment: Qt.AlignLeft
                 text: modelData.name
                 selected: modelData.id === S.AudioOutput.defaultDevice

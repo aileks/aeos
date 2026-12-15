@@ -36,8 +36,11 @@ FloatingWindow {
     }
 
     property string section: "home"
-    onSectionChanged: pageReveal.play()
-    onPageChanged: if (section === "settings")
+    onSectionChanged: {
+        settingsReveal.finish();
+        pageReveal.play();
+    }
+    onPageChanged: if (section === "settings" && !pageReveal.animation.running)
         settingsReveal.play()
     function openPage(destination: string): void {
         section = destination;
@@ -57,6 +60,7 @@ FloatingWindow {
                 model: ["Home", "Tasks", "Timer", "Calendar", "Settings"]
                 delegate: Segment {
                     required property string modelData
+                    flat: true
                     width: (frame.width - 4 * tabs.spacing) / 5
                     height: Tokens.rowHeight
                     text: modelData
@@ -167,6 +171,7 @@ FloatingWindow {
                         ]
                         delegate: Segment {
                             required property var modelData
+                            flat: true
                             width: Tokens.popupWidth / 3
                             height: Tokens.rowHeight - Tokens.pillSpacing
                             alignment: Qt.AlignLeft
@@ -196,6 +201,7 @@ FloatingWindow {
                     transform: Reveal {
                         id: settingsReveal
                         shown: root.visible && root.section === "settings"
+                        animateOnShow: false
                     }
                     width: parent.width - sidebar.width - parent.spacing
                     height: parent.height
@@ -624,6 +630,7 @@ FloatingWindow {
                 ScrollBar.vertical: ScrollBar {}
                 delegate: Segment {
                     required property string modelData
+                    flat: true
                     width: fonts.width
                     alignment: Qt.AlignLeft
                     text: modelData

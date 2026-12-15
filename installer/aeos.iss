@@ -17,7 +17,7 @@ Compression=lzma2
 SolidCompression=yes
 UninstallDisplayName=Aeos
 CloseApplications=no
-; Optional groups start unchecked on every run, so an upgrade never turns a group back on.
+; Upgrades keep the live configuration, including edits made after installation.
 UsePreviousTasks=no
 
 ; A checkbox per optional group, over one checkbox per change. ChangeName maps each child task to
@@ -87,6 +87,7 @@ Name: "signin\background"; Description: "Use the lock screen picture at sign-in"
 Type: filesandordirs; Name: "{app}\shell"
 
 [Files]
+Source: "options.ps1"; Flags: dontcopy
 Source: "..\agent\target\{#Target}\release\aeos*.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}waku-{#Waku}.msix"; DestDir: "{app}"; DestName: "waku.msix"
 Source: "{#Payload}IosevkaNerdFont-Regular.ttf"; DestDir: "{app}"
@@ -106,11 +107,17 @@ Source: "..\modules\Aeos\*.js"; DestDir: "{app}\shell\modules\Aeos"; Flags: recu
 Source: "..\modules\Aeos\qmldir"; DestDir: "{app}\shell\modules\Aeos"; Flags: recursesubdirs
 
 [Code]
+const
+  TaskCount = 48;
+
 var
+  UpgradePage: TInputOptionWizardPage;
   Modifier: TInputOptionWizardPage;
   FontPage: TWizardPage;
   FontList: TNewComboBox;
   Upgrade: Boolean;
+  OptionsLoaded, TasksInitialized: Boolean;
+  WasOn: array [0..TaskCount - 1] of Boolean;
 
 function InitializeSetup(): Boolean;
 var
@@ -123,9 +130,18 @@ begin
     MsgBox('An Aeos folder without an installation already exists. Remove it before installing.', mbError, MB_OK);
 end;
 
+function CleanInstall(): Boolean;
+begin
+  Result := Upgrade and not WizardSilent and (UpgradePage.SelectedValueIndex = 1);
+end;
+
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  Result := Upgrade and ((PageID = Modifier.ID) or (PageID = FontPage.ID));
+  if PageID = UpgradePage.ID then
+    Result := not Upgrade
+  else
+    Result := Upgrade and not CleanInstall() and
+      ((PageID = Modifier.ID) or (PageID = FontPage.ID) or (PageID = wpSelectTasks));
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -166,7 +182,15 @@ end;
 
 procedure InitializeWizard;
 begin
-  Modifier := CreateInputOptionPage(wpWelcome, 'Keyboard shortcuts',
+  UpgradePage := CreateInputOptionPage(wpWelcome, 'Upgrade Aeos',
+    'Choose how to upgrade.',
+    'A clean installation resets your preferences, including themes, shortcuts, and tiling rules. ' +
+    'You can choose your modifier, font, and Windows settings again. Tasks, notes, and timer data stay.',
+    True, False);
+  UpgradePage.Add('Keep my settings');
+  UpgradePage.Add('Clean installation');
+  UpgradePage.SelectedValueIndex := 0;
+  Modifier := CreateInputOptionPage(UpgradePage.ID, 'Keyboard shortcuts',
     'Choose a modifier key.',
     'Aeos starts at sign-in, hides the taskbar, and tiles windows. Its administrator task handles keyboard input and disables Snap suggestions, Snap Layouts, and window animations.' + #13#10#13#10 +
     'With Win selected, use Ctrl+Esc to open Start. Win+Ctrl+Alt+Backspace restores the taskbar and disables shortcuts until your next sign-in.',
@@ -181,7 +205,7 @@ begin
   FontList.Style := csDropDownList;
   FontList.Sorted := True;
   FontList.Width := FontPage.SurfaceWidth;
-  LoadFonts;
+  if not Upgrade then LoadFonts;
 end;
 
 function Configure(Args: String): Boolean;
@@ -191,13 +215,15 @@ begin
   Result := Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
     '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' +
     ExpandConstant('{app}\setup.ps1') + '" ' + Args,
-    ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+    ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code);
+  if Result and (Code = 2) and CleanInstall() then begin
+    MsgBox('Some Windows settings could not be restored. Check setup.log in the Aeos settings folder.', mbInformation, MB_OK);
+    exit;
+  end;
+  Result := Result and (Code = 0);
   if not Result then
     MsgBox('Setup failed. Check setup.log in the Aeos installation folder.', mbError, MB_OK);
 end;
-
-const
-  TaskCount = 48;
 
 function TaskName(Index: Integer): String;
 begin
@@ -253,8 +279,7 @@ begin
   end;
 end;
 
-// The agent's name for each child task. user.ps1 runs OneDrive's uninstall itself and writes the
-// two wallpaper settings.
+// The agent's name for each child task. User setup handles OneDrive and the two sync settings.
 function ChangeName(Index: Integer): String;
 begin
   case Index of
@@ -329,6 +354,64 @@ begin
     FileExists(ExpandConstant('{commonpf64}\Microsoft\Edge\Application\msedge.exe'));
 end;
 
+function LoadOptions(): Boolean;
+var
+  Output: TExecOutput;
+  Code, I, J: Integer;
+  Line: String;
+begin
+  Result := False;
+  if not FileExists(ExpandConstant('{tmp}\options.ps1')) then
+    ExtractTemporaryFile('options.ps1');
+  if not ExecAndCaptureOutput(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' +
+    ExpandConstant('{tmp}\options.ps1') + '"', '', SW_HIDE, ewWaitUntilTerminated, Code, Output) then exit;
+  if (Code <> 0) or Output.Error then exit;
+  LoadFonts;
+  for I := 0 to GetArrayLength(Output.StdOut) - 1 do begin
+    Line := Output.StdOut[I];
+    if Line = 'modifier=alt' then Modifier.SelectedValueIndex := 1
+    else if Line = 'modifier=ctrl + alt' then Modifier.SelectedValueIndex := 2
+    else if Pos('font=', Line) = 1 then begin
+      J := FontList.Items.IndexOf(Copy(Line, 6, Length(Line)));
+      if J >= 0 then FontList.ItemIndex := J;
+    end else
+      for J := 0 to TaskCount - 1 do
+        if Line = ChangeName(J) then WasOn[J] := True;
+  end;
+  OptionsLoaded := True;
+  Result := True;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+var
+  I: Integer;
+begin
+  if (CurPageID <> wpSelectTasks) or not CleanInstall() or TasksInitialized then exit;
+  WizardForm.SelectTasksLabel.Caption :=
+    'Your current options are checked. Uncheck an option to undo it where possible.';
+  for I := 0 to TaskCount - 1 do begin
+    if WasOn[I] then WizardSelectTasks(TaskName(I))
+    else WizardSelectTasks('!' + TaskName(I));
+    // A task hidden on this PC cannot be unchecked by the user.
+    WasOn[I] := WizardIsTaskSelected(TaskName(I));
+  end;
+  TasksInitialized := True;
+end;
+
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
+  MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+begin
+  if Upgrade and not CleanInstall() then
+    Result := 'Upgrade Aeos and keep your settings.'
+  else begin
+    Result := MemoTasksInfo;
+    if CleanInstall() then
+      Result := 'Reset Aeos preferences and restore unchecked options where possible.' +
+        NewLine + 'Tasks, notes, and timer data will be kept.' + NewLine + NewLine + MemoTasksInfo;
+  end;
+end;
+
 // Removals listed for the confirmation. Silent installs never remove anything.
 function SelectedRemovals(): String;
 var
@@ -336,13 +419,18 @@ var
 begin
   Result := '';
   for I := 0 to TaskCount - 1 do
-    if WizardIsTaskSelected(TaskName(I)) and IsRemoval(ChangeName(I)) then
+    if not WasOn[I] and WizardIsTaskSelected(TaskName(I)) and IsRemoval(ChangeName(I)) then
       Result := Result + #13#10 + '- ' + ChangeName(I);
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
 begin
   Result := True;
+  if (CurPageID = UpgradePage.ID) and CleanInstall() and not OptionsLoaded then begin
+    Result := LoadOptions();
+    if not Result then
+      MsgBox('Could not read your current settings. Start the Aeos agent and try again, or choose Keep my settings.', mbError, MB_OK);
+  end;
   if (CurPageID = wpSelectTasks) and (SelectedRemovals() <> '') then
     Result := MsgBox('These choices remove parts of Windows:' + SelectedRemovals() + #13#10#13#10 +
       'Removal permanently deletes app settings and any selected Recall snapshots. ' +
@@ -354,29 +442,42 @@ end;
 function SelectedChanges(): String;
 var
   I: Integer;
+  Change, ApplyList, RestoreList: String;
 begin
   Result := '';
-  for I := 0 to TaskCount - 1 do
-    if WizardIsTaskSelected(TaskName(I)) and not (WizardSilent and IsRemoval(ChangeName(I))) then
-      Result := Result + ',' + ChangeName(I);
-  if Result <> '' then
-    Result := ' -Changes ' + Copy(Result, 2, Length(Result));
+  ApplyList := '';
+  RestoreList := '';
+  for I := 0 to TaskCount - 1 do begin
+    Change := ChangeName(I);
+    if WizardIsTaskSelected(TaskName(I)) then begin
+      if (not WasOn[I] or (Change = 'wallpaper-sync') or (Change = 'lock-screen-sync')) and
+         not (WizardSilent and IsRemoval(Change)) then
+        ApplyList := ApplyList + ',' + Change;
+    end else if WasOn[I] then
+      RestoreList := RestoreList + ',' + Change;
+  end;
+  if ApplyList <> '' then Result := ' -Changes ' + Copy(ApplyList, 2, Length(ApplyList));
+  if RestoreList <> '' then Result := Result + ' -Restore ' + Copy(RestoreList, 2, Length(RestoreList));
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Key: String;
 begin
-  if (CurStep = ssPostInstall) and Upgrade then begin
-    if not Configure('-Mode Upgrade' + SelectedChanges()) then
+  if CurStep <> ssPostInstall then exit;
+  if Upgrade and not CleanInstall() then begin
+    if not Configure('-Mode Upgrade') then
       RaiseException('The Aeos upgrade did not finish. Run the installer again, or use the uninstaller.');
-  end else if CurStep = ssPostInstall then begin
+  end else begin
     case Modifier.SelectedValueIndex of
       1: Key := 'Alt';
       2: Key := 'CtrlAlt';
       else Key := 'Win';
     end;
-    if not Configure('-Mode Install -Modifier ' + Key + ' -Font "' + FontList.Text + '"' + SelectedChanges()) then begin
+    if CleanInstall() then begin
+      if not Configure('-Mode Upgrade -Clean -Modifier ' + Key + ' -Font "' + FontList.Text + '"' + SelectedChanges()) then
+        RaiseException('The clean installation did not finish. Run the installer again.');
+    end else if not Configure('-Mode Install -Modifier ' + Key + ' -Font "' + FontList.Text + '"' + SelectedChanges()) then begin
       if not Configure('-Mode Remove') then
         RaiseException('Recovery did not finish. Use the Aeos uninstaller to retry.');
       RaiseException('Aeos setup failed. Windows changes have been reverted.');

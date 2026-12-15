@@ -7,6 +7,8 @@ param(
     # Comma-separated optional changes and groups, as the agent names them. user.ps1 checks the
     # change names against the agent's list.
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Changes = '',
+    [switch]$Clean,
+    [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Restore = '',
     [ValidatePattern('^((remaps|pointer|window-behavior|panels|ai|ads|web-and-cloud|privacy|theme-sync|sign-in)(,|$))*$')][string]$KeepGroups = ''
 )
 
@@ -21,10 +23,10 @@ $log = Join-Path $PSScriptRoot 'setup.log'
 
 function Invoke-UserSetup {
     $argsList = "-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ""$PSScriptRoot\user.ps1"" -Mode $Mode -Modifier $Modifier -Font ""$Font"""
-    foreach ($option in 'KeepSnap','KeepAnimations','KeepWallpaper','DeleteSettings') {
+    foreach ($option in 'KeepSnap','KeepAnimations','KeepWallpaper','DeleteSettings','Clean') {
         if (Get-Variable -Name $option -ValueOnly) { $argsList += " -$option" }
     }
-    foreach ($option in 'Changes','KeepGroups') {
+    foreach ($option in 'Changes','Restore','KeepGroups') {
         $value = Get-Variable -Name $option -ValueOnly
         if ($value) { $argsList += " -$option $value" }
     }
@@ -43,6 +45,7 @@ function Invoke-UserSetup {
                 throw 'User setup timed out'
             }
         } while ($info.LastRunTime -eq $before -or (Get-ScheduledTask -TaskName $setup).State -ne 'Ready')
+        if ($Clean -and $info.LastTaskResult -eq 2) { exit 2 }
         if ($info.LastTaskResult -ne 0) { throw 'User setup failed. See %LOCALAPPDATA%\aeos\setup.log.' }
     } finally {
         Unregister-ScheduledTask -TaskName $setup -Confirm:$false

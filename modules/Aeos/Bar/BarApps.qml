@@ -20,6 +20,7 @@ Row {
     Repeater {
         model: apps
         delegate: Segment {
+            flat: true
             required property var model
             visible: model.running
             selected: model.active

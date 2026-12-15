@@ -10,13 +10,15 @@ Rectangle {
     property string hint: ""
     property url image
     property bool selected: false
+    property bool flat: false
     property int alignment: Qt.AlignHCenter
     signal clicked
 
     implicitWidth: label.implicitWidth + 2 * Tokens.padding + (glyph || image.toString() ? Tokens.iconSize + (text ? Tokens.pillSpacing : 0) : 0)
     implicitHeight: Tokens.pillHeight
     radius: Tokens.radius
-    color: tap.pressed || selected || activeFocus ? Colors.selection : hover.hovered ? Colors.hover : "transparent"
+    color: tap.pressed || selected ? Colors.selection : hover.hovered ? Colors.hover : flat ? "transparent" : Colors.bar
+    border.color: activeFocus || tap.pressed ? Colors.accent : hover.hovered ? Colors.textMuted : flat ? "transparent" : Colors.border
     Behavior on color {
         ColorAnimation {
             duration: Tokens.motionDuration
@@ -33,17 +35,10 @@ Rectangle {
     Accessible.name: hint || text
     Accessible.onPressAction: clicked()
     Keys.onReturnPressed: clicked()
+    Keys.onEnterPressed: clicked()
     Keys.onSpacePressed: clicked()
 
     Row {
-        id: content
-        scale: tap.pressed ? 0.94 : 1
-        Behavior on scale {
-            NumberAnimation {
-                duration: Tokens.motionDuration / 2
-                easing.type: Easing.OutCubic
-            }
-        }
         anchors.verticalCenter: parent.verticalCenter
         x: root.alignment === Qt.AlignLeft ? Tokens.padding : (root.width - width) / 2
         spacing: Tokens.pillSpacing
@@ -66,6 +61,7 @@ Rectangle {
         }
         Caption {
             id: label
+            color: root.selected ? Colors.accent : Colors.text
             text: root.text
             visible: text !== ""
             width: Math.min(implicitWidth, Math.max(0, root.width - 2 * Tokens.padding - (root.glyph || root.image.toString() ? Tokens.iconSize + Tokens.pillSpacing : 0)))

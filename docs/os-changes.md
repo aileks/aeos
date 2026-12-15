@@ -12,7 +12,7 @@ The README's [disclaimer](../README.md#disclaimer) explains these changes and th
 
 ## Rules for Every Change
 
-- **Installation.** The normal install includes the required shell changes in the README. Optional groups such as "AI off" are unchecked. Running a development clone leaves those settings alone.
+- **Installation.** A new install includes the required shell changes in the README. Optional groups start unchecked. Upgrades keep existing choices unless the user asks for a clean installation. Running a development clone leaves those settings alone.
 - **Recorded and revertible.** Before writing, the agent saves the original and intended values in `%ProgramFiles%\aeos\changes-<SID>.json`, or in `changes-machine.json` for a change that affects all accounts. It only restores a setting when the current value matches the recorded change. A conflict leaves the setting and the record intact.
 - **Restore point.** Before the first machine-wide change in a session, the agent creates a System Restore point ([SRSetRestorePointW](https://learn.microsoft.com/en-us/windows/win32/api/srrestoreptapi/nf-srrestoreptapi-srsetrestorepointw)), labeled as made by Aeos. Windows allows one per 24 hours by default, so a second change the same day reuses the earlier point. Windows only creates restore points when System Protection is on for the system drive.
 - Uninstall asks which changes to keep. It always reverses Aeos automatic sign-in before removing the agent.
@@ -102,7 +102,8 @@ Built with [phase 1](phase-1.md#installer).
 - The agent: single instance (`CreateMutexW`), scheduled-task autostart, the named pipe (`interprocess`, with the security descriptor from [Known Gaps](#the-agent)), a check of who connected (`GetNamedPipeClientProcessId`), `aeosctl`, the `wakuc call` bridge.
 - The change engine: catalog, journal, revert one, revert all, restore point (`SRSetRestorePointW`).
 - It handles Snap Layouts, Snap Assist, window animations, and supported Win shortcuts. Leave banners on until notification delivery has been verified.
-- Inno Setup installs the agent in Program Files and registers its elevated sign-in task. A temporary task runs the per-user setup without elevation. The first installer checked the generated bindings with `aeosctl check-keys` and omitted shortcuts Windows already owned, until the [keyboard hook](#keyboard-hook) retired both. The uninstaller asks which changes to keep. Optional groups remain unavailable until implemented.
+- Inno Setup installs the agent in Program Files and registers its elevated sign-in task. A temporary task runs the per-user setup without elevation. The first installer checked the generated bindings with `aeosctl check-keys` and omitted shortcuts Windows already owned, until the [keyboard hook](#keyboard-hook) retired both. The uninstaller asks which changes to keep.
+- [Clean installation](phase-9.md#installer-upgrades) during an upgrade resets Aeos preferences. It preselects changes recorded and still applied by Aeos, plus the two wallpaper preferences. Unchecking an option requests its recorded original through the agent. Settings that already matched in Windows and options outside setup stay alone. Previous removals are never repeated just because they remain checked.
 
 **Done When**
 
@@ -201,7 +202,7 @@ Each phase below has its own doc with scope, APIs, and decisions. [DEVELOPMENT.m
 
 ## After 1.0
 
-Not scheduled. After 1.0 these move to the planned-features doc ([Phase 9](phase-9.md#design-notes)).
+Not scheduled. After 1.0 these move to the planned-features doc. See [Releases](DEVELOPMENT.md#releases).
 
 ### Injection
 

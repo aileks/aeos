@@ -50,6 +50,16 @@ Column {
             asynchronous: true
             fillMode: Image.PreserveAspectCrop
             source: root.localUrl(file)
+            HoverHandler {
+                id: hover
+                enabled: !WallpaperChoice.busy
+                cursorShape: Qt.PointingHandCursor
+            }
+            Rectangle {
+                anchors.fill: parent
+                color: "transparent"
+                border.color: parent.file === root.path ? Colors.accent : hover.hovered ? Colors.text : "transparent"
+            }
             TapHandler {
                 enabled: !WallpaperChoice.busy
                 onTapped: WallpaperChoice.choose(parent.file)

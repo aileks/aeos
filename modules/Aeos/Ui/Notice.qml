@@ -2,6 +2,7 @@ import QtQuick
 
 Segment {
     id: root
+    flat: true
     onClicked: popup.toggle()
     BarPopup {
         id: popup

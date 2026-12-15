@@ -4,7 +4,7 @@ Status: finished, except hiding Windows' volume and brightness flyout. See [deve
 
 ## Goal
 
-Finish the agent's input handling and replace Windows' own panels with Aeos's. Every change is optional and starts unchecked.
+Finish the agent's input handling and replace Windows' own panels with Aeos's. Every change is optional and starts unchecked on a new install.
 
 ## Scope
 

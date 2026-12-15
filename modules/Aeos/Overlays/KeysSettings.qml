@@ -477,6 +477,7 @@ Column {
                     delegate: Segment {
                         required property var modelData
                         width: Tokens.popupWidth
+                        flat: true
                         alignment: Qt.AlignLeft
                         text: modelData.name
                         selected: root.adding?.target === modelData.id

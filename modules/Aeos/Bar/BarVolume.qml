@@ -6,6 +6,7 @@ import Aeos.Theme
 
 Segment {
     id: root
+    flat: true
     visible: S.AudioOutput.available
     glyph: S.AudioOutput.muted ? "\ue74f" : "\ue767"
     hint: "Volume " + S.AudioOutput.volume + "%"

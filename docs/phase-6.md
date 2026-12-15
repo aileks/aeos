@@ -4,7 +4,7 @@ Status: finished. Some changes still need testing on Windows. See [development](
 
 ## Goal
 
-Make Windows follow the Aeos theme, and ship wallpapers for each built-in theme. The Windows changes are optional and start unchecked.
+Make Windows follow the Aeos theme, and ship wallpapers for each built-in theme. The Windows changes are optional and start unchecked on a new install.
 
 ## Scope
 

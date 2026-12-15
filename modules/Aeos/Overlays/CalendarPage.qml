@@ -78,6 +78,7 @@ Flickable {
                 delegate: Segment {
                     required property var modelData
                     width: dayView.width
+                    flat: true
                     alignment: Qt.AlignLeft
                     text: [modelData.done ? "Done" : "", Preferences.displayWallTime(modelData.time), modelData.title].filter(Boolean).join("  ")
                     onClicked: root.openTasks()

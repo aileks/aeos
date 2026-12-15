@@ -7,6 +7,7 @@ import Aeos.Theme
 
 Segment {
     id: root
+    flat: true
     readonly property string kind: S.Network.kind
     // On Ethernet the Wi-Fi list stays closed, and unscanned, until the user expands it.
     readonly property bool wifiShown: S.Network.wifiAvailable && (kind !== "ethernet" || wifiExpanded)

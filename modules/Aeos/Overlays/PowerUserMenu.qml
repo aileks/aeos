@@ -79,6 +79,7 @@ ShellOverlay {
         required property var modelData
         width: Tokens.popupWidth - 2 * Tokens.spacing
         height: Tokens.rowHeight
+        flat: true
         alignment: Qt.AlignLeft
         text: modelData.action === "revert" && root.confirmingRevert ? "Confirm revert all" : modelData.label
         selected: modelData.action === "revert" && root.confirmingRevert

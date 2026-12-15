@@ -31,7 +31,7 @@ Windows 11 is available for development. Use the trial flags in the README. Rese
 | [docs/phase-6.md](docs/phase-6.md) | Theme sync, focus border, and the bundled wallpapers with their URLs. |
 | [docs/phase-7.md](docs/phase-7.md) | Sign-in, launcher keys, window swaps, hotkey reliability, and UI wording. |
 | [docs/phase-8.md](docs/phase-8.md) | Workspaces and tiling in the agent, custom hotkeys, Settings > Tiling and its rule editor, and categories and search in Keys and Windows. |
-| [docs/phase-9.md](docs/phase-9.md) | Hardening, buttons that look like buttons, animation cleanup, and the beta, release candidate, and 1.0 releases. |
+| [docs/phase-9.md](docs/phase-9.md) | Windows checks, bug review, installer upgrades, buttons, motion, notification research, and build-only CI. The versioned beta follows phase 9. |
 | [docs/KEYS.md](docs/KEYS.md) | The default key bindings. Update it whenever a binding changes. |
 | [docs/focus-keys.md](docs/focus-keys.md) | Research, not built: directional Mod+H/J/K/L outside the main and stack layout, and taking Win+L from Windows. |
 | [docs/os-changes.md](docs/os-changes.md) | What every Windows change shares: the rules, the Rust agent, its built parts (agent foundations and the keyboard hook), links to the phases that plan each change, and the work after 1.0. |
@@ -54,7 +54,8 @@ tools/dev.sh               development tasks: trial run, checks, installer build
 tools/test.py              PySide6 tests for settings, themes, agenda, timer, weather, calendar, launcher, workspace, and key logic
 tools/lint.sh              qmlformat and qmllint against waku's type files
 agent/                     Rust workspace for aeos-agent-core, aeos-agent and aeosctl; the window manager is in aeos-agent's src/wm/
-installer/                 Inno Setup, build script, elevated setup, and per-user setup
+installer/                 Inno Setup, build script, current choices (options.ps1), elevated setup, and per-user setup
+.github/workflows/build.yml  Windows checks and both DEV installers, without publishing a release
 ```
 
 The repo root is the waku config home. waku puts `<config home>/modules` on the QML import path. Aeos uses named modules under `modules/Aeos/<Area>/`, each with a `qmldir`. Use `Preferences.configHome` for paths. On the pinned release `S.Shell.configHome` can ignore the CLI flag.
@@ -86,7 +87,7 @@ The repo root is the waku config home. waku puts `<config home>/modules` on the 
 
 These apply to every [Windows change](docs/os-changes.md) and the agent.
 
-- **Record and reverse Windows changes.** The user accepts the required changes by installing Aeos. Optional groups start unchecked. Development runs never apply the installer changes.
+- **Record and reverse Windows changes.** New installations start with optional groups unchecked. Upgrades keep settings by default. Only an explicit clean installation resets preferences and offers current options again. Keep tasks, notes, and timer data. Development runs never apply the installer changes.
 - Automatic sign-in requires an explicit Windows prompt in the agent. Never send passwords through the shell, CLI, or pipe. Keep them out of the journal, settings, and logs. Test sign-in changes on a disposable local account.
 - **Changes go through the agent's fixed catalog.** The agent never runs arbitrary commands, writes arbitrary paths, or launches the user's apps. Launches go through waku.
 - **Wallpaper changes** use the agent's prepare and confirm commands. waku's lock-screen sync is on only when the agent recorded the lock screen. Preview only in development. See [manual wallpaper](docs/os-changes.md#manual-wallpaper).
@@ -133,7 +134,7 @@ These apply to every [Windows change](docs/os-changes.md) and the agent.
 - Don't commit, push, amend, rebase or create branches unless asked. The branch for a new phase is the one exception.
 - Start each new phase on its own branch. Name it after the overall goal or feature, in lowercase kebab-case, with no mention of the phase or slice (`settings-window`, not `phase-2`).
 - Commit messages: one line, lowercase, no prefix, short and descriptive.
-- After 1.0, the feature-complete version at the end of [phase 9](docs/phase-9.md), prefix every commit with its type (`feat`, `fix`, `docs`, and so on), for example `feat: add ability to drag and drop widgets`.
+- After the [1.0 release](docs/DEVELOPMENT.md#releases), prefix every commit with its type (`feat`, `fix`, `docs`, and so on), for example `feat: add ability to drag and drop widgets`.
 - When asked to push, push to every configured remote (`git remote -v`).
 - Never commit secrets, tokens or personal data.
 - Aeos is GPL-3.0. Only copy or vendor code whose license is compatible with GPL-3.0, and keep its notices. Bundled wallpapers come from sources published for download. Keep only their URLs, not license notices.

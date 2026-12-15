@@ -4,14 +4,27 @@ import Aeos.Theme
 Translate {
     id: root
     required property bool shown
+    property bool animateOnShow: true
+    readonly property int duration: Tokens.motionDuration
     property real progress: 1
     y: (progress - 1) * Tokens.padding
-    onShownChanged: if (shown)
-        play()
+    onShownChanged: {
+        if (!shown)
+            finish();
+        else if (animateOnShow)
+            play();
+    }
+    onDurationChanged: if (!duration)
+        finish()
+
+    function finish(): void {
+        animation.stop();
+        progress = 1;
+    }
 
     function play(): void {
-        if (shown && Tokens.motionDuration)
-            animation.restart();
+        if (shown && duration && !animation.running)
+            animation.start();
     }
 
     property NumberAnimation animation: NumberAnimation {
@@ -19,7 +32,7 @@ Translate {
         property: "progress"
         from: 0
         to: 1
-        duration: Tokens.motionDuration
+        duration: root.duration
         easing.type: Easing.OutCubic
     }
 }
