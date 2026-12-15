@@ -52,8 +52,10 @@ The workflow replaces the notes and installers on the existing release.
 The road to 1.0:
 
 1. Use `1.0.0-beta` as the only desktop for a full week, without Explorer's taskbar. Run the open [Windows checks](#needs-testing) during this week and confirm the [known issues](KNOWN_ISSUES.md).
-2. Fix the bugs found in that week. Use the release candidate for a second full week.
-3. Release 1.0 once every bug found during both weeks is fixed.
+2. Fix the bugs found in that week.
+3. Add automatic updates. Not planned yet.
+4. Use the release candidate for a second full week.
+5. Release 1.0 once every bug found during both weeks is fixed.
 
 Use type prefixes for commits now. For bugs, use `fix:` followed by the exact bug fixed. See the [commit rules](../AGENTS.md#git).
 
