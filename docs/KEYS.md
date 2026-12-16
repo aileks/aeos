@@ -90,7 +90,7 @@ If the shell fails to start 3 times in a row at sign-in, the agent leaves the ke
 
 ## Troubleshooting
 
-If the agent falls back to defaults, check Settings > Keys. Resetting a shortcut can restore a combination another action uses. A new action named Terminal, Settings, or Workspace 1 can also reuse a built-in ID. See the [known shortcut issues](KNOWN_ISSUES.md#phase-9-review).
+If the agent falls back to defaults, check Settings > Keys. Resetting a shortcut can restore a combination another action uses. A new action named Terminal, Settings, or Workspace 1 can also reuse a built-in ID. See the [known shortcut issues](KNOWN_ISSUES.md#shortcuts).
 
 For intermittent shortcuts, run `aeosctl keys diagnose`, try the shortcut, then run the command again. Compare the number of matches and dropped actions. The last 32 actions include queue time, command duration, and errors. The counters cover the agent's lifetime. Action history starts on request and stays in memory. Run `aeosctl keys stop-diagnostics` to clear it and stop recording.
 

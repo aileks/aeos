@@ -8,7 +8,7 @@ The agent manages workspaces and tiling independently of Windows virtual desktop
 
 ## Scope
 
-This scope describes the intended behavior. [Phase 9 review](KNOWN_ISSUES.md#phase-9-review) records gaps in recovery, shortcut handling, rule validation, and the overview.
+This scope describes the intended behavior. The [known issues](KNOWN_ISSUES.md) list covers gaps in recovery, shortcut handling, rule validation, and the overview.
 
 ### Workspaces and Tiling
 

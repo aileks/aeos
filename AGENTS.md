@@ -21,7 +21,7 @@ Use the [trial flags](README.md#first-run), reserve bar space to keep window tit
 | --- | --- |
 | [README.md](README.md) | What Aeos is, the **disclaimer** about the changes Aeos makes to Windows, and the manual first run on Windows. |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Development status: which phases are finished, with notes, what has been verified on Windows, and what still needs testing. Update it when a phase or test result changes. Each phase note is also in DECISIONS.md with its reason. |
-| [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | Bugs and review findings with reproduction steps and evidence, the code audit, and earlier unexplained reports. |
+| [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | Known issues grouped by topic, with reproduction steps and evidence. Keep audit dates out of the list. |
 | [LICENSE](LICENSE) | GPL-3.0, which covers all of Aeos. |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Every decision made so far, with its reason. Check here before proposing something that might already be settled. |
 | [docs/phase-0.md](docs/phase-0.md) | Repo structure and module rules, colors, themes and tokens, the waku facts Aeos relies on, and how to lint. |
@@ -157,7 +157,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 - **Make focused commits as you work.** Verify and commit each logical change before starting the next. Include related tests and docs in the same commit. Stage only your own changes. Local commits do not require a separate request.
 - Don't push, amend, rebase, or create branches unless asked. The branch for a new phase is the one exception.
 - Start each new phase on its own branch. Name it after the overall goal or feature, in lowercase kebab-case, with no mention of the phase or slice (`settings-window`, not `phase-2`).
-- Use one short, lowercase line. Prefix every commit with its type (`feat:`, `fix:`, `docs:`, and so on).
+- Use one short, lowercase line. Leave dates out of commit messages. Prefix every commit with its type (`feat:`, `fix:`, `docs:`, and so on).
 - For a bug fix, put `fix:` before the exact bug fixed. For example, use `fix: restore hidden windows before resuming workspaces`.
 - When asked to push, push to every configured remote (`git remote -v`).
 - Never commit secrets, tokens or personal data.
