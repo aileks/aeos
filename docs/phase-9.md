@@ -1,6 +1,6 @@
 # Phase 9: Hardening
 
-Status: finished. [Local checks](DEVELOPMENT.md#phase-9-local-checks) pass with both LF and CRLF line endings. The [hosted build](DEVELOPMENT.md#hosted-build), [installed checks](DEVELOPMENT.md#needs-testing), and [known issues](KNOWN_ISSUES.md) moved to the [beta week](DEVELOPMENT.md#releases).
+Status: finished. The hosted build, installed checks, and [known issues](KNOWN_ISSUES.md) moved to the [beta week](DEVELOPMENT.md#releases).
 
 ## Goal
 
@@ -8,7 +8,7 @@ Verify recovery and everyday use, simplify upgrades, and make the shell easier t
 
 ## Scope
 
-- Start installed testing with [recovery](DEVELOPMENT.md#needs-testing). Coordinate tests that interrupt the desktop, undo settings, remove apps, or require a restart. Use a restorable system for installer tests.
+- Start installed testing with recovery. Coordinate tests that interrupt the desktop, undo settings, remove apps, or require a restart. Use a restorable system for installer tests.
 - Carry forward the remaining phase 8 checks and earlier Windows checks. Record the Windows build, architecture, expected result, and observation. Document bugs for a separate round of fixes.
 - Keep current settings on upgrades by default. Offer a clean installation.
 - Give standalone buttons a visible outline. Keep the bar, navigation, and list rows compact. Check light and dark themes, keyboard focus, and disabled states.

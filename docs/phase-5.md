@@ -1,6 +1,6 @@
 # Phase 5: Debloat and Privacy
 
-Status: finished. Some changes still need testing on Windows. See [development](DEVELOPMENT.md).
+Status: finished. Some changes still need testing on Windows.
 
 ## Goal
 
@@ -73,7 +73,7 @@ Settings > Windows also keeps "revert all" and the buttons that open Windows Set
 
 ## Design Notes
 
-- **Editions.** Microsoft documents most of these policies for Pro, Enterprise, and Education. Aeos writes them on Home too. [Windows checks](DEVELOPMENT.md#needs-testing) still need to confirm which policies take effect on Home and Pro.
+- **Editions.** Microsoft documents most of these policies for Pro, Enterprise, and Education. Aeos writes them on Home too. Windows checks still need to confirm which policies take effect on Home and Pro.
 - **Confirmation before removals.** Removing Copilot, Recall or Widgets first shows one confirmation in Settings and in the installer, and `aeosctl apply` refuses them without `--confirm-removal`. The installer's confirmation also covers uninstalling OneDrive. It names what will be removed, and Cancel is the default. It warns that Recall's snapshots are deleted, that app settings may be lost, and that OneDrive sync and online-only files may stop working. Silent installs skip removals.
 - **Upgrades.** [Clean installation](phase-9.md#installer-upgrades) asks only about newly selected removals. Leaving an existing removal checked skips it. Unchecking it requests restoration where possible. Setup reports failed restores in `%LOCALAPPDATA%\aeos\setup.log` and continues with the other choices. OneDrive uninstall has no recorded original.
 - **Reverting a removal.** For Copilot and Widgets, the agent registers the package again if Windows still holds it. Otherwise Settings offers the app's Microsoft Store page. For Recall, revert deletes the policy. If Recall doesn't come back by itself, it can be turned on again in Windows Features. Aeos never downloads or runs installers itself. Earlier app settings and data don't come back.

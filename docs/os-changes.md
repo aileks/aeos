@@ -1,6 +1,6 @@
 # Windows Changes
 
-Status: the agent, client, and installers build locally for x64 and ARM64. Earlier x64 recovery tests predate the new window manager. Its [recovery checks](DEVELOPMENT.md#needs-testing) are still open.
+Status: the agent, client, and installers build locally for x64 and ARM64. Earlier x64 recovery tests predate the new window manager. Its recovery checks are still open.
 
 ## Goal
 
@@ -214,7 +214,7 @@ Each phase below has its own doc with scope, APIs, and decisions. [DEVELOPMENT.m
 - [Phase 6: Theme Sync, Focus Border, and Wallpapers](phase-6.md) (finished): Windows' mode, accent, window frames, wallpaper, and lock screen follow the theme.
 - [Phase 7: Sign-In, Hotkeys, and UI Cleanup](phase-7.md) (finished). Skip the lock screen on supported editions, show the lock screen picture at sign-in, and optionally sign in to a local account at startup.
 - [Phase 8: Aeos Workspaces and Tiler](phase-8.md) moved workspaces and tiling into the agent's [window manager](#window-manager). The hook handles [custom shortcuts](#custom-shortcuts), and the shell runs apps and commands.
-- [Phase 9: Hardening](phase-9.md) adds upgrade choices and carries forward the [installed checks](DEVELOPMENT.md#needs-testing), starting with recovery.
+- [Phase 9: Hardening](phase-9.md) adds upgrade choices and carries forward the installed checks, starting with recovery.
 
 ## After 1.0
 

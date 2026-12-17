@@ -165,7 +165,7 @@ For the full check, install stable Rust MSVC with rustfmt and Clippy, then run `
 ## Done When
 
 - `tools/lint.sh` passes. (Done.)
-- The original Windows test covered the font, colors, clock rollover, virtual desktop clicks and scrolling, reload, the themed error pill, recovery, and quit. Use the current [trial instructions](../README.md#first-run) for a clone. Test Aeos workspaces with the [installed agent](DEVELOPMENT.md#needs-testing).
+- The original Windows test covered the font, colors, clock rollover, virtual desktop clicks and scrolling, reload, the themed error pill, recovery, and quit. Use the current [trial instructions](../README.md#first-run) for a clone. Test Aeos workspaces with the installed agent.
 
 ## Links
 

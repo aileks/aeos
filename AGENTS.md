@@ -9,7 +9,7 @@ Rules and orientation for AI agents working on Aeos. Read this before you change
 
 Aeos is a desktop shell for **Windows 11 only**, written in QML on [waku](https://github.com/JanDeDobbeleer/waku), a Quickshell-compatible shell runtime for Windows. It is built in phases toward a full desktop replacement.
 
-Windows 11 x64 is available for development. Run safe local checks first. Coordinate disruptive tests with the maintainer. Start installed testing with the [recovery checks](docs/DEVELOPMENT.md#needs-testing) on a restorable desktop. Record unavailable hardware and untested cases separately from passes.
+Windows 11 x64 is available for development. Run safe local checks first. Coordinate disruptive tests with the maintainer. Start installed testing with recovery on a restorable desktop. Record unavailable hardware and untested cases separately from passes.
 
 Use the [trial flags](README.md#first-run), reserve bar space to keep window titles accessible, and stop trial instances afterward. A clone shares the user's settings folder and can reach an installed agent.
 
@@ -20,7 +20,8 @@ Use the [trial flags](README.md#first-run), reserve bar space to keep window tit
 | File | What it holds |
 | --- | --- |
 | [README.md](README.md) | What Aeos is, the **disclaimer** about the changes Aeos makes to Windows, and the manual first run on Windows. |
-| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Development status: which phases are finished, with notes, what has been verified on Windows, and what still needs testing. Update it when a phase or test result changes. Each phase note is also in DECISIONS.md with its reason. |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Development progress and the roadmap to 1.0. Update it when a phase or milestone changes. |
+| `docs/CHECKS.md` | Local check results and pending tests. Git ignores this file. Create it if missing. |
 | [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | Known issues grouped by topic, with reproduction steps and evidence. Keep audit dates out of the list. |
 | [LICENSE](LICENSE) | GPL-3.0, which covers all of Aeos. |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Every decision made so far, with its reason. Check here before proposing something that might already be settled. |
@@ -108,9 +109,9 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 
 - The `[workspace.package]` version in `agent/Cargo.toml` is the single Aeos version for the shell, agent, and installer. After changing it, run `cargo update --workspace` in `agent/`.
 - Breaking changes bump the major version, new features the minor version, and fixes the patch version. A final release's tag never moves, and its version is never reused.
-- The published `1.0.0-beta` counts as Beta 1. The current version is `1.0.0-beta.2`. Increment the beta number for each new beta. Every release has its own permanent version, tag, notes, and installers.
+- The published `1.0.0-beta` counts as Beta 1. The current version is `1.0.0-beta.3`. Increment the beta number for each new beta. Every release has its own permanent version, tag, notes, and installers.
 - Publish one `1.0.0-rc`. Track all RC reports in [KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md). The maintainer fixes and tests on local branches and pushes to main only after verifying the fixes. Release `1.0.0` once all reported bugs are fixed and verified locally.
-- The installer wizard shows `Beta 2` for `-beta.2`, `RC` for `-rc`, and the full version for a final release. Installed apps and file properties show the full version.
+- The installer wizard shows `Beta 3` for `-beta.3`, `RC` for `-rc`, and the full version for a final release. Installed apps and file properties show the full version.
 - Builds without `--release` are DEV builds and never carry the version.
 - Each version needs release notes in `docs/release-notes/<version>.md`, or the release build fails. Summarize changes since the previous release in one line, then short bullets under New Features and Fixes.
 - GitHub releases are titled `Aeos Beta <number>` (such as `Aeos Beta 2`), `Aeos RC`, or `Aeos <version>` for a final release. Tag messages are `release beta <number>`, `release rc`, or `release <version>`.
@@ -120,7 +121,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 
 - Run `tools/dev.sh check` from MSYS2 or Git Bash. It must exit 0. It runs `tools/lint.sh`, `tools/test.py`, `installer/test-setup.ps1`, and the agent's `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace`. It stops at the first failure.
 - Use the [PySide6 environment](docs/phase-0.md#lint) under `%LOCALAPPDATA%\aeos-dev\qt` for the full check. `QT_BIN` only selects the lint tools.
-- Record bugs and evidence in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) before fixing them. Once a fix is verified, log it in the release notes and remove the issue. Keep pending installed checks in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Distinguish local builds, hosted builds, and installed tests.
+- Record bugs and evidence in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) before fixing them. Once a fix is verified, log it in the release notes and remove the issue. Keep results and pending checks in `docs/CHECKS.md`. Distinguish local builds, hosted builds, and installed tests.
 - `tools/dev.sh run`, `status` and `stop` start, check and stop a trial bar from the clone.
 - Build installers with `tools/dev.sh installer`, or `tools/dev.sh installer arm64` for ARM64. Add `--release` for an installer labeled with the Aeos version. Generated packages and downloaded dependencies stay in the ignored `installer/build/` folder.
 - Run `actionlint` after changing a workflow.

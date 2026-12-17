@@ -1,6 +1,6 @@
 # Phase 1: Daily Driver
 
-Status: finished. Beta 2 adds optional Aeos notification pop-ups. See [development](DEVELOPMENT.md) for Windows checks.
+Status: finished. Beta 2 adds optional Aeos notification pop-ups.
 
 ## Goal
 

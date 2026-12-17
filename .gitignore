@@ -1,3 +1,4 @@
 /agent/target/
+/docs/CHECKS.md
 /installer/build/
 __pycache__/

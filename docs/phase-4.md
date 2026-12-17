@@ -1,6 +1,6 @@
 # Phase 4: Keys, Mouse, and Windows Panels
 
-Status: finished, except hiding Windows' volume and brightness flyout. See [development](DEVELOPMENT.md) for Windows checks.
+Status: finished, except hiding Windows' volume and brightness flyout.
 
 ## Goal
 

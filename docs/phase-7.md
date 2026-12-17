@@ -1,6 +1,6 @@
 # Phase 7: Sign-In, Hotkeys, and UI Cleanup
 
-Status: finished. See [verification results](DEVELOPMENT.md#verified).
+Status: finished.
 
 ## Goal
 
@@ -47,7 +47,7 @@ Use short labels in the shell, installer, and CLI. Keep essential hints and warn
 
 - Three consecutive shutdowns and cold boots pass with working shortcuts at the first desktop. Compare Restart, a fresh sign-in, and the session immediately after installation.
 - Check Ctrl+N/P/G in the launcher. Cycle focus through the main window and three terminals in both directions. Try short and long Mod+right-drags on tiled and floating windows. Resizing should stop without an extra click.
-- For the phase 7 build, test both swap directions with two through five windows, resized tiles, multiple monitors, and all three modifiers. Use the [current checklist](DEVELOPMENT.md#needs-testing) for later builds.
+- For the phase 7 build, test both swap directions with two through five windows, resized tiles, multiple monitors, and all three modifiers.
 - Test the three sign-in options separately and together on a disposable local account. Verify cancellation, invalid credentials, rollback, reboot, uninstall, and existing settings owned by other software.
 - Check normal, unavailable, disabled, and error states. Verify recovery, both installer builds, and `tools/dev.sh check`.
 

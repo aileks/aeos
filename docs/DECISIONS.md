@@ -189,7 +189,7 @@ Shared rules and the agent are in [os-changes.md](os-changes.md). Each change is
 
 ## Releases
 
-- **Known issues** lists open problems. Record verified fixes in `docs/release-notes/unreleased.md` before removing them from the list. Keep verification results and remaining Windows checks in `DEVELOPMENT.md` so the issue list stays current.
+- **Known issues** lists open problems. Record verified fixes in `docs/release-notes/unreleased.md` before removing them from the list. Keep results and pending checks in the local, Git-ignored `docs/CHECKS.md` so `DEVELOPMENT.md` stays focused on progress and the roadmap to 1.0.
 - **Strict [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).** The `[workspace.package]` version in `agent/Cargo.toml` is the Aeos version. Reason: one version for the whole project, which the shell, agent, and installer always ship together, kept where Cargo already needs it.
 - **Number each beta.** The published `1.0.0-beta` counts as Beta 1. Continue with `1.0.0-beta.2`, `1.0.0-beta.3`, and so on. Each version has a permanent tag, release, notes, and installers so testers can identify the exact build they used.
 - **Publish one RC.** After `1.0.0-rc`, track every report in [KNOWN_ISSUES.md](KNOWN_ISSUES.md). The maintainer fixes and tests on local branches and pushes verified fixes to main. A local build must pass every reported case before `1.0.0`. This makes bug resolution the release criterion.

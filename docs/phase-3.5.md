@@ -1,6 +1,6 @@
 # Phase 3.5: Shell Polish
 
-Status: finished. See [development](DEVELOPMENT.md) for Windows checks.
+Status: finished.
 
 ## Goal
 
