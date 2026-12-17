@@ -1,22 +1,22 @@
 # Decisions
 
-Choices made while planning Aeos through 1.0 (2026-12-14), with the reason for each. When a decision changes, edit it here and in the phase doc it affects.
+Choices made while planning Aeos through 1.0 (2026-12-14), with the reason for each. When a decision changes, edit it here and in every doc it affects.
 
 ## Phases
 
-- **Phase 0: structure and docs.** Repo layout, theme wiring, a minimal bar, lint, these docs. See [phase-0.md](phase-0.md).
-- **Phase 1: daily driver.** The minimum to replace the Windows taskbar day to day. See [phase-1.md](phase-1.md). Windows notification banners stay on by default ([Notifications](#notifications)).
-- **Phase 2: polish.** Settings UI and the gaps phase 1 leaves. See [phase-2.md](phase-2.md). Phase 3 moved the settings window into Central Command. Reason: one movable window keeps editing possible while switching apps.
-- **Phase 3: extras.** Nice-to-haves. See [phase-3.md](phase-3.md). Phase 6 replaced the wallpaper remembered per theme with a bundled wallpaper per theme. Reason: a theme switch should always look right ([Wallpaper](#wallpaper)).
-- **Phase 3.5: shell polish.** Regional formats, the notification popup, and motion. See [phase-3.5.md](phase-3.5.md).
-- **Phase 4: keys, mouse, and Windows panels.** See [phase-4.md](phase-4.md). Hiding Windows' volume and brightness flyout is not built. Reason: no flyout window was found on build 26300, so it waits for a way to find it.
-- **Phase 5: debloat and privacy.** See [phase-5.md](phase-5.md).
-- **Phase 6: theme sync, focus border, and wallpapers.** See [phase-6.md](phase-6.md). Square corners and themed title bars moved here from code injection. Hiding title bars still waits for injection. Reason: DWM attributes change corners and title bar colors on other apps' windows (checked on build 26300), but none hides a title bar.
-- **Phase 7: sign-in, hotkeys, and UI cleanup.** See [phase-7.md](phase-7.md). Cold boots exercise both sign-in and shortcut handling. Automatic sign-in requires a local account with a password and an explicit prompt in Settings to prevent unattended setup.
-- **Phase 8: Aeos workspaces and tiler.** Build workspaces and tiling first, then custom hotkeys and the Keys and Windows pages. Keep them in one phase so the editor can use the agent's final set of window actions. See [phase-8.md](phase-8.md). Windows are placed with `SetWindowPos` alone, without `DeferWindowPos` ([Windows Changes](#windows-changes)). The launcher additions ([Launcher](#launcher)) and the Default layout name came in during the phase, from daily use.
-- **Phase 9: hardening.** [Phase 9](phase-9.md) starts with the remaining recovery checks. It covers upgrades, button styling, motion, notification research, and build-only CI. Record bugs and evidence separately from the fixes so the maintainer can review them first. Record missing hardware checks without holding up the phase. Phase 9 finished with its installed checks and [known issues](KNOWN_ISSUES.md) still open. They move to the beta week. Reason: daily use of the beta covers most of those checks, and the beta week already ends in a round of fixes.
+- **Phase 0: structure and docs.** Repo layout, theme wiring, a minimal bar, lint, these docs.
+- **Phase 1: daily driver.** The minimum to replace the Windows taskbar day to day. Windows notification banners stay on by default ([Notifications](#notifications)).
+- **Phase 2: polish.** Settings UI and the gaps phase 1 leaves. Phase 3 moved the settings window into Central Command. Reason: one movable window keeps editing possible while switching apps.
+- **Phase 3: extras.** Nice-to-haves. Phase 6 replaced the wallpaper remembered per theme with a bundled wallpaper per theme. Reason: a theme switch should always look right ([Wallpaper](#wallpaper)).
+- **Phase 3.5: shell polish.** Regional formats, the notification popup, and motion.
+- **Phase 4: keys, mouse, and Windows panels.** Hiding Windows' volume and brightness flyout is not built. Reason: no flyout window was found on build 26300, so it waits for a way to find it.
+- **Phase 5: debloat and privacy.**
+- **Phase 6: theme sync, focus border, and wallpapers.** Square corners and themed title bars moved here from code injection. Hiding title bars still waits for injection. Reason: DWM attributes change corners and title bar colors on other apps' windows (checked on build 26300), but none hides a title bar.
+- **Phase 7: sign-in, hotkeys, and UI cleanup.** Cold boots exercise both sign-in and shortcut handling. Automatic sign-in requires a local account with a password and an explicit prompt in Settings to prevent unattended setup.
+- **Phase 8: Aeos workspaces and tiler.** Build workspaces and tiling first, then custom hotkeys and the Keys and Windows pages. Keep them in one phase so the editor can use the agent's final set of window actions. Windows are placed with `SetWindowPos` alone, without `DeferWindowPos` ([Windows Changes](#windows-changes)). The launcher additions ([Launcher](#launcher)) and the Default layout name came in during the phase, from daily use.
+- **Phase 9: hardening.** Phase 9 starts with the remaining recovery checks. It covers upgrades, button styling, motion, notification research, and build-only CI. Record bugs and evidence separately from the fixes so the maintainer can review them first. Record missing hardware checks without holding up the phase. Phase 9 finished with its installed checks and [known issues](KNOWN_ISSUES.md) still open. They move to the beta week. Reason: daily use of the beta covers most of those checks, and the beta week already ends in a round of fixes.
 - **1.0** is the feature-complete version. The [release schedule](DEVELOPMENT.md#releases) starts after phase 9. Both x64 and ARM64 ship. Keep the versioned beta separate so a development build never becomes a release by accident ([Releases](#releases)).
-- **After 1.0** the phase docs are cleared from `docs/`, and a planned-features doc tracks what comes next. Code injection, shell mode, and the research items wait until then ([os-changes.md](os-changes.md#after-10)). Reason: documented and registry-based changes survive Windows updates better, so they come first, and shell mode needs phase 8's workspaces, because waku reads virtual desktops from Explorer.
+- **After 1.0** a planned-features doc tracks what comes next. Code injection, shell mode, and the research items wait until then. Reason: documented and registry-based changes survive Windows updates better, so they come first, and shell mode needs phase 8's workspaces, because waku reads virtual desktops from Explorer.
 
 Reason: splitting by readiness means aeos becomes usable as early as possible. Phases 4 to 8 used to be stages of a separate Windows track. One numbered sequence shows the whole path to 1.0 in one place.
 
@@ -24,12 +24,12 @@ Reason: splitting by readiness means aeos becomes usable as early as possible. P
 
 - **Windows 11 only, on waku.** aeos targets waku directly (`import waku`, `waku.services`). No other operating systems, no Quickshell compatibility, and no Windows 10.
 - **Pinned waku version.** `installer/WAKU_VERSION` names the release; lint and the installer use it. Reason: the QML is checked against that release's type files ([waku releases](https://github.com/JanDeDobbeleer/waku/releases)).
-- **Tiler: waku's built-in tiler** until [phase 8](phase-8.md), driven by keys through `wakukeys` and a `keys.conf` in phase 1, and through the agent's keyboard hook from phase 2. Reason: it is waku's default and what waku-ports use ([tiling design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/tiling/design.md), [wakukeys](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakukeys.md)).
+- **Tiler: waku's built-in tiler** until phase 8, driven by keys through `wakukeys` and a `keys.conf` in phase 1, and through the agent's keyboard hook from phase 2. Reason: it is waku's default and what waku-ports use ([tiling design](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/src/features/tiling/design.md), [wakukeys](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/wiki/wakukeys.md)).
 
 ## Theme and Look
 
 - **A theme is a set of colors only.** Fonts and sizes are not part of it.
-- **Colors are named by role** (`bar`, `surface`, `hover`, `selection`, `text`, `accent`...), and every theme sets every role. Reason: themes can be swapped, and a role can be overridden on its own. The list is in [phase-0.md](phase-0.md#color-roles).
+- **Colors are named by role** (`bar`, `surface`, `hover`, `selection`, `text`, `accent`...), and every theme sets every role. Reason: themes can be swapped, and a role can be overridden on its own. The list is in `Colors.qml`.
 - **The color singleton is `Colors`**, not `Theme`. Reason: `Theme` is waku's own singleton, and two types with one name clash in any file that imports both.
 - **Built-in themes:** Dustveil (the default), Catppuccin, Rosé Pine, Tokyo Night, Gruvbox and Dracula. Each ships its main dark variant, plus its light variant where one exists (Latte, Dawn, Day, Gruvbox Light). Dracula ships without its light variant, Alucard. Reason: the maintainer's choice. No more than five themes besides Dustveil. They live in `modules/Aeos/Theme/themes.js`, with values from each theme's official palette.
 - **The installer asks for a built-in theme.** Dustveil is selected first. Settings can change it later.
@@ -67,7 +67,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible. P
 - **One place builds the bindings.** In phase 1 the shell wrote `keys.conf` from its settings; from phase 2 the agent's table does. The installer only stores the chosen modifier in settings. Reason: the installer and the settings window cannot disagree.
 - **One owner for keys from phase 2:** the agent's keyboard hook takes over every binding and waku runs with `--no-keys`. Reason: the hook can override Windows' own Win shortcuts and do what `wakukeys` can't (remaps, Win tap, Alt+Tab, Super+drag).
 - **The keyboard hook is required.** It shipped with phase 2. Reason: Windows owns many Win shortcuts that `RegisterHotKey` can't take, and one setup is simpler to keep working than two.
-- **The binding table lives in the agent** (`aeos-agent-core`). The [keyboard hook](os-changes.md#keyboard-hook) retired `keys.conf`, `wakukeys`, and `aeosctl check-keys` in phase 2. The agent validates the modifier, custom bindings, and action IDs. Command lines stay in the shell so the agent cannot launch them with administrator rights.
+- **The binding table lives in the agent** (`aeos-agent-core`). The keyboard hook retired `keys.conf`, `wakukeys`, and `aeosctl check-keys` in phase 2. The agent validates the modifier, custom bindings, and action IDs. Command lines stay in the shell so the agent cannot launch them with administrator rights.
 - **Custom hotkeys** (phase 8) rebind built-in actions, launch apps, and run commands. They are edited in Settings > Keys. The agent reads them from settings with strict parsing. A shell action is only an id: the agent asks the shell to run it, and the shell launches through waku. Reason: phase 8 changes most key actions anyway, and the elevated agent must never run commands or launch apps.
 - A custom binding can replace a Windows shortcut such as Win+E after Settings names the Windows action and asks for confirmation. This makes the lost shortcut clear before saving. Win+L, Ctrl+Alt+Del, and recovery stay protected.
 - Each action has one editable shortcut. Only defaults should follow Mod so changing it preserves recorded combinations. Recording the current default removes the override, so the shortcut follows Mod. Optional panel shortcuts stay separate because they have their own Windows toggles.
@@ -85,7 +85,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible. P
 ## Notifications
 
 - **Notification center and toasts.** A scrollable popup opens under the bell like other bar widgets. The launcher and shortcut use the primary bar or the first available bar. Timer alerts use a separate Aeos toast and a Windows sound.
-- [Notification research](phase-9.md#notifications) found that the listener can miss a message withdrawn before the next read. Test delivery against Windows history before suppressing banners.
+- Notification research in phase 9 found that the listener can miss a message withdrawn before the next read. Test delivery against Windows history before suppressing banners.
 - **Beta 2** adds optional notification pop-ups under Aeos Panels, independent of Win+N. Include all senders that use Windows history, even those with banners already off. This lets users replace app banners with one choice. The agent records and restores per-app banner settings so history and notification sounds keep working. Aeos respects Do Not Disturb and the Windows display duration. Pop-ups appear below the bar on the primary monitor at the right. Click to open, close to dismiss, or let the message time out to keep it in the bell.
 
 ## Launcher
@@ -119,8 +119,6 @@ Reason: splitting by readiness means aeos becomes usable as early as possible. P
 - **Weather.** [Open-Meteo](https://open-meteo.com/en/docs) is the only outside service. Search on submission only. No IP lookup. Refresh every 30 minutes after selection. Default to locale units with an override. The bar popup and Home card share current conditions, including humidity and wind. Only Home shows the next five days. Both use the same request.
 
 ## Windows Changes
-
-Shared rules and the agent are in [os-changes.md](os-changes.md). Each change is planned in its phase doc.
 
 - **Windows changes are part of the phase sequence** (phases 4 to 8). They used to be a separate track of stages. Reason: one sequence shows the whole path to 1.0.
 - **Installation includes the required shell changes.** Optional groups start unchecked. Store original and applied values in a protected per-account journal beside the agent. Leave externally modified values alone. Pause machine-wide changes if System Protection cannot provide a restore point.
@@ -203,7 +201,7 @@ Shared rules and the agent are in [os-changes.md](os-changes.md). Each change is
 
 ## Wallpaper
 
-Phase 3 added a manual Apply. The agent records the original for recovery. [Phase 6](phase-6.md) adds automatic sync and the lock screen.
+Phase 3 added a manual Apply. The agent records the original for recovery. Phase 6 added automatic sync and the lock screen.
 
 - **Bundled wallpapers** (phase 6): one image per theme, so a dark and a light image per family, except Dustveil and Dracula, which have no light theme. They come from sources published for download. Only their URLs are kept; no license notices. The build script downloads them from pinned commits and checks each SHA-256, like the waku MSIX. They install to `%LOCALAPPDATA%\Programs\aeos\wallpapers\<family>\`. Reason: offline installs, and a broken source can't break an install.
 - **Dustveil's wallpaper** is Aeos's own and lives in the repo at `wallpapers/dustveil/`.

@@ -1,7 +1,7 @@
 .pragma library
 
 // The built-in color themes, keyed by id. Every theme sets every role that Colors.qml declares.
-// Values come from each theme's official palette; docs/phase-0.md lists the sources.
+// Values come from each theme's official palette.
 // light: Windows' mode for the theme. wallpaper: its bundled image, under the wallpapers folder.
 
 var defaultTheme = "dustveil";

@@ -1,4 +1,4 @@
-"""Render icons/aeos.svg into icons/aeos.ico. Run with the PySide6 environment from docs/phase-0.md."""
+"""Render icons/aeos.svg into icons/aeos.ico. Run with the PySide6 environment that tools/dev.sh check uses."""
 
 import struct
 from pathlib import Path

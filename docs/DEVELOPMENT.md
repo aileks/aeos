@@ -6,28 +6,28 @@ This document tracks development progress and the roadmap to 1.0.
 
 Phase 9 is finished. Aeos is [in beta](#releases). [Beta 3](release-notes/1.0.0-beta.3.md) fixes installer recovery, workspace selection at sign-in, window placement below the bar, and reopening Central Command.
 
-Aeos targets the waku release in [`installer/WAKU_VERSION`](../installer/WAKU_VERSION). Earlier phase docs describe the work at the time. Use [Keys](KEYS.md), [Windows changes](os-changes.md), and the [upgrade instructions](../README.md#upgrades) for current behavior.
+Aeos targets the waku release in [`installer/WAKU_VERSION`](../installer/WAKU_VERSION). Use [Keys](KEYS.md), the [disclaimer](../README.md#disclaimer), and the [upgrade instructions](../README.md#upgrades) for current behavior.
 
 ## Phases
 
 | Phase | State | Notes |
 | --- | --- | --- |
-| [Phase 0: Structure and Docs](phase-0.md) | ✓ Finished | |
-| [Phase 1: Daily Driver](phase-1.md) | ✓ Finished | Beta 2 adds optional Aeos notification pop-ups. |
-| [Phase 2: Polish](phase-2.md) | ✓ Finished | Phase 3 moved the settings window into Central Command. |
-| [Phase 3: Extras](phase-3.md) | ✓ Finished | Phase 6 replaced the wallpaper remembered per theme with a bundled wallpaper per theme. |
-| [Phase 3.5: Shell Polish](phase-3.5.md) | ✓ Finished | |
-| [Phase 4: Keys, Mouse, and Windows Panels](phase-4.md) | ✓ Finished | Hiding Windows' volume and brightness flyout is not built. |
-| [Phase 5: Debloat and Privacy](phase-5.md) | ✓ Finished | |
-| [Phase 6: Theme Sync, Focus Border, and Wallpapers](phase-6.md) | ✓ Finished | Square corners and themed title bars moved here from code injection. Hiding title bars still waits for injection. |
-| [Phase 7: Sign-In, Hotkeys, and UI Cleanup](phase-7.md) | ✓ Finished | Automatic sign-in is available only in Settings for local accounts with passwords. |
-| [Phase 8: Aeos Workspaces and Tiler](phase-8.md) | Built | Windows are placed with `SetWindowPos` alone, without `DeferWindowPos`. The launcher also lists Steam games and Start Menu apps waku hides. |
-| [Phase 9: Hardening](phase-9.md) | ✓ Finished | Open issues moved to the beta week. |
-| [After 1.0](os-changes.md#after-10) | Planned | Code injection, shell mode, and research items. |
+| Phase 0: Structure and Docs | ✓ Finished | |
+| Phase 1: Daily Driver | ✓ Finished | Beta 2 adds optional Aeos notification pop-ups. |
+| Phase 2: Polish | ✓ Finished | Phase 3 moved the settings window into Central Command. |
+| Phase 3: Extras | ✓ Finished | Phase 6 replaced the wallpaper remembered per theme with a bundled wallpaper per theme. |
+| Phase 3.5: Shell Polish | ✓ Finished | |
+| Phase 4: Keys, Mouse, and Windows Panels | ✓ Finished | Hiding Windows' volume and brightness flyout is not built. |
+| Phase 5: Debloat and Privacy | ✓ Finished | |
+| Phase 6: Theme Sync, Focus Border, and Wallpapers | ✓ Finished | Square corners and themed title bars moved here from code injection. Hiding title bars still waits for injection. |
+| Phase 7: Sign-In, Hotkeys, and UI Cleanup | ✓ Finished | Automatic sign-in is available only in Settings for local accounts with passwords. |
+| Phase 8: Aeos Workspaces and Tiler | Built | Windows are placed with `SetWindowPos` alone, without `DeferWindowPos`. The launcher also lists Steam games and Start Menu apps waku hides. |
+| Phase 9: Hardening | ✓ Finished | Open issues moved to the beta week. |
+| After 1.0 | Planned | Code injection, shell mode, and research items. |
 
 Each note is also in [DECISIONS.md](DECISIONS.md#phases) with its reason.
 
-The agent's parts are in [os-changes.md](os-changes.md): [agent foundations](os-changes.md#agent-foundations), built with phase 1, the [keyboard hook](os-changes.md#keyboard-hook), built with phase 2, and the mouse hook and optional groups, built with [phase 4](phase-4.md), and the [window manager](os-changes.md#window-manager), built with [phase 8](phase-8.md).
+The agent's foundations were built with phase 1, the keyboard hook with phase 2, the mouse hook and optional groups with phase 4, and the window manager with phase 8.
 
 ## Releases
 
@@ -52,7 +52,7 @@ The road to 1.0:
 
 Use type prefixes for commits now. For bugs, use `fix:` followed by the exact bug fixed. See the [commit rules](../AGENTS.md#git).
 
-After 1.0, replace the phase docs with one planned-features doc.
+After 1.0, a planned-features doc tracks what comes next.
 
 ## Known Issues
 

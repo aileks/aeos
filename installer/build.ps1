@@ -58,7 +58,7 @@ Get-VerifiedFile "$font/LICENSE.md" 'Iosevka-LICENSE.md' '7484961B97B41985D54C21
 Get-VerifiedFile "$font/README.md" 'Iosevka-README.md' 'C5C8B2EC14A7BD4F96658F3DD501CD076B52BDE43E9FEA6592E1F48BA0EA313F'
 Invoke-WebRequest "https://raw.githubusercontent.com/JanDeDobbeleer/waku/v$version/LICENSE" -OutFile "$build\waku-LICENSE.txt" -UseBasicParsing
 
-# One wallpaper per built-in theme, pinned as listed in docs/phase-6.md. Both architectures share them.
+# One wallpaper per built-in theme, pinned by commit and SHA-256. Both architectures share them.
 $wallpapers = Join-Path $PSScriptRoot 'build\wallpapers'
 $raw = 'https://raw.githubusercontent.com'
 foreach ($image in @(

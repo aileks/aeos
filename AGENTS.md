@@ -25,20 +25,7 @@ Use the [trial flags](README.md#first-run), reserve bar space to keep window tit
 | [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | Known issues grouped by topic, with reproduction steps and evidence. Keep audit dates out of the list. |
 | [LICENSE](LICENSE) | GPL-3.0, which covers all of Aeos. |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Every decision made so far, with its reason. Check here before proposing something that might already be settled. |
-| [docs/phase-0.md](docs/phase-0.md) | Repo structure and module rules, colors, themes and tokens, the waku facts Aeos relies on, and how to lint. |
-| [docs/phase-1.md](docs/phase-1.md) | Daily driver: bar widgets, overlays, settings model, keys, installer. |
-| [docs/phase-2.md](docs/phase-2.md) | Polish: settings window, theme picker and custom colors, quick settings, OSD, clock popup, bar extras, launcher additions. |
-| [docs/phase-3.md](docs/phase-3.md) | Extras: Central Command, tasks, timer, day notes, weather, calculator, and wallpaper. |
-| [docs/phase-3.5.md](docs/phase-3.5.md) | Shell polish: regional formats, the notification popup, and motion. |
-| [docs/phase-4.md](docs/phase-4.md) | Keys, mouse, and Windows panels: remaps, Super+drag, pointer settings, and Aeos panels on Windows' keys. |
-| [docs/phase-5.md](docs/phase-5.md) | Debloat and privacy: AI, ads, web and cloud features, and tracking. |
-| [docs/phase-6.md](docs/phase-6.md) | Theme sync, focus border, and the bundled wallpapers with their URLs. |
-| [docs/phase-7.md](docs/phase-7.md) | Sign-in, launcher keys, window swaps, hotkey reliability, and UI wording. |
-| [docs/phase-8.md](docs/phase-8.md) | Workspaces and tiling in the agent, custom hotkeys, Settings > Tiling and its rule editor, and categories and search in Keys and Windows. |
-| [docs/phase-9.md](docs/phase-9.md) | Windows checks, bug review, installer upgrades, buttons, motion, notification research, and build-only CI. Finished. Its open checks moved to the beta week. |
 | [docs/KEYS.md](docs/KEYS.md) | The default key bindings. Update it whenever a binding changes. |
-| [docs/focus-keys.md](docs/focus-keys.md) | Research, not built: directional Mod+H/J/K/L outside the main and stack layout, and taking Win+L from Windows. |
-| [docs/os-changes.md](docs/os-changes.md) | Windows changes, the Rust agent, hooks, window management, recovery, and work after 1.0. |
 | [docs/release-notes/](docs/release-notes/) | Draft changes in `unreleased.md`. One file per released version provides the GitHub release text. Use short bullets under New Features and Fixes. |
 
 ### Code
@@ -91,17 +78,17 @@ The repo root is the waku config home. waku puts `<config home>/modules` on the 
 
 ## Windows Change Rules
 
-These apply to every [Windows change](docs/os-changes.md) and the agent.
+These apply to every change Aeos makes to Windows and to the agent.
 
 - **Record and reverse Windows changes.** New installations start with optional groups unchecked. Upgrades keep settings by default. Only an explicit clean installation resets preferences and offers current options again. Keep tasks, notes, and timer data. Development runs never apply the installer changes.
 - **Uninstall** must attempt window recovery, banner restoration, and automatic sign-in reversal. Keep the agent and remaining journals if any step fails or the installation receipt cannot be verified. Only rollback of a failed new install may proceed without a matching receipt.
 - **Notification pop-ups** are optional. Only the installed shell can ask the agent to suppress per-app banners. Keep Windows notification history, honor Do Not Disturb, and restore banner preferences on loss of access, recovery, disable, and uninstall. Test live delivery on a restorable desktop.
 - Automatic sign-in requires an explicit Windows prompt in the agent. Never send passwords through the shell, CLI, or pipe. Keep them out of the journal, settings, and logs. Test sign-in changes on a disposable local account.
 - **Changes go through the agent's fixed catalog.** The agent never runs arbitrary commands, writes arbitrary paths, or launches the user's apps. Launches go through waku.
-- **Wallpaper changes** use the agent's prepare and confirm commands. waku's lock-screen sync is on only when the agent recorded the lock screen. Preview only in development. See [manual wallpaper](docs/os-changes.md#manual-wallpaper).
+- **Wallpaper changes** use the agent's prepare and confirm commands. waku's lock-screen sync is on only when the agent recorded the lock screen. Preview only in development.
 - **Code injection only after 1.0**, with aeos's own Rust injector. Prefer documented APIs and settings, then undocumented ones listed with the Windows build they were verified on.
 - **Prior art is for ideas only.** GlazeWM can be read freely. komorebi is read only: never copy it, translate it line by line, or depend on it, because its license forbids works based on it.
-- **Keep the README disclaimer in step** with [docs/os-changes.md](docs/os-changes.md). If you add, remove or change what Aeos does to Windows, update both.
+- **Keep the [README disclaimer](README.md#disclaimer) current.** If you add, remove or change what Aeos does to Windows, update it in the same change.
 
 ## Versioning
 
@@ -121,7 +108,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 ## Verification
 
 - Run `tools/dev.sh check` from MSYS2 or Git Bash. It must exit 0. It runs `tools/lint.sh`, `tools/test.py`, `installer/test-setup.ps1`, and the agent's `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace`. It stops at the first failure.
-- Use the [PySide6 environment](docs/phase-0.md#lint) under `%LOCALAPPDATA%\aeos-dev\qt` for the full check. `QT_BIN` only selects the lint tools.
+- The full check needs a Python venv at `%LOCALAPPDATA%\aeos-dev\qt` with `PySide6-Essentials==6.12.1`, which matches waku's Qt 6.12. Keep it outside the repo, because its `qmldir` files would be scanned by waku. `tools/lint.sh` finds `qmlformat` and `qmllint` there. `QT_BIN` only selects the lint tools. The agent checks need stable Rust MSVC with rustfmt and Clippy.
 - Record bugs and evidence in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) before fixing them. Once a fix is verified, log it in the release notes and remove the issue. Keep results and pending checks in `docs/CHECKS.md`. Distinguish local builds, hosted builds, and installed tests.
 - `tools/dev.sh run`, `status` and `stop` start, check and stop a trial bar from the clone.
 - Build installers with `tools/dev.sh installer`, or `tools/dev.sh installer arm64` for ARM64. Add `--release` for an installer labeled with the Aeos version. Generated packages and downloaded dependencies stay in the ignored `installer/build/` folder.
@@ -135,18 +122,17 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 - In the shell, installer, and CLI, use short labels and plain status text. Avoid restating a selected value or explaining an obvious action. Keep unfamiliar shortcuts, warnings, and recovery steps beside the relevant control.
 - Use Enable and Disable for actions and Enabled and Disabled for states. Reserve parentheses in labels for `(requires reboot)` and `(requires relog)`. Show All accounts separately. Use Not installed when the row already names the app.
 
-- Key docs use all-uppercase file names (`README.md`, `AGENTS.md`, `CLAUDE.md`, `LICENSE`, `docs/DEVELOPMENT.md`, `docs/DECISIONS.md`, `docs/KEYS.md`, `docs/KNOWN_ISSUES.md`). Planning docs (the phase docs and `os-changes.md`) use lowercase names.
+- Key docs use all-uppercase file names (`README.md`, `AGENTS.md`, `CLAUDE.md`, `LICENSE`, `docs/DEVELOPMENT.md`, `docs/DECISIONS.md`, `docs/KEYS.md`, `docs/KNOWN_ISSUES.md`). Other docs use lowercase names.
 - **US English.** Plain words, short sentences, one idea per sentence.
 - **No em dashes or en dashes.** Use hyphens, commas or new sentences.
 - Don't invent terms or named concepts. Describe things literally.
 - Headings use Title Case and are short titles, not sentences ("Optional Tweaks", not "What changes only if you turn it on").
 - In the README, don't bold words. Use italics only for the few points that really matter.
 - Link waku docs and sources at the pinned tag (`v<WAKU_VERSION>`), not `main`.
-- When a decision changes, update [docs/DECISIONS.md](docs/DECISIONS.md) and every phase doc and os-changes.md section it affects, so no two docs disagree.
-- Phase docs keep the same sections: Goal, Scope, the APIs used, design notes, Done When, and Decisions at Phase Start.
+- When a decision changes, update [docs/DECISIONS.md](docs/DECISIONS.md) and every other doc it affects, so no two docs disagree.
 - Only change the README when the task needs it.
 - Update AGENTS.md (and CLAUDE.md if needed) whenever the layout, docs or rules it describes change.
-- After 1.0, the phase docs are cleared from `docs/`, and a single planned-features doc tracks what comes next.
+- After 1.0, a single planned-features doc tracks what comes next.
 
 ## Maintainer Preferences
 

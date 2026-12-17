@@ -11,7 +11,7 @@ Mod+Shift+C, Mod+Shift+N, Mod+Shift+E, and Mod+Shift+R use Shift because Windows
 | Mod+Enter | open Windows Terminal | `terminal` |
 | Mod+D | open the launcher | `launcher` |
 | Mod+Shift+C | toggle Central Command on the last page | `central-command` |
-| Mod+Shift+N | toggle the [notification popup](phase-3.5.md#notifications) | `notifications` |
+| Mod+Shift+N | toggle the notification popup | `notifications` |
 | Mod+Shift+E | open the power menu | `power-menu` |
 | Mod+Shift+R | reload the shell | `reload-shell` |
 | Mod+Comma | open Settings in Central Command | `settings` |
@@ -59,7 +59,7 @@ Select or hover over a supported app to see Run as admin. Windows handles the el
 
 ## Windows Keys
 
-- Win+L stays with Windows and locks the PC. [focus-keys.md](focus-keys.md) has research on taking Win+L.
+- Win+L stays with Windows and locks the PC.
 - With Win as the modifier, Aeos takes Win+Shift+Space (input language switch), Win+Minus and Win+Plus (Magnifier). Win+Space still switches input languages.
 - Ctrl+Esc opens Start. With Win as the modifier, tapping Win alone does nothing.
 - Win+Ctrl+Alt+Backspace disables Aeos shortcuts, tiling, and workspace switching for this sign-in. It requests [window and taskbar recovery](../README.md#undoing-changes).
@@ -84,7 +84,7 @@ These work while the corresponding option is enabled in the installer or Setting
 
 ## How Keys Are Handled
 
-The agent's [keyboard hook](os-changes.md#keyboard-hook) handles global bindings, and its [window manager](os-changes.md#window-manager) carries out the window and workspace actions. The launcher handles its own shortcuts. The default binding table is in `agent/crates/aeos-agent-core/src/keys.rs`. Both `aeosctl keys` and Settings > Keys show every action with its shortcut.
+The agent's keyboard hook handles global bindings, and its window manager carries out the window and workspace actions. The launcher handles its own shortcuts. The default binding table is in `agent/crates/aeos-agent-core/src/keys.rs`. Both `aeosctl keys` and Settings > Keys show every action with its shortcut.
 
 If the shell fails to start 3 times in a row at sign-in, the agent leaves the keys to Windows.
 
