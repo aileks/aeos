@@ -14,6 +14,13 @@ ShellRoot {
     maximizedAutoHideEnabled: true
     // Created here, so the theme reaches the agent from startup.
     readonly property string themeSyncMessage: ThemeSync.message
+    // waku copies theme.qml into Theme once at load, before the agent reports Square window
+    // corners, so bar pop-ups take their corners from here.
+    Binding {
+        target: Theme
+        property: "popupRadius"
+        value: Tokens.radius
+    }
 
     // The agent reads shortcuts and tiling from settings. Tell it when they change.
     readonly property string agentSettings: Preferences.current ? JSON.stringify([Preferences.current.keys, Preferences.current.tiling, Preferences.current.shellActions]) : ""
