@@ -664,14 +664,14 @@ impl Manager {
             }
         };
         self.pending.remove(&id);
-        if facts.maximized && !floating {
-            platform::restore(window);
-        }
         let monitor = self.index_of(platform::monitor_of(window));
         self.state.monitors.get(monitor)?;
         let workspace = workspace.filter(|_| self.suspended.is_none());
         self.state
             .add(id, facts.identity, monitor, workspace, floating);
+        if facts.maximized && self.state.is_tiled(id, &self.tiling) {
+            platform::restore(window);
+        }
         Some(monitor)
     }
 
@@ -776,10 +776,8 @@ impl Manager {
     }
 
     fn update_stack_timer(&mut self) {
-        let mixed = self.state.monitors.iter().any(|monitor| {
-            let space = &monitor.workspaces[monitor.active];
-            !space.tiles.is_empty() && !space.floats.is_empty()
-        });
+        let mixed = (0..self.state.monitors.len())
+            .any(|monitor| self.state.stacks_floats(monitor, &self.tiling));
         if mixed != self.stack_timer_running {
             self.stack_timer_running = mixed;
             if mixed {
@@ -793,11 +791,11 @@ impl Manager {
 
     fn stack_floats(&self) {
         let order = platform::top_level_windows();
-        for monitor in &self.state.monitors {
-            let space = &monitor.workspaces[monitor.active];
-            if space.tiles.is_empty() || space.floats.is_empty() {
+        for (index, monitor) in self.state.monitors.iter().enumerate() {
+            if !self.state.stacks_floats(index, &self.tiling) {
                 continue;
             }
+            let space = &monitor.workspaces[monitor.active];
             let windows = order.iter().copied().filter_map(|window| {
                 let id = platform::id(window);
                 let floating = space.floats.contains(&id);
@@ -825,8 +823,8 @@ impl Manager {
     }
 
     /// The user moved or resized a window with the mouse. A tile that was resized changes the
-    /// main area. A tile that was moved floats. A window dropped on another monitor joins the
-    /// workspace shown there.
+    /// main area. A tile that was moved floats, except in the float layout. A window dropped on
+    /// another monitor joins the workspace shown there.
     fn moved(&mut self, id: WindowId) {
         let started = self.moving.take().filter(|&(moving, _)| moving == id);
         let window = platform::hwnd(id);
@@ -836,10 +834,10 @@ impl Manager {
         let resized = started.is_some_and(|(_, from)| {
             from.width() != frame.width() || from.height() != frame.height()
         });
-        let floating = self.state.is_floating(id);
-        if resized && !floating {
+        let tiled = self.state.is_tiled(id, &self.tiling);
+        if resized && tiled {
             self.state.resized(id, frame, &self.tiling);
-        } else if !resized && started.is_some_and(|(_, from)| from != frame) && !floating {
+        } else if !resized && started.is_some_and(|(_, from)| from != frame) && tiled {
             self.state.set_floating(id, true);
         }
         self.dropped(id);
@@ -1095,7 +1093,9 @@ impl Manager {
                     return;
                 };
                 let frame = platform::frame(foreground).unwrap_or_default();
-                if let Some((false, restore)) = self.state.toggle_fullscreen(id, frame) {
+                if let Some((false, restore)) =
+                    self.state.toggle_fullscreen(id, frame, &self.tiling)
+                {
                     self.force.insert(id);
                     if let Some(rect) = restore {
                         platform::place(foreground, rect);

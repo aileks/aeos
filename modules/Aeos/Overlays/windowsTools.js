@@ -36,6 +36,8 @@ var disabledFeatures = {
 
 var features = {
     "focus-follows-mouse": "Focus follows mouse",
+    "focus-raise": "Raise focused window",
+    "focus-delay": "Focus delay in milliseconds",
     "super-drag": "Mod+drag to move or resize",
     "quick-settings-key": "Win+A quick settings",
     "notifications-key": "Win+N notifications",
@@ -80,8 +82,11 @@ function state(change, diagnosticDataOff) {
     return change.applied && !change.recorded ? status + " in Windows" : status;
 }
 
+// The agent's limit for `aeosctl focus-delay`.
+var focusDelayMaxMs = 5000;
+
 function action(change, diagnosticDataOff) {
-    if (change.recorded && !change.applied)
+    if ((change.recorded && !change.applied) || change.change === "focus-delay")
         return "Restore";
     if (change.confirm)
         return change.recorded ? "Restore" : "Remove";

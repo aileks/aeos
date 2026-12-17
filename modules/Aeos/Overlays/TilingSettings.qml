@@ -1,13 +1,16 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import waku.services as S
 import Aeos.Ui
 import Aeos.Services
 import Aeos.Settings
 import Aeos.Theme
 import "../Settings/settings.js" as Settings
 import "../Bar/layouts.js" as Layouts
+import "windowsTools.js" as WindowsTools
 
-// Settings > Tiling: the default layout, the gap, the main area, and window rules.
+// Settings > Tiling: the default layout, the gap, the main area, focus follows mouse, and window
+// rules.
 Column {
     id: root
     spacing: Tokens.pillSpacing
@@ -16,6 +19,13 @@ Column {
     // The rule being edited: its index, or -1 for a new one. Null when no rule is open.
     property var editing: null
     property var draft: ({})
+    // The agent's Windows changes, as `aeosctl status` reports them.
+    property var changes: []
+    property string agentError: ""
+    // The agent's edge-arrange change turns off Windows' Snap at screen edges.
+    readonly property bool snapDisabled: changes.some(change => change.change === "edge-arrange" && change.applied)
+    readonly property var focusChanges: ["focus-follows-mouse", "focus-raise", "focus-delay"].map(name => changes.find(change => change.change === name)).filter(change => change && !change.unavailable)
+    readonly property bool usesFloat: tiling.layout === "float" || WorkspaceState.monitors.some(monitor => monitor.workspaces.some(workspace => workspace.layout === "float"))
     readonly property bool draftValid: Settings.validRule(cleaned(draft)) && titleError === ""
     readonly property string titleError: {
         try {
@@ -67,6 +77,45 @@ Column {
         return parts.join(", ") + ": " + action;
     }
 
+    // Asks the agent for its status, or makes a change and then asks again.
+    function run(args: var): void {
+        if (agent.running)
+            return;
+        agentError = "";
+        agent.command = [Preferences.aeosctl].concat(args, ["--json"]);
+        agent.running = true;
+    }
+    Component.onCompleted: run(["status"])
+
+    S.Process {
+        id: agent
+        property var answer: null
+        stdout: S.SplitParser {
+            onRead: line => {
+                try {
+                    agent.answer = JSON.parse(line);
+                } catch (e) {
+                    agent.answer = null;
+                }
+            }
+        }
+        onExited: {
+            const result = answer;
+            answer = null;
+            const asked = command[1];
+            if (!result?.ok) {
+                // Without an agent there is nothing to change, so only a failed change shows.
+                if (asked !== "status")
+                    root.agentError = result?.error ?? "Agent unavailable";
+                return;
+            }
+            if (result.changes)
+                root.changes = result.changes;
+            else
+                root.run(["status"]);
+        }
+    }
+
     Caption {
         visible: root.retired !== ""
         width: parent.width
@@ -97,6 +146,13 @@ Column {
                 })
             }
         }
+    }
+    Caption {
+        visible: root.usesFloat && root.snapDisabled
+        width: parent.width
+        wrapMode: Text.Wrap
+        color: Colors.warning
+        text: "Window Snap is disabled. Enable it if you want Windows' default window management."
     }
     Caption {
         width: parent.width
@@ -144,6 +200,74 @@ Column {
                     ratio: Number(text) / 100
                 })
         }
+    }
+    Heading {
+        visible: root.focusChanges.length > 0
+        text: "Focus Follows Mouse"
+    }
+    Caption {
+        visible: root.focusChanges.length > 0 && !Preferences.installed
+        width: parent.width
+        wrapMode: Text.Wrap
+        color: Colors.textMuted
+        text: "Windows settings are read-only in development."
+    }
+    Caption {
+        visible: root.agentError !== ""
+        width: parent.width
+        wrapMode: Text.Wrap
+        color: Colors.error
+        text: root.agentError
+    }
+    Repeater {
+        model: root.focusChanges
+        delegate: Row {
+            id: focusRow
+            required property var modelData
+            readonly property bool isDelay: modelData.change === "focus-delay"
+            // Windows already has Aeos's value, and Aeos only reverts what it recorded.
+            readonly property bool fromWindows: modelData.applied && !modelData.recorded
+            spacing: Tokens.pillSpacing
+            height: Tokens.rowHeight
+            Caption {
+                width: Tokens.popupWidth * 2 / 3
+                height: parent.height
+                text: WindowsTools.label(focusRow.modelData.change, true)
+            }
+            EntryField {
+                visible: focusRow.isDelay
+                width: Tokens.popupWidth / 3
+                anchors.verticalCenter: parent.verticalCenter
+                text: String(focusRow.modelData.value ?? 0)
+                enabled: Preferences.installed && !agent.running
+                validator: IntValidator {
+                    bottom: 0
+                    top: WindowsTools.focusDelayMaxMs
+                }
+                onEditingFinished: if (acceptableInput && Number(text) !== focusRow.modelData.value)
+                    root.run(["focus-delay", text])
+            }
+            Caption {
+                visible: !focusRow.isDelay
+                height: parent.height
+                color: Colors.textMuted
+                text: WindowsTools.state(focusRow.modelData, true)
+            }
+            Segment {
+                visible: !focusRow.fromWindows && (!focusRow.isDelay || focusRow.modelData.recorded)
+                anchors.verticalCenter: parent.verticalCenter
+                text: WindowsTools.action(focusRow.modelData, true)
+                enabled: Preferences.installed && !agent.running
+                onClicked: root.run([focusRow.modelData.recorded ? "revert" : "apply", focusRow.modelData.change])
+            }
+        }
+    }
+    Caption {
+        visible: root.focusChanges.length > 0
+        width: parent.width
+        wrapMode: Text.Wrap
+        color: Colors.textMuted
+        text: "The delay and raising apply only while focus follows mouse is enabled."
     }
     Heading {
         text: "Window Rules"

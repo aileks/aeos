@@ -35,7 +35,7 @@ Optional changes start unchecked on a new install. [Upgrades](#upgrades) keep yo
 | Area | What Aeos can change |
 | --- | --- |
 | Keyboard remaps | Caps Lock sends Escape or acts as Ctrl; the Copilot key opens the launcher. |
-| Mouse and pointer | Focus follows the mouse without raising windows; turn off mouse acceleration and the Sticky Keys and Filter Keys shortcut prompts. |
+| Mouse and pointer | Focus follows the mouse, with an optional delay and optional raising of the focused window; turn off mouse acceleration and the Sticky Keys and Filter Keys shortcut prompts. |
 | Window behavior | Move and resize windows with the modifier key and a mouse drag, which makes the agent watch mouse input too. A tiled window floats when moved this way. This group also turns off Aero Shake and arranging at screen edges and limits Windows' own Alt+Tab to windows. |
 | Aeos panels | Replace Windows banners with Aeos notification pop-ups. Use Aeos for Alt+Tab and, with Win as the modifier, Win+A, Win+N, Win+X, and Win+Tab. Show the full right-click menu after you sign in again. Planned: hide Windows' volume and brightness pop-up. |
 | AI | Remove the Copilot app for your account; turn off Recall and remove its files and snapshots, for all accounts; turn off Click to Do, and AI in Paint, Notepad and Edge. Removals ask first. A removed app comes back only if Windows still has a copy, or from the Microsoft Store. |

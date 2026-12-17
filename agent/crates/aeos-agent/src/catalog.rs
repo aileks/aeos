@@ -358,6 +358,8 @@ pub fn read(change: Change) -> Result<Value> {
         Change::FocusFollowsMouse => {
             Value::Number(get(SPI_GETACTIVEWINDOWTRACKING, 0, BOOL(0))?.0 as u32)
         }
+        Change::FocusRaise => Value::Number(get(SPI_GETACTIVEWNDTRKZORDER, 0, BOOL(0))?.0 as u32),
+        Change::FocusDelay => Value::Number(get(SPI_GETACTIVEWNDTRKTIMEOUT, 0, 0u32)?),
         Change::EdgeArrange => Value::Number(get(SPI_GETWINARRANGING, 0, BOOL(0))?.0 as u32),
         Change::MouseAcceleration => Value::Numbers(
             get(SPI_GETMOUSE, 0, [0i32; 3])?
@@ -445,6 +447,15 @@ fn write_system_setting(change: Change, value: &Value) -> Result<()> {
             set(SPI_SETANIMATION, size, info)?
         }
         (Change::FocusFollowsMouse, _) => set_switch(SPI_SETACTIVEWINDOWTRACKING, value)?,
+        (Change::FocusRaise, _) => set_switch(SPI_SETACTIVEWNDTRKZORDER, value)?,
+        (Change::FocusDelay, Value::Number(ms)) => unsafe {
+            SystemParametersInfoW(
+                SPI_SETACTIVEWNDTRKTIMEOUT,
+                0,
+                Some(*ms as usize as *mut c_void),
+                SAVE,
+            )?
+        },
         (Change::EdgeArrange, Value::Number(n @ 0..=1)) => {
             // The docs put the value in pvParam. On build 26300 Windows kept 0 after setting
             // pvParam to 1, so the value goes in both parameters.

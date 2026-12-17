@@ -25,6 +25,11 @@ pub enum Change {
     /// Retired with the keyboard hook. It stays so older journals still parse and revert.
     Shortcuts,
     FocusFollowsMouse,
+    /// Focus follows mouse brings the focused window to the front.
+    FocusRaise,
+    /// How long the pointer rests on a window before it takes the focus, in milliseconds. The
+    /// user picks the value with `Request::FocusDelay`, so it is no switch.
+    FocusDelay,
     MouseAcceleration,
     StickyKeysPrompt,
     FilterKeysPrompt,
@@ -143,6 +148,8 @@ pub const CATALOG: &[Change] = &[
     Change::CapsCtrl,
     Change::CopilotKey,
     Change::FocusFollowsMouse,
+    Change::FocusRaise,
+    Change::FocusDelay,
     Change::MouseAcceleration,
     Change::StickyKeysPrompt,
     Change::FilterKeysPrompt,
@@ -198,6 +205,8 @@ impl Change {
         match self {
             Change::CapsEscape | Change::CapsCtrl | Change::CopilotKey => Some(Group::Remaps),
             Change::FocusFollowsMouse
+            | Change::FocusRaise
+            | Change::FocusDelay
             | Change::MouseAcceleration
             | Change::StickyKeysPrompt
             | Change::FilterKeysPrompt => Some(Group::Pointer),
@@ -267,9 +276,10 @@ impl Change {
             Change::SnapFlyout | Change::SnapBar | Change::SnapAssist | Change::Animations => {
                 Value::Number(0)
             }
-            Change::FocusFollowsMouse | Change::AeroShake | Change::NotificationPopups => {
-                Value::Number(1)
-            }
+            Change::FocusFollowsMouse
+            | Change::FocusRaise
+            | Change::AeroShake
+            | Change::NotificationPopups => Value::Number(1),
             Change::EdgeArrange => Value::Number(0),
             Change::AltTabTabs => Value::Number(3),
             Change::MouseAcceleration => Value::Numbers(vec![0, 0, 0]),
@@ -336,9 +346,12 @@ impl Change {
     }
 
     /// Whether turning on the whole group turns on this change. Of two exclusive choices,
-    /// the group picks the first.
+    /// the group picks the first. Focus follows the mouse without raising unless asked.
     pub fn in_group_default(self) -> bool {
-        !matches!(self, Change::CapsCtrl | Change::AutomaticSignIn)
+        !matches!(
+            self,
+            Change::CapsCtrl | Change::AutomaticSignIn | Change::FocusRaise | Change::FocusDelay
+        )
     }
 }
 
@@ -453,6 +466,8 @@ pub enum Request {
         lock_screen: bool,
     },
     ConfirmWallpaper,
+    /// Set the focus follows mouse delay, in milliseconds up to `FOCUS_DELAY_MAX_MS`.
+    FocusDelay(u32),
     Apply(Change),
     /// The shell's theme, for every recorded theme change.
     Theme(theme::Theme),
@@ -507,6 +522,30 @@ pub fn apply(change: Change, current: Value, recorded: Option<&Entry>) -> Step {
     })
 }
 
+/// The longest focus follows mouse delay Aeos sets.
+pub const FOCUS_DELAY_MAX_MS: u32 = 5000;
+
+/// Plans setting a change to a value the user picked. Picking the original value reverts it.
+/// A changed value keeps the one it replaces in `previous`, which the journal checks before the
+/// write.
+pub fn set_value(current: Value, target: Value, recorded: Option<&Entry>) -> Step {
+    if recorded.is_some_and(|entry| current != entry.applied && current != entry.original) {
+        return Step::Conflict;
+    }
+    let original = recorded.map_or_else(|| current.clone(), |entry| entry.original.clone());
+    if target == original {
+        return revert(current, recorded);
+    }
+    if current == target {
+        return Step::Done;
+    }
+    Step::Apply(Entry {
+        previous: (current != original).then_some(current),
+        original,
+        applied: target,
+    })
+}
+
 pub fn prepare_wallpaper(current: Value, target: Value, recorded: Option<&Entry>) -> Step {
     if revert(current.clone(), recorded) == Step::Conflict {
         return Step::Conflict;
@@ -542,6 +581,24 @@ pub fn revert(current: Value, recorded: Option<&Entry>) -> Step {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_picked_value_changes_again_and_reverts_to_the_original() {
+        let n = Value::Number;
+        let Step::Apply(first) = set_value(n(0), n(300), None) else {
+            panic!()
+        };
+        assert_eq!((&first.original, first.previous.as_ref()), (&n(0), None));
+        let Step::Apply(second) = set_value(n(300), n(500), Some(&first)) else {
+            panic!()
+        };
+        assert_eq!(second.original, n(0));
+        assert_eq!(second.previous, Some(n(300)));
+        assert_eq!(set_value(n(500), n(500), Some(&second)), Step::Done);
+        assert_eq!(set_value(n(500), n(0), Some(&second)), Step::Restore(n(0)));
+        assert_eq!(set_value(n(900), n(200), Some(&second)), Step::Conflict);
+        assert_eq!(set_value(n(0), n(0), None), Step::Done);
+    }
 
     #[test]
     fn restore_missing_value_even_after_interrupted_write() {

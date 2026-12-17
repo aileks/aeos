@@ -17,6 +17,10 @@ var layouts = [
     {
         id: "columns",
         name: "Columns"
+    },
+    {
+        id: "float",
+        name: "Float"
     }
 ];
 

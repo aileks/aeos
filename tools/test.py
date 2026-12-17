@@ -239,6 +239,7 @@ class SettingsTests(unittest.TestCase):
             ("web-search", "Enabled|Disable", "Disabled|Enable"),
             ("classic-menu", "Disabled|Enable", "Enabled|Disable"),
             ("automatic-sign-in", "Disabled|Set up", "Enabled|Disable"),
+            ("focus-raise", "Disabled|Enable", "Enabled|Disable"),
         ]:
             for active, expected in [(False, initial), (True, applied)]:
                 change = {"change": name, "applied": active, "recorded": active}
@@ -248,6 +249,8 @@ class SettingsTests(unittest.TestCase):
         removal.update(applied=True, recorded=True)
         self.assertEqual(logic.windowsSetting(json.dumps(removal)), "Removed|Restore")
         self.assertEqual(logic.windowsSetting(json.dumps(dict(removal, applied=False))), "Changed|Restore")
+        delay = {"change": "focus-delay", "applied": True, "recorded": True, "value": 300}
+        self.assertEqual(logic.windowsSetting(json.dumps(delay)).split("|")[1], "Restore")
 
     def test_nested_overrides_replace_arrays_and_keep_defaults(self):
         changes = {"bar": {"start": ["clock"], "end": []}, "tiling": {"gap": 0}}
@@ -436,6 +439,7 @@ class LayoutTests(unittest.TestCase):
     def test_layout_ids_get_readable_names(self):
         self.assertEqual(logic.layoutName("mainStack"), "Default")
         self.assertEqual(logic.layoutName("monocle"), "Monocle")
+        self.assertEqual(logic.layoutName("float"), "Float")
         self.assertEqual(logic.layoutName("spiral"), "spiral")
 
 

@@ -15,7 +15,7 @@ mod sign_in;
 mod wallpaper;
 mod wm;
 
-use aeos_agent_core::{CATALOG, Change, Group, Request, debloat, theme};
+use aeos_agent_core::{CATALOG, Change, FOCUS_DELAY_MAX_MS, Group, Request, debloat, theme};
 use serde_json::{Value, json};
 use std::{
     error::Error,
@@ -57,6 +57,7 @@ fn execute(request: Request) -> Result<Value> {
         request @ (Request::PrepareWallpaper { .. }
         | Request::ConfirmWallpaper
         | Request::ConfigureSignIn
+        | Request::FocusDelay(_)
         | Request::Apply(_)
         | Request::Theme(_)
         | Request::ConfirmedApply(_)
@@ -97,6 +98,18 @@ fn execute_change(request: Request) -> Result<Value> {
         }
         Request::ConfirmWallpaper => state.confirm_wallpaper()?,
         Request::ConfigureSignIn => state.enable_sign_in(setup.ok_or("Sign-in setup canceled")?)?,
+        Request::FocusDelay(ms) => {
+            if ms > FOCUS_DELAY_MAX_MS {
+                return Err(format!("The delay must be 0 to {FOCUS_DELAY_MAX_MS} ms").into());
+            }
+            let change = Change::FocusDelay;
+            let step = aeos_agent_core::set_value(
+                catalog::read(change)?,
+                aeos_agent_core::Value::Number(ms),
+                state.entries.get(&change),
+            );
+            state.change(change, step)?;
+        }
         Request::Apply(change) => apply(&mut state, change, false)?,
         Request::Theme(theme) => {
             if !theme.valid() {
@@ -198,16 +211,22 @@ fn status(state: &journal::State) -> Result<Value> {
         let unavailable = unreadable
             .or_else(|| sign_in::unavailable(change, recorded.is_some()))
             .or_else(|| debloat::unavailable(change, found, &value, recorded.is_some()));
-        changes.push(json!({"change":change,"group":change.group(),
+        let picked = matches!(change, Change::AutomaticSignIn | Change::FocusDelay);
+        let mut reply = json!({"change":change,"group":change.group(),
             "windowsKey":aeos_agent_core::keys::is_windows_key(change),
             "allAccounts":change.affects_all_accounts(),
             "confirm":change.needs_confirmation(),
             "restart":change.needs_restart(),
+            "inGroupDefault":change.in_group_default(),
             "unavailable":unavailable,
             "recorded":recorded.is_some(),
             // A theme change is on while it is recorded. Its target comes from the theme.
-            "applied":recorded.map_or(!change.themed() && change != Change::AutomaticSignIn && change.target(&value) == value,
-                |entry| entry.applied == value)}));
+            "applied":recorded.map_or(!change.themed() && !picked && change.target(&value) == value,
+                |entry| entry.applied == value)});
+        if let (Change::FocusDelay, aeos_agent_core::Value::Number(ms)) = (change, &value) {
+            reply["value"] = json!(ms);
+        }
+        changes.push(reply);
     }
     Ok(json!({"ok":true,"changes":changes,
         "diagnosticDataOff":found::diagnostic_data_can_be_off(),
@@ -222,6 +241,9 @@ fn apply(state: &mut journal::State, change: Change, confirmed: bool) -> Result<
     }
     if change == Change::AutomaticSignIn {
         return Err("Use Settings > Windows to set up automatic sign-in".into());
+    }
+    if change == Change::FocusDelay {
+        return Err("Use aeosctl focus-delay to set the delay".into());
     }
     if !CATALOG.contains(&change) {
         return Err("This change cannot be applied as a switch".into());

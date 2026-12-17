@@ -27,6 +27,8 @@ enum Command {
     },
     /// Verify the wallpaper change.
     ConfirmWallpaper,
+    /// Set how long the pointer rests on a window before focus follows it, in milliseconds.
+    FocusDelay { ms: u32 },
     /// Show notification preferences.
     Notifications {
         #[arg(long, hide = true)]
@@ -159,6 +161,7 @@ fn main() -> ExitCode {
             aeos_agent::send(Request::PrepareWallpaper { path, lock_screen })
         }
         Command::ConfirmWallpaper => aeos_agent::send(Request::ConfirmWallpaper),
+        Command::FocusDelay { ms } => aeos_agent::send(Request::FocusDelay(ms)),
         Command::Status => aeos_agent::send(Request::Status),
         Command::ConfigureSignIn => aeos_agent::send(Request::ConfigureSignIn),
         Command::Notifications { listener } => aeos_agent::send(match listener {

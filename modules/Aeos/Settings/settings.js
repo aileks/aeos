@@ -165,7 +165,7 @@ function shellActionId(name, actions) {
     return id;
 }
 
-var layouts = ["mainStack", "bsp", "monocle", "columns"];
+var layouts = ["mainStack", "bsp", "monocle", "columns", "float"];
 // Layouts Aeos no longer has. A saved one is kept until the user picks another, and main and
 // stack is used.
 var retiredLayouts = ["mainStackTop", "centerMain", "rows", "grid"];

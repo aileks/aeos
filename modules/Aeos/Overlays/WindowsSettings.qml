@@ -257,7 +257,8 @@ Column {
             // A search shows matches from every category under their category's title.
             readonly property var members: windows.searching ? inGroup.filter(change => windows.matches(change)) : windows.category === (section.modelData.group ?? "required") ? inGroup : []
             readonly property var offered: inGroup.filter(change => !change.unavailable)
-            readonly property bool allOn: offered.every(change => change.change === "caps-escape" ? windows.capsChoice !== "off" : change.applied)
+            // Apply all leaves out changes the group doesn't turn on, such as raising on focus.
+            readonly property bool allOn: offered.filter(change => change.inGroupDefault !== false).every(change => change.change === "caps-escape" ? windows.capsChoice !== "off" : change.applied)
             visible: members.length > 0
             spacing: Tokens.pillSpacing
 
@@ -303,6 +304,7 @@ Column {
                     // only reverts what it recorded, so that row has nothing to turn off.
                     readonly property bool fromWindows: modelData.applied && !modelData.recorded
                     readonly property bool isCaps: modelData.change === "caps-escape"
+                    readonly property bool isDelay: modelData.change === "focus-delay"
                     width: windows.width
                     spacing: Tokens.pillSpacing
                     height: Math.max(Tokens.rowHeight, changeLabel.implicitHeight, changeState.implicitHeight)
@@ -353,9 +355,22 @@ Column {
                             color: Colors.textMuted
                             font.pixelSize: Tokens.smallFontPixelSize
                         }
+                        EntryField {
+                            visible: changeRow.isDelay
+                            width: Tokens.popupWidth / 3
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: String(changeRow.modelData.value ?? 0)
+                            enabled: Preferences.installed && !agent.running
+                            validator: IntValidator {
+                                bottom: 0
+                                top: WindowsTools.focusDelayMaxMs
+                            }
+                            onEditingFinished: if (acceptableInput && Number(text) !== changeRow.modelData.value)
+                                windows.run(["focus-delay", text])
+                        }
                         Caption {
                             id: changeState
-                            visible: !changeRow.isCaps
+                            visible: !changeRow.isCaps && !changeRow.isDelay
                             width: Math.min(implicitWidth, changeRow.width / 3)
                             anchors.verticalCenter: parent.verticalCenter
                             text: WindowsTools.state(changeRow.modelData, windows.diagnosticDataOff)
@@ -365,7 +380,7 @@ Column {
                         }
                         Segment {
                             anchors.verticalCenter: parent.verticalCenter
-                            visible: !changeRow.fromWindows && !changeRow.isCaps && !changeRow.modelData.unavailable
+                            visible: !changeRow.fromWindows && !changeRow.isCaps && !changeRow.modelData.unavailable && (!changeRow.isDelay || changeRow.modelData.recorded)
                             text: WindowsTools.action(changeRow.modelData, windows.diagnosticDataOff)
                             enabled: Preferences.installed && !agent.running
                             onClicked: {

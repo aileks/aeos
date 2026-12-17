@@ -220,6 +220,23 @@ impl Workspaces {
             .is_some_and(|(m, w)| self.monitors[m].workspaces[w].floats.contains(&id))
     }
 
+    /// Whether the layout places the window: a tile on a workspace whose layout isn't float.
+    pub fn is_tiled(&self, id: WindowId, tiling: &Tiling) -> bool {
+        self.locate(id).is_some_and(|(m, w)| {
+            let space = &self.monitors[m].workspaces[w];
+            space.tiles.contains(&id) && space.layout.unwrap_or(tiling.layout) != Layout::Float
+        })
+    }
+
+    /// Whether a monitor's shown workspace keeps floats above tiles. The float layout doesn't,
+    /// so any window can come to the front.
+    pub fn stacks_floats(&self, monitor: usize, tiling: &Tiling) -> bool {
+        let space = self.monitors[monitor].shown();
+        !space.tiles.is_empty()
+            && !space.floats.is_empty()
+            && self.layout(monitor, tiling) != Layout::Float
+    }
+
     /// Whether the window is on a shown workspace.
     pub fn is_shown(&self, id: WindowId) -> bool {
         self.locate(id)
@@ -486,17 +503,18 @@ impl Workspaces {
     }
 
     /// Turns fullscreen on or off. Returns the new state, and on leaving it, the bounds a
-    /// floating window returns to.
+    /// window the layout doesn't place returns to.
     pub fn toggle_fullscreen(
         &mut self,
         id: WindowId,
         current: Rect,
+        tiling: &Tiling,
     ) -> Option<(bool, Option<Rect>)> {
-        let floating = self.is_floating(id);
+        let tiled = self.is_tiled(id, tiling);
         let window = self.windows.get_mut(&id)?;
         window.fullscreen = !window.fullscreen;
         if window.fullscreen {
-            window.restore = floating.then_some(current);
+            window.restore = (!tiled).then_some(current);
             return Some((true, None));
         }
         Some((false, window.restore.take()))
@@ -843,16 +861,49 @@ mod tests {
             right: 1400,
             bottom: 400,
         };
-        assert_eq!(state.toggle_fullscreen(2, float), Some((true, None)));
+        assert_eq!(
+            state.toggle_fullscreen(2, float, &tiling()),
+            Some((true, None))
+        );
         let plan = state.plan(&tiling());
         assert_eq!(plan[1].rect, Some(display("two", 1000).bounds));
         assert!(plan[1].fullscreen);
         assert_eq!(
-            state.toggle_fullscreen(2, Rect::default()),
+            state.toggle_fullscreen(2, Rect::default(), &tiling()),
             Some((false, Some(float)))
         );
-        assert_eq!(state.toggle_fullscreen(1, float), Some((true, None)));
-        assert_eq!(state.toggle_fullscreen(1, float), Some((false, None)));
+        assert_eq!(
+            state.toggle_fullscreen(1, float, &tiling()),
+            Some((true, None))
+        );
+        assert_eq!(
+            state.toggle_fullscreen(1, float, &tiling()),
+            Some((false, None))
+        );
+    }
+
+    #[test]
+    fn the_float_layout_leaves_tiles_where_they_are() {
+        let mut state = two_monitors();
+        state.add(1, ID, 0, None, false);
+        let float = Tiling {
+            layout: Layout::Float,
+            ..tiling()
+        };
+        assert!(state.is_tiled(1, &tiling()));
+        assert!(!state.is_tiled(1, &float));
+        assert_eq!(state.plan(&float)[0].rect, None);
+        let frame = Rect {
+            left: 100,
+            top: 100,
+            right: 400,
+            bottom: 400,
+        };
+        state.toggle_fullscreen(1, frame, &float);
+        assert_eq!(
+            state.toggle_fullscreen(1, Rect::default(), &float),
+            Some((false, Some(frame)))
+        );
     }
 
     #[test]
@@ -1004,7 +1055,7 @@ mod tests {
         let plan = state.plan(&tiling());
         assert_eq!(plan[0].rect.unwrap().top, 38);
         assert_eq!(plan[1].rect.unwrap().top, 8);
-        state.toggle_fullscreen(1, plan[0].rect.unwrap());
+        state.toggle_fullscreen(1, plan[0].rect.unwrap(), &tiling());
         assert_eq!(state.plan(&tiling())[0].rect, Some(bounds));
     }
 

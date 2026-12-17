@@ -1,5 +1,6 @@
-//! The four tiling layouts as geometry: a work area in, one rectangle per tile out. The gap
+//! The tiling layouts as geometry: a work area in, one rectangle per tile out. The gap
 //! surrounds every tile, so tiles keep it from each other and from the edges of the work area.
+//! The float layout places nothing, so windows stay where the user puts them.
 
 use crate::{geometry::Rect, keys::Order};
 use serde::{Deserialize, Serialize};
@@ -16,6 +17,8 @@ pub enum Layout {
     Monocle,
     /// Equal columns from left to right.
     Columns,
+    /// No tiling: windows stay where the user or the app puts them.
+    Float,
 }
 
 /// waku layouts that Aeos doesn't offer. A saved one reads as main and stack.
@@ -23,11 +26,12 @@ pub const RETIRED: [&str; 4] = ["mainStackTop", "centerMain", "rows", "grid"];
 
 impl Layout {
     /// The order Mod+[ and Mod+] step through.
-    const CYCLE: [Layout; 4] = [
+    const CYCLE: [Layout; 5] = [
         Layout::MainStack,
         Layout::Bsp,
         Layout::Monocle,
         Layout::Columns,
+        Layout::Float,
     ];
 
     pub fn step(self, order: Order) -> Layout {
@@ -49,6 +53,7 @@ impl Layout {
             "bsp" => Layout::Bsp,
             "monocle" => Layout::Monocle,
             "columns" => Layout::Columns,
+            "float" => Layout::Float,
             _ => return None,
         };
         Some((layout, false))
@@ -128,11 +133,11 @@ fn divide(rect: Rect, count: usize, axis: Axis, gap: i32) -> Vec<Rect> {
 }
 
 /// One rectangle per tile, in tile order. `ratio` is the first window's share of the width in
-/// main and stack and BSP.
+/// main and stack and BSP. The float layout returns none.
 pub fn arrange(layout: Layout, area: Rect, count: usize, gap: i32, ratio: f64) -> Vec<Rect> {
     let inner = area.inset(gap);
     match (layout, count) {
-        (_, 0) => vec![],
+        (Layout::Float, _) | (_, 0) => vec![],
         (Layout::Monocle, _) | (_, 1) => vec![inner; count],
         (Layout::MainStack, _) => {
             let (main, stack) = split(inner, Axis::Width, ratio, gap);
@@ -183,7 +188,7 @@ mod tests {
 
     #[test]
     fn one_window_fills_the_area_inside_the_gap() {
-        for layout in Layout::CYCLE {
+        for layout in Layout::CYCLE.into_iter().filter(|&l| l != Layout::Float) {
             assert_eq!(arrange(layout, AREA, 1, 8, 0.5), [rect(8, 38, 992, 822)]);
         }
         assert!(arrange(Layout::MainStack, AREA, 0, 8, 0.5).is_empty());
@@ -233,13 +238,19 @@ mod tests {
     }
 
     #[test]
+    fn float_places_no_tiles() {
+        assert!(arrange(Layout::Float, AREA, 3, 8, 0.5).is_empty());
+    }
+
+    #[test]
     fn retired_layouts_read_as_main_and_stack() {
         for name in RETIRED {
             assert_eq!(Layout::from_setting(name), Some((Layout::MainStack, true)));
         }
         assert_eq!(Layout::from_setting("bsp"), Some((Layout::Bsp, false)));
         assert_eq!(Layout::from_setting("spiral"), None);
-        assert_eq!(Layout::Columns.step(Order::Next), Layout::MainStack);
-        assert_eq!(Layout::MainStack.step(Order::Previous), Layout::Columns);
+        assert_eq!(Layout::Columns.step(Order::Next), Layout::Float);
+        assert_eq!(Layout::Float.step(Order::Next), Layout::MainStack);
+        assert_eq!(Layout::MainStack.step(Order::Previous), Layout::Float);
     }
 }
