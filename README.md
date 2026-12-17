@@ -120,8 +120,8 @@ For a new installation, sign in as an administrator and close waku and wakukeys 
 
 Run the installer as the account that installed Aeos. Leave the agent and shell running so setup can read your current choices and restore wallpaper. Setup restarts both during the upgrade.
 
-- Keep my settings is the default. It skips the modifier, font, and Windows options. Silent upgrades always use this path.
-- Clean installation resets all Aeos preferences, including the theme, shortcuts, and tiling rules. It keeps tasks, day notes, and timer data. You can choose the modifier, font, and Windows options again.
+- Keep my settings is the default. It skips the modifier, layout, font, theme, and Windows options. Silent upgrades always use this path.
+- Clean installation resets all Aeos preferences, including the theme, shortcuts, and tiling rules. It keeps tasks, day notes, and timer data. You can choose the modifier, layout, font, theme, and Windows options again.
 
 Clean installation starts with your current choices checked. It reads wallpaper and lock screen sync from your preferences. For other Windows options, it checks only changes Aeos recorded that are still in effect. If setup cannot read your choices, start the agent and try again or choose Keep my settings.
 

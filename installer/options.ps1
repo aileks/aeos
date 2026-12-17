@@ -15,6 +15,7 @@ if (Test-Path -LiteralPath $settings) {
         "font=$($saved.look.font)"
     }
     if ($saved.look.theme -is [string] -and $saved.look.theme -match '^[a-z-]{1,40}$') { "theme=$($saved.look.theme)" }
+    if ($saved.tiling.layout -is [string] -and $saved.tiling.layout -match '^[A-Za-z]{1,40}$') { "layout=$($saved.tiling.layout)" }
     if ($saved.look.wallpaperSync -is [bool] -and $saved.look.wallpaperSync) { 'wallpaper-sync' }
     if ($saved.look.lockScreenSync -is [bool] -and $saved.look.lockScreenSync) { 'lock-screen-sync' }
 }

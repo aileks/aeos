@@ -110,6 +110,9 @@ QtObject {
     function layoutName(id: string): string {
         return Layouts.layoutName(id);
     }
+    function layouts(): string {
+        return JSON.stringify(Layouts.layouts.map(layout => [layout.id, layout.name]));
+    }
     function steamGame(fileName: string, text: string): string {
         return JSON.stringify(Steam.game(fileName, text));
     }
@@ -334,6 +337,13 @@ class SettingsTests(unittest.TestCase):
         offered = re.findall(r"\d+: Result := '([a-z-]+)';", body)
         self.assertEqual(offered, list(json.loads(logic.builtInThemes())))
         self.assertIn(f"ThemeCount = {len(offered)};", script)
+
+    def test_installer_offers_every_layout_in_order(self):
+        script = (ROOT / "installer" / "aeos.iss").read_text(encoding="utf-8")
+        ids = re.findall(r"\d+: Result := '(\w+)';", script.split("function LayoutId(")[1].split("\nend;")[0])
+        names = re.findall(r"\d+: Result := '([\w ]+)';", script.split("function LayoutName(")[1].split("\nend;")[0])
+        self.assertEqual([list(pair) for pair in zip(ids, names)], json.loads(logic.layouts()))
+        self.assertIn(f"LayoutCount = {len(ids)};", script)
 
     def test_every_theme_has_a_mode_and_a_bundled_wallpaper(self):
         for theme_id, theme in json.loads(logic.builtInThemes()).items():

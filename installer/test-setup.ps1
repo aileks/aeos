@@ -219,14 +219,18 @@ try {
     $Clean = $false
     $Changes = 'wallpaper-sync'
     $Theme = 'dracula'
+    $Layout = 'float'
     Update-Settings
-    $look = ([IO.File]::ReadAllText($settings) | ConvertFrom-Json).look
-    if ($look.theme -ne 'dracula' -or $look.wallpaperSync -ne $true) { throw 'Expected the chosen theme and wallpaper sync' }
+    $saved = [IO.File]::ReadAllText($settings) | ConvertFrom-Json
+    if ($saved.look.theme -ne 'dracula' -or $saved.look.wallpaperSync -ne $true) { throw 'Expected the chosen theme and wallpaper sync' }
+    if ($saved.tiling.layout -ne 'float') { throw 'Expected the chosen layout' }
     $Changes = ''
     $Theme = 'dustveil'
+    $Layout = 'mainStack'
     Update-Settings
-    if (([IO.File]::ReadAllText($settings) | ConvertFrom-Json).PSObject.Properties['look']) {
-        throw 'Expected the default theme to stay out of settings'
+    $saved = [IO.File]::ReadAllText($settings) | ConvertFrom-Json
+    if ($saved.PSObject.Properties['look'] -or $saved.PSObject.Properties['tiling']) {
+        throw 'Expected the default theme and layout to stay out of settings'
     }
 } finally {
     [IO.Directory]::Delete($folder, $true)

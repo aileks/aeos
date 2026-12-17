@@ -3,6 +3,7 @@ param(
     [ValidateSet('Win','Alt','CtrlAlt')][string]$Modifier = 'Win',
     [ValidatePattern('^[^"\\\x00-\x1f]{1,100}$')][string]$Font = 'Iosevka NF',
     [ValidatePattern('^[a-z-]{1,40}$')][string]$Theme = 'dustveil',
+    [ValidatePattern('^[A-Za-z]{1,40}$')][string]$Layout = 'mainStack',
     [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepWallpaper, [switch]$DeleteSettings,
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Changes = '',
     [switch]$Clean, [switch]$Rollback,
@@ -124,6 +125,11 @@ function Update-Settings {
             if ($Theme -ne 'dustveil') { $overrides.look | Add-Member theme $Theme -Force }
             if ('wallpaper-sync' -in $chosen) { $overrides.look | Add-Member wallpaperSync $true -Force }
             if ('lock-screen-sync' -in $chosen) { $overrides.look | Add-Member lockScreenSync $true -Force }
+        }
+        if ($Layout -ne 'mainStack') {
+            if (!$overrides.PSObject.Properties['tiling']) { $overrides | Add-Member tiling ([pscustomobject]@{}) }
+            if ($overrides.tiling -isnot [pscustomobject]) { throw 'Invalid tiling settings' }
+            $overrides.tiling | Add-Member layout $Layout -Force
         }
     }
     $overrides.keys.PSObject.Properties.Remove('unavailable')

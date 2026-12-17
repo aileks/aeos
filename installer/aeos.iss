@@ -117,11 +117,13 @@ Source: "..\modules\Aeos\qmldir"; DestDir: "{app}\shell\modules\Aeos"; Flags: re
 const
   TaskCount = 49;
   ThemeCount = 10;
+  LayoutCount = 5;
 
 var
   UpgradePage: TInputOptionWizardPage;
   Modifier: TInputOptionWizardPage;
   ThemePage: TInputOptionWizardPage;
+  LayoutPage: TInputOptionWizardPage;
   FontPage: TWizardPage;
   FontList: TNewComboBox;
   Upgrade: Boolean;
@@ -150,7 +152,8 @@ begin
     Result := not Upgrade
   else
     Result := Upgrade and not CleanInstall() and
-      ((PageID = Modifier.ID) or (PageID = FontPage.ID) or (PageID = ThemePage.ID) or (PageID = wpSelectTasks));
+      ((PageID = Modifier.ID) or (PageID = LayoutPage.ID) or (PageID = FontPage.ID) or (PageID = ThemePage.ID) or
+       (PageID = wpSelectTasks));
 end;
 
 // The built-in themes in themes.js, in its order. tools/test.py checks the ids.
@@ -183,6 +186,29 @@ begin
     7: Result := 'Gruvbox Dark';
     8: Result := 'Gruvbox Light';
     9: Result := 'Dracula';
+  end;
+end;
+
+// The layouts in layouts.js, in its order. tools/test.py checks the ids and names.
+function LayoutId(Index: Integer): String;
+begin
+  case Index of
+    0: Result := 'mainStack';
+    1: Result := 'bsp';
+    2: Result := 'monocle';
+    3: Result := 'columns';
+    4: Result := 'float';
+  end;
+end;
+
+function LayoutName(Index: Integer): String;
+begin
+  case Index of
+    0: Result := 'Default';
+    1: Result := 'BSP';
+    2: Result := 'Monocle';
+    3: Result := 'Columns';
+    4: Result := 'Float';
   end;
 end;
 
@@ -229,21 +255,27 @@ begin
   UpgradePage := CreateInputOptionPage(wpWelcome, 'Upgrade Aeos',
     'Choose how to upgrade.',
     'A clean installation resets your preferences, including themes, shortcuts, and tiling rules. ' +
-    'You can choose your modifier, font, and Windows settings again. Tasks, notes, and timer data stay.',
+    'You can choose your modifier, layout, font, theme, and Windows settings again. Tasks, notes, and timer data stay.',
     True, False);
   UpgradePage.Add('Keep my settings');
   UpgradePage.Add('Clean installation');
   UpgradePage.SelectedValueIndex := 0;
   Modifier := CreateInputOptionPage(UpgradePage.ID, 'Keyboard shortcuts',
     'Choose a modifier key.',
-    'Aeos starts at sign-in, hides the taskbar, and tiles windows. Its administrator task handles keyboard input and disables Snap suggestions, Snap Layouts, and window animations.' + #13#10#13#10 +
+    'Aeos starts at sign-in, hides the taskbar, and arranges windows. Its administrator task handles keyboard input and disables Snap suggestions, Snap Layouts, and window animations.' + #13#10#13#10 +
     'With Win selected, use Ctrl+Esc to open Start. Win+Ctrl+Alt+Backspace restores the taskbar and disables shortcuts until your next sign-in.',
     True, False);
   Modifier.Add('Win');
   Modifier.Add('Alt');
   Modifier.Add('Ctrl + Alt');
   Modifier.SelectedValueIndex := 0;
-  FontPage := CreateCustomPage(Modifier.ID, 'Font', 'Choose a font for Aeos.');
+  LayoutPage := CreateInputOptionPage(Modifier.ID, 'Layout', 'Choose a default layout.',
+    'Float leaves windows where you put them. You can change it later in Aeos Settings.',
+    True, False);
+  for I := 0 to LayoutCount - 1 do
+    LayoutPage.Add(LayoutName(I));
+  LayoutPage.SelectedValueIndex := 0;
+  FontPage := CreateCustomPage(LayoutPage.ID, 'Font', 'Choose a font for Aeos.');
   FontList := TNewComboBox.Create(FontPage);
   FontList.Parent := FontPage.Surface;
   FontList.Style := csDropDownList;
@@ -430,6 +462,9 @@ begin
     end else if Pos('theme=', Line) = 1 then begin
       for J := 0 to ThemeCount - 1 do
         if Copy(Line, 7, Length(Line)) = ThemeId(J) then ThemePage.SelectedValueIndex := J;
+    end else if Pos('layout=', Line) = 1 then begin
+      for J := 0 to LayoutCount - 1 do
+        if Copy(Line, 8, Length(Line)) = LayoutId(J) then LayoutPage.SelectedValueIndex := J;
     end else
       for J := 0 to TaskCount - 1 do
         if Line = ChangeName(J) then WasOn[J] := True;
@@ -530,7 +565,7 @@ begin
       else Key := 'Win';
     end;
     Choices := ' -Modifier ' + Key + ' -Font "' + FontList.Text + '" -Theme ' +
-      ThemeId(ThemePage.SelectedValueIndex) + SelectedChanges();
+      ThemeId(ThemePage.SelectedValueIndex) + ' -Layout ' + LayoutId(LayoutPage.SelectedValueIndex) + SelectedChanges();
     if CleanInstall() then begin
       if not Configure('-Mode Upgrade -Clean' + Choices) then
         RaiseException('The clean installation did not finish. Run the installer again.');
