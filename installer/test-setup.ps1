@@ -1,21 +1,24 @@
 $ErrorActionPreference = 'Stop'
 
-# Load only the function under test. All Task Scheduler commands below are stubs.
-$parseErrors = $null
-$script = [System.Management.Automation.Language.Parser]::ParseFile(
-    (Join-Path $PSScriptRoot 'setup.ps1'), [ref]$null, [ref]$parseErrors
-)
-if ($parseErrors) { throw ($parseErrors | Out-String) }
-$function = $script.Find({
-    param($node)
-    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Invoke-UserSetup'
-}, $false)
-. ([scriptblock]::Create($function.Extent.Text))
+# Load functions without running either setup script.
+foreach ($file in 'setup.ps1','user.ps1') {
+    $parseErrors = $null
+    $script = [System.Management.Automation.Language.Parser]::ParseFile(
+        (Join-Path $PSScriptRoot $file), [ref]$null, [ref]$parseErrors
+    )
+    if ($parseErrors) { throw ($parseErrors | Out-String) }
+    foreach ($definition in $script.FindAll({
+        param($node)
+        $node -is [System.Management.Automation.Language.FunctionDefinitionAst]
+    }, $false)) {
+        . ([scriptblock]::Create($definition.Extent.Text))
+    }
+}
 
 $Mode = 'Upgrade'
 $Modifier = 'Win'
 $Font = 'Iosevka NF'
-$KeepSnap = $KeepAnimations = $KeepWallpaper = $DeleteSettings = $Clean = $false
+$KeepSnap = $KeepAnimations = $KeepWallpaper = $DeleteSettings = $Clean = $Rollback = $false
 $Changes = $Restore = $KeepGroups = ''
 $sid = 'test'
 $policy = 'test'
@@ -23,7 +26,10 @@ $setup = 'test'
 $before = [datetime]'2026-01-01'
 $run = $before.AddMinutes(1)
 
-function New-ScheduledTaskAction($Execute, $Argument) { 'test' }
+function New-ScheduledTaskAction($Execute, $Argument) {
+    $script:setupArguments = $Argument
+    'test'
+}
 function New-ScheduledTaskPrincipal($UserId, $LogonType, $RunLevel) { 'test' }
 function Register-ScheduledTask($TaskName, $Action, $Principal, $Settings) { }
 function Start-ScheduledTask($TaskName) { $script:operations.Add('start') }
@@ -90,3 +96,101 @@ if ($errorMessage -notmatch 'User setup timed out. Get-ScheduledTaskInfo: task i
 Assert-Operations 'start,stop,unregister'
 
 'Installer task polling checks passed.'
+
+$Mode = 'Remove'
+$Rollback = $true
+Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready')
+if ((Invoke-UserSetup) -ne 0 -or $setupArguments -notmatch ' -Rollback\b') { throw 'Rollback flag missing' }
+$Rollback = $false
+Reset-Fixture @(@($before, 0), @($run, 0), @($run, 1)) @('Ready')
+$errorMessage = try { Invoke-UserSetup } catch { $_.Exception.Message }
+if ($errorMessage -notmatch 'User setup failed' -or $setupArguments -match ' -Rollback\b') {
+    throw 'Expected uninstall to stop before agent and journal removal'
+}
+
+$optionalGroups = 'ai','sign-in'
+$KeepGroups = 'sign-in'
+$KeepSnap = $KeepAnimations = $KeepWallpaper = $true
+$installId = 'test'
+$receipt = 'installation.json'
+$config = 'shell'
+$validReceipt = '{"id":"test","shell":true,"startup":true,"font":false,"package":null}'
+$receiptText = $validReceipt
+$mandatory = 'windows restore,revert notification-popups,revert automatic-sign-in'
+$failedCommands = @{}
+$aeosctl = {
+    $command = ($args -ne '--json') -join ' '
+    $operations.Add($command)
+    if ($failedCommands.ContainsKey($command)) {
+        $script:LASTEXITCODE = 1
+        return $failedCommands[$command]
+    }
+    $script:LASTEXITCODE = 0
+    '{"ok":true}'
+}
+$client = {
+    $operations.Add($args -join ' ')
+    $script:LASTEXITCODE = 0
+}
+function Test-Path($LiteralPath) { $LiteralPath -eq $receipt -and $null -ne $receiptText }
+function Get-Content($LiteralPath, [switch]$Raw) { $receiptText }
+function Remove-Item($LiteralPath) { $operations.Add("remove $LiteralPath") }
+function Get-ScheduledTask($TaskName) { @{Actions=@{Arguments="--config-home $config"}} }
+
+$failure = '{"ok":false,"error":"failed to revert"}'
+foreach ($reply in $failure, '{"ok":false,"failed":[]}', '{"ok":false,"failed":{"change":"copilot-app"}}',
+    '{"ok":false,"failed":[null,{"change":"widgets-app"}]}', '{"ok":false,"failed":[{}]}',
+    '{"ok":false,"failed":[{"change":"copilot-app"},{"change":"recall"}]}') {
+    $failedCommands['revert --group ai'] = $reply
+    $errorMessage = try { Invoke-Agent revert --group ai } catch { $_.Exception.Message }
+    if ($errorMessage -notmatch 'Could not revert --group ai') { throw "Ignored group failure: $reply" }
+}
+$failedCommands['revert automatic-sign-in'] = $failure
+$operations.Clear()
+$errorMessage = try { Remove-Shell } catch { $_.Exception.Message }
+if ($errorMessage -notmatch 'automatic-sign-in') { throw 'Ignored failed automatic sign-in reversal' }
+Assert-Operations $mandatory
+
+$failedCommands['windows restore'] = $failure
+$failedCommands['revert notification-popups'] = $failure
+$operations.Clear()
+$errorMessage = try { Remove-Shell } catch { $_.Exception.Message }
+foreach ($command in $mandatory.Split(',')) {
+    if ($errorMessage -notmatch $command) { throw "Missing recovery error for $command" }
+}
+Assert-Operations $mandatory
+
+$failedCommands.Clear()
+$failedCommands['revert --group web-and-cloud'] = '{"ok":false,"failed":[{"change":"widgets-app"}]}'
+Invoke-Agent revert --group web-and-cloud
+$Restore = 'copilot-app,wallpaper-sync,animations'
+$failedCommands['revert copilot-app'] = '{"ok":false,"failed":[{"change":"copilot-app"}]}'
+$failedCommands['revert wallpaper'] = $failure
+$operations.Clear()
+$warnings = @(Restore-Choices)
+if ($warnings.Count -ne 2 -or $warnings[0] -notmatch 'copilot-app' -or $warnings[1] -notmatch 'wallpaper') {
+    throw 'Expected both clean installation warnings'
+}
+Assert-Operations 'revert copilot-app,revert wallpaper,revert all-desktops-wallpaper,revert animations'
+
+$failedCommands.Clear()
+foreach ($receiptText in 'invalid json', '{"id":"test"}', $validReceipt.Replace('test','other'), $null) {
+    $operations.Clear()
+    $errorMessage = try { Remove-Shell } catch { $_.Exception.Message }
+    if ($errorMessage -notmatch 'installation.json.*retry') { throw 'Expected instructions to restore the receipt' }
+    Assert-Operations $mandatory
+}
+$Rollback = $true
+$receiptText = $null
+$operations.Clear()
+Remove-Shell
+Assert-Operations $mandatory
+
+$Rollback = $false
+$failedCommands['revert --group ai'] = '{"ok":false,"failed":[{"change":"copilot-app"}]}'
+foreach ($receiptText in $validReceipt, $validReceipt.Replace('"test"','{"value":"test"}')) {
+    $operations.Clear()
+    Remove-Shell
+    Assert-Operations "$mandatory,revert shortcuts,revert --group ai,--config-home shell startup disable,remove installation.json"
+}
+'Installer recovery checks passed.'

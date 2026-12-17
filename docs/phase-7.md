@@ -39,7 +39,7 @@ Use short labels in the shell, installer, and CLI. Keep essential hints and warn
 
 ## Design Notes
 
-- The agent records the original sign-in settings before applying them. The password never goes into settings, the journal, a command line, or a pipe message. The agent refuses to replace existing automatic sign-in. Reverting removes the Aeos secret. Uninstall always reverts automatic sign-in.
+- The agent records the original sign-in settings before applying them. The password never goes into settings, the journal, a command line, or a pipe message. The agent refuses to replace existing automatic sign-in. Reverting removes the Aeos secret. If reversal fails, uninstall stops and keeps the agent and recovery record.
 - Phase 7 inferred the stack from window frames because waku could report success without moving focus. The [agent's window manager](os-changes.md#window-manager) now owns the tile order and uses it directly for focus and swaps.
 - The agent queues the button release on the same window as the resize command. This preserves the order even if Windows starts resizing after the button comes up.
 

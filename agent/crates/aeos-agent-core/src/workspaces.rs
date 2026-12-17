@@ -64,6 +64,19 @@ pub struct Display {
     pub dpi: u32,
 }
 
+impl Display {
+    /// Windows can omit the bar from the work area after sign-in.
+    pub fn include_top_bar(&mut self, bar: Rect) {
+        if bar.top == self.bounds.top
+            && bar.left == self.bounds.left
+            && bar.right == self.bounds.right
+            && bar.bottom < self.work.bottom
+        {
+            self.work.top = self.work.top.max(bar.bottom);
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Monitor {
     pub device: String,
@@ -919,6 +932,52 @@ mod tests {
         assert_eq!(read.locate(2), Some((0, 5)));
         assert_eq!(read.locate(7), None);
         assert_eq!(read.monitors[1].workspaces.len(), COUNT);
+    }
+
+    #[test]
+    fn tiles_clear_the_bar_even_when_windows_reports_the_whole_screen() {
+        let mut primary = display("one", 0);
+        primary.work = primary.bounds;
+        let bar = Rect {
+            bottom: 30,
+            ..primary.bounds
+        };
+        primary.include_top_bar(bar);
+        primary.include_top_bar(bar);
+        let mut other = display("two", 1000);
+        other.work = other.bounds;
+        other.include_top_bar(bar);
+
+        let mut state = Workspaces::default();
+        let bounds = primary.bounds;
+        state.set_displays(&[primary, other]);
+        state.add(1, ID, 0, None, false);
+        state.add(2, ID, 1, None, false);
+        let plan = state.plan(&tiling());
+        assert_eq!(plan[0].rect.unwrap().top, 38);
+        assert_eq!(plan[1].rect.unwrap().top, 8);
+        state.toggle_fullscreen(1, plan[0].rect.unwrap());
+        assert_eq!(state.plan(&tiling())[0].rect, Some(bounds));
+    }
+
+    #[test]
+    fn bar_uses_physical_edges_and_keeps_larger_reservations() {
+        let mut screen = display("above", -1000);
+        screen.bounds = screen.bounds.at(-1000, -800);
+        screen.work = screen.bounds;
+        screen.dpi = 144;
+        let bar = Rect {
+            bottom: -755,
+            ..screen.bounds
+        };
+        screen.include_top_bar(Rect { right: -100, ..bar });
+        screen.include_top_bar(screen.bounds);
+        assert_eq!(screen.work, screen.bounds);
+        screen.include_top_bar(bar);
+        assert_eq!(screen.work.top, -755);
+        screen.work.top = -740;
+        screen.include_top_bar(bar);
+        assert_eq!(screen.work.top, -740);
     }
 
     #[test]

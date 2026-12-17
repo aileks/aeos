@@ -75,7 +75,7 @@ An Inno Setup `.exe` ([Inno Setup help](https://jrsoftware.org/ishelp/)), runnin
 7. On a new install, record the original values and disable Snap Layouts, Snap Assist, and window minimize and restore animations. Windows notification banners stay on by default.
 8. Offer the optional [Windows changes](os-changes.md#changes-by-phase) on a new or clean installation. A new install starts unchecked. A clean installation preselects current choices. Automatic sign-in requires a separate step in Settings.
 
-Uninstall asks which Windows changes to keep. It requests window recovery, reverses Aeos automatic sign-in, and reverts the other changes you chose to undo before removing the shell and agent. The option to delete settings removes only `settings.json`. Tasks, day notes, and timer data remain.
+Uninstall asks which Windows changes to keep. It first tries to show hidden windows, restore notification banners, and undo Aeos automatic sign-in. If any step fails or the receipt does not match, uninstall stops. Otherwise it reverts the other changes you chose to undo and removes the shell and agent. The option to delete settings removes only `settings.json`. Tasks, day notes, and timer data remain.
 
 Exactly how each Windows setting is applied (registry value, system call, Explorer restart) is checked on a real Windows machine before the installer ships.
 

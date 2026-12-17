@@ -36,7 +36,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 To cut a new version:
 
 1. Set the version in the `[workspace.package]` table of `agent/Cargo.toml`, then run `cargo update --workspace` in `agent/`.
-2. Write `docs/release-notes/<version>.md`. Run `tools/dev.sh check` and commit.
+2. Rename `docs/release-notes/unreleased.md` to `docs/release-notes/<version>.md` and check it against the changes since the previous release. Run `tools/dev.sh check` and commit.
 3. Push the commit to main. Tag it with `git tag -m "release beta <number>" v<version>` and push the tag. Use `release rc` for the RC and `release <version>` for a final release.
 4. Wait for [Windows build](../.github/workflows/build.yml) to create the draft release with both installers. Its title is "Aeos Beta <number>", "Aeos RC", or "Aeos <version>" for a final release. Check it, then publish it.
 
@@ -47,7 +47,7 @@ The road to 1.0:
 1. Use `1.0.0-beta` as the only desktop for a full week, without Explorer's taskbar. Run the open [Windows checks](#needs-testing) during this week and confirm the [known issues](KNOWN_ISSUES.md).
 2. Fix the bugs found in that week.
 3. Add automatic updates. Not planned yet.
-4. Publish a single `1.0.0-rc` on GitHub. Record every issue reported by the maintainer or testers in [KNOWN_ISSUES.md](KNOWN_ISSUES.md), including reproduction steps and verification results.
+4. Publish a single `1.0.0-rc` on GitHub. Record every issue reported by the maintainer or testers in [KNOWN_ISSUES.md](KNOWN_ISSUES.md) with reproduction steps. Log verified fixes in the draft release notes and remove them from the issue list.
 5. The maintainer fixes and tests on local branches. Push fixes to main only after they pass local testing. Release `1.0.0` when a local build passes verification for every reported bug.
 
 Use type prefixes for commits now. For bugs, use `fix:` followed by the exact bug fixed. See the [commit rules](../AGENTS.md#git).
@@ -58,12 +58,16 @@ After 1.0, replace the phase docs with one planned-features doc.
 
 ### Beta 2 Local Checks
 
+- In an isolated waku trial, closing Central Command with the title bar button and clicking Tasks reopened it on the first try.
+- After a reboot on the x64 DEV desktop, Windows reported a work area starting at 0 px under a 30 px bar. The ChatGPT tile started at 8 px. A read-only test of the new agent code detected the bar and calculated 38 px. The maintainer confirmed that tiles cleared the bar after installing the updated DEV build and rebooting.
+- Installer recovery passed `tools/dev.sh check`, and the x64 DEV installer built locally. Windows PowerShell tests simulated failed sign-in and banner restoration, missing and damaged receipts, and rollback before receipt creation. Clean installation logged four simulated restore failures, including when a later step failed. Installed verification is pending.
 - `tools/dev.sh check` passed with 47 Qt tests, 82 Rust tests, and the installer checks. The interactive cloak test stayed skipped. Both release installers built locally. Actionlint passed. Local workflow checks with simulated GitHub responses covered missing notes, a mismatched tag, a new draft, an interrupted upload, and a published release.
 - On Windows 11 x64 build 26300.10253, a Windows PowerShell test toast with `SuppressPopup` set reached an isolated waku 0.13.4 trial. The trial supplied the test sender ID to Aeos. The pop-up became visible, timed out, and left the message in Windows history. This exercised the feed and shell. On December 15, 2026, a real Signal message showed an Aeos pop-up on the installed DEV build.
 - A separate test used temporary registry keys and a temporary journal to check banner suppression, new senders, disabled senders, manual edits, and restoration after reopening the journal.
 
 ### Phase 9 Local Checks
 
+- Beta 1 already included fixes for hidden windows after an agent restart, recovery with a damaged Windows changes journal, floating window order, and false upgrade failures after transient task queries. Installed checks remain under Needs Testing.
 - Windows 11 Education x64, build 26300.10253. `tools/dev.sh check` passed with 46 Qt tests and 75 Rust tests. The interactive cloak test stayed skipped. Both x64 and ARM64 DEV installers compiled locally. The workflow passed actionlint.
 - After the floating window fix, `tools/dev.sh check` passed with 46 Qt tests and 77 Rust tests. On an isolated Windows 11 x64 desktop, build 26300.10253, raising an already-focused tile produced no reorder event. Asynchronous window moves restored the order of two floats and preserved focus and always-on-top status in the Win32 test. The installed agent still needs testing.
 - After the recovery and installer fixes, `tools/dev.sh check` passed on Windows 11 Education x64 build 26300.10253 with 46 Qt tests, 80 Rust tests, and simulated Task Scheduler queries. Both DEV installers built locally. Installed recovery and upgrade checks are pending.
@@ -119,12 +123,15 @@ Coordinate disruptive tests on a restorable desktop. Record the build and archit
   - Every layout with normal and elevated windows: focus and swap order at both ends, resizing, closing, Mod+F from a tile, a float, and monocle, and floats from rules, keys, and title-bar and Mod drags.
   - With overlapping floats, click an already-focused tile with Focus follows the mouse on and off. Repeat after opening or restoring a window and switching workspaces. Check that floats stay above ordinary tiles, keep their order, and leave focus on the tile.
   - Two monitors with different scaling: switching, sending, dragging between monitors, unplugging and reconnecting a display, sleep and resume, and lock and unlock. The bar, Alt+Tab, and Win+Tab agree after each.
-  - Assignments and layouts after an agent restart and a reboot. An app with a workspace rule opening on that workspace.
+  - Assignments and layouts after an agent restart and a reboot. Check that the configured gap separates tiles from the bar, including after switching workspaces. An app with a workspace rule opening on that workspace.
   - An upgrade from phase 7 with each retired layout and with existing rules. Custom shortcuts: record, clear, reset, each modifier, a Windows shortcut override, a protected shortcut, an optional panel conflict, invalid settings in the file, and app and command shortcuts running unelevated.
 - Test a new install, the font page, upgrade, uninstall, and reboot on each available architecture.
+  - Verify that a transient Task Scheduler query failure during Keep my settings no longer causes a false upgrade failure.
+  - On a restorable desktop with a disposable local account, keep the other sign-in settings and simulate a failed automatic sign-in reversal. Verify that removal stops with the agent and remaining journals intact. Repeat with the receipt backed up and removed. Restore the matching receipt and retry uninstall.
 - Upgrade after editing preferences in the shell. Verify Keep my settings and silent upgrades skip the options, including when the old agent is unavailable. Compare the settings file and Windows changes before and after.
 - Try Clean installation with empty, partial, and full groups. Check the notice, modifier, font, both sync settings, Back, Cancel, and an unavailable agent. Verify unchecked options restore only recorded changes, unchanged removals stay untouched, and new removals ask first. Verify preferences reset and tasks, notes, and timer data survive.
 - Check standalone buttons, bar widgets, and list rows in the installed shell. Try keyboard and mouse, light and dark themes, minimum window sizes, mixed scaling, quick page changes, list edits, and consecutive toasts with motion on and off.
+- Close Central Command with the title bar button and reopen it from Tasks. Check that a new notification with a display time before startup still shows a pop-up.
 - Run the [notification checks](phase-9.md#notifications) with Signal, another desktop app, a packaged app, multiple bars, and Mod+Shift+N. Verify opt-in, new senders, access loss, shell failure, and exact restoration after disable and uninstall. Check upgrades from Beta 1. Missing or duplicate pop-ups block release.
 - Try Run as admin by click and Ctrl+Shift+Enter with a desktop shortcut and a supported Store app. Check both accepting and canceling the Windows prompt, then verify that Enter still launches normally.
 

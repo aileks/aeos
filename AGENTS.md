@@ -38,7 +38,7 @@ Use the [trial flags](README.md#first-run), reserve bar space to keep window tit
 | [docs/KEYS.md](docs/KEYS.md) | The default key bindings. Update it whenever a binding changes. |
 | [docs/focus-keys.md](docs/focus-keys.md) | Research, not built: directional Mod+H/J/K/L outside the main and stack layout, and taking Win+L from Windows. |
 | [docs/os-changes.md](docs/os-changes.md) | Windows changes, the Rust agent, hooks, window management, recovery, and work after 1.0. |
-| [docs/release-notes/](docs/release-notes/) | Release notes, one file per version, used as the GitHub release text. Plain, short bullets under New Features and Fixes. |
+| [docs/release-notes/](docs/release-notes/) | Draft changes in `unreleased.md`. One file per released version provides the GitHub release text. Use short bullets under New Features and Fixes. |
 
 ### Code
 
@@ -93,6 +93,7 @@ The repo root is the waku config home. waku puts `<config home>/modules` on the 
 These apply to every [Windows change](docs/os-changes.md) and the agent.
 
 - **Record and reverse Windows changes.** New installations start with optional groups unchecked. Upgrades keep settings by default. Only an explicit clean installation resets preferences and offers current options again. Keep tasks, notes, and timer data. Development runs never apply the installer changes.
+- **Uninstall** must attempt window recovery, banner restoration, and automatic sign-in reversal. Keep the agent and remaining journals if any step fails or the installation receipt cannot be verified. Only rollback of a failed new install may proceed without a matching receipt.
 - **Notification pop-ups** are optional. Only the installed shell can ask the agent to suppress per-app banners. Keep Windows notification history, honor Do Not Disturb, and restore banner preferences on loss of access, recovery, disable, and uninstall. Test live delivery on a restorable desktop.
 - Automatic sign-in requires an explicit Windows prompt in the agent. Never send passwords through the shell, CLI, or pipe. Keep them out of the journal, settings, and logs. Test sign-in changes on a disposable local account.
 - **Changes go through the agent's fixed catalog.** The agent never runs arbitrary commands, writes arbitrary paths, or launches the user's apps. Launches go through waku.
@@ -119,7 +120,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 
 - Run `tools/dev.sh check` from MSYS2 or Git Bash. It must exit 0. It runs `tools/lint.sh`, `tools/test.py`, `installer/test-setup.ps1`, and the agent's `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace`. It stops at the first failure.
 - Use the [PySide6 environment](docs/phase-0.md#lint) under `%LOCALAPPDATA%\aeos-dev\qt` for the full check. `QT_BIN` only selects the lint tools.
-- Record bugs and evidence in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) before fixing them. Distinguish local builds, hosted builds, and installed tests.
+- Record bugs and evidence in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) before fixing them. Once a fix is verified, log it in the release notes and remove the issue. Keep pending installed checks in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Distinguish local builds, hosted builds, and installed tests.
 - `tools/dev.sh run`, `status` and `stop` start, check and stop a trial bar from the clone.
 - Build installers with `tools/dev.sh installer`, or `tools/dev.sh installer arm64` for ARM64. Add `--release` for an installer labeled with the Aeos version. Generated packages and downloaded dependencies stay in the ignored `installer/build/` folder.
 - Run `actionlint` after changing a workflow.

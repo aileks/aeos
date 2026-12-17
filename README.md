@@ -55,7 +55,7 @@ The agent restores the previous banner settings when you disable the option, uni
 
 > [!WARNING]
 > - Windows updates can break changes. Some changes rely on undocumented Windows behavior. An update can make them stop working, or work differently.
-> - Windows can stay hidden after the agent stops or restarts. A damaged record of Windows changes can also block recovery. See the [recovery findings](docs/KNOWN_ISSUES.md#recovery).
+> - Windows can stay hidden if the agent stops or cannot identify a window during recovery. See the [recovery findings](docs/KNOWN_ISSUES.md#recovery).
 > - Removed apps may not come back exactly as they were. Reinstalling them from the Microsoft Store or with `winget` is usually possible, but not guaranteed.
 > - The helper has administrator rights. It only accepts a fixed list of changes, but it is still a program running with full control of your PC.
 > - Automatic sign-in lets anyone who turns on your PC use your account. Windows stores the password as an LSA secret. Administrators can recover it. Aeos leaves Windows Hello settings alone.
@@ -68,7 +68,8 @@ The agent restores the previous banner settings when you disable the option, uni
 - To bring windows back without undoing other Windows settings, run `& "$env:ProgramFiles\aeos\aeosctl.exe" windows restore` in PowerShell. This gathers windows on the visible workspaces and pauses switching until the agent restarts.
 - To undo recorded changes as well, run `& "$env:ProgramFiles\aeos\aeosctl.exe" revert-all`. With the agent stopped, open PowerShell as administrator under the installing account and append `--offline`. Safe Mode recovery is untested.
 - To use a restore point, open System Restore (`rstrui.exe`). Restoring system settings, the registry, and installed programs also undoes changes other programs made since that point.
-- Uninstall asks which changes to keep. It first tries to restore hidden windows and undo Aeos automatic sign-in, including deleting its saved password. If recovery fails, keep the agent installed. Tasks, day notes, and timer state stay in `%LOCALAPPDATA%\aeos`, even if you delete your settings.
+- Uninstall asks which changes to keep. It first tries to show hidden windows, restore Windows notification banners, and undo Aeos automatic sign-in, including deleting its saved password. If any step fails, removal stops. Check `%LOCALAPPDATA%\aeos\setup.log` before retrying.
+- Uninstall also stops if it cannot verify the installation receipt. Restore `%LOCALAPPDATA%\aeos\installation.json` from a backup of the same installation, then retry. Tasks, day notes, and timer state stay in `%LOCALAPPDATA%\aeos`, even if you delete your settings.
 - If the shell fails to start three times in a row at sign-in, the agent disables its shortcuts and window management and tries to show hidden windows.
 
 > [!IMPORTANT]

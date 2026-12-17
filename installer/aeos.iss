@@ -487,7 +487,7 @@ begin
       if not Configure('-Mode Upgrade -Clean -Modifier ' + Key + ' -Font "' + FontList.Text + '"' + SelectedChanges()) then
         RaiseException('The clean installation did not finish. Run the installer again.');
     end else if not Configure('-Mode Install -Modifier ' + Key + ' -Font "' + FontList.Text + '"' + SelectedChanges()) then begin
-      if not Configure('-Mode Remove') then
+      if not Configure('-Mode Remove -Rollback') then
         RaiseException('Recovery did not finish. Use the Aeos uninstaller to retry.');
       RaiseException('Aeos setup failed. Windows changes have been reverted.');
     end;
@@ -532,5 +532,5 @@ begin
   if MsgBox('Delete your Aeos settings file?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
     Args := Args + ' -DeleteSettings';
   if not Configure(Args) then
-    RaiseException('Recovery did not finish. Keep the agent installed until the error is resolved.');
+    RaiseException('Recovery did not finish. Keep Aeos installed. Check %LOCALAPPDATA%\aeos\setup.log before retrying.');
 end;

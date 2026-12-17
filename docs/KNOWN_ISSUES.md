@@ -2,21 +2,13 @@
 
 ## Recovery
 
-- **Uninstall can leave automatic sign-in enabled without its recovery record.** Keep the other sign-in settings. Have only `revert automatic-sign-in` exit 1 with `{"ok":false,"error":"failed to revert"}`. `Remove-Shell` reached the mocked receipt deletion. In `installer/user.ps1`, the missing `failed` field gives `Invoke-Agent` a list containing one null. Its package exception then ignores the error. Keeping Sign-in skips the group retry. When `Remove-Shell` reports success, `setup.ps1` deletes the journals. The same bug hid four simulated restore failures during Clean installation. *Isolated Windows PowerShell test.*
-
 - **Recovery can forget a hidden window.** Simulate a process query failure while restoring a still-open window. `platform::is_same` treats an unreadable process identity as a mismatch. `Hidden::show` then removes the entry without uncloaking the window. Recovery can report success while the window stays hidden. *Code review.*
 
 - **Disconnecting a monitor can hide windows again after recovery.** Show workspace 1 on the primary and 3 on the second display. Run `aeosctl windows restore`, then disconnect the second display. After `gather` and `set_displays`, the second display's window had `shown: false`. The manager still applies that plan while suspended. It can hide the window again and refuse the switch to workspace 3. During normal operation, moving those windows to workspace 3 on the primary display is intentional. *Isolated Rust test.*
 
 - **Win+X hides errors from Revert all.** Simulate a failed Revert all request. `PowerUserMenu.qml` closes immediately and reads neither the reply nor the exit code. Errors from window and settings recovery go unseen. *Code review.*
 
-- **Restarting the agent can skip hidden windows.** Kill the agent with windows hidden on a saved workspace, then restart it. Code review found that startup skipped windows retained in saved workspace state. Startup now attempts to show every journaled window before applying the saved workspaces. Installed verification is pending.
-
-- **A damaged Windows changes journal can block window recovery.** In an isolated fixture, use a valid hidden-window journal and an unreadable Windows changes journal. Code review found that a read error blocked revert-all, `aeosctl windows restore`, workspace commands, and Settings > Keys. Live and offline revert-all now attempt window recovery first. Window and key commands work independently of the Windows changes journal. Settings > Keys reports when the agent cannot load optional hotkey changes. Installed verification is pending. *Isolated tests covered unreadable journals and combined recovery errors.*
-
 ## Installation and Builds
-
-- **Uninstall can leave the shell running at sign-in.** Simulate a missing or mismatched `installation.json` on a completed install. With no matching receipt, `Remove-Shell` returned normally before disabling waku startup or removing the user shell. `setup.ps1` proceeds to remove the agent and owner record. *Isolated PowerShell test and code review.*
 
 - **Uninstall can leave a fullscreen app always on top.** Leave a normal window in Aeos fullscreen with Mod+F. After `gather`, the plan still had `fullscreen: true` and covered the monitor. Uninstall calls `windows restore` and later stops the scheduled task without calling `Manager::stop`, which clears the flag. *Isolated Rust test and code review.*
 
@@ -29,8 +21,6 @@
 - **Reinstalling can ignore font and sync choices.** Keep settings during uninstall, then reinstall. Select Iosevka NF and leave both sync options unchecked. With Arial and both sync flags enabled in a temporary settings file, `Update-Settings` kept all three old values. Install writes only nondefault fonts and checked sync options over existing preferences. *Isolated Windows PowerShell test.*
 
 - **DEV installers carry a release file version.** Compare the x64 executable's file and product versions. The existing `aeos-x64.exe` showed product version `DEV` and file version `1.0.0.0`. `build.ps1` derives `FileVersion` from Cargo before selecting DEV. `aeos.iss` uses that number for both builds. *Local file inspection.*
-
-- **Setup can report failure after a successful upgrade.** Run the x64 installer with Keep my settings. On Windows 11 Education x64 build 26300.10253, WMI logged a failed query for `Aeos user setup`. PowerShell logged `Get-ScheduledTask` error `0x80070002` before the per-user script exited. Setup reported a missing file. The shell and agent binaries matched the build. The shell, shortcuts, and window manager responded. The settings timestamp was unchanged, and the uninstaller was registered. The cause of the query failure is unconfirmed. Setup now retries failed queries and waits for the new result. Installed verification is pending. *Isolated tests passed.*
 
 ## Windows Settings
 
@@ -66,8 +56,6 @@
 
 - **Settings accepts rules the agent cannot read.** Enter `^(?!Settings).+` as a title rule. Qt accepted the lookahead. The agent's Rust regex library rejects it, causing the agent to use default tiling settings.
 
-- **Tiles can cover floating windows.** Bring an ordinary tile forward on a workspace with a floating window. In the reported case, selecting the hidden window in Running apps brought it back. The agent now checks window order even when focus stays on the same window. Installed verification is pending.
-
 ## Shortcuts
 
 - **A queued shortcut can run a different command.** Queue the shortcut for B in a list of A, B, and C. Delete A and reload before the worker handles B. The same queued action produced `runBinding b` before deletion and `runBinding c` afterward. `HookState` queues a list index. `run_actions` looks it up in the latest list. No command was executed. *Isolated Rust test.*
@@ -88,9 +76,7 @@
 
 - **Restoring Windows banners can take longer than 20 seconds.** Stop the shell during a long package operation or restore point creation. `notifications.rs` needs the same `CHANGING` lock that `execute_change` holds during package operations and restore point creation. The watchdog cannot restore banners until the lock is free. A queued listener request can also renew the timeout after its caller has gone. *Code review.*
 
-- **New notifications with older display times can be missed.** On Windows 11 x64 build 26300.10253 with Beta 2 installed, send a packaged PowerShell toast with a display time before shell startup. A normal toast appeared for five seconds. The backdated toast reached waku with the right app ID, but Aeos compared the display time with startup time and skipped it. The fix passed `tools/dev.sh check`. Installed verification is pending.
-
-  Missing Signal and ChatGPT pop-ups were reported separately and could not be reproduced on Beta 2. On Beta 1 the agent always returned `bannersDisabled: false`, even with Signal's `ShowBanner` set to zero. Beta 2 added the opt-in. The [isolated trial](DEVELOPMENT.md#beta-2-local-checks) passed. Both a real Signal message and test toasts using Signal's app ID appeared on the installed Beta 2 DEV build. Signal sets no display time.
+- **Signal and ChatGPT pop-ups may be missing.** The reports could not be reproduced on Beta 2. A real Signal message and test toasts using Signal's app ID appeared on the installed DEV build. Check delivery from both apps with pop-ups enabled.
 
 - **Windows still shows its volume and brightness flyout.** Aeos cannot yet hide this flyout. No flyout window was found on build 26300.
 
@@ -101,8 +87,6 @@
 - **Shell exit after Win+D.** The installed shell exited once while the agent kept running. Windows recorded no crash. Four more Win+D presses did not reproduce it. On the x64 test PC, Windows logged no Application Error event 1000 for waku or the agent. The installed log showed no fatal error, unhandled exception, or access violation. The shell now writes `%LOCALAPPDATA%\aeos\waku.log` to help diagnose a recurrence.
 
 - **The power-user menu can fall behind apps.** With Focus follows mouse enabled, press Win+X, then hover over an app so it takes focus. The maintainer reported that the menu stayed open behind other windows. Press Win+X twice to bring it back on top.
-
-- **Central Command can fail to reopen from the bar.** On installed Beta 2, close Central Command with the title bar button, then click Tasks on the bar. Nothing opened. The hotkey still worked. In waku 0.13.4, `QsWindow.visible` stays set when the native window hides, so `show()` returns early. An isolated trial reproduced this with `WM_CLOSE`. Central Command now hides itself when `backingWindowVisible` changes to false. It reopened on the first try in the trial. The fix passed `tools/dev.sh check`. Installed verification is pending.
 
 ## Themes and Wallpaper
 

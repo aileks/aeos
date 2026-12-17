@@ -78,6 +78,15 @@ fn outer(window: HWND) -> Option<Rect> {
     Some(rect(bounds))
 }
 
+/// The bar is a non-activating waku tool window. Its outer bounds are in physical pixels.
+pub fn panel_rect(window: HWND) -> Option<Rect> {
+    let style = unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) } as u32;
+    if style & WS_EX_NOACTIVATE.0 == 0 || !is_visible(window) || is_cloaked(window) {
+        return None;
+    }
+    outer(window)
+}
+
 fn set_position(window: HWND, after: Option<HWND>, bounds: Rect, flags: SET_WINDOW_POS_FLAGS) {
     // Asynchronous, so a hung window can't stall the window manager.
     unsafe {

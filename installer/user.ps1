@@ -4,7 +4,7 @@ param(
     [ValidatePattern('^[^"\\\x00-\x1f]{1,100}$')][string]$Font = 'Iosevka NF',
     [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepWallpaper, [switch]$DeleteSettings,
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Changes = '',
-    [switch]$Clean,
+    [switch]$Clean, [switch]$Rollback,
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Restore = '',
     [ValidatePattern('^((remaps|pointer|window-behavior|panels|ai|ads|web-and-cloud|privacy|theme-sync|sign-in)(,|$))*$')][string]$KeepGroups = ''
 )
@@ -23,6 +23,7 @@ $fontName = 'Iosevka NF Regular (TrueType)'
 $fontFile = "$env:LOCALAPPDATA\Microsoft\Windows\Fonts\IosevkaNerdFont-Regular.ttf"
 $aliases = "$env:LOCALAPPDATA\Microsoft\WindowsApps"
 $client = "$aliases\wakuc.exe"
+$aeosctl = "$PSScriptRoot\aeosctl.exe"
 $version = (Get-Content -LiteralPath "$PSScriptRoot\WAKU_VERSION" -Raw).Trim() + '.0'
 $utf8 = [Text.UTF8Encoding]::new($false)
 # A plain string: Get-Content adds file properties that ConvertTo-Json would save in the receipt.
@@ -34,16 +35,25 @@ function Save-Receipt {
 
 # The optional groups the agent knows, in the order the installer lists them.
 $optionalGroups = 'remaps','pointer','window-behavior','panels','ai','ads','web-and-cloud','privacy','theme-sync','sign-in'
-# Removed apps that Windows may no longer hold. Failing to register one again doesn't stop uninstall.
-$packageChanges = 'copilot-app','widgets-app'
+
+# Windows may no longer have these packages to register again during uninstall.
+function Test-PackageFailures($Failed) {
+    if ($Failed -isnot [array] -or !$Failed.Count) { return $false }
+    foreach ($failure in $Failed) {
+        if ($failure -isnot [pscustomobject] -or $failure.change -isnot [string] -or
+            $failure.change -cnotin 'copilot-app','widgets-app') { return $false }
+    }
+    return $true
+}
 
 function Invoke-Agent {
-    $answer = & "$PSScriptRoot\aeosctl.exe" @args --json | ConvertFrom-Json
-    if ($LASTEXITCODE) {
-        $failed = @($answer.failed | ForEach-Object { $_.change })
-        if ($args[0] -eq 'revert' -and $failed.Count -and !($failed | Where-Object { $_ -notin $packageChanges })) { return }
-        throw "Could not $($args -join ' '). Check aeosctl status."
+    $answer = & $aeosctl @args --json | ConvertFrom-Json
+    if ($answer.ok -is [bool]) {
+        if (!$LASTEXITCODE -and $answer.ok) { return }
+        if ($LASTEXITCODE -and !$answer.ok -and $args[0] -eq 'revert' -and $args[1] -eq '--group' -and
+            (Test-PackageFailures $answer.failed)) { return }
     }
+    throw "Could not $($args -join ' '). Check aeosctl status."
 }
 
 # Runs the uninstaller Windows registered for this account's OneDrive, without elevation.
@@ -62,7 +72,7 @@ function Uninstall-OneDrive {
 # Changes the installer picked. Missing apps and features are skipped; removals were confirmed in
 # the installer, which leaves them out of silent installs.
 function Set-Changes([string[]]$Requested) {
-    $status = & "$PSScriptRoot\aeosctl.exe" status --json | ConvertFrom-Json
+    $status = & $aeosctl status --json | ConvertFrom-Json
     if ($LASTEXITCODE) { throw 'Could not read the agent status' }
     foreach ($change in $Requested) {
         if ($change -eq 'onedrive-uninstall') { Uninstall-OneDrive; continue }
@@ -187,22 +197,37 @@ function Remove-Keys {
 }
 
 function Get-Receipt {
-    if (!(Test-Path -LiteralPath $receipt)) { return $null }
-    $installed = Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
+    $retry = 'Restore %LOCALAPPDATA%\aeos\installation.json from a backup of this installation and retry.'
+    $installed = $null
+    try {
+        if (Test-Path -LiteralPath $receipt) {
+            $installed = Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
+        }
+    } catch {
+        throw "Cannot read installation.json. $retry"
+    }
     # The first installer saved the id with those file properties, as an object holding value.
     $id = if ($installed.id -is [string]) { $installed.id } else { $installed.id.value }
-    if ($id -ne $installId) { return $null }
+    if ($id -isnot [string] -or !$id -or $id -ne $installId) {
+        # A new installation can fail before it saves its first receipt.
+        if ($Rollback) { return $null }
+        throw "Missing or mismatched installation.json. $retry"
+    }
+    if ($installed.shell -isnot [bool] -or $installed.startup -isnot [bool] -or $installed.font -isnot [bool] -or
+        !$installed.PSObject.Properties['package'] -or ($null -ne $installed.package -and $installed.package -isnot [string])) {
+        throw "Invalid installation.json. $retry"
+    }
     $installed
 }
 
 function Update-Shell {
     $installed = Get-Receipt
-    if (!$installed -or !$installed.shell) { throw 'No Aeos shell to upgrade' }
+    if (!$installed.shell) { throw 'No Aeos shell to upgrade' }
     foreach ($key in 'package','font','shell','startup') { $state[$key] = $installed.$key }
     Save-Receipt
     Invoke-Agent revert shortcuts
     # Restoring the wallpaper on every desktop needs the running shell.
-    if ($Clean) { $warnings = @(Restore-Choices) }
+    if ($Clean) { $script:restoreWarnings = @(Restore-Choices) }
     & $client --config-home $config quit | Out-Null
     Remove-Keys
     # The config home holds only Aeos's own files; settings live in %LOCALAPPDATA%\aeos.
@@ -220,25 +245,25 @@ function Update-Shell {
         Start-ScheduledTask -TaskName 'waku'
     }
     if ($Clean -and $Changes) { Set-Changes (Split-Choices $Changes) }
-    if ($warnings) {
-        Set-Content -LiteralPath "$folder\setup.log" -Value $warnings
-        exit 2
-    }
 }
 
 function Remove-Shell {
-    # Windows on hidden workspaces come back before anything else changes.
-    Invoke-Agent windows restore
-    # The shell that replaces banners is about to be removed, even if the user keeps other panels.
-    Invoke-Agent revert notification-popups
-    Invoke-Agent revert automatic-sign-in
+    # Try each required recovery even if another one failed.
+    $failures = @()
+    try { Invoke-Agent windows restore } catch { $failures += $_.Exception.Message }
+    try { Invoke-Agent revert notification-popups } catch { $failures += $_.Exception.Message }
+    try { Invoke-Agent revert automatic-sign-in } catch { $failures += $_.Exception.Message }
+    if ($failures) { throw ($failures -join "`n") }
+
+    $installed = Get-Receipt
+    if (!$installed) { return }
     if (!$KeepSnap) {
         foreach ($change in 'snap-assist','snap-bar','snap-flyout') { Invoke-Agent revert $change }
     }
     if (!$KeepWallpaper) {
         foreach ($change in 'wallpaper','all-desktops-wallpaper') { Invoke-Agent revert $change }
         # A lock screen Windows won't restore doesn't stop uninstall. Settings > Lock screen fixes it.
-        & "$PSScriptRoot\aeosctl.exe" revert lock-screen --json | Out-Null
+        & $aeosctl revert lock-screen --json | Out-Null
     }
     if (!$KeepAnimations) { Invoke-Agent revert animations }
     Invoke-Agent revert shortcuts
@@ -246,8 +271,6 @@ function Remove-Shell {
     foreach ($group in $optionalGroups) {
         if ($group -notin $kept) { Invoke-Agent revert --group $group }
     }
-    $installed = Get-Receipt
-    if (!$installed) { return }
     if ($installed.startup) {
         foreach ($task in Get-ScheduledTask -TaskName 'waku','waku keys' -ErrorAction SilentlyContinue) {
             if ($task.Actions.Arguments -notlike "*$config*") { throw 'Another waku configuration owns startup' }
@@ -287,6 +310,7 @@ function Remove-Shell {
     Remove-Item -LiteralPath $receipt
 }
 
+$restoreWarnings = @()
 try {
     New-Item -ItemType Directory -Path $folder -Force | Out-Null
     $state = @{id=$installId; package=$null; font=$false; shell=$false; startup=$false}
@@ -298,7 +322,11 @@ try {
         'Upgrade' { Update-Shell }
         'Remove' { Remove-Shell }
     }
+    if ($restoreWarnings) {
+        Set-Content -LiteralPath "$folder\setup.log" -Value $restoreWarnings
+        exit 2
+    }
 } catch {
-    Set-Content -LiteralPath "$folder\setup.log" -Value $_.Exception.Message
+    Set-Content -LiteralPath "$folder\setup.log" -Value ($restoreWarnings + $_.Exception.Message)
     exit 1
 }

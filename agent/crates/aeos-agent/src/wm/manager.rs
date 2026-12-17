@@ -57,6 +57,7 @@ const DISPLAY_TIMER: usize = 2;
 const RETRY_TIMER: usize = 3;
 const SAVE_TIMER: usize = 4;
 const STACK_TIMER: usize = 5;
+const PANEL_TIMER: usize = 6;
 
 // Values from WinUser.h and WtsApi32.h.
 const SPI_SETWORKAREA: usize = 0x2F;
@@ -302,6 +303,8 @@ struct Manager {
     cloaker: Option<cloak::Cloaker>,
     /// Monitor handles, in the order of `state.monitors`.
     handles: Vec<HMONITOR>,
+    /// waku tool windows can appear before or after the agent starts.
+    panels: BTreeSet<WindowId>,
     /// Why switching is off after Windows refused to hide or show a window.
     suspended: Option<String>,
     quiet_until: Instant,
@@ -335,6 +338,7 @@ impl Manager {
             hidden: hidden::Hidden::load()?,
             cloaker: None,
             handles: vec![],
+            panels: BTreeSet::new(),
             suspended: None,
             quiet_until: Instant::now(),
             pending: BTreeMap::new(),
@@ -422,9 +426,12 @@ impl Manager {
                 self.window.stop_timer(id);
                 self.apply();
             }
-            DISPLAY_TIMER => {
+            DISPLAY_TIMER | PANEL_TIMER => {
                 self.window.stop_timer(id);
-                self.read_displays();
+                let changed = self.read_displays();
+                if id == PANEL_TIMER && !changed {
+                    return;
+                }
                 self.apply();
                 self.window.start_timer(SETTLE_TIMER, SETTLE_MS);
             }
@@ -451,14 +458,28 @@ impl Manager {
         self.quiet_until = Instant::now() + QUIET;
     }
 
-    fn read_displays(&mut self) {
+    /// Returns whether a work area changed. Opening a waku popup should not retile apps.
+    fn read_displays(&mut self) -> bool {
         let list = platform::displays();
         if list.is_empty() {
-            return;
+            return false;
         }
         self.handles = list.iter().map(|&(handle, _)| handle).collect();
-        let displays: Vec<Display> = list.into_iter().map(|(_, display)| display).collect();
+        let mut displays: Vec<Display> = list.into_iter().map(|(_, display)| display).collect();
+        for &id in &self.panels {
+            if let Some(panel) = platform::panel_rect(platform::hwnd(id)) {
+                for display in &mut displays {
+                    display.include_top_bar(panel);
+                }
+            }
+        }
+        let changed = displays.iter().map(|d| d.work).ne(self
+            .state
+            .monitors
+            .iter()
+            .map(|m| m.work));
         self.state.set_displays(&displays);
+        changed
     }
 
     fn index_of(&self, handle: HMONITOR) -> usize {
@@ -492,6 +513,7 @@ impl Manager {
             Input::Event(event, window) => self.event(event, window),
             Input::Displays => self.window.start_timer(DISPLAY_TIMER, DISPLAY_WAIT_MS),
             Input::ExplorerRestarted => {
+                self.window.start_timer(DISPLAY_TIMER, DISPLAY_WAIT_MS);
                 // The cloaks belong to the shell, so a new Explorer shows hidden windows again.
                 self.cloaker = None;
                 for id in self.hidden.ids() {
@@ -514,6 +536,14 @@ impl Manager {
         let id = platform::id(window);
         let managed = self.is_managed(id);
         match event {
+            EVENT_OBJECT_DESTROY | EVENT_OBJECT_HIDE | EVENT_OBJECT_CLOAKED
+                if self.panels.remove(&id) =>
+            {
+                self.window.start_timer(PANEL_TIMER, DISPLAY_WAIT_MS);
+            }
+            EVENT_OBJECT_LOCATIONCHANGE if self.panels.contains(&id) => {
+                self.window.start_timer(PANEL_TIMER, DISPLAY_WAIT_MS);
+            }
             EVENT_OBJECT_DESTROY => {
                 self.pending.remove(&id);
                 if managed {
@@ -564,6 +594,12 @@ impl Manager {
         let Some(facts) = platform::facts(window) else {
             return;
         };
+        if facts.tool && facts.visible && facts.process.eq_ignore_ascii_case("waku.exe") {
+            if self.panels.insert(id) {
+                self.window.start_timer(PANEL_TIMER, DISPLAY_WAIT_MS);
+            }
+            return;
+        }
         let verdict = self.tiling.classify(&tiling::Facts {
             process: &facts.process,
             class: &facts.class,
