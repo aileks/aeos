@@ -62,7 +62,7 @@ Flickable {
                 textFormat: TextEdit.PlainText
                 background: Rectangle {
                     color: Colors.selection
-                    radius: Tokens.radius
+                    radius: Tokens.controlRadius
                 }
                 enabled: Agenda.notes.ready
                 text: Agenda.notes.contents[Agenda.selectedDay] ?? ""

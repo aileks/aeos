@@ -37,7 +37,7 @@ Row {
 
             width: Math.max(Tokens.pillHeight, label.implicitWidth + 2 * Tokens.padding)
             height: Tokens.pillHeight
-            radius: Tokens.radius
+            radius: Tokens.controlRadius
             color: modelData.active || tap.pressed ? Colors.selection : hover.hovered ? Colors.hover : "transparent"
             border.color: tap.pressed ? Colors.accent : hover.hovered ? Colors.border : "transparent"
             Behavior on color {

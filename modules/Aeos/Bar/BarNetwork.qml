@@ -162,6 +162,7 @@ Segment {
                 placeholderTextColor: Colors.textMuted
                 background: Rectangle {
                     color: Colors.selection
+                    radius: Tokens.controlRadius
                 }
                 onAccepted: {
                     if (!S.Network.connectTo(root.pending, text))

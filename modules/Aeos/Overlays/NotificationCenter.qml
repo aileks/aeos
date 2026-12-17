@@ -51,7 +51,7 @@ BarPopup {
             policy: messages.contentHeight > messages.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
             contentItem: Rectangle {
                 implicitWidth: Tokens.pillSpacing
-                radius: width / 2
+                radius: Tokens.rounded ? width / 2 : 0
                 color: scrollbar.pressed ? Colors.accent : Colors.textMuted
             }
         }

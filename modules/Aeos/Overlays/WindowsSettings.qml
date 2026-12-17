@@ -149,6 +149,7 @@ Column {
                 Surfaces.notificationSettingsChanged();
                 windows.changes = result.changes;
                 windows.diagnosticDataOff = result.diagnosticDataOff;
+                WindowCorners.update(result.changes);
             } else {
                 // A Theme Sync change just turned on takes the theme's colors.
                 ThemeSync.send();

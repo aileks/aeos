@@ -137,6 +137,7 @@ ShellOverlay {
         anchors.fill: parent
         color: "transparent"
         border.color: Colors.border
+        radius: Tokens.radius
     }
     Column {
         id: entries

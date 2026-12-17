@@ -12,12 +12,13 @@ ThemeSpec {
     caution: Colors.warning
     popupSurface: Colors.surface
     popupBorder: Colors.border
+    popupRadius: Tokens.radius
     popupFadeMs: Tokens.motionDuration
     fontFamily: Tokens.fontFamily
     fontSize: Tokens.fontPixelSize
     smallFontSize: Tokens.smallFontPixelSize
     pillHeight: Tokens.pillHeight
-    radius: Tokens.radius
+    radius: Tokens.controlRadius
     padding: Tokens.padding
     spacing: Tokens.spacing
 }

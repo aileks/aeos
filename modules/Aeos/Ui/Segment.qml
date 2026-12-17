@@ -16,7 +16,7 @@ Rectangle {
 
     implicitWidth: label.implicitWidth + 2 * Tokens.padding + (glyph || image.toString() ? Tokens.iconSize + (text ? Tokens.pillSpacing : 0) : 0)
     implicitHeight: Tokens.pillHeight
-    radius: Tokens.radius
+    radius: Tokens.controlRadius
     color: tap.pressed || selected ? Colors.selection : hover.hovered ? Colors.hover : flat ? "transparent" : Colors.bar
     border.color: activeFocus || tap.pressed ? Colors.accent : hover.hovered ? Colors.textMuted : flat ? "transparent" : Colors.border
     Behavior on color {

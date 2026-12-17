@@ -1,3 +1,4 @@
 module Aeos.Theme
 singleton Colors 1.0 Colors.qml
 singleton Tokens 1.0 Tokens.qml
+singleton WindowCorners 1.0 WindowCorners.qml

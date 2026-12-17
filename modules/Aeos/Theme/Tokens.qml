@@ -1,5 +1,5 @@
 // aeos type and sizes. Colors live in Colors. The values are waku's own ThemeSpec and Panel
-// defaults; theme.qml copies them into waku's Theme for what waku draws itself.
+// defaults unless noted; theme.qml copies them into waku's Theme for what waku draws itself.
 pragma Singleton
 
 import QtQuick
@@ -24,7 +24,12 @@ QtObject {
     readonly property int pillHeight: 24
     // The gap between pills in one widget (waku's Workspaces uses 4).
     readonly property int pillSpacing: 4
-    readonly property int radius: 12
+    // Windows 11's corner radii: 8 px for windows, flyouts, and cards, 4 px for buttons, fields,
+    // and list items (Fluent's OverlayCornerRadius and ControlCornerRadius). Square while the
+    // Square window corners change is on.
+    readonly property bool rounded: !WindowCorners.square
+    readonly property int radius: rounded ? 8 : 0
+    readonly property int controlRadius: rounded ? 4 : 0
     readonly property int padding: 10
     readonly property int spacing: 12
 }

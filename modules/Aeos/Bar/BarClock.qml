@@ -164,7 +164,7 @@ Text {
         Rectangle {
             width: Tokens.popupWidth
             height: Tokens.pillSpacing
-            radius: height / 2
+            radius: Tokens.rounded ? height / 2 : 0
             color: Colors.selection
             Rectangle {
                 width: parent.width * Calendar.dayProgress(root.now)

@@ -79,7 +79,13 @@ PanelWindow {
     implicitWidth: Tokens.popupWidth
     implicitHeight: summary.implicitHeight + 2 * Tokens.padding
     exclusiveZone: 0
-    color: Colors.surface
+    // The window stays clear so the surface can round its corners.
+    color: "transparent"
+    Rectangle {
+        anchors.fill: parent
+        radius: Tokens.radius
+        color: Colors.surface
+    }
     visible: current !== null
 
     function updateQueue(): void {

@@ -90,6 +90,7 @@ ShellOverlay {
         anchors.fill: parent
         color: "transparent"
         border.color: Colors.border
+        radius: Tokens.radius
     }
     Item {
         anchors.fill: parent
@@ -104,7 +105,7 @@ ShellOverlay {
             width: parent.width
             height: Tokens.barHeight
             color: Colors.selection
-            radius: Tokens.radius
+            radius: Tokens.controlRadius
             TextInput {
                 id: query
                 anchors.fill: parent

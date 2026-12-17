@@ -30,7 +30,13 @@ PanelWindow {
     implicitWidth: Tokens.popupWidth
     implicitHeight: Tokens.pillHeight + 2 * Tokens.padding
     exclusiveZone: 0
-    color: Colors.surface
+    // The window stays clear so the surface can round its corners.
+    color: "transparent"
+    Rectangle {
+        anchors.fill: parent
+        radius: Tokens.radius
+        color: Colors.surface
+    }
     visible: false
 
     Timer {
@@ -75,7 +81,7 @@ PanelWindow {
         Rectangle {
             width: root.width - 4 * Tokens.padding - Tokens.iconSize - 3 * Tokens.spacing
             height: Tokens.pillSpacing
-            radius: height / 2
+            radius: Tokens.rounded ? height / 2 : 0
             color: Colors.selection
             anchors.verticalCenter: parent.verticalCenter
             Rectangle {

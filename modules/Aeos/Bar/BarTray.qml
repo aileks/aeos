@@ -36,7 +36,7 @@ Segment {
                     width: Tokens.pillHeight
                     height: width
                     visible: !model.hidden
-                    radius: Tokens.radius
+                    radius: Tokens.controlRadius
                     color: tap.pressed ? Colors.selection : hover.hovered ? Colors.hover : "transparent"
                     Behavior on color {
                         ColorAnimation {

@@ -540,7 +540,7 @@ FloatingWindow {
                         Rectangle {
                             width: Tokens.pillHeight
                             height: Tokens.pillHeight
-                            radius: Tokens.radius / 2
+                            radius: Tokens.controlRadius
                             color: colorRow.value
                             border.color: Colors.border
                         }

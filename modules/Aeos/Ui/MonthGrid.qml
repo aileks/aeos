@@ -113,7 +113,7 @@ Column {
                         anchors.centerIn: parent
                         width: Tokens.pillHeight + Tokens.pillSpacing
                         height: width
-                        radius: width / 2
+                        radius: Tokens.rounded ? width / 2 : 0
                         color: cell.isToday ? Colors.accent : cell.dayKey === root.selectedDay ? Colors.selection : Colors.hover
                         border.color: cell.activeFocus || hover.hovered ? (cell.isToday ? Colors.text : Colors.accent) : color
                         opacity: hover.hovered || cell.isToday || cell.activeFocus || cell.dayKey === root.selectedDay ? 1 : 0

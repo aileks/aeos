@@ -23,6 +23,6 @@ TextField {
                 duration: Tokens.motionDuration
             }
         }
-        radius: Tokens.radius / 2
+        radius: Tokens.controlRadius
     }
 }

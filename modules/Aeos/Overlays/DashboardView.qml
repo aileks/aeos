@@ -290,9 +290,11 @@ Flickable {
         Rectangle {
             width: parent.width
             height: Tokens.pillSpacing
+            radius: Tokens.rounded ? height / 2 : 0
             color: Colors.selection
             Rectangle {
                 width: parent.width * Math.max(0, Math.min(100, meter.percent)) / 100
+                radius: parent.radius
                 Behavior on width {
                     NumberAnimation {
                         duration: Tokens.motionDuration
