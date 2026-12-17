@@ -62,6 +62,8 @@
 
 - **Long shortcuts can overlap the Change button.** Open an edited shortcut at minimum window width. In an offscreen Qt test with Iosevka NF and a 484 px viewport, the buttons started at 304 px, inside the label's 244 to 424 px range. At 664 px they started at 484 px and fit.
 
+- **Delete in Apps and Commands is out of line.** Open Settings > Keys and add an app or command. Its Delete button sits right of the Change, Clear, and Reset buttons above it. At some widths it reaches the page edge. The shortcut rows anchor their buttons to the right of the page. `shellRow` in `KeysSettings.qml` places Delete after two captions with fixed widths based on `Tokens.popupWidth`. *Maintainer screenshots and code review.*
+
 - **Shortcuts may fail on elevated windows.** Since the report, window management has moved to the elevated agent. Installed verification is pending.
 
 ## Notifications
@@ -79,6 +81,8 @@
 - **Two shells can overwrite day notes.** Start a trial and the installed shell with the same empty notes file. Save different days in each. Only the second day survived. `Agenda.saveNote` copies its own snapshot and `LocalStore.save` replaces the whole file without checking for other writes. Tasks and timer state use the same store. *Isolated Qt test with shared mock storage.*
 
 - **Shell exit after Win+D.** The installed shell exited once while the agent kept running. Windows recorded no crash. Four more Win+D presses did not reproduce it. On the x64 test PC, Windows logged no Application Error event 1000 for waku or the agent. The installed log showed no fatal error, unhandled exception, or access violation. The shell now writes `%LOCALAPPDATA%\aeos\waku.log` to help diagnose a recurrence.
+
+- **The weather widget can hide the window title.** The maintainer reported that the weather widget can make the title disappear from the bar. Widgets next to the title then shift, depending on where the title sits in the bar. `BarTitle.qml` hides when no window is active, and `ConfiguredBar.qml` gives a hidden widget zero width. Opening the weather popup activates the popup window, which may leave no active window. In the center, the title also vanishes when the end row grows and `BarSections.qml` leaves no `centerSpace`. The cause is unconfirmed. *Maintainer report and code review.*
 
 - **The power-user menu can fall behind apps.** With Focus follows mouse enabled, press Win+X, then hover over an app so it takes focus. The maintainer reported that the menu stayed open behind other windows. Press Win+X twice to bring it back on top.
 

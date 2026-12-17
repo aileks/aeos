@@ -133,6 +133,11 @@ ShellOverlay {
         onClicked: root.run(modelData)
     }
 
+    Rectangle {
+        anchors.fill: parent
+        color: "transparent"
+        border.color: Colors.border
+    }
     Column {
         id: entries
         anchors.centerIn: parent

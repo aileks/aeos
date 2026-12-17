@@ -66,6 +66,8 @@ Media and the window title are on by default. The others can be enabled in Setti
 
 The tray widget starts collapsed to a chevron. The chevron shows the tray icons to its left and hides them again. The state lasts until the shell reloads.
 
+A later change replaced this with a [tray flyout](DECISIONS.md#bar).
+
 ### Launcher Additions
 
 - Shell actions include power actions, settings, the notification popup, and Central Command.
