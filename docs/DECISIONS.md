@@ -159,6 +159,7 @@ Shared rules and the agent are in [os-changes.md](os-changes.md). Each change is
 - **The agent saves workspace state** (assignments and per-workspace layouts) beside its journal, separate from settings. Reason: settings hold the user's defaults, and the state changes with every switch.
 - **The elevated agent never runs shortcut actions.** For an app or command shortcut it calls `runBinding <id>` in the shell, which runs it as the user. Reason: anything the agent starts would run elevated.
 - **Layouts.** Each workspace keeps its choice of main and stack, BSP, monocle, or columns. Mod+F toggles fullscreen over the bar without changing that choice. Monocle keeps the bar visible. For retired layouts, use main and stack with a notice and preserve the saved value until edited so an upgrade never silently rewrites the user's choice.
+- **Workspace at sign-in.** Start every monitor on workspace 1 at a new Windows sign-in. Keep the active workspaces when the agent restarts during that sign-in so a crash or upgrade does not move the user away from their work.
 - The main and stack layout is labeled Default in the shell. Its setting value stays `mainStack`. Reason: the maintainer prefers the shorter name, and keeping the value leaves saved settings working.
 - **Shell mode** (aeos instead of Explorer) comes after 1.0.
 - **Research after 1.0:** cursor theme, sound scheme, system font.

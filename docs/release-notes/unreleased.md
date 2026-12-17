@@ -1,4 +1,4 @@
-This update fixes installer recovery, window placement after sign-in, and reopening Central Command.
+This update fixes installer recovery, workspace selection and window placement at sign-in, and reopening Central Command.
 
 ## Fixes
 
@@ -6,4 +6,5 @@ This update fixes installer recovery, window placement after sign-in, and reopen
 - Uninstall stops if the installation receipt is missing, damaged, or belongs to another installation.
 - Clean installation reports failed restores and continues with the other choices.
 - Tiled windows stay below the bar after sign-in even if Windows reports the entire screen as available.
+- Each monitor starts on workspace 1 at sign-in. Restarting the agent during the same session keeps the active workspaces.
 - Central Command reopens from the bar after you close it with the title bar button.

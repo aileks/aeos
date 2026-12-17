@@ -58,6 +58,7 @@ After 1.0, replace the phase docs with one planned-features doc.
 
 ### Beta 2 Local Checks
 
+- The workspace fix passed `tools/dev.sh check` and the x64 DEV installer built locally. Rust tests covered two monitors, a new sign-in, a restart in the same session with empty workspaces, saved layouts, and older workspace files. The maintainer reported that the issue was resolved. The agent running on the local test PC still predated the fix, so a reboot with the updated agent remains unchecked here.
 - In an isolated waku trial, closing Central Command with the title bar button and clicking Tasks reopened it on the first try.
 - After a reboot on the x64 DEV desktop, Windows reported a work area starting at 0 px under a 30 px bar. The ChatGPT tile started at 8 px. A read-only test of the new agent code detected the bar and calculated 38 px. The maintainer confirmed that tiles cleared the bar after installing the updated DEV build and rebooting.
 - Installer recovery passed `tools/dev.sh check`, and the x64 DEV installer built locally. Windows PowerShell tests simulated failed sign-in and banner restoration, missing and damaged receipts, and rollback before receipt creation. Clean installation logged four simulated restore failures, including when a later step failed. Installed verification is pending.
@@ -123,7 +124,7 @@ Coordinate disruptive tests on a restorable desktop. Record the build and archit
   - Every layout with normal and elevated windows: focus and swap order at both ends, resizing, closing, Mod+F from a tile, a float, and monocle, and floats from rules, keys, and title-bar and Mod drags.
   - With overlapping floats, click an already-focused tile with Focus follows the mouse on and off. Repeat after opening or restoring a window and switching workspaces. Check that floats stay above ordinary tiles, keep their order, and leave focus on the tile.
   - Two monitors with different scaling: switching, sending, dragging between monitors, unplugging and reconnecting a display, sleep and resume, and lock and unlock. The bar, Alt+Tab, and Win+Tab agree after each.
-  - Assignments and layouts after an agent restart and a reboot. Check that the configured gap separates tiles from the bar, including after switching workspaces. An app with a workspace rule opening on that workspace.
+  - Select a different workspace on each monitor. Restart the agent and check that the selections stay. Reboot and check that every monitor starts on workspace 1 with its saved layouts. Check the gap below the bar and open an app with a workspace rule to verify it still switches to the assigned workspace.
   - An upgrade from phase 7 with each retired layout and with existing rules. Custom shortcuts: record, clear, reset, each modifier, a Windows shortcut override, a protected shortcut, an optional panel conflict, invalid settings in the file, and app and command shortcuts running unelevated.
 - Test a new install, the font page, upgrade, uninstall, and reboot on each available architecture.
   - Verify that a transient Task Scheduler query failure during Keep my settings no longer causes a false upgrade failure.

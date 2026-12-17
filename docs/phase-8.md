@@ -14,6 +14,7 @@ This scope describes the intended behavior. The [known issues](KNOWN_ISSUES.md) 
 
 - Run waku with `--no-tiling`. Remove the code in `shell.qml` that configures and enables `S.Tiling`. The agent alone places windows.
 - Each monitor has workspaces 1 to 9. Mod+1-9 switches the focused window's monitor. If no window has focus, use the monitor under the pointer. Hide empty workspaces on the bar except the active one.
+- Start on workspace 1 on every monitor at each new sign-in. Restarting the agent during the same sign-in keeps the active workspaces. Both keep saved layouts.
 - Mod+Shift+1-9 sends the focused window to that workspace on the same monitor. Stay on the source workspace. When a new window opens on a workspace assigned by a rule, follow it there.
 - Each workspace keeps its own layout. Choose from main and stack, BSP, monocle, and columns. Monocle gives the focused tile the work area and leaves the bar visible.
 - Mod+F toggles fullscreen for the focused window. Cover the bar on that monitor. Keep the workspace layout unchanged. On exit restore the window's tiled slot or floating bounds.

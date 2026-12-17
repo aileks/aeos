@@ -361,17 +361,19 @@ impl Manager {
                     && !platform::is_cloaked(window)
             }
         });
+        manager.state.resume(identity::logon_time().ok());
         manager.forget_fullscreen();
         let shown: Vec<usize> = manager.state.monitors.iter().map(|m| m.active).collect();
         for window in platform::top_level_windows() {
-            manager.add(window);
-        }
-        // Assigned apps that were already open don't switch workspaces.
-        for (monitor, active) in manager.state.monitors.iter_mut().zip(shown) {
-            monitor.active = active;
+            // An already-open assigned app must not redirect the next unassigned window.
+            if let Some(monitor) = manager.track(window) {
+                manager.state.monitors[monitor].active = shown[monitor];
+            }
         }
         let foreground = platform::id(platform::foreground());
-        manager.state.focused(foreground);
+        if manager.state.is_shown(foreground) {
+            manager.state.focused(foreground);
+        }
         manager.apply();
         manager.window.start_timer(SETTLE_TIMER, SETTLE_MS);
         Ok(manager)
@@ -585,20 +587,30 @@ impl Manager {
         }
     }
 
-    /// Starts managing a window, if the rules allow it.
+    /// New windows follow workspace rules immediately. Startup places all windows together.
     fn add(&mut self, window: HWND) {
-        let id = platform::id(window);
-        if self.is_managed(id) {
+        if self.track(window).is_none() {
             return;
         }
-        let Some(facts) = platform::facts(window) else {
-            return;
-        };
+        if platform::foreground() == window {
+            self.state.focused(platform::id(window));
+        }
+        self.apply();
+        self.window.start_timer(SETTLE_TIMER, SETTLE_MS);
+    }
+
+    /// Returns the monitor of a newly managed window.
+    fn track(&mut self, window: HWND) -> Option<usize> {
+        let id = platform::id(window);
+        if self.is_managed(id) {
+            return None;
+        }
+        let facts = platform::facts(window)?;
         if facts.tool && facts.visible && facts.process.eq_ignore_ascii_case("waku.exe") {
             if self.panels.insert(id) {
                 self.window.start_timer(PANEL_TIMER, DISPLAY_WAIT_MS);
             }
-            return;
+            return None;
         }
         let verdict = self.tiling.classify(&tiling::Facts {
             process: &facts.process,
@@ -620,11 +632,11 @@ impl Manager {
             Verdict::Retry if !facts.minimized => {
                 self.pending.entry(id).or_insert(0);
                 self.window.start_timer(RETRY_TIMER, RETRY_MS);
-                return;
+                return None;
             }
             Verdict::Retry | Verdict::Ignore => {
                 self.pending.remove(&id);
-                return;
+                return None;
             }
         };
         self.pending.remove(&id);
@@ -632,14 +644,11 @@ impl Manager {
             platform::restore(window);
         }
         let monitor = self.index_of(platform::monitor_of(window));
+        self.state.monitors.get(monitor)?;
         let workspace = workspace.filter(|_| self.suspended.is_none());
         self.state
             .add(id, facts.identity, monitor, workspace, floating);
-        if platform::foreground() == window {
-            self.state.focused(id);
-        }
-        self.apply();
-        self.window.start_timer(SETTLE_TIMER, SETTLE_MS);
+        Some(monitor)
     }
 
     fn retry(&mut self) {

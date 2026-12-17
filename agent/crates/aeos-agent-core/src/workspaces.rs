@@ -157,6 +157,7 @@ pub struct Placement {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Workspaces {
+    logon_time: Option<i64>,
     pub monitors: Vec<Monitor>,
     pub windows: BTreeMap<WindowId, Window>,
     /// Windows by focus, most recent first.
@@ -185,6 +186,21 @@ fn distance(from: Point, to: Point, direction: Direction) -> Option<i64> {
 }
 
 impl Workspaces {
+    /// Call after removing stale assignments. Older saves have no sign-in time, so a
+    /// surviving window is the evidence that this is a restart in the same session.
+    pub fn resume(&mut self, logon_time: Option<i64>) {
+        let same_session = match (self.logon_time, logon_time) {
+            (Some(saved), Some(current)) => saved == current,
+            _ => !self.windows.is_empty(),
+        };
+        self.logon_time = logon_time;
+        if !same_session {
+            for monitor in &mut self.monitors {
+                monitor.active = 0;
+            }
+        }
+    }
+
     pub fn locate(&self, id: WindowId) -> Option<(usize, usize)> {
         self.monitors.iter().enumerate().find_map(|(m, monitor)| {
             monitor
@@ -912,6 +928,38 @@ mod tests {
         assert_eq!(state.remove(2), Some(Focus::Window(1)));
         assert_eq!(state.remove(1), Some(Focus::Desktop(0)));
         assert_eq!(state.remove(1), None);
+    }
+
+    #[test]
+    fn only_a_new_sign_in_resets_the_shown_workspaces() {
+        let mut state = two_monitors();
+        state.resume(Some(100));
+        state.switch(0, 2);
+        state.switch(1, 5);
+        state.cycle_layout(1, Order::Next, &tiling());
+        let layout = state.layout(1, &tiling());
+        let saved = serde_json::to_vec(&state).unwrap();
+        let mut read: Workspaces = serde_json::from_slice(&saved).unwrap();
+        read.resume(Some(100));
+        assert_eq!(read.monitors[0].active, 2);
+        assert_eq!(read.monitors[1].active, 5);
+        read.resume(Some(200));
+        assert!(read.monitors.iter().all(|m| m.active == 0));
+        assert_eq!(read.monitors[1].workspaces[5].layout, Some(layout));
+    }
+
+    #[test]
+    fn old_saves_resume_only_when_an_assigned_window_survived() {
+        let mut state = two_monitors();
+        state.add(1, ID, 0, Some(3), false);
+        let mut saved = serde_json::to_value(&state).unwrap();
+        saved.as_object_mut().unwrap().remove("logon_time");
+        let mut read: Workspaces = serde_json::from_value(saved).unwrap();
+        read.resume(Some(100));
+        assert_eq!(read.monitors[0].active, 3);
+        state.retain(|_, _| false);
+        state.resume(Some(100));
+        assert_eq!(state.monitors[0].active, 0);
     }
 
     #[test]
