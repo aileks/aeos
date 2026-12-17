@@ -3,6 +3,7 @@ import QtQuick
 import waku.services as S
 import Aeos.Theme
 import Aeos.Settings
+import Aeos.Services
 import Aeos.Ui
 import "windowsTools.js" as WindowsTools
 
@@ -16,7 +17,12 @@ ShellOverlay {
     implicitHeight: entries.implicitHeight + 2 * Tokens.spacing
     // Revert all asks for a second click, like the power menu's actions.
     property bool confirmingRevert: false
-    onVisibleChanged: confirmingRevert = false
+    property bool reverting: false
+    property string revertError: ""
+    onVisibleChanged: if (!visible) {
+        confirmingRevert = false;
+        revertError = "";
+    }
 
     readonly property var aeosTools: [
         {
@@ -38,8 +44,19 @@ ShellOverlay {
     ]
 
     function run(entry: var): void {
-        if (entry.action === "revert" && !confirmingRevert) {
-            confirmingRevert = true;
+        if (entry.action === "revert") {
+            if (!Preferences.installed || reverting || revertAll.running)
+                return;
+            if (!confirmingRevert) {
+                confirmingRevert = true;
+                return;
+            }
+            confirmingRevert = false;
+            revertError = "";
+            reverting = true;
+            revertAll.output = "";
+            startTimeout.restart();
+            revertAll.running = true;
             return;
         }
         if (entry.elevated)
@@ -52,8 +69,6 @@ ShellOverlay {
             agentStatusRequested();
         else if (entry.action === "settings")
             Surfaces.toggle("settings");
-        else if (entry.action === "revert")
-            revertAll.running = true;
         hide();
     }
 
@@ -67,7 +82,32 @@ ShellOverlay {
     }
     S.Process {
         id: revertAll
+        property string output: ""
         command: [Preferences.aeosctl, "revert-all", "--json"]
+        stdout: S.SplitParser {
+            onRead: line => revertAll.output += line + "\n"
+        }
+        onStarted: startTimeout.stop()
+        onExited: (exitCode, exitStatus) => {
+            if (!root.reverting)
+                return;
+            startTimeout.stop();
+            root.reverting = false;
+            ThemeSync.stopWallpaperSync();
+            root.revertError = WindowsTools.revertFailure(output, exitCode, exitStatus === S.Process.NormalExit);
+            if (!root.revertError)
+                root.hide();
+        }
+    }
+    // A missing executable can fail without emitting exited. Recovery itself can take minutes.
+    Timer {
+        id: startTimeout
+        interval: 6000
+        onTriggered: {
+            root.reverting = false;
+            revertAll.running = false;
+            root.revertError = "Couldn't start aeosctl. Check your Aeos installation and try again.";
+        }
     }
 
     component Heading: Caption {
@@ -81,9 +121,15 @@ ShellOverlay {
         height: Tokens.rowHeight
         flat: true
         alignment: Qt.AlignLeft
-        text: modelData.action === "revert" && root.confirmingRevert ? "Confirm revert all" : modelData.label
+        text: {
+            if (modelData.action !== "revert")
+                return modelData.label;
+            if (root.reverting)
+                return "Reverting...";
+            return root.confirmingRevert ? "Confirm revert all" : modelData.label;
+        }
         selected: modelData.action === "revert" && root.confirmingRevert
-        enabled: modelData.action !== "revert" || Preferences.installed
+        enabled: modelData.action !== "revert" || (Preferences.installed && !root.reverting)
         onClicked: root.run(modelData)
     }
 
@@ -109,6 +155,21 @@ ShellOverlay {
         Repeater {
             model: root.aeosTools
             delegate: Entry {}
+        }
+        Flickable {
+            visible: root.revertError !== ""
+            width: Tokens.popupWidth - 2 * Tokens.spacing
+            height: Math.min(failure.implicitHeight, Tokens.overlayHeight / 3)
+            contentHeight: failure.implicitHeight
+            clip: true
+            Caption {
+                id: failure
+                width: parent.width
+                text: root.revertError
+                color: Colors.error
+                wrapMode: Text.Wrap
+                elide: Text.ElideNone
+            }
         }
         Heading {
             text: "Windows Settings"

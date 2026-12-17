@@ -14,6 +14,7 @@ if (Test-Path -LiteralPath $settings) {
     if ($saved.look.font -is [string] -and $saved.look.font -match '^[^"\\\x00-\x1f]{1,100}$') {
         "font=$($saved.look.font)"
     }
+    if ($saved.look.theme -is [string] -and $saved.look.theme -match '^[a-z-]{1,40}$') { "theme=$($saved.look.theme)" }
     if ($saved.look.wallpaperSync -is [bool] -and $saved.look.wallpaperSync) { 'wallpaper-sync' }
     if ($saved.look.lockScreenSync -is [bool] -and $saved.look.lockScreenSync) { 'lock-screen-sync' }
 }

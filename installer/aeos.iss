@@ -116,10 +116,12 @@ Source: "..\modules\Aeos\qmldir"; DestDir: "{app}\shell\modules\Aeos"; Flags: re
 [Code]
 const
   TaskCount = 49;
+  ThemeCount = 10;
 
 var
   UpgradePage: TInputOptionWizardPage;
   Modifier: TInputOptionWizardPage;
+  ThemePage: TInputOptionWizardPage;
   FontPage: TWizardPage;
   FontList: TNewComboBox;
   Upgrade: Boolean;
@@ -148,7 +150,40 @@ begin
     Result := not Upgrade
   else
     Result := Upgrade and not CleanInstall() and
-      ((PageID = Modifier.ID) or (PageID = FontPage.ID) or (PageID = wpSelectTasks));
+      ((PageID = Modifier.ID) or (PageID = FontPage.ID) or (PageID = ThemePage.ID) or (PageID = wpSelectTasks));
+end;
+
+// The built-in themes in themes.js, in its order. tools/test.py checks the ids.
+function ThemeId(Index: Integer): String;
+begin
+  case Index of
+    0: Result := 'dustveil';
+    1: Result := 'catppuccin-mocha';
+    2: Result := 'catppuccin-latte';
+    3: Result := 'rose-pine';
+    4: Result := 'rose-pine-dawn';
+    5: Result := 'tokyo-night';
+    6: Result := 'tokyo-night-day';
+    7: Result := 'gruvbox-dark';
+    8: Result := 'gruvbox-light';
+    9: Result := 'dracula';
+  end;
+end;
+
+function ThemeName(Index: Integer): String;
+begin
+  case Index of
+    0: Result := 'Dustveil';
+    1: Result := 'Catppuccin Mocha';
+    2: Result := 'Catppuccin Latte';
+    3: Result := 'Ros' + #$E9 + ' Pine';
+    4: Result := 'Ros' + #$E9 + ' Pine Dawn';
+    5: Result := 'Tokyo Night';
+    6: Result := 'Tokyo Night Day';
+    7: Result := 'Gruvbox Dark';
+    8: Result := 'Gruvbox Light';
+    9: Result := 'Dracula';
+  end;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -188,6 +223,8 @@ begin
 end;
 
 procedure InitializeWizard;
+var
+  I: Integer;
 begin
   UpgradePage := CreateInputOptionPage(wpWelcome, 'Upgrade Aeos',
     'Choose how to upgrade.',
@@ -213,6 +250,12 @@ begin
   FontList.Sorted := True;
   FontList.Width := FontPage.SurfaceWidth;
   if not Upgrade then LoadFonts;
+  ThemePage := CreateInputOptionPage(FontPage.ID, 'Theme', 'Choose a color theme.',
+    'You can change it later in Aeos Settings. To use its wallpaper, select Sync wallpaper with theme on the next page.',
+    True, True);
+  for I := 0 to ThemeCount - 1 do
+    ThemePage.Add(ThemeName(I));
+  ThemePage.SelectedValueIndex := 0;
 end;
 
 function Configure(Args: String): Boolean;
@@ -384,6 +427,9 @@ begin
     else if Pos('font=', Line) = 1 then begin
       J := FontList.Items.IndexOf(Copy(Line, 6, Length(Line)));
       if J >= 0 then FontList.ItemIndex := J;
+    end else if Pos('theme=', Line) = 1 then begin
+      for J := 0 to ThemeCount - 1 do
+        if Copy(Line, 7, Length(Line)) = ThemeId(J) then ThemePage.SelectedValueIndex := J;
     end else
       for J := 0 to TaskCount - 1 do
         if Line = ChangeName(J) then WasOn[J] := True;
@@ -471,7 +517,7 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  Key: String;
+  Key, Choices: String;
 begin
   if CurStep <> ssPostInstall then exit;
   if Upgrade and not CleanInstall() then begin
@@ -483,10 +529,12 @@ begin
       2: Key := 'CtrlAlt';
       else Key := 'Win';
     end;
+    Choices := ' -Modifier ' + Key + ' -Font "' + FontList.Text + '" -Theme ' +
+      ThemeId(ThemePage.SelectedValueIndex) + SelectedChanges();
     if CleanInstall() then begin
-      if not Configure('-Mode Upgrade -Clean -Modifier ' + Key + ' -Font "' + FontList.Text + '"' + SelectedChanges()) then
+      if not Configure('-Mode Upgrade -Clean' + Choices) then
         RaiseException('The clean installation did not finish. Run the installer again.');
-    end else if not Configure('-Mode Install -Modifier ' + Key + ' -Font "' + FontList.Text + '"' + SelectedChanges()) then begin
+    end else if not Configure('-Mode Install' + Choices) then begin
       if not Configure('-Mode Remove -Rollback') then
         RaiseException('Recovery did not finish. Use the Aeos uninstaller to retry.');
       RaiseException('Aeos setup failed. Windows changes have been reverted.');

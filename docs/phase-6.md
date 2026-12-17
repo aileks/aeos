@@ -77,7 +77,8 @@ Checked on Windows 11 Education build 26300.
 ### Wallpaper
 
 - With wallpaper sync on, switching themes sets the bundled image on every Windows virtual desktop. Lock screen sync applies that image to the lock screen too. A manual choice lasts until the next theme switch. This replaces phase 3's per-theme memory.
-- Turning wallpaper sync on in Settings sets the theme's image at once. Turning it on in setup takes effect at the first theme switch.
+- Turning wallpaper sync on in Settings sets the theme's image at once. Turning it on in setup sets it when the shell starts, if Windows shows another image.
+- Revert all, from Win+X or Settings > Windows, also turns off wallpaper and lock screen sync. Otherwise the next start would set the theme's image again.
 - [Clean installation](phase-9.md#installer-upgrades) reads `look.wallpaperSync` and `look.lockScreenSync` from `settings.json`. Unchecking wallpaper sync requests restoration of the recorded desktop background while the old shell is running. Unchecking lock screen sync separately requests the original lock screen.
 - Settings > Wallpaper's Apply also sets every desktop, and the lock screen with lock-screen sync on. Both use the same record. See [manual wallpaper](os-changes.md#manual-wallpaper).
 - Wallpaper sync covers every virtual desktop. The agent records one original for all of them. Sync starts only while every desktop shows the same image. If they differ, Settings says so.

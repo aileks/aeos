@@ -55,7 +55,7 @@ The agent restores the previous banner settings when you disable the option, uni
 
 > [!WARNING]
 > - Windows updates can break changes. Some changes rely on undocumented Windows behavior. An update can make them stop working, or work differently.
-> - Windows can stay hidden if the agent stops or cannot identify a window during recovery. See the [recovery findings](docs/KNOWN_ISSUES.md#recovery).
+> - Windows can stay hidden if the agent stops or cannot identify a window during recovery. Aeos keeps unresolved records so you can [retry recovery](#undoing-changes).
 > - Removed apps may not come back exactly as they were. Reinstalling them from the Microsoft Store or with `winget` is usually possible, but not guaranteed.
 > - The helper has administrator rights. It only accepts a fixed list of changes, but it is still a program running with full control of your PC.
 > - Automatic sign-in lets anyone who turns on your PC use your account. Windows stores the password as an LSA secret. Administrators can recover it. Aeos leaves Windows Hello settings alone.

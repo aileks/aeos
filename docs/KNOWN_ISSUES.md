@@ -1,13 +1,5 @@
 # Known Issues
 
-## Recovery
-
-- **Recovery can forget a hidden window.** Simulate a process query failure while restoring a still-open window. `platform::is_same` treats an unreadable process identity as a mismatch. `Hidden::show` then removes the entry without uncloaking the window. Recovery can report success while the window stays hidden. *Code review.*
-
-- **Disconnecting a monitor can hide windows again after recovery.** Show workspace 1 on the primary and 3 on the second display. Run `aeosctl windows restore`, then disconnect the second display. After `gather` and `set_displays`, the second display's window had `shown: false`. The manager still applies that plan while suspended. It can hide the window again and refuse the switch to workspace 3. During normal operation, moving those windows to workspace 3 on the primary display is intentional. *Isolated Rust test.*
-
-- **Win+X hides errors from Revert all.** Simulate a failed Revert all request. `PowerUserMenu.qml` closes immediately and reads neither the reply nor the exit code. Errors from window and settings recovery go unseen. *Code review.*
-
 ## Installation and Builds
 
 - **Uninstall can leave a fullscreen app always on top.** Leave a normal window in Aeos fullscreen with Mod+F. After `gather`, the plan still had `fullscreen: true` and covered the monitor. Uninstall calls `windows restore` and later stops the scheduled task without calling `Manager::stop`, which clears the flag. *Isolated Rust test and code review.*

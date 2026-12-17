@@ -78,20 +78,15 @@ fn execute_change(request: Request) -> Result<Value> {
     };
     let _changing = CHANGING.lock().unwrap_or_else(|e| e.into_inner());
     if matches!(request, Request::RevertAll) {
-        return revert_all(
+        return Ok(revert_all(
             || wm::request(&Request::RestoreWindows).map(|_| ()),
             || {
                 join_multithreaded_apartment()?;
                 let mut state = journal::State::load()?;
                 let changes = state.entries.keys().copied().collect();
-                let answer = results(changes, |change| state.undo(change).map(|()| None));
-                if answer["ok"] == true {
-                    Ok(())
-                } else {
-                    Err(answer["failed"].to_string().into())
-                }
+                Ok(results(changes, |change| state.undo(change).map(|()| None)))
             },
-        );
+        ));
     }
     join_multithreaded_apartment()?;
     let mut state = journal::State::load()?;
@@ -131,21 +126,39 @@ fn execute_change(request: Request) -> Result<Value> {
     Ok(json!({"ok":true}))
 }
 
+/// Lists each Windows change that failed in `failed` and a window recovery failure in
+/// `windowError`, so the shell can name them. `error` holds both as text for the CLI.
 fn revert_all(
     restore_windows: impl FnOnce() -> Result<()>,
-    revert_changes: impl FnOnce() -> Result<()>,
-) -> Result<Value> {
-    match (restore_windows(), revert_changes()) {
-        (Ok(()), Ok(())) => Ok(json!({"ok":true})),
-        (Err(windows), Ok(())) => Err(format!("Window recovery failed: {windows}").into()),
-        (Ok(()), Err(changes)) => {
-            Err(format!("Windows settings recovery failed: {changes}").into())
-        }
-        (Err(windows), Err(changes)) => Err(format!(
-            "Window recovery failed: {windows}\nWindows settings recovery failed: {changes}"
-        )
-        .into()),
+    revert_changes: impl FnOnce() -> Result<Value>,
+) -> Value {
+    let window_error = restore_windows().err().map(|e| e.to_string());
+    let (settings_error, failed) = match revert_changes() {
+        Ok(answer) if answer["ok"] == true => (None, json!([])),
+        Ok(answer) => (
+            answer["error"].as_str().map(str::to_owned),
+            answer["failed"].clone(),
+        ),
+        Err(e) => (Some(e.to_string()), json!([])),
+    };
+    let error = [
+        window_error
+            .as_ref()
+            .map(|e| format!("Window recovery failed: {e}")),
+        settings_error.map(|e| format!("Windows settings recovery failed: {e}")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join("\n");
+    let mut reply = json!({"ok":error.is_empty(),"failed":failed});
+    if !error.is_empty() {
+        reply["error"] = json!(error);
     }
+    if let Some(window_error) = window_error {
+        reply["windowError"] = json!(window_error);
+    }
+    reply
 }
 
 /// WinRT and WMI need COM. Joining the process-wide multithreaded apartment once covers every
@@ -342,7 +355,7 @@ mod tests {
     fn revert_all_attempts_window_recovery_first_and_reports_both_failures() {
         for windows_failed in [false, true] {
             let attempted_windows = Cell::new(false);
-            let error = revert_all(
+            let reply = revert_all(
                 || {
                     attempted_windows.set(true);
                     if windows_failed {
@@ -354,14 +367,41 @@ mod tests {
                     assert!(attempted_windows.get());
                     Err("changes journal unreadable".into())
                 },
-            )
-            .unwrap_err()
-            .to_string();
+            );
+            let error = reply["error"].as_str().unwrap();
+            assert_eq!(reply["ok"], false);
             assert!(error.contains("Windows settings recovery failed: changes journal unreadable"));
             assert_eq!(
                 error.contains("Window recovery failed: window journal unreadable"),
                 windows_failed
             );
+            assert_eq!(reply["windowError"].is_string(), windows_failed);
         }
+    }
+
+    #[test]
+    fn revert_all_lists_each_failed_change() {
+        let reply = revert_all(
+            || Ok(()),
+            || {
+                Ok(results(
+                    vec![Change::EdgeArrange, Change::Animations],
+                    |change| match change {
+                        Change::EdgeArrange => Err("Windows did not retain the change".into()),
+                        _ => Ok(None),
+                    },
+                ))
+            },
+        );
+        assert_eq!(
+            reply,
+            json!({
+                "ok": false,
+                "failed": [{"change":"edge-arrange","error":"Windows did not retain the change"}],
+                "error": "Windows settings recovery failed: edge-arrange: Windows did not retain the change"
+            })
+        );
+        let done = revert_all(|| Ok(()), || Ok(results(vec![], |_| Ok(None))));
+        assert_eq!(done, json!({"ok":true,"failed":[]}));
     }
 }

@@ -321,21 +321,23 @@ struct Manager {
 }
 
 impl Manager {
-    /// Shows every window an earlier run left hidden before applying the saved workspaces.
-    fn start(window: MessageWindow) -> Result<Self> {
-        let path = state_path()?;
+    fn load(
+        window: MessageWindow,
+        path: PathBuf,
+        hidden: hidden::Hidden,
+        notify: Sender<()>,
+    ) -> Self {
         let saved = fs::read(&path)
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Workspaces>(&bytes).ok())
             .unwrap_or_default();
-        let (tiling, tiling_error) = settings::tiling();
-        let mut manager = Self {
+        Self {
             window,
             state: saved,
             path,
-            tiling,
-            tiling_error,
-            hidden: hidden::Hidden::load()?,
+            tiling: Tiling::default(),
+            tiling_error: None,
+            hidden,
             cloaker: None,
             handles: vec![],
             panels: BTreeSet::new(),
@@ -347,14 +349,21 @@ impl Manager {
             stack_timer_running: false,
             force: BTreeSet::new(),
             moving: None,
-            notify: notifier(),
-        };
+            notify,
+        }
+    }
+
+    /// Shows every window an earlier run left hidden before applying the saved workspaces.
+    fn start(window: MessageWindow) -> Result<Self> {
+        let mut manager = Self::load(window, state_path()?, hidden::Hidden::load()?, notifier());
+        (manager.tiling, manager.tiling_error) = settings::tiling();
         let previously_hidden = manager.hidden.restore_at_start(&mut manager.cloaker)?;
         manager.read_displays();
         manager.state.retain(|id, saved| {
             let window = platform::hwnd(id);
             if let Some(hidden) = previously_hidden.get(&id) {
-                hidden.identity == saved.identity && hidden.matches(id)
+                hidden.identity == saved.identity
+                    && hidden::Saved::read(id).ok().flatten().as_ref() == Some(hidden)
             } else {
                 platform::identity(window) == Some(saved.identity)
                     && platform::is_visible(window)
@@ -417,9 +426,13 @@ impl Manager {
     fn stop(&mut self) {
         self.save();
         for id in std::mem::take(&mut self.topmost) {
-            platform::set_topmost(platform::hwnd(id), false);
+            if !self.hidden.contains(id) || self.hidden.matches(id).unwrap_or(false) {
+                platform::set_topmost(platform::hwnd(id), false);
+            }
         }
-        self.hidden.show_all(&mut self.cloaker);
+        if let Err(error) = self.hidden.show_all(&mut self.cloaker) {
+            set_off(&format!("Window recovery failed: {error}"));
+        }
     }
 
     fn timer(&mut self, id: usize) {
@@ -518,10 +531,19 @@ impl Manager {
                 self.window.start_timer(DISPLAY_TIMER, DISPLAY_WAIT_MS);
                 // The cloaks belong to the shell, so a new Explorer shows hidden windows again.
                 self.cloaker = None;
+                if self.suspended.is_some() {
+                    return;
+                }
                 for id in self.hidden.ids() {
-                    if let Err(e) = cloak::set(&mut self.cloaker, platform::hwnd(id), true) {
-                        self.suspend(&e.to_string());
-                        return;
+                    match self.hidden.recloak(id, &mut self.cloaker) {
+                        Ok(true) => {}
+                        Ok(false) => {
+                            self.untrack(id);
+                        }
+                        Err(error) => {
+                            self.suspend(&error.to_string());
+                            return;
+                        }
                     }
                 }
             }
@@ -529,7 +551,9 @@ impl Manager {
                 // Apps may ask to save their work. Show everything; if the sign-out is
                 // canceled, the next change hides the windows again.
                 self.save();
-                self.hidden.show_all(&mut self.cloaker);
+                if let Err(error) = self.hidden.show_all(&mut self.cloaker) {
+                    self.suspend(&error.to_string());
+                }
             }
         }
     }
@@ -672,12 +696,12 @@ impl Manager {
     fn forget(&mut self, id: WindowId) {
         let was_shown = self.state.is_shown(id);
         let monitor = self.state.locate(id).map(|(m, _)| m);
-        let next = self.state.remove(id);
-        self.maximized.remove(&id);
-        self.topmost.remove(&id);
-        self.force.remove(&id);
-        if self.hidden.contains(id) {
-            let _ = self.hidden.show(id, &mut self.cloaker);
+        let next = self.untrack(id);
+        if self.hidden.contains(id)
+            && let Err(error) = self.hidden.show(id, &mut self.cloaker)
+        {
+            self.suspend(&error.to_string());
+            return;
         }
         if was_shown {
             self.quiet();
@@ -686,6 +710,13 @@ impl Manager {
         if let Some(monitor) = monitor {
             self.refocus(next.unwrap_or(Focus::Desktop(monitor)));
         }
+    }
+
+    fn untrack(&mut self, id: WindowId) -> Option<Focus> {
+        self.maximized.remove(&id);
+        self.topmost.remove(&id);
+        self.force.remove(&id);
+        self.state.remove(id)
     }
 
     /// Minimized windows, and windows another virtual desktop cloaked, keep their workspace
@@ -888,6 +919,10 @@ impl Manager {
 
     /// Hides every window that belongs to a hidden workspace and places the shown ones.
     fn apply(&mut self) {
+        // A disconnected display can move windows onto an inactive workspace.
+        if self.suspended.is_some() {
+            self.state.gather();
+        }
         let plan = self.state.plan(&self.tiling);
         for placement in plan.iter().filter(|p| !p.shown) {
             if let Err(e) = self.hide(placement.window) {
@@ -896,12 +931,19 @@ impl Manager {
             }
         }
         for placement in plan.iter().filter(|p| p.shown) {
-            if self.hidden.contains(placement.window)
-                && let Err(e) = self.hidden.show(placement.window, &mut self.cloaker)
-                && self.suspended.is_none()
-            {
-                self.suspend(&e.to_string());
-                return;
+            if self.hidden.contains(placement.window) {
+                match self.hidden.show(placement.window, &mut self.cloaker) {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        self.untrack(placement.window);
+                        continue;
+                    }
+                    Err(_) if self.suspended.is_some() => continue,
+                    Err(error) => {
+                        self.suspend(&error.to_string());
+                        return;
+                    }
+                }
             }
             self.place(placement);
         }
@@ -918,31 +960,25 @@ impl Manager {
         let Some(record) = self.state.windows.get(&id) else {
             return Ok(());
         };
-        if !platform::exists(window) {
+        let Some(saved) = hidden::Saved::read(id)? else {
+            return Ok(());
+        };
+        if saved.identity != record.identity {
             return Ok(());
         }
-        self.hidden.add(
-            id,
-            hidden::Saved {
-                identity: record.identity,
-                class: platform::class(window),
-            },
-        )?;
+        self.hidden.add(id, saved)?;
         self.quiet();
-        if let Err(e) = cloak::set(&mut self.cloaker, window, true) {
-            let _ = self.hidden.remove(id);
-            return Err(e);
-        }
-        Ok(())
+        cloak::set(&mut self.cloaker, window, true)
     }
 
     /// Windows refused to hide or show a window: show everything, keep tiling, and stop
     /// switching until the agent starts again.
     fn suspend(&mut self, reason: &str) {
         self.suspended = Some(format!("Workspace switching disabled: {reason}"));
-        self.state.gather();
-        self.hidden.show_all(&mut self.cloaker);
         self.apply();
+        if let Err(error) = self.hidden.show_all(&mut self.cloaker) {
+            self.suspended = Some(format!("Workspace switching disabled: {error}"));
+        }
     }
 
     fn place(&mut self, placement: &Placement) {
@@ -1146,12 +1182,10 @@ impl Manager {
                 // Uninstall and revert-all stop the agent or expect every window to stay shown.
                 self.suspended =
                     Some("Workspace switching is disabled until the agent restarts.".into());
-                self.state.gather();
                 self.apply();
-                let left = self.hidden.show_all(&mut self.cloaker);
-                if left > 0 {
-                    return Err(format!("{left} hidden windows couldn't be shown"));
-                }
+                self.hidden
+                    .show_all(&mut self.cloaker)
+                    .map_err(|e| e.to_string())?;
             }
         }
         Ok(json!({"ok":true}))
@@ -1216,7 +1250,61 @@ fn float_below_tile(
 
 #[cfg(test)]
 mod tests {
-    use super::float_below_tile;
+    use super::*;
+
+    #[test]
+    fn recovery_keeps_windows_visible_after_disconnect_and_explorer_restart() -> Result<()> {
+        let (hidden, path) = hidden::test_journal("suspended");
+        let state_path = path.with_extension("workspaces");
+        let mut manager = Manager::load(
+            MessageWindow::new()?,
+            state_path.clone(),
+            hidden,
+            channel().0,
+        );
+        let displays = ["primary", "secondary"].map(|name| Display {
+            device: name.into(),
+            work: Rect::default(),
+            bounds: Rect::default(),
+            dpi: 96,
+        });
+        let id = platform::id(manager.window.0);
+        let saved = hidden::Saved::read(id)?.unwrap();
+        manager.state.set_displays(&displays);
+        manager.state.add(id, saved.identity, 1, Some(2), true);
+        let mut normal = manager.state.clone();
+        normal.set_displays(&displays[..1]);
+        assert_eq!(normal.locate(id), Some((0, 2)));
+        assert!(!normal.is_shown(id));
+
+        manager.ask(Ask::Restore)?;
+        manager.state.set_displays(&displays[..1]);
+        manager.apply();
+        assert_eq!(manager.state.locate(id), Some((0, 0)));
+        assert!(manager.state.is_shown(id));
+        assert!(!manager.hidden.contains(id));
+        assert!(manager.switch(0, 2).is_err());
+
+        // A pending entry must not even be processed for recloaking while suspended.
+        manager.hidden.add(0, saved)?;
+        manager.input(Input::ExplorerRestarted);
+        assert!(manager.hidden.contains(0));
+        manager.ask(Ask::Restore)?;
+        assert!(!manager.hidden.contains(0));
+
+        manager.save();
+        drop(manager);
+        let restarted = Manager::load(
+            MessageWindow::new()?,
+            state_path.clone(),
+            hidden::test_journal("suspended").0,
+            channel().0,
+        );
+        assert!(restarted.check_switching().is_ok());
+        fs::remove_file(path)?;
+        fs::remove_file(state_path)?;
+        Ok(())
+    }
 
     #[test]
     fn places_only_the_first_misordered_float_above_the_highest_tile() {

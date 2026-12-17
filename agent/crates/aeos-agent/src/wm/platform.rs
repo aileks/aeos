@@ -205,11 +205,6 @@ pub fn identity(window: HWND) -> Option<Identity> {
     })
 }
 
-/// Whether a handle still belongs to the window recorded as `identity` and `class`.
-pub fn is_same(window: HWND, identity: Identity, class: &str) -> bool {
-    exists(window) && self::identity(window) == Some(identity) && self::class(window) == class
-}
-
 /// What the tiler needs to decide whether to manage a window.
 pub struct Facts {
     pub process: String,

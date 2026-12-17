@@ -47,6 +47,7 @@ These are default bindings. [Settings > Keys](KEYS.md#custom-shortcuts) can chan
 - Win+X opens a new power-user menu. It holds:
   - Windows tools include Admin Terminal, Task Manager, Device Manager, Disk Management, Event Viewer, Computer Management, Network Connections, System, Installed apps, and Run.
   - Aeos tools include reload, agent status, revert all, and Settings. Agent status shows a notification with the agent's state and any error. Click it to open Settings > Keys.
+  - Revert all requires a second click. The menu shows progress, closes on success, and displays recovery errors so you can retry or dismiss it.
   - Buttons for the Windows Settings pages for startup apps, Windows Update, power, and default apps.
   - Power actions stay in the power menu.
 - Alt+Tab opens a new window switcher. Windows are listed most recently used first, across all workspaces, as a row of live thumbnails with each app's icon and title. Hold Alt and press Tab or Shift+Tab to move. Release Alt to switch, or press Esc to cancel.

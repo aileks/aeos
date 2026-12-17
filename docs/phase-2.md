@@ -76,7 +76,9 @@ The tray widget starts collapsed to a chevron. The chevron shows the tray icons 
 
 ### Installer Font Choice
 
-New and [clean installations](phase-9.md#installer-upgrades) show the font page after the modifier. Iosevka NF is the default. A clean installation starts with the saved font if available. Normal and silent upgrades skip both pages. Setup omits names with quotes, backslashes, or control characters and writes `look.font` only for a non-default choice.
+New and [clean installations](phase-9.md#installer-upgrades) show the font page after the modifier. Iosevka NF is the default. A clean installation starts with the saved font if available. Normal and silent upgrades skip the modifier, font, and theme pages. Setup omits names with quotes, backslashes, or control characters and writes `look.font` only for a non-default choice.
+
+A theme page follows the font page. Dustveil is the default. A clean installation starts with the saved built-in theme. Setup writes `look.theme` only for a non-default choice.
 
 ## Done When
 

@@ -173,7 +173,7 @@ mod tests {
                 pump(Duration::from_millis(200));
                 assert!(!platform::is_cloaked(window));
                 assert!(!hidden.contains(id));
-                assert!(recovered[&id].matches(id));
+                assert_eq!(Saved::read(id).unwrap().as_ref(), Some(&recovered[&id]));
             }
             DestroyWindow(window).unwrap();
             std::fs::remove_file(path).unwrap();

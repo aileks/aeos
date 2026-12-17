@@ -2,6 +2,7 @@ param(
     [Parameter(Mandatory)][ValidateSet('Install','Upgrade','Remove')][string]$Mode,
     [ValidateSet('Win','Alt','CtrlAlt')][string]$Modifier = 'Win',
     [ValidatePattern('^[^"\\\x00-\x1f]{1,100}$')][string]$Font = 'Iosevka NF',
+    [ValidatePattern('^[a-z-]{1,40}$')][string]$Theme = 'dustveil',
     [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepWallpaper, [switch]$DeleteSettings,
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Changes = '',
     [switch]$Clean, [switch]$Rollback,
@@ -116,10 +117,11 @@ function Update-Settings {
     if ($Mode -eq 'Install' -or $Clean) {
         $overrides.keys | Add-Member modifier (@{ Win='win'; Alt='alt'; CtrlAlt='ctrl + alt' }[$Modifier]) -Force
         $chosen = Split-Choices $Changes
-        if ($Font -ne 'Iosevka NF' -or 'wallpaper-sync' -in $chosen -or 'lock-screen-sync' -in $chosen) {
+        if ($Font -ne 'Iosevka NF' -or $Theme -ne 'dustveil' -or 'wallpaper-sync' -in $chosen -or 'lock-screen-sync' -in $chosen) {
             if (!$overrides.PSObject.Properties['look']) { $overrides | Add-Member look ([pscustomobject]@{}) }
             if ($overrides.look -isnot [pscustomobject]) { throw 'Invalid look settings' }
             if ($Font -ne 'Iosevka NF') { $overrides.look | Add-Member font $Font -Force }
+            if ($Theme -ne 'dustveil') { $overrides.look | Add-Member theme $Theme -Force }
             if ('wallpaper-sync' -in $chosen) { $overrides.look | Add-Member wallpaperSync $true -Force }
             if ('lock-screen-sync' -in $chosen) { $overrides.look | Add-Member lockScreenSync $true -Force }
         }
@@ -311,6 +313,7 @@ function Remove-Shell {
 }
 
 $restoreWarnings = @()
+$exitCode = 0
 try {
     New-Item -ItemType Directory -Path $folder -Force | Out-Null
     $state = @{id=$installId; package=$null; font=$false; shell=$false; startup=$false}
@@ -324,9 +327,12 @@ try {
     }
     if ($restoreWarnings) {
         Set-Content -LiteralPath "$folder\setup.log" -Value $restoreWarnings
-        exit 2
+        $exitCode = 2
     }
 } catch {
     Set-Content -LiteralPath "$folder\setup.log" -Value ($restoreWarnings + $_.Exception.Message)
-    exit 1
+    $exitCode = 1
 }
+# The task runs through conhost, which doesn't pass the exit code on, so setup.ps1 reads this file.
+Set-Content -LiteralPath "$folder\setup-result.txt" -Value $exitCode
+exit $exitCode

@@ -53,6 +53,31 @@ pub const ACCENT_VALUES: [RegistryValue; 5] = [
     user(DWM, "ColorizationAfterglow", 0),
 ];
 
+/// ColorizationAfterglow's place in `ACCENT_VALUES`.
+const AFTERGLOW: usize = 4;
+
+/// Whether Windows kept a written accent. Windows sets ColorizationAfterglow to
+/// ColorizationColor when the colors change, so the afterglow may differ from what was written.
+pub fn same_accent(read: &Value, written: &Value) -> bool {
+    let (
+        Value::Accent {
+            palette: read_palette,
+            dwords: read_dwords,
+        },
+        Value::Accent { palette, dwords },
+    ) = (read, written)
+    else {
+        return read == written;
+    };
+    read_palette == palette
+        && read_dwords.len() == dwords.len()
+        && read_dwords
+            .iter()
+            .zip(dwords)
+            .enumerate()
+            .all(|(i, (read, written))| i == AFTERGLOW || read == written)
+}
+
 /// The alpha Windows Settings writes into the colorization colors.
 const COLORIZATION_ALPHA: u32 = 0xC4;
 
@@ -195,6 +220,25 @@ mod tests {
         assert_eq!(&palette[28..], &[0xEF, 0x69, 0x50, 0]);
         assert_eq!(dwords[0], Some(0xFF45_7584));
         assert_eq!(dwords[3], Some(0xC484_7545));
+    }
+
+    #[test]
+    fn a_restored_accent_counts_as_kept_when_windows_resets_the_afterglow() {
+        let accent = |afterglow, color| Value::Accent {
+            palette: vec![1; 32],
+            dwords: vec![Some(1), Some(2), Some(3), Some(color), Some(afterglow)],
+        };
+        let original = accent(0xC400_0001, 0xC400_0002);
+        assert!(same_accent(&accent(0xC400_0002, 0xC400_0002), &original));
+        assert!(!same_accent(&accent(0xC400_0001, 0xC400_0003), &original));
+        let Value::Accent { dwords, .. } = original.clone() else {
+            unreachable!()
+        };
+        let other_palette = Value::Accent {
+            palette: vec![2; 32],
+            dwords,
+        };
+        assert!(!same_accent(&other_palette, &original));
     }
 
     #[test]

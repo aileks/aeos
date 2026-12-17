@@ -169,7 +169,9 @@ pub fn stop(reason: &str) {
             let _ = done.recv_timeout(ANSWER_WAIT);
         }
         Ok(false) => {
-            let _ = hidden::recover();
+            if let Err(error) = hidden::recover() {
+                set_off(&format!("{reason} Window recovery failed: {error}"));
+            }
         }
         Err(_) => {}
     }

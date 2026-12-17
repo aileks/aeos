@@ -1,6 +1,7 @@
 """Run the shell logic in Qt without starting waku."""
 
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -127,6 +128,9 @@ QtObject {
     function canRunAsAdmin(entry: string): bool {
         return Launcher.canRunAsAdmin(JSON.parse(entry));
     }
+    function revertFailure(output: string, code: int, normalExit: bool): string {
+        return WindowsTools.revertFailure(output, code, normalExit);
+    }
     function windowsSetting(change: string): string {
         const setting = JSON.parse(change);
         return [WindowsTools.state(setting, true), WindowsTools.action(setting, true)].join("|");
@@ -208,6 +212,28 @@ class NotificationTests(unittest.TestCase):
 
 
 class SettingsTests(unittest.TestCase):
+    def test_revert_all_requires_a_successful_exit_and_reply(self):
+        success = json.dumps({"ok": True})
+        self.assertEqual(logic.revertFailure(success, 0, True), "")
+        self.assertTrue(logic.revertFailure(success, 1, True))
+        self.assertTrue(logic.revertFailure(success, 0, False))
+        for output in ("", "invalid", "null", "{}", '{"ok":false}', '{"ok":"true"}'):
+            self.assertTrue(logic.revertFailure(output, 0, True), output)
+        for error in ("Agent unavailable", "Window recovery failed: access denied\nWindows settings recovery failed: unreadable journal"):
+            reply = json.dumps({"ok": False, "error": error})
+            self.assertEqual(logic.revertFailure(reply, 1, True), error)
+        failed = [
+            {"change": "edge-arrange", "error": "Windows did not retain the change"},
+            {"change": "accent-color", "error": "Windows did not retain the change"},
+        ]
+        reply = json.dumps({"ok": False, "error": "raw", "windowError": "access denied", "failed": failed})
+        self.assertEqual(
+            logic.revertFailure(reply, 1, True),
+            "Window recovery failed: access denied\nCouldn't restore:\n"
+            "Snap at screen edges: Windows did not retain the change\n"
+            "Sync accent color: Windows did not retain the change",
+        )
+
     def test_windows_buttons_describe_the_feature_not_the_override(self):
         for name, initial, applied in [
             ("web-search", "Enabled|Disable", "Disabled|Enable"),
@@ -298,6 +324,13 @@ class SettingsTests(unittest.TestCase):
         mine = json.loads(logic.palette("mine", custom))
         self.assertEqual(mine, {**dracula, "accent": "#123abc"})
         self.assertEqual(json.loads(logic.palette("missing", custom)), json.loads(logic.palette("dustveil", "{}")))
+
+    def test_installer_offers_every_built_in_theme_in_order(self):
+        script = (ROOT / "installer" / "aeos.iss").read_text(encoding="utf-8")
+        body = script.split("function ThemeId(")[1].split("\nend;")[0]
+        offered = re.findall(r"\d+: Result := '([a-z-]+)';", body)
+        self.assertEqual(offered, list(json.loads(logic.builtInThemes())))
+        self.assertIn(f"ThemeCount = {len(offered)};", script)
 
     def test_every_theme_has_a_mode_and_a_bundled_wallpaper(self):
         for theme_id, theme in json.loads(logic.builtInThemes()).items():

@@ -25,6 +25,7 @@ $policy = 'test'
 $setup = 'test'
 $before = [datetime]'2026-01-01'
 $run = $before.AddMinutes(1)
+$userResult = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
 
 function New-ScheduledTaskAction($Execute, $Argument) {
     $script:setupArguments = $Argument
@@ -32,7 +33,10 @@ function New-ScheduledTaskAction($Execute, $Argument) {
 }
 function New-ScheduledTaskPrincipal($UserId, $LogonType, $RunLevel) { 'test' }
 function Register-ScheduledTask($TaskName, $Action, $Principal, $Settings) { }
-function Start-ScheduledTask($TaskName) { $script:operations.Add('start') }
+function Start-ScheduledTask($TaskName) {
+    $script:operations.Add('start')
+    if ($null -ne $script:exitCode) { Set-Content -LiteralPath $userResult -Value $script:exitCode }
+}
 function Stop-ScheduledTask($TaskName) { $script:operations.Add('stop') }
 function Unregister-ScheduledTask($TaskName, [switch]$Confirm) {
     $script:operations.Add('unregister')
@@ -56,7 +60,9 @@ function Start-Sleep($Milliseconds) {
     }
 }
 
-function Reset-Fixture($Samples, $States) {
+function Reset-Fixture($Samples, $States, $ExitCode = 0) {
+    Remove-Item -LiteralPath $userResult -ErrorAction SilentlyContinue
+    $script:exitCode = $ExitCode
     $script:samples = [Collections.Queue]::new($Samples)
     $script:states = [Collections.Queue]::new($States)
     $script:operations = [Collections.Generic.List[string]]::new()
@@ -73,12 +79,12 @@ if ((Invoke-UserSetup) -ne 0) { throw 'Expected success after transient query fa
 Assert-Operations 'start,unregister'
 
 $Clean = $true
-Reset-Fixture @(@($before, 0), @($run, 0), @($run, 2)) @('Ready')
+Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready') 2
 if ((Invoke-UserSetup) -ne 2) { throw 'Expected the clean installation warning' }
 Assert-Operations 'start,unregister'
 
 $Clean = $false
-Reset-Fixture @(@($before, 0), @($run, 0), @($run, 1)) @('Ready')
+Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready') 1
 $script:failCleanup = $true
 $errorMessage = try { Invoke-UserSetup } catch { $_.Exception.Message }
 if ($errorMessage -notmatch 'User setup failed \(exit code 1\)' -or
@@ -86,6 +92,15 @@ if ($errorMessage -notmatch 'User setup failed \(exit code 1\)' -or
     throw "Expected both the user setup and cleanup errors. Got $errorMessage."
 }
 Assert-Operations 'start,unregister'
+
+Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready') $null
+$errorMessage = try { Invoke-UserSetup } catch { $_.Exception.Message }
+if ($errorMessage -notmatch 'ended without a result') { throw "Expected a missing result to fail. Got $errorMessage." }
+
+Reset-Fixture @(@($before, 0), @($run, 0), @($run, 1)) @('Ready')
+$errorMessage = try { Invoke-UserSetup } catch { $_.Exception.Message }
+if ($errorMessage -notmatch 'could not run \(task result 1\)') { throw "Expected the task result to fail. Got $errorMessage." }
+if (Test-Path -LiteralPath $userResult) { throw 'Expected the result file to be removed' }
 
 Reset-Fixture @(,@($before, 0)) @()
 $script:timeOut = $true
@@ -102,7 +117,7 @@ $Rollback = $true
 Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready')
 if ((Invoke-UserSetup) -ne 0 -or $setupArguments -notmatch ' -Rollback\b') { throw 'Rollback flag missing' }
 $Rollback = $false
-Reset-Fixture @(@($before, 0), @($run, 0), @($run, 1)) @('Ready')
+Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready') 1
 $errorMessage = try { Invoke-UserSetup } catch { $_.Exception.Message }
 if ($errorMessage -notmatch 'User setup failed' -or $setupArguments -match ' -Rollback\b') {
     throw 'Expected uninstall to stop before agent and journal removal'
@@ -194,3 +209,26 @@ foreach ($receiptText in $validReceipt, $validReceipt.Replace('"test"','{"value"
     Assert-Operations "$mandatory,revert shortcuts,revert --group ai,--config-home shell startup disable,remove installation.json"
 }
 'Installer recovery checks passed.'
+
+$folder = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
+New-Item -ItemType Directory -Path $folder | Out-Null
+$settings = "$folder\settings.json"
+$utf8 = [Text.UTF8Encoding]::new($false)
+try {
+    $Mode = 'Install'
+    $Clean = $false
+    $Changes = 'wallpaper-sync'
+    $Theme = 'dracula'
+    Update-Settings
+    $look = ([IO.File]::ReadAllText($settings) | ConvertFrom-Json).look
+    if ($look.theme -ne 'dracula' -or $look.wallpaperSync -ne $true) { throw 'Expected the chosen theme and wallpaper sync' }
+    $Changes = ''
+    $Theme = 'dustveil'
+    Update-Settings
+    if (([IO.File]::ReadAllText($settings) | ConvertFrom-Json).PSObject.Properties['look']) {
+        throw 'Expected the default theme to stay out of settings'
+    }
+} finally {
+    [IO.Directory]::Delete($folder, $true)
+}
+'Installer settings checks passed.'

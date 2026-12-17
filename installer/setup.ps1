@@ -3,6 +3,7 @@ param(
     [ValidateSet('Win','Alt','CtrlAlt')][string]$Modifier = 'Win',
     # Quotes, backslashes and control characters would break the scheduled task's command line.
     [ValidatePattern('^[^"\\\x00-\x1f]{1,100}$')][string]$Font = 'Iosevka NF',
+    [ValidatePattern('^[a-z-]{1,40}$')][string]$Theme = 'dustveil',
     [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepWallpaper, [switch]$DeleteSettings,
     # Comma-separated optional changes and groups, as the agent names them. user.ps1 checks the
     # change names against the agent's list.
@@ -20,9 +21,20 @@ $owner = Join-Path $PSScriptRoot 'owner.txt'
 $agent = 'Aeos agent'
 $setup = 'Aeos user setup'
 $log = Join-Path $PSScriptRoot 'setup.log'
+# user.ps1 writes its exit code here.
+$userResult = "$env:LOCALAPPDATA\aeos\setup-result.txt"
+
+function Read-UserResult {
+    $code = 0
+    $text = Get-Content -LiteralPath $userResult -Raw -ErrorAction SilentlyContinue
+    if ($text -is [string] -and [int]::TryParse($text.Trim(), [ref]$code)) { return $code }
+    return $null
+}
 
 function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(4)) {
-    $argsList = "-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ""$PSScriptRoot\user.ps1"" -Mode $Mode -Modifier $Modifier -Font ""$Font"""
+    # conhost --headless runs PowerShell without a console window, which Windows Terminal would
+    # otherwise open on the desktop. The flag is undocumented. It ran with no window on build 26300.
+    $argsList = "--headless ""$PSHOME\powershell.exe"" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ""$PSScriptRoot\user.ps1"" -Mode $Mode -Modifier $Modifier -Font ""$Font"" -Theme $Theme"
     foreach ($option in 'KeepSnap','KeepAnimations','KeepWallpaper','DeleteSettings','Clean','Rollback') {
         if (Get-Variable -Name $option -ValueOnly) { $argsList += " -$option" }
     }
@@ -30,8 +42,9 @@ function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(4)) {
         $value = Get-Variable -Name $option -ValueOnly
         if ($value) { $argsList += " -$option $value" }
     }
-    $action = New-ScheduledTaskAction -Execute "$PSHOME\powershell.exe" -Argument $argsList
+    $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\conhost.exe" -Argument $argsList
     $principal = New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Limited
+    Remove-Item -LiteralPath $userResult -ErrorAction SilentlyContinue
     Register-ScheduledTask -TaskName $setup -Action $action -Principal $principal -Settings $policy | Out-Null
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $started = $finished = $false
@@ -73,8 +86,11 @@ function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(4)) {
             if ($lastQueryError) { throw "User setup timed out. $lastQueryError" }
             throw 'User setup timed out'
         }
-        if ($info.LastTaskResult -ne 0 -and !($Clean -and $info.LastTaskResult -eq 2)) {
-            throw "User setup failed (exit code $($info.LastTaskResult)). See %LOCALAPPDATA%\aeos\setup.log."
+        if ($info.LastTaskResult -ne 0) { throw "User setup could not run (task result $($info.LastTaskResult))" }
+        $result = Read-UserResult
+        if ($null -eq $result) { throw 'User setup ended without a result. See %LOCALAPPDATA%\aeos\setup.log.' }
+        if ($result -ne 0 -and !($Clean -and $result -eq 2)) {
+            throw "User setup failed (exit code $result). See %LOCALAPPDATA%\aeos\setup.log."
         }
     } catch {
         $failure = $_.Exception.Message
@@ -86,6 +102,8 @@ function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(4)) {
             }
             $command = 'Unregister-ScheduledTask'
             Unregister-ScheduledTask -TaskName $setup -Confirm:$false
+            $command = 'Remove-Item'
+            Remove-Item -LiteralPath $userResult -ErrorAction SilentlyContinue
         } catch {
             $cleanupError = "${command}: $($_.Exception.Message)"
         }
@@ -93,7 +111,7 @@ function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(4)) {
     if ($failure -and $cleanupError) { throw "$failure`n$cleanupError" }
     if ($failure) { throw $failure }
     if ($cleanupError) { throw $cleanupError }
-    return $info.LastTaskResult
+    return $result
 }
 
 try {

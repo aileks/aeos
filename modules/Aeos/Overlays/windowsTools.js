@@ -90,6 +90,28 @@ function action(change, diagnosticDataOff) {
     return featureEnabled(change, diagnosticDataOff) ? "Disable" : "Enable";
 }
 
+function revertFailure(output, exitCode, normalExit) {
+    let reply;
+    try {
+        reply = JSON.parse(output);
+    } catch (error) {
+        return "Revert all returned no valid reply. Check the Aeos agent and try again.";
+    }
+    if (normalExit && exitCode === 0 && reply?.ok === true)
+        return "";
+    const failed = Array.isArray(reply?.failed) ? reply.failed : [];
+    if (failed.length > 0) {
+        const lines = typeof reply.windowError === "string" ? ["Window recovery failed: " + reply.windowError] : [];
+        lines.push("Couldn't restore:");
+        for (const failure of failed)
+            lines.push(label(failure?.change, true) + ": " + failure?.error);
+        return lines.join("\n");
+    }
+    if (typeof reply?.error === "string" && reply.error.trim())
+        return reply.error;
+    return "Revert all failed. Check the Aeos agent and try again.";
+}
+
 // Windows Settings pages Aeos links to instead of duplicating them.
 var settingsPages = [
     {

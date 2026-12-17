@@ -137,6 +137,8 @@ Column {
         onExited: {
             const result = answer;
             answer = null;
+            if (command[1] === "revert-all")
+                ThemeSync.stopWallpaperSync();
             if (!result?.ok) {
                 windows.failure = result?.error ?? "Agent unavailable";
                 windows.scrollToTop();

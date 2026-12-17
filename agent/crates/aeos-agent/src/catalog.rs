@@ -423,7 +423,12 @@ pub fn write(change: Change, value: &Value) -> Result<()> {
     ) {
         broadcast_colors();
     }
-    if read(change)? != *value {
+    let retained = read(change)?;
+    let kept = match change {
+        Change::AccentColor => theme::same_accent(&retained, value),
+        _ => retained == *value,
+    };
+    if !kept {
         return Err("Windows did not retain the change".into());
     }
     Ok(())
@@ -440,7 +445,18 @@ fn write_system_setting(change: Change, value: &Value) -> Result<()> {
             set(SPI_SETANIMATION, size, info)?
         }
         (Change::FocusFollowsMouse, _) => set_switch(SPI_SETACTIVEWINDOWTRACKING, value)?,
-        (Change::EdgeArrange, _) => set_switch(SPI_SETWINARRANGING, value)?,
+        (Change::EdgeArrange, Value::Number(n @ 0..=1)) => {
+            // The docs put the value in pvParam. On build 26300 Windows kept 0 after setting
+            // pvParam to 1, so the value goes in both parameters.
+            unsafe {
+                SystemParametersInfoW(
+                    SPI_SETWINARRANGING,
+                    *n,
+                    Some(*n as usize as *mut c_void),
+                    SAVE,
+                )?
+            }
+        }
         (Change::MouseAcceleration, Value::Numbers(numbers)) if numbers.len() == 3 => {
             let mut mouse = [0i32; 3];
             for (slot, &n) in mouse.iter_mut().zip(numbers) {

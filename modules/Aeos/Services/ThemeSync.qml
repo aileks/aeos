@@ -34,6 +34,15 @@ QtObject {
             WallpaperChoice.restoreLockScreen();
     }
 
+    // Revert all restores the wallpaper and lock screen. Sync stops too, or the next start would
+    // set the theme's wallpaper again.
+    function stopWallpaperSync(): void {
+        if (wallpaperSync || lockScreenSync)
+            Preferences.change("look", {
+                wallpaperSync: false,
+                lockScreenSync: false
+            });
+    }
     function hex(value: color): string {
         return value.toString().slice(1, 7);
     }
@@ -41,10 +50,18 @@ QtObject {
         if (!look || !Preferences.installed)
             return;
         send();
-        const switched = sentTheme !== "" && sentTheme !== look.theme;
+        const starting = sentTheme === "";
+        const switched = !starting && sentTheme !== look.theme;
         sentTheme = look.theme;
-        if (switched && wallpaperSync)
+        // The installer can turn sync on before the shell first runs, so startup sets the theme's
+        // wallpaper if Windows shows another one.
+        if (wallpaperSync && (switched || starting && !showsWallpaper()))
             WallpaperChoice.apply(wallpaper);
+    }
+    function showsWallpaper(): bool {
+        S.Wallpapers.refresh();
+        const path = value => value.replace(/\\/g, "/").toLowerCase();
+        return path(S.Wallpapers.current) === path(wallpaper);
     }
     function send(): void {
         if (agent.running) {
