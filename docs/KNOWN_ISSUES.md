@@ -64,8 +64,6 @@
 
 - **Delete in Apps and Commands is out of line.** Open Settings > Keys and add an app or command. Its Delete button sits right of the Change, Clear, and Reset buttons above it. At some widths it reaches the page edge. The shortcut rows anchor their buttons to the right of the page. `shellRow` in `KeysSettings.qml` places Delete after two captions with fixed widths based on `Tokens.popupWidth`. *Maintainer screenshots and code review.*
 
-- **Win shortcuts do nothing while Emacs has focus.** Focus a GUI Emacs window and press Win+1. Emacs typed 1, and the agent's matched count stayed at 369. Emacs's own low-level keyboard hook (`funhook` in `w32fns.c`) swallows every Win key-down while an Emacs frame has focus. `held` in `keys.rs` reads `GetAsyncKeyState`, which never sees the swallowed key. Emacs then swallows the 1 and sends Win+1 again with `SendInput`, which the agent skips as injected input. When the agent swallows the Win key-up after a lone tap or a matched chord, Emacs never sees it. Emacs then keeps treating Win as held and sends later keys as Win combinations. Emacs has no setting that turns its hook off. *Installed agent diagnostics, Emacs source, and code review.*
-
 - **Shortcuts may fail on elevated windows.** Since the report, window management has moved to the elevated agent. Installed verification is pending.
 
 ## Notifications
