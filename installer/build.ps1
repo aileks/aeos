@@ -35,6 +35,16 @@ $target = if ($Architecture -eq 'x64') { 'x86_64' } else { 'aarch64' }
 $target += '-pc-windows-msvc'
 $build = Join-Path $PSScriptRoot "build\$Architecture"
 New-Item -Path $build -ItemType Directory -Force | Out-Null
+# Shell shows this in settings. DEV builds add the short commit hash when git can give it.
+$shellVersion = $aeosVersion
+if (!$Release) {
+    # Windows PowerShell turns git's stderr into a stopping error, as it does a missing git.
+    try {
+        $commit = git -C $root rev-parse --short HEAD 2>$null
+        if (!$LASTEXITCODE -and $commit) { $shellVersion = "DEV $commit" }
+    } catch {}
+}
+Set-Content -LiteralPath "$build\version.txt" -Value $shellVersion -NoNewline -Encoding ASCII
 
 function Get-VerifiedFile([string]$Url, [string]$Name, [string]$Hash, [string]$Folder = $build) {
     $path = Join-Path $Folder $Name

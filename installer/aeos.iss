@@ -108,6 +108,7 @@ Source: "WAKU_VERSION"; DestDir: "{app}"
 Source: "..\shell.qml"; DestDir: "{app}\shell"
 Source: "..\theme.qml"; DestDir: "{app}\shell"
 Source: "..\defaults.json"; DestDir: "{app}\shell"
+Source: "{#Payload}version.txt"; DestDir: "{app}\shell"
 Source: "..\wallpapers\*"; DestDir: "{app}\shell\wallpapers"; Flags: recursesubdirs
 Source: "build\wallpapers\*"; DestDir: "{app}\shell\wallpapers"; Flags: recursesubdirs
 Source: "..\modules\Aeos\*.qml"; DestDir: "{app}\shell\modules\Aeos"; Flags: recursesubdirs

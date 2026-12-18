@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic
 import waku
 import Aeos.Theme
 import Aeos.Settings
+import Aeos.Services
 import Aeos.Ui
 import "../Settings/settings.js" as Settings
 import "../Settings/formats.js" as Formats
@@ -197,6 +198,11 @@ FloatingWindow {
                         text: "Reset all"
                         hint: "Delete your settings and use the defaults"
                         onClicked: Preferences.reset()
+                    }
+                    Heading {
+                        width: Tokens.popupWidth / 3
+                        wrapMode: Text.Wrap
+                        text: "Aeos " + AeosVersion.text
                     }
                 }
 

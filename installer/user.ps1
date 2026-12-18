@@ -248,7 +248,7 @@ function Update-Shell {
     & $client --config-home $config quit | Out-Null
     Remove-Keys
     # Config home holds only Aeos's own files. Settings live in %LOCALAPPDATA%\aeos.
-    foreach ($item in 'modules\Aeos','shell.qml','theme.qml','defaults.json','wallpapers') {
+    foreach ($item in 'modules\Aeos','shell.qml','theme.qml','defaults.json','version.txt','wallpapers') {
         $path = Join-Path $config $item
         if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse }
     }
