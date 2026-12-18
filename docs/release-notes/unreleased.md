@@ -5,4 +5,4 @@
 
 ## Fixes
 
-- Win shortcuts now work correctly while Emacs has focus.
+- Aeos now tracks held modifier keys itself, so shortcuts work correctly even when another app intercepts the Win key.
