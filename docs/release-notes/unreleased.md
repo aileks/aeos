@@ -33,3 +33,4 @@
 - Moving a floating window to another monitor with the keyboard now moves it there.
 - Growing the main tile now works when the first tile is minimized.
 - A gap too large for the screen now shrinks so every tile keeps room, instead of producing broken tiles.
+- Fixed a bug where an app or command shortcut pressed while the list changed could run a different entry.

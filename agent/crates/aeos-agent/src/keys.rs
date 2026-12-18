@@ -82,6 +82,9 @@ struct Bindings {
     modifier: Modifier,
     overrides: Overrides,
     shell: Vec<String>,
+    /// When `shell` took effect. A queued `Action::Shell` from before then holds an index into an
+    /// older list.
+    shell_since: Instant,
     list: Vec<Binding>,
     table: Vec<(Chord, Action)>,
     /// Why custom shortcuts were refused, so the defaults are in use.
@@ -136,10 +139,16 @@ fn use_bindings(
         ),
     };
     let error = error.map(|e| format!("Custom shortcuts are disabled: {e}"));
-    *BINDINGS.lock().unwrap_or_else(|e| e.into_inner()) = Some(Bindings {
+    let mut bindings = BINDINGS.lock().unwrap_or_else(|e| e.into_inner());
+    let shell_since = match bindings.as_ref() {
+        Some(old) if old.shell == shell => old.shell_since,
+        _ => Instant::now(),
+    };
+    *bindings = Some(Bindings {
         modifier,
         overrides,
         shell,
+        shell_since,
         table: keys::table(&list),
         list,
         error,
@@ -775,10 +784,15 @@ fn run_actions(receiver: Receiver<(Instant, Action)>) {
             wm::key(action);
             Ok(())
         } else {
+            let (shell, since) = with_bindings(|b| (b.shell.clone(), b.shell_since))
+                .unwrap_or_else(|| (vec![], Instant::now()));
+            if matches!(action, Action::Shell(_)) && pressed < since {
+                DROPPED.fetch_add(1, Ordering::Relaxed);
+                continue;
+            }
             if action.category() == Category::Apps {
                 wm::launching();
             }
-            let shell = with_bindings(|b| b.shell.clone()).unwrap_or_default();
             action
                 .wakuc_args(&shell)
                 .ok_or_else(|| "This action has no shell command.".into())

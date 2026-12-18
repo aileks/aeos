@@ -30,8 +30,6 @@
 
 ## Shortcuts
 
-- **A queued shortcut can run a different command.** Queue the shortcut for B in a list of A, B, and C. Delete A and reload before the worker handles B. The same queued action produced `runBinding b` before deletion and `runBinding c` afterward. `HookState` queues a list index. `run_actions` looks it up in the latest list. No command was executed. *Isolated Rust test.*
-
 - **Custom actions can reuse built-in IDs.** Add an action named Terminal, Settings, or Workspace 1. Qt accepted IDs reserved by built-ins. The agent rejects the collision and falls back to defaults.
 
 - **Resetting a shortcut can create a conflict.** Clear Close, assign Win+Q to another action, then reset Close. Reset drops the override without checking the restored default. The agent then refuses the duplicate binding. *Code review.*
