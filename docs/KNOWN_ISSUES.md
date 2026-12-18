@@ -16,8 +16,6 @@
 
 ## Windows Settings
 
-- **Restoring the classic menu setting can delete unrelated values.** Start without the `InprocServer32` key, enable the full menu, add an unrelated named value there, then revert. `read_classic_menu` compares only the default value. `write_classic_menu` removes the whole subkey when the original was absent. The emptiness check protects only its parent. *Code review.*
-
 ## Agent
 
 - **The agent has crashed during shortcut use.** The previous agent exited twice with `0xC0000409`. The new hooks pass nested input through to avoid a panic. No crash trace confirmed the cause.

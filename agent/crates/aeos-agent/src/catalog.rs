@@ -136,27 +136,49 @@ fn read_classic_menu() -> Result<Value> {
 }
 
 fn write_classic_menu(value: &Value) -> Result<()> {
+    write_classic_menu_at(CLASSIC_MENU, CLASSIC_MENU_SERVER, value)
+}
+
+fn is_empty(key: &Key) -> Result<bool> {
+    Ok(key.keys()?.next().is_none() && key.values()?.next().is_none())
+}
+
+/// Removes `path` only if it holds no values or subkeys. Returns whether it is gone.
+fn remove_if_empty(path: &str) -> Result<bool> {
+    let empty = match CURRENT_USER.open(path) {
+        Ok(key) => is_empty(&key)?,
+        Err(e) if is_not_found(&e) => return Ok(true),
+        Err(e) => return Err(e.into()),
+    };
+    if empty {
+        CURRENT_USER.remove_tree(path)?;
+    }
+    Ok(empty)
+}
+
+fn write_classic_menu_at(class: &str, server: &str, value: &Value) -> Result<()> {
     match value {
-        Value::Number(1) => CURRENT_USER
-            .create(CLASSIC_MENU_SERVER)?
-            .set_string("", "")?,
-        Value::Text(text) => CURRENT_USER
-            .create(CLASSIC_MENU_SERVER)?
-            .set_string("", text)?,
+        Value::Number(1) => CURRENT_USER.create(server)?.set_string("", "")?,
+        Value::Text(text) => CURRENT_USER.create(server)?.set_string("", text)?,
         Value::Number(0) => CURRENT_USER
             .options()
             .read()
             .write()
-            .open(CLASSIC_MENU_SERVER)?
+            .open(server)?
             .remove_value("")?,
         Value::Absent => {
-            CURRENT_USER.remove_tree(CLASSIC_MENU_SERVER)?;
-            // Remove the class key too, but only if Aeos's subkey was all it held.
-            let parent = CURRENT_USER.open(CLASSIC_MENU)?;
-            let empty = parent.keys()?.next().is_none() && parent.values()?.next().is_none();
-            drop(parent);
-            if empty {
-                CURRENT_USER.remove_tree(CLASSIC_MENU)?;
+            // Other software may have added values beside Aeos's default value, so keep the keys
+            // unless they are empty.
+            match CURRENT_USER.options().read().write().open(server) {
+                Ok(key) => match key.remove_value("") {
+                    Err(e) if !is_not_found(&e) => return Err(e.into()),
+                    _ => (),
+                },
+                Err(e) if is_not_found(&e) => (),
+                Err(e) => return Err(e.into()),
+            }
+            if remove_if_empty(server)? {
+                remove_if_empty(class)?;
             }
         }
         _ => return Err("Invalid value for the context menu".into()),
@@ -501,4 +523,36 @@ fn write_system_setting(change: Change, value: &Value) -> Result<()> {
 pub fn message_duration_ms() -> Result<u32> {
     let seconds: u32 = get(SPI_GETMESSAGEDURATION, 0, 0u32)?;
     Ok(seconds.saturating_mul(1000))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn restoring_the_menu_keeps_values_aeos_did_not_write() -> Result<()> {
+        let root = format!(r"Software\aeos-test-{}", std::process::id());
+        let class = format!(r"{root}\class");
+        let server = format!(r"{class}\InprocServer32");
+        write_classic_menu_at(&class, &server, &Value::Number(1))?;
+        CURRENT_USER
+            .create(&server)?
+            .set_string("ThreadingModel", "Both")?;
+        write_classic_menu_at(&class, &server, &Value::Absent)?;
+        let key = CURRENT_USER.open(&server)?;
+        assert_eq!(key.get_string("ThreadingModel")?, "Both");
+        assert!(key.get_string("").is_err_and(|e| is_not_found(&e)));
+        drop(key);
+
+        CURRENT_USER
+            .options()
+            .read()
+            .write()
+            .open(&server)?
+            .remove_value("ThreadingModel")?;
+        write_classic_menu_at(&class, &server, &Value::Absent)?;
+        assert!(CURRENT_USER.open(&class).is_err_and(|e| is_not_found(&e)));
+        CURRENT_USER.remove_tree(&root)?;
+        Ok(())
+    }
 }
