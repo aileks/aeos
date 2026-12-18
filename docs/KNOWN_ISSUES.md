@@ -50,6 +50,8 @@
 
 ## Shortcuts
 
+- **Tapping Win opens Start with Win as the modifier.** Press and release Win alone. Start opened on the DEV build with `472c39a`. `handle_modifier` in `keys.rs` sends the mask key from the hook while it handles the Win key-down. Keys sent with `SendInput` inside a low-level hook are processed before the key the hook is handling, so Windows sees the mask key before Win and treats the release as a lone tap. *Maintainer report and code review.*
+
 - **A queued shortcut can run a different command.** Queue the shortcut for B in a list of A, B, and C. Delete A and reload before the worker handles B. The same queued action produced `runBinding b` before deletion and `runBinding c` afterward. `HookState` queues a list index. `run_actions` looks it up in the latest list. No command was executed. *Isolated Rust test.*
 
 - **Custom actions can reuse built-in IDs.** Add an action named Terminal, Settings, or Workspace 1. Qt accepted IDs reserved by built-ins. The agent rejects the collision and falls back to defaults.
