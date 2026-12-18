@@ -518,11 +518,13 @@ impl Workspaces {
             }
             return;
         }
-        let space = self.space(place);
+        // A minimized tile takes no slot, so the main tile is the first one that does.
+        let tiles = self.tiles_at(place);
         let is_main = match id {
-            Some(id) => space.tiles.first() == Some(&id) || !space.tiles.contains(&id),
+            Some(id) => tiles.first() == Some(&id) || !tiles.contains(&id),
             None => true,
         };
+        let space = self.space(place);
         let delta = if (size == Size::Grow) == is_main {
             RATIO_STEP
         } else {
@@ -932,6 +934,20 @@ mod tests {
             state.resize(0, None, Size::Grow, &tiling());
         }
         assert_eq!(state.monitors[0].workspaces[0].ratio, Some(RATIO_MAX));
+    }
+
+    #[test]
+    fn growing_the_main_tile_skips_a_minimized_first_tile() {
+        let mut state = two_monitors();
+        for id in 1..=3 {
+            state.add(id, ID, 0, None, false);
+        }
+        state.set_minimized(1, true);
+        let main = |state: &Workspaces| state.slots(0, &tiling())[0];
+        assert_eq!(main(&state).0, 2);
+        let before = main(&state).1.width();
+        state.resize(0, Some(2), Size::Grow, &tiling());
+        assert!(main(&state).1.width() > before);
     }
 
     #[test]
