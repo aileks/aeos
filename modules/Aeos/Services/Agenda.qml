@@ -11,12 +11,14 @@ QtObject {
         validate: Logic.validNotes
     }
     function saveNote(day: string, text: string): void {
-        const next = Object.assign({}, notes.contents);
-        if (text.trim())
-            next[day] = text;
-        else
-            delete next[day];
-        notes.save(next);
+        notes.update(current => {
+            const next = Object.assign({}, current);
+            if (text.trim())
+                next[day] = text;
+            else
+                delete next[day];
+            return next;
+        });
     }
     readonly property LocalStore tasks: LocalStore {
         filename: "tasks.json"
@@ -25,10 +27,9 @@ QtObject {
     }
     readonly property var active: Logic.visibleTasks(tasks.contents, "Active")
     function put(task: var): bool {
-        const list = tasks.contents;
-        return tasks.save(list.some(entry => entry.id === task.id) ? list.map(entry => entry.id === task.id ? task : entry) : list.concat(task));
+        return tasks.update(list => list.some(entry => entry.id === task.id) ? list.map(entry => entry.id === task.id ? task : entry) : list.concat(task));
     }
     function remove(id: string): void {
-        tasks.save(tasks.contents.filter(task => task.id !== id));
+        tasks.update(list => list.filter(task => task.id !== id));
     }
 }

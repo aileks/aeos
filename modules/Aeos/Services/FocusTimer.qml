@@ -18,10 +18,10 @@ LocalStore {
 
     function change(changes: var): void {
         now = Date.now();
-        save(Object.assign({}, contents, changes));
+        update(current => Object.assign({}, current, changes));
     }
     function advance(): void {
-        save(Periods.advance(contents, settings.sessions));
+        update(current => Periods.advance(current, settings.sessions));
     }
     function togglePeriod(): void {
         const time = Date.now();
@@ -52,8 +52,13 @@ LocalStore {
         if (!Periods.expired(contents, now))
             return;
         const completed = label;
-        advance();
-        if (!problem)
+        let advanced = false;
+        // Another shell may have finished this period already.
+        update(current => {
+            advanced = Periods.expired(current, now);
+            return advanced ? Periods.advance(current, settings.sessions) : current;
+        });
+        if (advanced && !problem)
             finished(completed);
     }
     readonly property Timer tick: Timer {

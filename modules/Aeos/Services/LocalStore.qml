@@ -2,6 +2,10 @@ import QtQuick
 import waku.services as S
 import Aeos.Settings
 
+/**
+ * A JSON file in the settings folder. A trial shell and the installed shell can share it, so
+ * `update` rereads the file before each change and other shells' saves show up here.
+ */
 S.FileView {
     id: root
     required property string filename
@@ -12,8 +16,11 @@ S.FileView {
     property bool ready: false
     path: Preferences.folder + "/" + filename
     atomicWrites: true
+    // Makes reload() read at once, so update() starts from the file's latest contents.
+    blockAllReads: true
     blockLoading: true
     blockWrites: true
+    watchChanges: true
     printErrors: false
 
     function save(next: var): bool {
@@ -26,12 +33,23 @@ S.FileView {
         contents = next;
         return true;
     }
+    /** Saves `change(contents)`, after reading what another shell may have saved. */
+    function update(change: var): bool {
+        if (!ready)
+            return false;
+        reload();
+        if (problem)
+            return false;
+        return save(change(contents));
+    }
+    onFileChanged: reload()
     onLoaded: {
         try {
             const stored = JSON.parse(text());
             if (!validate(stored))
                 throw new Error("Unexpected content");
             contents = stored;
+            problem = "";
             ready = true;
         } catch (e) {
             problem = "Invalid " + filename + ". Saving disabled.";

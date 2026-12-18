@@ -25,3 +25,4 @@
 - Web Search and Windows mode can now be applied or restored after an interrupted change.
 - Fixed a bug where a setting changed in Windows during an apply could no longer be cleared in Settings.
 - Restoring the classic context menu now keeps registry values that other apps added beside it.
+- Day notes, tasks, and the timer no longer overwrite each other's changes when two shells run at once.
