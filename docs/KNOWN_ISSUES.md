@@ -34,6 +34,8 @@
 
 ## Workspaces and Tiling
 
+- **A new window can lose focus to the window under a still cursor.** Enable Focus follows mouse, rest the pointer on a tiled window, and open Windows Terminal from the keyboard without touching the mouse. The terminal took the foreground, then the window under the pointer took it back about 0.9 seconds later. With the pointer where the new tile would land, the terminal kept the focus. Windows' focus follows mouse likely reacts to the mouse move Windows generates when tiles move under the pointer. The focus border can stay on the new window afterward. *Maintainer report and a foreground log on the x64 DEV desktop.*
+
 - **A saved assignment can match the wrong window.** Simulate a handle reused by a different window class in the same process. Startup checks the class when the hidden-window journal has an entry. The isolated test rejected a class mismatch for the same process. Saved assignments outside that journal still compare only the process ID and start time.
 
 - **Overview can open on the wrong monitor.** Focus a window on the second display, then open Win+Tab. The monitor change handler saw monitor 1 while processing a reply for monitor 2. The current handle updates after the list. *Isolated Qt test.*
