@@ -18,20 +18,22 @@ fn name() -> Result<String> {
     Ok(format!("aeos-{}", identity::sid()?))
 }
 
-/// Large enough for a status answer with every catalog change.
-pub(crate) const MAX_MESSAGE_BYTES: usize = 64 * 1024;
+/// Largest request the agent reads. Requests are short commands.
+const MAX_REQUEST_BYTES: usize = 64 * 1024;
+/// Largest answer a client reads, such as a workspace snapshot with hundreds of long titles.
+pub(crate) const MAX_ANSWER_BYTES: usize = 8 * 1024 * 1024;
 /// How long the agent waits for a client's request.
 const REQUEST_WAIT: Duration = Duration::from_secs(5);
 /// How long a client waits for the answer. A restore point or app removal can take minutes.
 const ANSWER_WAIT: Duration = Duration::from_secs(300);
 
-fn read(stream: &mut Stream, wait: Duration) -> Result<Vec<u8>> {
+fn read(stream: &mut Stream, wait: Duration, limit: usize) -> Result<Vec<u8>> {
     let Stream::NamedPipe(pipe) = &*stream;
     let handle = HANDLE(pipe.inner().as_handle().as_raw_handle());
     let deadline = Instant::now() + wait;
-    let mut buffer = [0; 1024];
+    let mut buffer = [0; 16 * 1024];
     let mut bytes = Vec::new();
-    while bytes.len() < MAX_MESSAGE_BYTES && Instant::now() < deadline {
+    while bytes.len() < limit && Instant::now() < deadline {
         let mut available = 0;
         unsafe {
             PeekNamedPipe(handle, None, 0, None, Some(&mut available), None)?;
@@ -55,7 +57,11 @@ fn read(stream: &mut Stream, wait: Duration) -> Result<Vec<u8>> {
 fn handle(stream: &mut Stream) -> Result<Value> {
     let pid = stream.peer_creds()?.pid().ok_or("Missing client PID")?;
     identity::check_client(pid)?;
-    execute(serde_json::from_slice(&read(stream, REQUEST_WAIT)?)?)
+    execute(serde_json::from_slice(&read(
+        stream,
+        REQUEST_WAIT,
+        MAX_REQUEST_BYTES,
+    )?)?)
 }
 
 pub fn serve() -> Result<()> {
@@ -73,7 +79,11 @@ pub fn serve() -> Result<()> {
     }
     // One thread per request, so status checks answer while a slow change runs.
     for client in listener.incoming() {
-        let mut stream = client?;
+        // A client that disconnects before the agent accepts it must not stop the agent.
+        let Ok(mut stream) = client else {
+            thread::sleep(Duration::from_millis(50));
+            continue;
+        };
         thread::spawn(move || {
             let result =
                 handle(&mut stream).unwrap_or_else(|e| json!({"ok":false,"error":e.to_string()}));
@@ -94,7 +104,11 @@ fn listener(name: String) -> Result<interprocess::local_socket::Listener> {
 pub fn send(request: Request) -> Result<Value> {
     let mut stream = Stream::connect(name()?.to_ns_name::<GenericNamespaced>()?)?;
     writeln!(stream, "{}", serde_json::to_string(&request)?)?;
-    Ok(serde_json::from_slice(&read(&mut stream, ANSWER_WAIT)?)?)
+    Ok(serde_json::from_slice(&read(
+        &mut stream,
+        ANSWER_WAIT,
+        MAX_ANSWER_BYTES,
+    )?)?)
 }
 
 #[cfg(test)]
@@ -109,7 +123,10 @@ mod tests {
             let mut stream =
                 Stream::connect(name.to_ns_name::<GenericNamespaced>().unwrap()).unwrap();
             writeln!(stream, "\"status\"").unwrap();
-            serde_json::from_slice::<Value>(&read(&mut stream, ANSWER_WAIT).unwrap()).unwrap()
+            serde_json::from_slice::<Value>(
+                &read(&mut stream, ANSWER_WAIT, MAX_ANSWER_BYTES).unwrap(),
+            )
+            .unwrap()
         });
         let mut stream = listener.accept()?;
         let status = handle(&mut stream)?;
@@ -118,6 +135,23 @@ mod tests {
             client.join().unwrap()["changes"].as_array().unwrap().len(),
             aeos_agent_core::CATALOG.len()
         );
+        Ok(())
+    }
+
+    #[test]
+    fn clients_read_answers_longer_than_a_request() -> Result<()> {
+        let name = format!("aeos-test-large-{}", std::process::id());
+        let listener = listener(name.clone())?;
+        let client = thread::spawn(move || {
+            let mut stream =
+                Stream::connect(name.to_ns_name::<GenericNamespaced>().unwrap()).unwrap();
+            read(&mut stream, ANSWER_WAIT, MAX_ANSWER_BYTES).unwrap()
+        });
+        let mut stream = listener.accept()?;
+        let title = "x".repeat(4 * MAX_REQUEST_BYTES);
+        writeln!(stream, "{}", json!({ "title": title }))?;
+        let answer: Value = serde_json::from_slice(&client.join().unwrap())?;
+        assert_eq!(answer["title"].as_str().map(str::len), Some(title.len()));
         Ok(())
     }
 }

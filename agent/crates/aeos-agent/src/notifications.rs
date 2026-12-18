@@ -242,7 +242,7 @@ pub fn status(request: Request) -> Result<serde_json::Value> {
     }
     let reply = json!({"ok":true, "enabled":enabled, "durationMs":duration, "warning":problem,
         "bannersDisabled":enabled && ready.is_some(), "managedApps":managed});
-    if serde_json::to_vec(&reply)?.len() >= crate::pipe::MAX_MESSAGE_BYTES {
+    if serde_json::to_vec(&reply)?.len() >= crate::pipe::MAX_ANSWER_BYTES {
         restore(&mut state)?;
         *ready = None;
         return Err("Too many notification senders for the Aeos agent.".into());

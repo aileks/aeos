@@ -19,3 +19,5 @@
 - Every edge between tiles in Main + Stack, BSP, and Columns layouts can now be properly resized with the mouse.
 - Resize shortcuts now work in the Columns layout.
 - Clarified that the main area percentage setting only affects the Main + Stack layout.
+- The agent now keeps running when a connection to it fails.
+- Fixed a bug where the bar could lose its workspace list with several hundred windows or long titles.

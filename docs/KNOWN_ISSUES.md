@@ -26,10 +26,6 @@
 
 ## Agent
 
-- **A failed pipe connection may stop the agent.** Make one pipe connection fail before the agent accepts it, for example by closing the client at once. `serve` in `pipe.rs` returns on the first failed accept (`let mut stream = client?;`), so the agent process exits. Hooks and workspaces stop, and windows on hidden workspaces stay hidden until Task Scheduler restarts the agent. Whether the `interprocess` listener reports such errors is unconfirmed. *Code review.*
-
-- **Large workspace snapshots can be truncated.** Ask for the workspace snapshot with several hundred windows or long titles. The agent writes the full reply, but `read` in `pipe.rs` stops requesting chunks at 64 KiB. If it has yet to read the final newline, `aeosctl` reports "Missing or invalid agent response" and the bar loses its workspace list. *Code review.*
-
 - **The agent has crashed during shortcut use.** The previous agent exited twice with `0xC0000409`. The new hooks pass nested input through to avoid a panic. No crash trace confirmed the cause.
 
 ## Workspaces and Tiling
