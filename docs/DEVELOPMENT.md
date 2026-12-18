@@ -4,7 +4,7 @@ This document tracks development progress and the roadmap to 1.0.
 
 ## Status
 
-Phase 9 is finished. Aeos is [in beta](#releases). [Beta 3](release-notes/1.0.0-beta.3.md) fixes installer recovery, workspace selection at sign-in, window placement below the bar, and reopening Central Command.
+Phase 9 is finished. Aeos is [in beta](#releases). [Beta 4](release-notes/1.0.0-beta.4.md) adds a Float layout, focus follows mouse settings, a theme choice in the installer, and a tray flyout. It also fixes Revert all and window recovery. Beta 5 is in development. See the [draft release notes](release-notes/unreleased.md) for changes.
 
 Aeos targets the waku release in [`installer/WAKU_VERSION`](../installer/WAKU_VERSION). Use [Keys](KEYS.md), the [disclaimer](../README.md#disclaimer), and the [upgrade instructions](../README.md#upgrades) for current behavior.
 

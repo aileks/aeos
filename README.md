@@ -114,7 +114,12 @@ Use PowerShell to try the shell without installing the agent. References: [waku 
 
 Use a disposable Windows 11 VM for installer tests. Build with stable Rust MSVC, Visual Studio C++ Build Tools, and Inno Setup 6. From the repo root, run `.\installer\build.ps1 -Architecture x64`, or `tools/dev.sh installer` from MSYS2 or Git Bash. For ARM64, add the ARM64 MSVC tools and Rust target and use `-Architecture arm64` (or `tools/dev.sh installer arm64`). The script checks the waku and font downloads and writes the installer under `installer\build\<architecture>`. These builds say DEV. Add `-Release` (or `--release`) to label the installer with the Aeos version from `agent/Cargo.toml`.
 
-For a new installation, sign in as an administrator and close waku and wakukeys first. Setup stops if it finds existing waku startup tasks. If you installed a different waku version, setup stops and offers its download page. If settings from an earlier installation exist, setup offers to import them. Importing skips the other setup choices and reapplies the Windows changes you kept when you uninstalled. The shell starts when setup finishes.
+For a new installation, sign in as an administrator and close waku and wakukeys first. Setup stops if it finds existing waku startup tasks. If you installed a different waku version, setup stops and offers its download page. The shell starts when setup finishes.
+
+If `%LOCALAPPDATA%\aeos\settings.json` exists from an earlier installation, setup offers two choices:
+
+- Import my settings keeps your preferences, skips the other setup choices, and reapplies the Windows changes you kept when you uninstalled.
+- Start with new settings replaces your earlier preferences with the new setup choices.
 
 ## Upgrades
 

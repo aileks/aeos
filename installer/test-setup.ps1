@@ -78,6 +78,13 @@ Reset-Fixture @('baseline missing', @($before, 1), @($run, 1), @($run, 1), @($ru
 if ((Invoke-UserSetup) -ne 0) { throw 'Expected success after transient query failures' }
 Assert-Operations 'start,unregister'
 
+$Mode = 'Install'
+[switch]$ImportSettings = $true
+Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready')
+if ((Invoke-UserSetup) -ne 0 -or $setupArguments -notmatch ' -ImportSettings\b') { throw 'ImportSettings flag missing' }
+$ImportSettings = $false
+$Mode = 'Upgrade'
+
 $Clean = $true
 Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready') 2
 if ((Invoke-UserSetup) -ne 2) { throw 'Expected the clean installation warning' }
@@ -235,6 +242,7 @@ Assert-Operations ''
 'Installer waku checks passed.'
 
 # prepare.ps1 stops an upgrade from another account before anything else.
+Microsoft.PowerShell.Management\Remove-Item -Path function:Test-Path, function:Get-Content
 $programs = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
 New-Item -ItemType Directory -Path "$programs\aeos" | Out-Null
 Set-Content -LiteralPath "$programs\aeos\owner.txt" -Value 'S-1-0-0'
@@ -243,14 +251,20 @@ try {
     $env:ProgramW6432 = $programs
     & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PSScriptRoot\prepare.ps1" -WakuVersion 0.13.4
     if ($LASTEXITCODE -ne 2) { throw "Expected prepare.ps1 to refuse another account. Got $LASTEXITCODE." }
+
+    [IO.File]::Delete("$programs\aeos\owner.txt")
+    $installedWaku = '0.13.3.0'
+    $operations.Clear()
+    & "$PSScriptRoot\prepare.ps1" -WakuVersion 0.13.4
+    if ($LASTEXITCODE -ne 3) { throw "Expected prepare.ps1 to refuse another waku version. Got $LASTEXITCODE." }
+    Assert-Operations ''
 } finally {
     $env:ProgramW6432 = $realPrograms
     [IO.Directory]::Delete($programs, $true)
 }
-'Installer account checks passed.'
+'Installer preflight checks passed.'
 
 # The settings checks read and write a real file.
-Microsoft.PowerShell.Management\Remove-Item -Path function:Test-Path, function:Get-Content
 $folder = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
 New-Item -ItemType Directory -Path $folder | Out-Null
 $settings = "$folder\settings.json"
@@ -280,14 +294,22 @@ try {
     if ($saved.keys.modifier -ne 'win' -or $saved.PSObject.Properties['look'] -or $saved.PSObject.Properties['tiling']) {
         throw 'Expected new settings to replace an earlier install''s settings'
     }
+    $earlier = '{"keys":{"modifier":"alt","bindings":{"close":"Alt+Shift+Q"}},"look":{"font":"Arial","theme":"dracula","lockScreenSync":true},"tiling":{"layout":"float"},"bar":{"start":["launcher"],"disabled":["weather"]}}'
     [IO.File]::WriteAllText($settings, $earlier, $utf8)
     $ImportSettings = $true
     $Changes = 'wallpaper-sync'
     Update-Settings
+    if ([IO.File]::ReadAllText($settings) -cne $earlier) { throw 'Expected imported settings to stay unchanged' }
+
+    $legacy = $earlier.Replace('"modifier":"alt"', '"modifier":"alt","unavailable":["launcher"]')
+    [IO.File]::WriteAllText($settings, $legacy, $utf8)
+    Update-Settings
     $saved = [IO.File]::ReadAllText($settings) | ConvertFrom-Json
-    if ($saved.keys.modifier -ne 'alt' -or $saved.look.font -ne 'Arial' -or !$saved.look.lockScreenSync -or
-        !$saved.look.wallpaperSync -or $saved.tiling.layout -ne 'float') {
-        throw 'Expected imported settings to keep their choices'
+    if ($saved.keys.PSObject.Properties['unavailable'] -or $saved.keys.modifier -ne 'alt' -or
+        $saved.keys.bindings.close -ne 'Alt+Shift+Q' -or $saved.look.font -ne 'Arial' -or
+        $saved.look.theme -ne 'dracula' -or !$saved.look.lockScreenSync -or $saved.look.wallpaperSync -or
+        $saved.tiling.layout -ne 'float' -or $saved.bar.start[0] -ne 'launcher' -or $saved.bar.disabled[0] -ne 'weather') {
+        throw 'Expected only the obsolete key setting to be removed on import'
     }
 
     $keptChanges = "$folder\kept-changes.json"
@@ -304,6 +326,13 @@ try {
     if ($kept -join ',' -ne 'overview-key') { throw "Expected only applied, kept changes this agent offers. Got $($kept -join ',')." }
     $ImportSettings = $false
     if (@(Get-KeptChanges).Count) { throw 'Expected kept changes only on import' }
+
+    [IO.File]::Delete($settings)
+    $ImportSettings = $true
+    $errorMessage = try { Update-Settings } catch { $_.Exception.Message }
+    if ($errorMessage -notmatch 'Cannot find the settings to import' -or (Test-Path -LiteralPath $settings)) {
+        throw 'Expected missing imported settings to fail without creating new preferences'
+    }
 } finally {
     [IO.Directory]::Delete($folder, $true)
 }

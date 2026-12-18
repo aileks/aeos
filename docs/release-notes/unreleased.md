@@ -2,7 +2,7 @@
 
 - The installer now asks for a default tiling layout.
 - The Settings page now shows the Aeos version at the bottom of the sidebar.
-- Added the ability to drag to reorder elements in the bar
+- Added the ability to drag to reorder elements in the bar.
 - Added the ability to drag to reorder the cards in the Home tab of Central Command.
 - Added the ability to set the font size in Settings > Look.
 - Renamed the Default layout to Main + Stack.
@@ -45,5 +45,9 @@
 - Theme sync no longer undoes a Windows mode or color you changed back in Windows.
 - Win+Tab now opens the overview on the monitor that holds the focused window.
 - Clicking a window in the workspace overview now correctly goes to it.
-- Uninstall no longer fails while the shell is still closing.
+- Uninstall now waits for both the shell and the agent to exit before removing their files.
+- Uninstall now clears fullscreen mode from windows made fullscreen by Aeos.
 - Upgrading now shows windows on hidden workspaces before the agent stops.
+- Upgrades now check that you are using the account that installed Aeos before replacing files.
+- Starting with new settings on reinstall now correctly replaces the earlier preferences.
+- Importing settings now preserves the saved settings file, except for obsolete settings that need to be removed.

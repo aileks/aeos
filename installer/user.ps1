@@ -121,35 +121,31 @@ function Restore-Choices {
 # keys.unavailable is obsolete since the agent's keyboard hook took over the bindings.
 function Update-Settings {
     $overrides = [pscustomobject]@{}
-    # A new install replaces settings an earlier install left, unless the user imports them.
     $keep = if ($Mode -eq 'Install') { $ImportSettings } else { !$Clean }
-    if ($keep -and (Test-Path -LiteralPath $settings)) {
+    if ($keep) {
+        if (!(Test-Path -LiteralPath $settings)) {
+            if ($ImportSettings) { throw 'Cannot find the settings to import' }
+            return
+        }
         $overrides = Get-Content -Raw -Encoding UTF8 -LiteralPath $settings | ConvertFrom-Json
         if ($overrides -isnot [pscustomobject]) { throw 'Invalid settings.json' }
-    }
-    if ($Mode -eq 'Upgrade' -and !$Clean -and (!$overrides.keys -or !$overrides.keys.PSObject.Properties['unavailable'])) { return }
-    if (!$overrides.PSObject.Properties['keys']) { $overrides | Add-Member keys ([pscustomobject]@{}) }
-    if ($overrides.keys -isnot [pscustomobject]) { throw 'Invalid key settings' }
-    if ($Mode -eq 'Install' -or $Clean) {
+        if ($overrides.PSObject.Properties['keys'] -and $overrides.keys -isnot [pscustomobject]) { throw 'Invalid key settings' }
+        if (!$overrides.keys -or !$overrides.keys.PSObject.Properties['unavailable']) { return }
+        $overrides.keys.PSObject.Properties.Remove('unavailable')
+    } else {
         $chosen = Split-Choices $Changes
-        # Imported settings keep their own modifier, font, theme, and layout. The wizard skips those pages.
-        $choose = !$ImportSettings
-        if ($choose) { $overrides.keys | Add-Member modifier (@{ Win='win'; Alt='alt'; CtrlAlt='ctrl + alt' }[$Modifier]) -Force }
-        if (($choose -and ($Font -ne 'Iosevka NF' -or $Theme -ne 'dustveil')) -or 'wallpaper-sync' -in $chosen -or 'lock-screen-sync' -in $chosen) {
-            if (!$overrides.PSObject.Properties['look']) { $overrides | Add-Member look ([pscustomobject]@{}) }
-            if ($overrides.look -isnot [pscustomobject]) { throw 'Invalid look settings' }
-            if ($choose -and $Font -ne 'Iosevka NF') { $overrides.look | Add-Member font $Font -Force }
-            if ($choose -and $Theme -ne 'dustveil') { $overrides.look | Add-Member theme $Theme -Force }
+        $overrides | Add-Member keys ([pscustomobject]@{modifier = @{ Win='win'; Alt='alt'; CtrlAlt='ctrl + alt' }[$Modifier]})
+        if ($Font -ne 'Iosevka NF' -or $Theme -ne 'dustveil' -or 'wallpaper-sync' -in $chosen -or 'lock-screen-sync' -in $chosen) {
+            $overrides | Add-Member look ([pscustomobject]@{})
+            if ($Font -ne 'Iosevka NF') { $overrides.look | Add-Member font $Font -Force }
+            if ($Theme -ne 'dustveil') { $overrides.look | Add-Member theme $Theme -Force }
             if ('wallpaper-sync' -in $chosen) { $overrides.look | Add-Member wallpaperSync $true -Force }
             if ('lock-screen-sync' -in $chosen) { $overrides.look | Add-Member lockScreenSync $true -Force }
         }
-        if ($choose -and $Layout -ne 'mainStack') {
-            if (!$overrides.PSObject.Properties['tiling']) { $overrides | Add-Member tiling ([pscustomobject]@{}) }
-            if ($overrides.tiling -isnot [pscustomobject]) { throw 'Invalid tiling settings' }
-            $overrides.tiling | Add-Member layout $Layout -Force
+        if ($Layout -ne 'mainStack') {
+            $overrides | Add-Member tiling ([pscustomobject]@{layout = $Layout})
         }
     }
-    $overrides.keys.PSObject.Properties.Remove('unavailable')
     $temp = Join-Path $folder ([IO.Path]::GetRandomFileName())
     [IO.File]::WriteAllText($temp, ($overrides | ConvertTo-Json -Depth 64), $utf8)
     Move-Item -LiteralPath $temp -Destination $settings -Force
@@ -415,8 +411,8 @@ try {
     switch ($Mode) {
         'Install' {
             Install-Shell
-            $requested = @(Split-Choices $Changes) + @(Get-KeptChanges) | Select-Object -Unique
-            if ($requested) { Set-Changes $requested }
+            $requested = if ($ImportSettings) { Get-KeptChanges } else { Split-Choices $Changes }
+            if ($requested) { Set-Changes ($requested | Select-Object -Unique) }
             if (Test-Path -LiteralPath $keptChanges) { Remove-Item -LiteralPath $keptChanges }
             Start-ScheduledTask -TaskName 'waku'
         }

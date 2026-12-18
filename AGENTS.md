@@ -141,7 +141,7 @@ Check these before proposing a change to them. Reasons for narrower choices are 
 - **The agent runs elevated as the user**, started at sign-in by a scheduled task with highest privileges, from `%ProgramFiles%\aeos`. A SYSTEM service runs in session 0 and can't hook the keyboard, manage windows, or change per-user settings. User-level code must not be able to replace or steer an elevated program.
 - **The agent's keyboard hook owns every binding**, and waku runs with `--no-keys`. `RegisterHotKey` can't take Windows' own Win shortcuts. Aeos writes its own hook because win-hotkeys lacks remaps, Super+drag, and the recovery hotkey, and two hooks in one process compete.
 - **One agent thread owns every window operation**, and layout and workspace logic lives in `aeos-agent-core`. Windows' window calls are not safe to mix across threads, and the logic stays testable without Windows.
-- **Settings are defaults plus overrides.** `defaults.json` ships in the repo, and user changes live in `%LOCALAPPDATA%\aeos\settings.json`. Reset deletes the overrides.
+- **Settings are defaults plus overrides.** `defaults.json` ships in the repo, and user changes live in `%LOCALAPPDATA%\aeos\settings.json`. Reset deletes the overrides. Import on reinstall keeps the existing file unless an obsolete setting needs to be removed. Starting with new settings replaces the overrides.
 - **Open-Meteo is the only outside service.** No IP lookup and no outside calendar feed.
 - **No duplicate system panels.** Startup apps, Windows Update, power, and default apps open Windows Settings.
 - **No scratchpad**, including after 1.0.

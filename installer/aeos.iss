@@ -613,6 +613,8 @@ function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoType
 begin
   if Upgrade and not CleanInstall() then
     Result := 'Upgrade Aeos and keep your settings.'
+  else if ImportSettings() then
+    Result := 'Install Aeos and import your settings and kept Windows changes.'
   else begin
     Result := MemoTasksInfo;
     if CleanInstall() then
@@ -678,18 +680,21 @@ begin
     if not Configure('-Mode Upgrade') then
       RaiseException('The Aeos upgrade did not finish. Run the installer again, or use the uninstaller.');
   end else begin
-    case Modifier.SelectedValueIndex of
-      1: Key := 'Alt';
-      2: Key := 'CtrlAlt';
-      else Key := 'Win';
+    if ImportSettings() then
+      Choices := ' -ImportSettings'
+    else begin
+      case Modifier.SelectedValueIndex of
+        1: Key := 'Alt';
+        2: Key := 'CtrlAlt';
+        else Key := 'Win';
+      end;
+      Choices := ' -Modifier ' + Key + ' -Font "' + FontList.Text + '" -Theme ' +
+        ThemeId(ThemePage.SelectedValueIndex) + ' -Layout ' + LayoutId(LayoutPage.SelectedValueIndex) + SelectedChanges();
     end;
-    Choices := ' -Modifier ' + Key + ' -Font "' + FontList.Text + '" -Theme ' +
-      ThemeId(ThemePage.SelectedValueIndex) + ' -Layout ' + LayoutId(LayoutPage.SelectedValueIndex) + SelectedChanges();
     if CleanInstall() then begin
       if not Configure('-Mode Upgrade -Clean' + Choices) then
         RaiseException('The clean installation did not finish. Run the installer again.');
     end else begin
-      if ImportSettings() then Choices := Choices + ' -ImportSettings';
       if not Configure('-Mode Install' + Choices) then begin
         if not Configure('-Mode Remove -Rollback') then
           RaiseException('Recovery did not finish. Use the Aeos uninstaller to retry.');

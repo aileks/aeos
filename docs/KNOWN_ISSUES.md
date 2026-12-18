@@ -2,19 +2,9 @@
 
 ## Installation and Builds
 
-- **Uninstall can leave a fullscreen app always on top.** Leave a normal window in Aeos fullscreen with Mod+F. After `gather`, the plan still had `fullscreen: true` and covered the monitor. Uninstall calls `windows restore` and later stops the scheduled task without calling `Manager::stop`, which clears the flag. *Isolated Rust test and code review.*
-
 - **Fullscreen games come to the front after uninstall or upgrade.** Leave a fullscreen game on a hidden workspace, then uninstall or upgrade. The game covered every window except the focused one. Alt+Tab still switches away from it. Aeos now sends the windows it shows behind the visible ones first, so the game likely raises itself once it is shown. *Maintainer test.*
 
-- **Uninstall can leave the agent behind.** After an uninstall that reported success, `C:\Program Files\aeos` still held `aeos-agent.exe`, and the next install stopped with "An Aeos folder without an installation already exists." `setup.ps1` stopped the agent task and returned before the process exited, so the uninstaller could not delete the running file. *Maintainer test.*
-
-- **An upgrade checks the account too late.** Choose Keep my settings from a different administrator account. `aeos.iss` checks only that `owner.txt` exists before stopping the agent and replacing files. The account check in `setup.ps1` runs at post-install, after those steps. The earlier check in `options.ps1` runs only for Clean installation. *Code review.*
-
-- **Kept changes stop after a reinstall.** Keep the Windows changes at uninstall, then install again and import settings. New windows had rounded corners although square corners was kept. Uninstall deletes the agent's journal. Frame and key changes run only while the journal records them, and Theme Sync stops following the theme. *Maintainer test and code review.*
-
-- **Upgrades can start the shell on the wrong waku version.** Upgrade with an installed waku version that differs from `WAKU_VERSION`. `Install-Shell` checks the package against `WAKU_VERSION`. `Update-Shell` skips that check and never installs the bundled MSIX. Both upgrade modes can start new QML on a different runtime. *Code review.*
-
-- **Reinstalling can ignore font and sync choices.** Keep settings during uninstall, then reinstall. Select Iosevka NF and leave both sync options unchecked. With Arial and both sync flags enabled in a temporary settings file, `Update-Settings` kept all three old values. Install writes only nondefault fonts and checked sync options over existing preferences. *Isolated Windows PowerShell test.*
+- **Upgrades can start the shell on the wrong waku version.** Upgrade with an installed waku version that differs from `WAKU_VERSION`. Setup now rejects an incompatible standalone waku and updates the package if Aeos installed it. The scripted checks pass, but installed verification is pending.
 
 - **DEV installers carry a release file version.** Compare the x64 executable's file and product versions. The existing `aeos-x64.exe` showed product version `DEV` and file version `1.0.0.0`. `build.ps1` derives `FileVersion` from Cargo before selecting DEV. `aeos.iss` uses that number for both builds. *Local file inspection.*
 
