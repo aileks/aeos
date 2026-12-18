@@ -6,7 +6,8 @@ import "shortcuts.js" as Shortcuts
 
 /**
  * Start Menu apps waku's app list drops because "uninstall" is in their name. `dir` lists matching
- * shortcuts in every subfolder of both Start Menu folders, the user's first.
+ * shortcuts in every subfolder of both Start Menu folders, the user's first. Drop this once waku
+ * hides only names that start with "uninstall".
  */
 QtObject {
     id: root

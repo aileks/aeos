@@ -23,9 +23,7 @@ Aeos targets the waku release in [`installer/WAKU_VERSION`](../installer/WAKU_VE
 | Phase 7: Sign-In, Hotkeys, and UI Cleanup | ✓ Finished | Automatic sign-in is available only in Settings for local accounts with passwords. |
 | Phase 8: Aeos Workspaces and Tiler | Built | Windows are placed with `SetWindowPos` alone, without `DeferWindowPos`. The launcher also lists Steam games and Start Menu apps waku hides. |
 | Phase 9: Hardening | ✓ Finished | Open issues moved to the beta week. |
-| After 1.0 | Planned | Code injection, shell mode, and research items. |
-
-Each note is also in [DECISIONS.md](DECISIONS.md#phases) with its reason.
+| After 1.0 | Planned | Code injection with Aeos's own Rust injector, hidden title bars, shell mode (Aeos instead of Explorer), hiding Windows' volume and brightness flyout, and research into the cursor theme, sound scheme, and system font. |
 
 The agent's foundations were built with phase 1, the keyboard hook with phase 2, the mouse hook and optional groups with phase 4, and the window manager with phase 8.
 

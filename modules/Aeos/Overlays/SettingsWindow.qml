@@ -324,58 +324,21 @@ FloatingWindow {
             id: bar
             spacing: Tokens.pillSpacing
             readonly property var layout: root.current.bar
-            readonly property var ids: {
-                const placed = Settings.sections.reduce((all, section) => all.concat(layout[section]), []).filter(id => Object.prototype.hasOwnProperty.call(Settings.widgetNames, id));
-                return placed.concat(Object.keys(Settings.widgetNames).filter(id => !placed.includes(id)));
-            }
+            readonly property var groups: Settings.widgetGroups(layout)
             Heading {
                 text: "Widgets"
             }
             Repeater {
-                model: bar.ids
-                delegate: Row {
-                    id: widgetRow
+                model: Settings.sections.concat("hidden")
+                delegate: ReorderGroup {
                     required property string modelData
-                    readonly property string section: Settings.sectionOf(bar.layout, modelData)
-                    readonly property bool shown: section !== "" && !bar.layout.disabled.includes(modelData)
-                    spacing: Tokens.pillSpacing
-                    height: Tokens.rowHeight
-                    Caption {
-                        width: Tokens.popupWidth / 3
-                        height: parent.height
-                        text: Settings.widgetNames[widgetRow.modelData]
-                        color: widgetRow.shown ? Colors.text : Colors.textMuted
-                    }
-                    Segment {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: widgetRow.shown ? "Disable" : "Enable"
-                        onClicked: Preferences.change("bar", Settings.setWidgetEnabled(bar.layout, widgetRow.modelData, !widgetRow.shown))
-                    }
-                    Repeater {
-                        model: Settings.sections
-                        delegate: Choice {
-                            required property string modelData
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: modelData.charAt(0).toUpperCase() + modelData.slice(1)
-                            value: modelData
-                            chosen: widgetRow.section
-                            onChosenClicked: section => Preferences.change("bar", Settings.placeWidget(bar.layout, widgetRow.modelData, section))
-                        }
-                    }
-                    Segment {
-                        anchors.verticalCenter: parent.verticalCenter
-                        glyph: ""
-                        hint: "Move up"
-                        enabled: Settings.shiftWidget(bar.layout, widgetRow.modelData, -1) !== null
-                        onClicked: Preferences.change("bar", Settings.shiftWidget(bar.layout, widgetRow.modelData, -1))
-                    }
-                    Segment {
-                        anchors.verticalCenter: parent.verticalCenter
-                        glyph: ""
-                        hint: "Move down"
-                        enabled: Settings.shiftWidget(bar.layout, widgetRow.modelData, 1) !== null
-                        onClicked: Preferences.change("bar", Settings.shiftWidget(bar.layout, widgetRow.modelData, 1))
-                    }
+                    width: Tokens.popupWidth
+                    title: modelData.charAt(0).toUpperCase() + modelData.slice(1)
+                    ids: bar.groups[modelData]
+                    names: Settings.widgetNames
+                    dragKey: "aeos-widget"
+                    muted: modelData === "hidden"
+                    onMoved: (id, beforeId) => Preferences.change("bar", Settings.moveWidget(bar.layout, id, modelData, beforeId))
                 }
             }
             Heading {

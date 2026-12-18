@@ -37,15 +37,27 @@ var cardNames = {
     shortcuts: "Shortcuts"
 };
 
-function shiftCard(cards, id, offset) {
-    const from = cards.indexOf(id);
-    const to = from + offset;
-    if (from < 0 || to < 0 || to >= cards.length)
-        return cards;
-    const next = cards.slice();
-    next.splice(from, 1);
-    next.splice(to, 0, id);
+/** The list with id moved before beforeId, or to the end when beforeId isn't in it. */
+function moveBefore(list, id, beforeId) {
+    if (beforeId === id)
+        return list.slice();
+    const next = list.filter(other => other !== id);
+    const at = next.indexOf(beforeId);
+    next.splice(at < 0 ? next.length : at, 0, id);
     return next;
+}
+
+/** Group is "shown" or "hidden". A hidden card keeps its place. */
+function moveCard(dashboard, id, group, beforeId) {
+    if (group === "hidden")
+        return {
+            cards: dashboard.cards,
+            hidden: dashboard.hidden.includes(id) ? dashboard.hidden : dashboard.hidden.concat([id])
+        };
+    return {
+        cards: moveBefore(dashboard.cards, id, beforeId),
+        hidden: dashboard.hidden.filter(other => other !== id)
+    };
 }
 
 function localImage(path) {
@@ -250,47 +262,26 @@ function withSection(overrides, section, changes) {
     return result;
 }
 
-function sectionOf(bar, id) {
-    return sections.find(section => bar[section].includes(id)) ?? "";
+/**
+ * Widget ids by settings group: each section, then "hidden" for widgets that are disabled or on no
+ * section. Older settings disabled a widget but kept it in its section.
+ */
+function widgetGroups(bar) {
+    const groups = {};
+    for (const section of sections)
+        groups[section] = widgets(bar[section], bar.disabled);
+    groups.hidden = Object.keys(widgetNames).filter(id => !sections.some(section => groups[section].includes(id)));
+    return groups;
 }
 
-function placeWidget(bar, id, section) {
+/** Group is a section or "hidden". */
+function moveWidget(bar, id, group, beforeId) {
     const changes = {
         disabled: bar.disabled.filter(other => other !== id)
     };
-    for (const name of sections)
-        changes[name] = bar[name].filter(other => other !== id).concat(name === section ? [id] : []);
+    for (const section of sections)
+        changes[section] = section === group ? moveBefore(bar[section], id, beforeId) : bar[section].filter(other => other !== id);
     return changes;
-}
-
-/** Returns null at either end. */
-function shiftWidget(bar, id, offset) {
-    const section = sectionOf(bar, id);
-    if (!section)
-        return null;
-    const list = bar[section].slice();
-    const from = list.indexOf(id);
-    const to = from + offset;
-    if (to < 0 || to >= list.length)
-        return null;
-    list.splice(from, 1);
-    list.splice(to, 0, id);
-    const changes = {};
-    changes[section] = list;
-    return changes;
-}
-
-/** A widget turned on that isn't on the bar goes to the end of the end section. */
-function setWidgetEnabled(bar, id, enabled) {
-    if (!enabled)
-        return {
-            disabled: bar.disabled.includes(id) ? bar.disabled : bar.disabled.concat([id])
-        };
-    if (!sectionOf(bar, id))
-        return placeWidget(bar, id, "end");
-    return {
-        disabled: bar.disabled.filter(other => other !== id)
-    };
 }
 
 /** Screen names toggle. No names means all screens. */

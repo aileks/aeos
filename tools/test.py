@@ -76,8 +76,8 @@ QtObject {
     function selected(): string {
         return Settings.widgets(["clock", "missing", "tasks", "apps", "toString"], ["apps"]).join(",");
     }
-    function edit(name: string, bar: string, id: string, argument: var): string {
-        return JSON.stringify(Settings[name](JSON.parse(bar), id, argument));
+    function edit(name: string, target: string, args: string): string {
+        return JSON.stringify(Settings[name](JSON.parse(target), ...JSON.parse(args)));
     }
     function palette(id: string, custom: string): string {
         return JSON.stringify(Themes.palette(id, JSON.parse(custom)));
@@ -315,14 +315,31 @@ class SettingsTests(unittest.TestCase):
                 self.assertIn("Error", logic.resolve(defaults, json.dumps({"look": look})))
 
     def test_bar_edits(self):
-        bar = json.dumps({"start": ["a", "b"], "center": [], "end": ["c"], "disabled": ["b"]})
-        self.assertEqual(json.loads(logic.edit("placeWidget", bar, "a", "end")),
-                         {"disabled": ["b"], "start": ["b"], "center": [], "end": ["c", "a"]})
-        self.assertEqual(json.loads(logic.edit("shiftWidget", bar, "b", -1)), {"start": ["b", "a"]})
-        self.assertIsNone(json.loads(logic.edit("shiftWidget", bar, "a", -1)))
-        self.assertEqual(json.loads(logic.edit("setWidgetEnabled", bar, "b", True)), {"disabled": []})
-        self.assertEqual(json.loads(logic.edit("setWidgetEnabled", bar, "d", True))["end"], ["c", "d"])
-        self.assertEqual(json.loads(logic.edit("setWidgetEnabled", bar, "c", False)), {"disabled": ["b", "c"]})
+        bar = json.dumps({"start": ["clock", "tray"], "center": [], "end": ["power"], "disabled": ["tray"]})
+
+        def move(*args):
+            return json.loads(logic.edit("moveWidget", bar, json.dumps(args)))
+
+        groups = json.loads(logic.edit("widgetGroups", bar, "[]"))
+        self.assertEqual((groups["start"], groups["center"], groups["end"]), (["clock"], [], ["power"]))
+        self.assertIn("tray", groups["hidden"])
+        self.assertNotIn("clock", groups["hidden"])
+        self.assertEqual(move("power", "start", "clock"),
+                         {"disabled": ["tray"], "start": ["power", "clock", "tray"], "center": [], "end": []})
+        self.assertEqual(move("clock", "start", "")["start"], ["tray", "clock"])
+        self.assertEqual(move("clock", "start", "clock")["start"], ["clock", "tray"])
+        self.assertEqual(move("tray", "end", ""), {"disabled": [], "start": ["clock"], "center": [], "end": ["power", "tray"]})
+        self.assertEqual(move("clock", "hidden", ""), {"disabled": ["tray"], "start": ["tray"], "center": [], "end": ["power"]})
+
+    def test_card_edits(self):
+        dashboard = json.dumps({"cards": ["clock", "media", "usage"], "hidden": ["media"]})
+
+        def move(*args):
+            return json.loads(logic.edit("moveCard", dashboard, json.dumps(args)))
+
+        self.assertEqual(move("usage", "shown", "clock"), {"cards": ["usage", "clock", "media"], "hidden": ["media"]})
+        self.assertEqual(move("clock", "hidden", ""), {"cards": ["clock", "media", "usage"], "hidden": ["media", "clock"]})
+        self.assertEqual(move("media", "shown", ""), {"cards": ["clock", "usage", "media"], "hidden": []})
 
     def test_custom_theme_colors_lay_over_base(self):
         custom = json.dumps({"mine": {"base": "dracula", "colors": {"accent": "#123abc"}}})

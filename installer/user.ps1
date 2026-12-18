@@ -64,6 +64,7 @@ function Invoke-Agent {
 <#
 .SYNOPSIS
 Runs the uninstaller Windows registered for this account's OneDrive, without elevation.
+The elevated agent never runs it, because OneDriveSetup.exe lives where any of the user's programs can replace it.
 #>
 function Uninstall-OneDrive {
     $entry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OneDriveSetup.exe' -ErrorAction SilentlyContinue

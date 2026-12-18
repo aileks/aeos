@@ -9,3 +9,4 @@ EntryField 1.0 EntryField.qml
 MonthGrid 1.0 MonthGrid.qml
 Reveal 1.0 Reveal.qml
 AnimatedList 1.0 AnimatedList.qml
+ReorderGroup 1.0 ReorderGroup.qml

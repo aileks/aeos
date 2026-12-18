@@ -24,7 +24,6 @@ Use the [trial flags](README.md#first-run), reserve bar space to keep window tit
 | `docs/CHECKS.md` | Local check results and pending tests. Git ignores this file. Create it if missing. |
 | [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | Known issues grouped by topic, with reproduction steps and evidence. Keep audit dates out of the list. |
 | [LICENSE](LICENSE) | GPL-3.0, which covers all of Aeos. |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | Every decision made so far, with its reason. Check here before proposing something that might already be settled. |
 | [docs/KEYS.md](docs/KEYS.md) | The default key bindings. Update it whenever a binding changes. |
 | [docs/release-notes/](docs/release-notes/) | Draft changes in `unreleased.md`. One file per released version provides the GitHub release text. Use short bullets under New Features and Fixes. |
 
@@ -92,7 +91,7 @@ These apply to every change Aeos makes to Windows and to the agent.
 
 ## Versioning
 
-Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). See [Releases](docs/DECISIONS.md#releases) for the reasons and [cutting a release](docs/DEVELOPMENT.md#releases) for the steps.
+Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). See [cutting a release](docs/DEVELOPMENT.md#releases) for the steps.
 
 - The `[workspace.package]` version in `agent/Cargo.toml` is the single Aeos version for the shell, agent, and installer. After changing it, run `cargo update --workspace` in `agent/`.
 - Breaking changes bump the major version, new features the minor version, and fixes the patch version. A final release's tag never moves, and its version is never reused.
@@ -122,17 +121,31 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 - In the shell, installer, and CLI, use short labels and plain status text. Avoid restating a selected value or explaining an obvious action. Keep unfamiliar shortcuts, warnings, and recovery steps beside the relevant control.
 - Use Enable and Disable for actions and Enabled and Disabled for states. Reserve parentheses in labels for `(requires reboot)` and `(requires relog)`. Show All accounts separately. Use Not installed when the row already names the app.
 
-- Key docs use all-uppercase file names (`README.md`, `AGENTS.md`, `CLAUDE.md`, `LICENSE`, `docs/DEVELOPMENT.md`, `docs/DECISIONS.md`, `docs/KEYS.md`, `docs/KNOWN_ISSUES.md`). Other docs use lowercase names.
+- Key docs use all-uppercase file names (`README.md`, `AGENTS.md`, `CLAUDE.md`, `LICENSE`, `docs/DEVELOPMENT.md`, `docs/KEYS.md`, `docs/KNOWN_ISSUES.md`). Other docs use lowercase names.
 - **US English.** Plain words, short sentences, one idea per sentence.
 - **No em dashes or en dashes.** Use hyphens, commas or new sentences.
 - Don't invent terms or named concepts. Describe things literally.
 - Headings use Title Case and are short titles, not sentences ("Optional Tweaks", not "What changes only if you turn it on").
 - In the README, don't bold words. Use italics only for the few points that really matter.
 - Link waku docs and sources at the pinned tag (`v<WAKU_VERSION>`), not `main`.
-- When a decision changes, update [docs/DECISIONS.md](docs/DECISIONS.md) and every other doc it affects, so no two docs disagree.
+- Put the reason for a non-obvious choice in a comment beside the code. Put project-wide decisions in [Settled Decisions](#settled-decisions). When one changes, update every doc it affects, so no two docs disagree.
 - Only change the README when the task needs it.
 - Update AGENTS.md (and CLAUDE.md if needed) whenever the layout, docs or rules it describes change.
 - After 1.0, a single planned-features doc tracks what comes next.
+
+## Settled Decisions
+
+Check these before proposing a change to them. Reasons for narrower choices are in comments beside the code.
+
+- **The agent is Rust** (stable, Microsoft's `windows` crate), with plain threads and no async runtime. No garbage collector runs under the keyboard hook, which Windows silently removes if it stalls past `LowLevelHooksTimeout`. COM objects must stay on their thread.
+- **The agent runs elevated as the user**, started at sign-in by a scheduled task with highest privileges, from `%ProgramFiles%\aeos`. A SYSTEM service runs in session 0 and can't hook the keyboard, manage windows, or change per-user settings. User-level code must not be able to replace or steer an elevated program.
+- **The agent's keyboard hook owns every binding**, and waku runs with `--no-keys`. `RegisterHotKey` can't take Windows' own Win shortcuts. Aeos writes its own hook because win-hotkeys lacks remaps, Super+drag, and the recovery hotkey, and two hooks in one process compete.
+- **One agent thread owns every window operation**, and layout and workspace logic lives in `aeos-agent-core`. Windows' window calls are not safe to mix across threads, and the logic stays testable without Windows.
+- **Settings are defaults plus overrides.** `defaults.json` ships in the repo, and user changes live in `%LOCALAPPDATA%\aeos\settings.json`. Reset deletes the overrides.
+- **Open-Meteo is the only outside service.** No IP lookup and no outside calendar feed.
+- **No duplicate system panels.** Startup apps, Windows Update, power, and default apps open Windows Settings.
+- **No scratchpad**, including after 1.0.
+- **GitHub Actions runs only for version tags and manual runs.** The maintainer runs the checks locally before pushing.
 
 ## Maintainer Preferences
 

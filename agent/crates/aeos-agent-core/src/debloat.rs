@@ -45,7 +45,8 @@ const ADVANCED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Adva
 const ACTIVITY: &str = r"SOFTWARE\Policies\Microsoft\Windows\System";
 
 /// Values behind each registry change. Policies follow Microsoft's policy docs. Per-user values are
-/// what the Windows Settings toggles write, undocumented.
+/// what the Windows Settings toggles write, undocumented. Recall uses its policy instead of DISM:
+/// the policy is documented, removes Recall's files, and avoids long servicing in the agent.
 pub fn registry_values(change: Change) -> &'static [RegistryValue] {
     match change {
         Change::Recall => const { &[machine(WINDOWS_AI, "AllowRecallEnablement", 0)] },

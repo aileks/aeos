@@ -4,6 +4,7 @@
 - Aeos now uses the Windows 11 corner radii, and its corners turn square when Square window corners is enabled.
 - Central Command now shows the Aeos icon in its title bar.
 - Settings now show the Aeos version below Reset all.
+- Bar widgets and home cards now reorder by dragging, including between sections and to Hidden.
 
 ## Fixes
 

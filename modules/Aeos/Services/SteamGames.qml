@@ -7,7 +7,7 @@ import "steam.js" as Steam
 
 /**
  * Steam games from the shortcuts Steam puts in the Start Menu. waku's app list reads only .lnk
- * shortcuts, and Steam writes .url files.
+ * shortcuts, and Steam writes .url files. Drop this once waku reads .url shortcuts.
  */
 QtObject {
     id: root
