@@ -111,12 +111,13 @@ impl State {
             self.entries.insert(
                 Change::LockScreen,
                 aeos_agent_core::Entry {
+                    // Marks the record pending until the wallpaper is confirmed.
+                    previous: Some(original.clone()),
                     original,
                     applied: Value::LockScreen {
                         lock_image: target,
                         spotlight: None,
                     },
-                    previous: None,
                 },
             );
         }
@@ -143,15 +144,28 @@ impl State {
             .get_mut(&change)
             .ok_or("No wallpaper change pending")?;
         let applied = current == entry.applied;
-        if current == entry.original {
+        let outcome = if current == entry.original {
             self.entries.remove(&change);
+            Ok(())
         } else if applied || entry.previous.as_ref() == Some(&current) {
             entry.applied = current;
             entry.previous = None;
+            Ok(())
         } else {
-            return Err("Wallpaper changed outside Aeos, left untouched".into());
+            Err("Wallpaper changed outside Aeos, left untouched")
+        };
+        // The shell sets the lock screen only together with the wallpaper.
+        if let Some(lock_screen) = self.entries.get_mut(&Change::LockScreen)
+            && lock_screen.previous.is_some()
+        {
+            if applied {
+                lock_screen.previous = None;
+            } else {
+                self.entries.remove(&Change::LockScreen);
+            }
         }
         self.save()?;
+        outcome?;
         if !applied {
             return Err("Windows did not apply the wallpaper".into());
         }

@@ -18,7 +18,8 @@ QtObject {
     /** Last lock-screen revert failed, so Settings > Lock screen must finish it. */
     property bool lockScreenHelp: false
     property var answer: null
-    property string pending: ""
+    /** A restore failed, so the next restore step keeps its message. */
+    property bool restoreFailed: false
     property var queue: []
     readonly property bool supported: S.Wallpapers.available
     function choose(path: string): void {
@@ -54,11 +55,11 @@ QtObject {
             return;
         message = "";
         lockScreenHelp = false;
-        pending = path.replace(/\\/g, "/");
-        run(["prepare-wallpaper", pending].concat(look?.lockScreenSync ? ["--lock-screen"] : []));
+        run(["prepare-wallpaper", path.replace(/\\/g, "/")].concat(look?.lockScreenSync ? ["--lock-screen"] : []));
     }
     function restore(): void {
         message = "";
+        restoreFailed = false;
         // A Phase 3 record covers one desktop. A newer one covers them all.
         run(["revert", "all-desktops-wallpaper"]);
         run(["revert", "wallpaper"]);
@@ -90,12 +91,13 @@ QtObject {
             if (!reply?.ok) {
                 root.message = reply?.error ?? "Agent unavailable";
                 root.lockScreenHelp = args[1] === "lock-screen";
+                root.restoreFailed = args[0] === "revert" && args[1] !== "lock-screen";
             } else if (reply.current !== undefined) {
                 // Set the image only if Windows still shows what the agent recorded.
                 S.Wallpapers.refresh();
                 if (reply.current.replace(/\\/g, "/").toLowerCase() === S.Wallpapers.current.replace(/\\/g, "/").toLowerCase()) {
                     S.Wallpapers.setLockScreen = root.look?.lockScreenSync ?? false;
-                    if (!S.Wallpapers.setWallpaperAllDesktops(root.pending))
+                    if (!S.Wallpapers.setWallpaperAllDesktops(args[1]))
                         root.message = "Couldn't set the wallpaper on all desktops.";
                 }
                 root.queue = [["confirm-wallpaper"]].concat(root.queue);
@@ -104,7 +106,8 @@ QtObject {
                 root.message = "Wallpaper applied.";
             } else if (args[0] === "revert") {
                 S.Wallpapers.refresh();
-                root.message = args[1] === "lock-screen" ? "Lock screen restored." : "Original wallpaper restored.";
+                if (!root.restoreFailed || args[1] === "lock-screen")
+                    root.message = args[1] === "lock-screen" ? "Lock screen restored." : "Original wallpaper restored.";
             }
             Qt.callLater(root.next);
         }

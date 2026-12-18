@@ -26,3 +26,6 @@
 - Fixed a bug where a setting changed in Windows during an apply could no longer be cleared in Settings.
 - Restoring the classic context menu now keeps registry values that other apps added beside it.
 - Day notes, tasks, and the timer no longer overwrite each other's changes when two shells run at once.
+- Changing the wallpaper and theme in quick succession now applies the right image.
+- Restoring the original wallpaper now reports a failure instead of success.
+- Fixed a bug where a failed wallpaper change could leave a lock screen record for an image Windows never received.

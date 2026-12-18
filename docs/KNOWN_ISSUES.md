@@ -74,12 +74,6 @@
 
 ## Themes and Wallpaper
 
-- **Overlapping requests can apply the wrong wallpaper.** Request image A and switch themes to image B before the first prepare reply. `WallpaperChoice.qml` queued both commands but shared one `pending` path. The reply for A sent B to the mock wallpaper service. Confirmation can then treat B as an outside change and block recovery. *Isolated Qt test.*
-
-- **Wallpaper restore can report success after a failure.** Choose Restore original when the all-desktops restore fails and no older single-desktop record exists. `WallpaperChoice.restore` queued both reversals. The second, empty reversal succeeded and replaced the first error with "Original wallpaper restored." *Isolated Qt test.*
-
-- **A skipped wallpaper change can leave a lock-screen record.** Enable lock-screen sync and simulate a failed wallpaper change. `prepare_wallpaper` records the lock screen before the shell sets anything. `WallpaperChoice.qml` skips the change when its current wallpaper differs from the agent's reading, or when waku fails to set it, but still sends `confirm-wallpaper`. That clears only the wallpaper record. The lock-screen record stays with an image Windows never received. *Code review.*
-
 - **Theme sync can undo a manual Windows mode change.** Start dark, sync to light, switch back to dark in Windows, then send the light theme again. `theme::sync` returned `Apply` for light mode. It accepts the original and previous values as well as the last applied value, so a manual return to either can be overwritten. *Isolated Rust test.*
 
 - **Theme sync can paint a solid band behind title bar controls.** On the installed beta on Windows 11 x64, enable themed title bars and the focus border with Dustveil. Open Notepad and Task Manager. Screenshots show a `#171717` band behind the tabs and search box. The rest of each window keeps its own colors (`#202020` to `#2c2c2c`). The `#d6c99a` focus border appears along the top and, in Task Manager, the left edge. `DWMWA_CAPTION_COLOR` may be painting over app content. The cause is unconfirmed.
