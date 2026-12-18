@@ -1,3 +1,4 @@
+mod active_tracking;
 mod catalog;
 mod drag;
 mod found;

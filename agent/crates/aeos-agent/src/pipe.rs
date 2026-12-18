@@ -64,6 +64,7 @@ pub fn serve() -> Result<()> {
     }
     let _lock = identity::single_instance()?;
     let listener = listener(name()?)?;
+    crate::active_tracking::restore_saved();
     crate::keys::start();
     crate::notifications::start();
     crate::wm::start();

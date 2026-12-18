@@ -11,3 +11,5 @@
 - Aeos now tracks held modifier keys itself, so shortcuts work correctly even when another app intercepts the Win key.
 - Cleaned up titles and wording throughout Settings: section titles now stand out, extra hint text is gone, and shortcut names are shorter so they no longer get cut off.
 - Disabling rounded corners for Windows 11 now properly does the same in Aeos.
+- Apps started by a shortcut, such as Win+Enter, now properly get the focus instead of only the focus border.
+- With focus follows mouse, tiles moving under a still pointer no longer move the focus.

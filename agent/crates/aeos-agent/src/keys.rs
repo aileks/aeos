@@ -2,7 +2,7 @@ use crate::{Result, drag, identity, settings, wm};
 use aeos_agent_core::{
     Change, Features, HOOK_CHANGES,
     geometry::Point,
-    keys::{self, Action, Binding, Chord, Held, Modifier, Overrides, SwitcherStep},
+    keys::{self, Action, Binding, Category, Chord, Held, Modifier, Overrides, SwitcherStep},
 };
 use serde_json::{Value, json};
 use std::{
@@ -658,6 +658,9 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
     if code == HC_ACTION as i32 && is_active() {
         let info = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
         if info.flags & LLMHF_INJECTED == 0 {
+            if wparam.0 as u32 == WM_MOUSEMOVE {
+                crate::active_tracking::resume();
+            }
             let point = Point {
                 x: info.pt.x,
                 y: info.pt.y,
@@ -772,6 +775,9 @@ fn run_actions(receiver: Receiver<(Instant, Action)>) {
             wm::key(action);
             Ok(())
         } else {
+            if action.category() == Category::Apps {
+                wm::launching();
+            }
             let shell = with_bindings(|b| b.shell.clone()).unwrap_or_default();
             action
                 .wakuc_args(&shell)

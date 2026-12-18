@@ -355,6 +355,8 @@ pub fn read(change: Change) -> Result<Value> {
             };
             Value::Number(get(SPI_GETANIMATION, size, info)?.iMinAnimate as u32)
         }
+        // A pause is Aeos's own, so it reports the value the pause ends with.
+        Change::FocusFollowsMouse if crate::active_tracking::is_paused() => Value::Number(1),
         Change::FocusFollowsMouse => {
             Value::Number(get(SPI_GETACTIVEWINDOWTRACKING, 0, BOOL(0))?.0 as u32)
         }
@@ -446,7 +448,9 @@ fn write_system_setting(change: Change, value: &Value) -> Result<()> {
             };
             set(SPI_SETANIMATION, size, info)?
         }
-        (Change::FocusFollowsMouse, _) => set_switch(SPI_SETACTIVEWINDOWTRACKING, value)?,
+        (Change::FocusFollowsMouse, _) => {
+            crate::active_tracking::unpaused(|| set_switch(SPI_SETACTIVEWINDOWTRACKING, value))?
+        }
         (Change::FocusRaise, _) => set_switch(SPI_SETACTIVEWNDTRKZORDER, value)?,
         (Change::FocusDelay, Value::Number(ms)) => unsafe {
             SystemParametersInfoW(

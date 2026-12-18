@@ -157,6 +157,7 @@ Check these before proposing a change to them. Reasons for narrower choices are 
 ## Git
 
 - **Make focused commits as you work.** Verify and commit each logical change before starting the next. Include related tests and docs in the same commit. Stage only your own changes. Local commits do not require a separate request.
+- **Don't commit while debugging or troubleshooting.** Keep attempted fixes uncommitted until the maintainer confirms the fix works on the installed build.
 - Don't push, amend, rebase, or create branches unless asked. The branch for a new phase is the one exception.
 - Start each new phase on its own branch. Name it after the overall goal or feature, in lowercase kebab-case, with no mention of the phase or slice (`settings-window`, not `phase-2`).
 - Use one short, lowercase line. Leave dates out of commit messages. Prefix every commit with its type (`feat:`, `fix:`, `docs:`, and so on).

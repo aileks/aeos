@@ -56,6 +56,8 @@ enum Command {
     /// Super+drag released a window.
     Dropped(WindowId),
     Reload,
+    /// A shortcut is starting an app.
+    Launching,
     /// Recovery: show every window and stop managing them.
     Stop(Sender<()>),
 }
@@ -153,6 +155,12 @@ pub fn dropped(window: HWND) {
     let _ = post(Command::Dropped(platform::id(window)));
 }
 
+/// Gives the next new window the focus. The shell starts apps from the background, so Windows
+/// refuses them the foreground.
+pub fn launching() {
+    let _ = post(Command::Launching);
+}
+
 /// Rereads the tiling settings.
 pub fn reload() {
     let _ = post(Command::Reload);
@@ -175,4 +183,5 @@ pub fn stop(reason: &str) {
         }
         Err(_) => {}
     }
+    crate::active_tracking::unpaused(|| ());
 }
