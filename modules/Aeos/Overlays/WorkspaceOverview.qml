@@ -167,8 +167,10 @@ ShellOverlay {
                         delegate: WindowTile {
                             id: tile
                             required property var modelData
+                            // The Repeater passes a copy of the entry, so it is found by its window.
+                            readonly property int entryIndex: root.entries.findIndex(entry => entry.window?.hwnd === modelData.window.hwnd)
                             openWindow: modelData.window
-                            selected: root.entries.indexOf(modelData) === root.selected
+                            selected: entryIndex === root.selected
                             border.color: selected ? Colors.accent : tileHover.hovered ? Colors.textMuted : "transparent"
                             HoverHandler {
                                 id: tileHover
@@ -198,7 +200,7 @@ ShellOverlay {
                             TapHandler {
                                 // Takes the tap, so the workspace under it doesn't get it too.
                                 gesturePolicy: TapHandler.ReleaseWithinBounds
-                                onTapped: root.choose(root.entries.indexOf(tile.modelData))
+                                onTapped: root.choose(tile.entryIndex)
                             }
                         }
                     }
