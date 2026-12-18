@@ -42,9 +42,9 @@
 
 - **Floating windows can stay on the wrong monitor.** Use Mod+Shift+Right on a float at the right edge with a second monitor to the right. `move_direction` changed the assigned monitor. The placement had `rect: None`, so `Manager::place` has no coordinates to move the window. Switching workspaces on the second monitor can hide a window still on the first. *Isolated Rust test.*
 
-- **Growing the main tile can shrink it.** Minimize the first of three tiles in Default. Grow the new main tile or drag it to 700 px. In a 1200 x 800 work area with an 8 px gap, Grow shrank it from 588 to 529 px. Dragging to 700 px produced 476 px. `resize` and `resized` count the minimized tile when identifying the main tile. Layout skips it. *Isolated Rust test.*
+- **Growing the main tile can shrink it.** Minimize the first of three tiles in Main + Stack. Grow the new main tile or drag it to 700 px. In a 1200 x 800 work area with an 8 px gap, Grow shrank it from 588 to 529 px. Dragging to 700 px produced 476 px. `resize` and `resized` count the minimized tile when identifying the main tile. Layout skips it. *Isolated Rust test.*
 
-- **Large gaps can produce negative tile heights.** Use a 200 px gap with five tiles in Default on a 1200 x 800 work area at 100% scale. Settings accepts 200. `layout::arrange` returned a 400 px main tile and four stack tiles with heights of -50 px. `platform::place` does not reject inverted rectangles. *Isolated Rust test.*
+- **Large gaps can produce negative tile heights.** Use a 200 px gap with five tiles in Main + Stack on a 1200 x 800 work area at 100% scale. Settings accepts 200. `layout::arrange` returned a 400 px main tile and four stack tiles with heights of -50 px. `platform::place` does not reject inverted rectangles. *Isolated Rust test.*
 
 - **Settings accepts rules the agent cannot read.** Enter `^(?!Settings).+` as a title rule. Qt accepted the lookahead. The agent's Rust regex library rejects it, causing the agent to use default tiling settings.
 

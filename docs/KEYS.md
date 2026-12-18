@@ -27,7 +27,7 @@ Mod+Shift+C, Mod+Shift+N, Mod+Shift+E, and Mod+Shift+R use Shift because Windows
 | Mod+J, Mod+K | focus the next or previous tiled window | `focus-next`, `focus-previous` |
 | Mod+Shift+J, Mod+Shift+K | swap with the next or previous tiled window | `swap-next`, `swap-previous` |
 
-Focus and swaps follow the layout's order: in Default the main window, then the stack from top to bottom; in BSP the order windows split the screen; in monocle and float the order the windows were added; in columns left to right. The order wraps at both ends. A swap keeps the focus on the moved window.
+Focus and swaps follow the layout's order: in Main + Stack the main window, then the stack from top to bottom; in BSP the order windows split the screen; in monocle and float the order the windows were added; in columns left to right. The order wraps at both ends. A swap keeps the focus on the moved window.
 
 Each monitor has nine workspaces. Opening an app that a rule assigns to a workspace shows that workspace. Focusing a window on a hidden workspace, for example from the taskbar or Alt+Tab, shows its workspace.
 

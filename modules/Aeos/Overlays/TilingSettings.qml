@@ -114,7 +114,7 @@ Column {
         width: parent.width
         wrapMode: Text.Wrap
         color: Colors.warning
-        text: "The " + root.retired + " layout was removed. The Default layout is used until you pick a layout."
+        text: "The " + root.retired + " layout was removed. The Main + Stack layout is used until you pick a layout."
     }
     Caption {
         visible: WorkspaceState.error !== ""

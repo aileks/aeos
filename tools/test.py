@@ -110,6 +110,9 @@ QtObject {
     function layoutName(id: string): string {
         return Layouts.layoutName(id);
     }
+    function layoutShortName(id: string): string {
+        return Layouts.layoutShortName(id);
+    }
     function layouts(): string {
         return JSON.stringify(Layouts.layouts.map(layout => [layout.id, layout.name]));
     }
@@ -358,7 +361,7 @@ class SettingsTests(unittest.TestCase):
     def test_installer_offers_every_layout_in_order(self):
         script = (ROOT / "installer" / "aeos.iss").read_text(encoding="utf-8")
         ids = re.findall(r"\d+: Result := '(\w+)';", script.split("function LayoutId(")[1].split("\nend;")[0])
-        names = re.findall(r"\d+: Result := '([\w ]+)';", script.split("function LayoutName(")[1].split("\nend;")[0])
+        names = re.findall(r"\d+: Result := '([^']+)';", script.split("function LayoutName(")[1].split("\nend;")[0])
         self.assertEqual([list(pair) for pair in zip(ids, names)], json.loads(logic.layouts()))
         self.assertIn(f"LayoutCount = {len(ids)};", script)
 
@@ -464,7 +467,9 @@ class CalendarTests(unittest.TestCase):
 
 class LayoutTests(unittest.TestCase):
     def test_layout_ids_get_readable_names(self):
-        self.assertEqual(logic.layoutName("mainStack"), "Default")
+        self.assertEqual(logic.layoutName("mainStack"), "Main + Stack")
+        self.assertEqual(logic.layoutShortName("mainStack"), "M+S")
+        self.assertEqual(logic.layoutShortName("bsp"), "BSP")
         self.assertEqual(logic.layoutName("monocle"), "Monocle")
         self.assertEqual(logic.layoutName("float"), "Float")
         self.assertEqual(logic.layoutName("spiral"), "spiral")

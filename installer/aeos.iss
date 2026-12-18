@@ -206,7 +206,7 @@ end;
 function LayoutName(Index: Integer): String;
 begin
   case Index of
-    0: Result := 'Default';
+    0: Result := 'Main + Stack';
     1: Result := 'BSP';
     2: Result := 'Monocle';
     3: Result := 'Columns';
