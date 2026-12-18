@@ -51,7 +51,7 @@ FloatingWindow {
     Item {
         id: frame
         anchors.centerIn: parent
-        width: Math.min(root.implicitWidth, parent.width - 2 * Tokens.spacing)
+        width: parent.width - 2 * Tokens.spacing
         height: Math.min(parent.height - 2 * Tokens.spacing, Tokens.overlayHeight + Tokens.popupWidth)
         Row {
             id: tabs
@@ -64,6 +64,8 @@ FloatingWindow {
                     flat: true
                     width: (frame.width - 4 * tabs.spacing) / 5
                     height: Tokens.rowHeight
+                    font.pixelSize: Tokens.titleFontPixelSize
+                    font.bold: true
                     text: modelData
                     selected: root.section === modelData.toLowerCase()
                     onClicked: root.section = modelData.toLowerCase()
@@ -585,6 +587,25 @@ FloatingWindow {
             }
             SectionTitle {
                 text: "Font: " + look.settings.font
+            }
+            Row {
+                Caption {
+                    width: Tokens.popupWidth * 2 / 3
+                    height: Tokens.pillHeight
+                    text: "Size in pixels"
+                }
+                EntryField {
+                    width: Tokens.popupWidth / 3
+                    text: String(look.settings.fontSize)
+                    validator: IntValidator {
+                        bottom: 10
+                        top: 18
+                    }
+                    onEditingFinished: if (acceptableInput && Number(text) !== look.settings.fontSize)
+                        Preferences.change("look", {
+                            fontSize: Number(text)
+                        })
+                }
             }
             EntryField {
                 id: fontFilter

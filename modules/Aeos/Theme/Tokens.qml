@@ -18,10 +18,11 @@ QtObject {
     readonly property int overlayHeight: 420
     readonly property int popupWidth: 360
     readonly property int rowHeight: 36
-    readonly property int fontPixelSize: 13
-    readonly property int smallFontPixelSize: 12
-    // Fluent 2's Subtitle 2 size, for section titles.
-    readonly property int titleFontPixelSize: 16
+    /** Chosen in Settings > Look. Small and title text follow it, keeping their gaps at the default of 13. */
+    readonly property int fontPixelSize: Preferences.current?.look.fontSize ?? 13
+    readonly property int smallFontPixelSize: fontPixelSize - 1
+    // Fluent 2's Subtitle 2 size (16) at the default, for section, card, and Central Command tab titles.
+    readonly property int titleFontPixelSize: fontPixelSize + 3
 
     // Maintainer's choice, not waku's default of 40.
     readonly property int barHeight: 30

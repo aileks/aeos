@@ -306,7 +306,7 @@ class SettingsTests(unittest.TestCase):
     def test_look_settings(self):
         custom = {"look": {"theme": "mine", "customThemes": {"mine": {"base": "dracula", "colors": {"accent": "#123abc"}}}}}
         self.assertEqual(json.loads(logic.resolve(defaults, json.dumps(custom)))["look"]["theme"], "mine")
-        for look in ({"theme": "missing"}, {"font": " "}, {"motion": "yes"},
+        for look in ({"theme": "missing"}, {"font": " "}, {"fontSize": 9}, {"fontSize": 19}, {"fontSize": 13.5}, {"motion": "yes"},
                      {"customThemes": {"dracula": {"base": "dracula", "colors": {}}}},
                      {"customThemes": {"mine": {"base": "missing", "colors": {}}}},
                      {"customThemes": {"mine": {"base": "dracula", "colors": {"glow": "#123abc"}}}},

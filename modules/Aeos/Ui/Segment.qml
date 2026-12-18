@@ -12,6 +12,7 @@ Rectangle {
     property bool selected: false
     property bool flat: false
     property int alignment: Qt.AlignHCenter
+    property alias font: label.font
     signal clicked
 
     implicitWidth: label.implicitWidth + 2 * Tokens.padding + (glyph || image.toString() ? Tokens.iconSize + (text ? Tokens.pillSpacing : 0) : 0)

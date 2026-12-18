@@ -247,6 +247,8 @@ function resolve(defaults, overrides) {
         throw new Error("Invalid time format");
     if (!look.font.trim())
         throw new Error("Empty font name");
+    if (!Number.isInteger(look.fontSize) || look.fontSize < 10 || look.fontSize > 18)
+        throw new Error("Invalid font size");
     return settings;
 }
 

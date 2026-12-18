@@ -72,6 +72,7 @@ Flickable {
                         text: Settings.cardNames[card.modelData]
                         color: Colors.accent
                         font.bold: true
+                        font.pixelSize: Tokens.titleFontPixelSize
                     }
                     Loader {
                         width: body.width
