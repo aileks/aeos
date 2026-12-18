@@ -2,17 +2,15 @@
 
 ## Installation and Builds
 
-- **Fullscreen games come to the front after uninstall or upgrade.** Leave a fullscreen game on a hidden workspace, then uninstall or upgrade. The game covered every window except the focused one. Alt+Tab still switches away from it. Aeos now sends the windows it shows behind the visible ones first, so the game likely raises itself once it is shown. *Maintainer test.*
+- **Fullscreen borderless games can come to the front after uninstall or upgrade.** Leave a fullscreen game on a hidden workspace, then uninstall or upgrade. Aeos sends restored windows behind visible ones, but the game may raise itself when shown. Alt+Tab still switches away from it. *Maintainer test.*
 
-- **Upgrades can start the shell on the wrong waku version.** Upgrade with an installed waku version that differs from `WAKU_VERSION`. Setup now rejects an incompatible standalone waku and updates the package if Aeos installed it. The scripted checks pass, but installed verification is pending.
+- **Waku version mismatch handling needs installed verification.** Previously, an upgrade could start the new shell with an incompatible waku version. Setup now rejects a different version installed outside Aeos and updates the package if Aeos installed it. Scripted checks pass. Both paths still need installed tests.
 
-- **DEV installers carry a release file version.** Compare the x64 executable's file and product versions. The existing `aeos-x64.exe` showed product version `DEV` and file version `1.0.0.0`. `build.ps1` derives `FileVersion` from Cargo before selecting DEV. `aeos.iss` uses that number for both builds. *Local file inspection.*
-
-## Windows Settings
+- **DEV installers carry a release file version.** Check the x64 installer file properties. The product version is `DEV`, but the file version is `1.0.0.0`. `build.ps1` derives the file version from Cargo for both build types. *Local file inspection.*
 
 ## Agent
 
-- **The agent has crashed during shortcut use.** The previous agent exited twice with `0xC0000409`. The new hooks pass nested input through to avoid a panic. No crash trace confirmed the cause.
+- **An earlier agent crashed during shortcut use.** It exited twice with `0xC0000409`. The hooks now pass nested input through to avoid a panic. The cause was never confirmed.
 
 ## Workspaces and Tiling
 
@@ -34,8 +32,6 @@
 
 - **Signal and ChatGPT pop-ups may be missing.** The reports could not be reproduced on Beta 2. A real Signal message and test toasts using Signal's app ID appeared on the installed DEV build. Check delivery from both apps with pop-ups enabled.
 
-- **Windows still shows its volume and brightness flyout.** Aeos cannot yet hide this flyout. No flyout window was found on build 26300.
-
 ## Shell and Overlays
 
 - **The tray flyout closes when an icon is right-clicked.** Open the tray flyout and right-click an icon. The icon's context menu opens, but the flyout closes. It should stay open while the context menu is shown. `BarTray.qml` explicitly closes the popup on every non-left click to keep menus from opening behind it. *Maintainer report and code review.*
@@ -45,6 +41,8 @@
 - **The weather widget can hide the window title.** The maintainer reported that the weather widget can make the title disappear from the bar. Widgets next to the title then shift, depending on where the title sits in the bar. `BarTitle.qml` hides when no window is active, and `ConfiguredBar.qml` gives a hidden widget zero width. Opening the weather popup activates the popup window, which may leave no active window. In the center, the title also vanishes when the end row grows and `BarSections.qml` leaves no `centerSpace`. The cause is unconfirmed. *Maintainer report and code review.*
 
 - **The power-user menu can fall behind apps.** With Focus follows mouse enabled, press Win+X, then hover over an app so it takes focus. The maintainer reported that the menu stayed open behind other windows. Press Win+X twice to bring it back on top.
+
+- **Windows still shows its volume and brightness flyout.** Aeos cannot yet hide this flyout. No flyout window was found on build 26300.
 
 ## Themes and Wallpaper
 
