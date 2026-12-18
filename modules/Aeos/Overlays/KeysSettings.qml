@@ -90,13 +90,27 @@ Column {
 
     function addShellAction(): void {
         const next = Object.assign({}, shellActions);
-        next[Settings.shellActionId(adding.name, shellActions)] = {
+        const taken = keyList.actions.map(action => action.id).concat(Object.keys(shellActions));
+        next[Settings.shellActionId(adding.name, taken)] = {
             name: adding.name.trim(),
             type: adding.type,
             target: adding.target.trim()
         };
         saveShellActions(next, "");
         adding = null;
+    }
+
+    /** Drops an override, unless the default shortcut now belongs to another action. */
+    function resetShortcut(action: var): void {
+        const owner = Bindings.usedBy(actions.concat(keyList.extras), action.default, action.id);
+        if (owner) {
+            failure = action.default + " is used by " + (owner.name ?? owner.action) + ".";
+            return;
+        }
+        failure = "";
+        Preferences.change("keys", {
+            bindings: Bindings.withoutOverride(keys.bindings, action.id)
+        });
     }
 
     function removeShellAction(id: string): void {
@@ -361,9 +375,7 @@ Column {
                     hint: "Default " + (actionRow.modelData.default || "Disabled")
                     visible: actionRow.overridden
                     enabled: !recorder.running
-                    onClicked: Preferences.change("keys", {
-                        bindings: Bindings.withoutOverride(root.keys.bindings, actionRow.modelData.id)
-                    })
+                    onClicked: root.resetShortcut(actionRow.modelData)
                 }
             }
         }

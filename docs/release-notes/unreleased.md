@@ -35,3 +35,5 @@
 - A gap too large for the screen now shrinks so every tile keeps room, instead of producing broken tiles.
 - Fixed a bug where an app or command shortcut pressed while the list changed could run a different entry.
 - Settings now warns before a shortcut replaces Ctrl+Esc, Win+Minus, Win+Equals, or Win+Shift+Space.
+- Adding an app or command named like a built-in action, such as Terminal, no longer resets every custom shortcut.
+- Resetting a shortcut now names the action that already uses its default, instead of creating a duplicate.

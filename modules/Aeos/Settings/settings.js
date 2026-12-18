@@ -172,11 +172,11 @@ function validShellActions(actions) {
     });
 }
 
-/** New id for an app or command, from its name. */
-function shellActionId(name, actions) {
+/** New id for an app or command, from its name. Skips ids in `taken`, built-in actions included. */
+function shellActionId(name, taken) {
     const base = String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 56) || "action";
     let id = base;
-    for (let n = 2; Object.prototype.hasOwnProperty.call(actions, id); ++n)
+    for (let n = 2; taken.includes(id); ++n)
         id = base + "-" + n;
     return id;
 }

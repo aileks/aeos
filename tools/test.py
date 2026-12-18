@@ -184,8 +184,12 @@ QtObject {
     function withRule(rules: string, index: int, rule: string): string {
         return JSON.stringify(Settings.withRule(JSON.parse(rules), index, JSON.parse(rule)));
     }
-    function shellActionId(name: string, actions: string): string {
-        return Settings.shellActionId(name, JSON.parse(actions));
+    function shellActionId(name: string, taken: var): string {
+        return Settings.shellActionId(name, taken);
+    }
+    function usedBy(keys: var, id: string): string {
+        const actions = [{ id: "close", action: "Close window", keys: "Win+Shift+Q" }, { id: "notes", name: "Notes", keys: "Win+Q" }, { keys: "Win+X", action: "opens the power user menu" }];
+        return Bindings.usedBy(actions, keys, id)?.name ?? Bindings.usedBy(actions, keys, id)?.action ?? "";
     }
     function retiredLayout(layout: string): string {
         return Settings.retiredLayout({ layout: layout });
@@ -599,9 +603,16 @@ class KeysTests(unittest.TestCase):
             self.assertIn("Error", logic.resolve(defaults, bad), bad)
 
     def test_shell_action_ids_come_from_names(self):
-        self.assertEqual(logic.shellActionId("Open Notes!", "{}"), "open-notes")
-        self.assertEqual(logic.shellActionId("Open Notes", '{"open-notes":{}}'), "open-notes-2")
-        self.assertEqual(logic.shellActionId("***", "{}"), "action")
+        self.assertEqual(logic.shellActionId("Open Notes!", []), "open-notes")
+        self.assertEqual(logic.shellActionId("Open Notes", ["open-notes"]), "open-notes-2")
+        self.assertEqual(logic.shellActionId("***", []), "action")
+        self.assertEqual(logic.shellActionId("Terminal", ["terminal", "settings"]), "terminal-2")
+
+    def test_reset_finds_the_action_using_the_default(self):
+        self.assertEqual(logic.usedBy("Win+Q", "close"), "Notes")
+        self.assertEqual(logic.usedBy("Win+X", "close"), "opens the power user menu")
+        self.assertEqual(logic.usedBy("Win+Shift+Q", "close"), "")
+        self.assertEqual(logic.usedBy(None, "close"), "")
 
 
 class TilingTests(unittest.TestCase):

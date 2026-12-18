@@ -55,6 +55,13 @@ function withShortcut(bindings, action, keys) {
     return next;
 }
 
+/** The action or optional key other than `id` that uses `keys`, if any. */
+function usedBy(actions, keys, id) {
+    if (!keys)
+        return null;
+    return actions.find(action => action.id !== id && action.keys === keys) ?? null;
+}
+
 function withoutOverride(bindings, id) {
     const next = Object.assign({}, bindings);
     delete next[id];
