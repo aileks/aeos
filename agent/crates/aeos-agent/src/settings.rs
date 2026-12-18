@@ -87,7 +87,14 @@ pub fn tiling() -> (Tiling, Option<String>) {
         .map_err(|e| e.to_string())
         .and_then(Tiling::read)
     {
-        Ok(tiling) => (tiling, None),
+        Ok((tiling, skipped)) if skipped.is_empty() => (tiling, None),
+        Ok((tiling, skipped)) => (
+            tiling,
+            Some(format!(
+                "Some tiling rules are ignored: {}",
+                skipped.join("; ")
+            )),
+        ),
         Err(e) => (
             Tiling::default(),
             Some(format!("Tiling settings are invalid: {e}")),

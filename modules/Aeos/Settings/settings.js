@@ -149,6 +149,21 @@ function validRule(rule) {
     return rule.workspace === undefined;
 }
 
+/**
+ * Why a title pattern can't be used, or an empty string. The agent's regex library has no
+ * lookaround or backreferences, which JavaScript accepts.
+ */
+function titlePatternError(pattern) {
+    try {
+        new RegExp(pattern);
+    } catch (e) {
+        return "The title pattern isn't a valid regular expression.";
+    }
+    if (/\(\?<?[=!]|\\[1-9]|\\k</.test(pattern))
+        return "Title patterns can't use lookaround or backreferences.";
+    return "";
+}
+
 /** Ids of actions, apps, and commands. */
 function validId(id) {
     return /^[a-z0-9-]{1,64}$/.test(id);

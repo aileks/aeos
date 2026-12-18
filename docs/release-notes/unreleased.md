@@ -37,3 +37,4 @@
 - Settings now warns before a shortcut replaces Ctrl+Esc, Win+Minus, Win+Equals, or Win+Shift+Space.
 - Adding an app or command named like a built-in action, such as Terminal, no longer resets every custom shortcut.
 - Resetting a shortcut now names the action that already uses its default, instead of creating a duplicate.
+- Settings now refuses title patterns with lookaround or backreferences, and the agent skips only a rule it can't read instead of every tiling setting.

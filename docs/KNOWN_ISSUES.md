@@ -26,8 +26,6 @@
 
 - **Overview can open on the wrong monitor.** Focus a window on the second display, then open Win+Tab. The monitor change handler saw monitor 1 while processing a reply for monitor 2. The current handle updates after the list. *Isolated Qt test.*
 
-- **Settings accepts rules the agent cannot read.** Enter `^(?!Settings).+` as a title rule. Qt accepted the lookahead. The agent's Rust regex library rejects it, causing the agent to use default tiling settings.
-
 ## Shortcuts
 
 - **Search skips panel shortcuts and remaps.** Enable the Win+X panel, then search for Win+X. `KeysSettings.qml` filters only `keyList.actions`. It hides `keyList.extras`, including optional panel keys and remaps, whenever the query is nonempty. *Code review.*

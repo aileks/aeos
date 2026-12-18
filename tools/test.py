@@ -191,6 +191,9 @@ QtObject {
         const actions = [{ id: "close", action: "Close window", keys: "Win+Shift+Q" }, { id: "notes", name: "Notes", keys: "Win+Q" }, { keys: "Win+X", action: "opens the power user menu" }];
         return Bindings.usedBy(actions, keys, id)?.name ?? Bindings.usedBy(actions, keys, id)?.action ?? "";
     }
+    function titlePatternError(pattern: string): string {
+        return Settings.titlePatternError(pattern);
+    }
     function retiredLayout(layout: string): string {
         return Settings.retiredLayout({ layout: layout });
     }
@@ -632,6 +635,12 @@ class TilingTests(unittest.TestCase):
                     {"process": "a", "action": "float", "workspace": 2}, {"process": " ", "action": "float"},
                     {"process": "a", "action": "float", "match": "x"}):
             self.assertIn("Error", logic.resolve(defaults, json.dumps({"tiling": {"rules": [bad]}})), bad)
+
+    def test_title_patterns_the_agent_cannot_read_are_refused(self):
+        for pattern in ("- Mail$", "^Settings", "(a|b)+", "a(?:b)"):
+            self.assertEqual(logic.titlePatternError(pattern), "", pattern)
+        for pattern in ("^(?!Settings).+", "a(?=b)", "(?<=a)b", "(?<!a)b", "(a)\\1", "(?<x>a)\\k<x>", "("):
+            self.assertNotEqual(logic.titlePatternError(pattern), "", pattern)
 
     def test_rule_edits(self):
         rules = '[{"process":"a","action":"float"}]'

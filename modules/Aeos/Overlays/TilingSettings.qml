@@ -26,14 +26,7 @@ Column {
     readonly property var focusChanges: ["focus-follows-mouse", "focus-raise", "focus-delay"].map(name => changes.find(change => change.change === name)).filter(change => change && !change.unavailable)
     readonly property bool usesFloat: tiling.layout === "float" || WorkspaceState.monitors.some(monitor => monitor.workspaces.some(workspace => workspace.layout === "float"))
     readonly property bool draftValid: Settings.validRule(cleaned(draft)) && titleError === ""
-    readonly property string titleError: {
-        try {
-            new RegExp(draft.title ?? "");
-            return "";
-        } catch (e) {
-            return "The title pattern isn't a valid regular expression.";
-        }
-    }
+    readonly property string titleError: Settings.titlePatternError(draft.title ?? "")
 
     /** Drops empty matchers. Only workspace rules keep a workspace. */
     function cleaned(rule: var): var {

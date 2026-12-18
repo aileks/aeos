@@ -146,8 +146,9 @@ impl Tiling {
         }
     }
 
-    /// User's overrides on top of the defaults.
-    pub fn read(settings: TilingSettings) -> Result<Tiling, String> {
+    /// User's overrides on top of the defaults, and why any rules were skipped. A rule the agent can't
+    /// use is skipped, so the other settings still apply.
+    pub fn read(settings: TilingSettings) -> Result<(Tiling, Vec<String>), String> {
         let mut tiling = Tiling::default();
         if let Some(name) = settings.layout {
             let (layout, retired) =
@@ -167,13 +168,14 @@ impl Tiling {
             }
             tiling.ratio = ratio.clamp(crate::workspaces::RATIO_MIN, crate::workspaces::RATIO_MAX);
         }
+        let mut skipped = vec![];
         if let Some(rules) = settings.rules {
             tiling.rules = rules
                 .into_iter()
-                .map(Rule::read)
-                .collect::<Result<_, _>>()?;
+                .filter_map(|rule| Rule::read(rule).map_err(|e| skipped.push(e)).ok())
+                .collect();
         }
-        Ok(tiling)
+        Ok((tiling, skipped))
     }
 
     /// First rule that matches a window.
@@ -361,15 +363,19 @@ mod tests {
     }
 
     fn read(json: &str) -> Result<Tiling, String> {
-        Tiling::read(serde_json::from_str(json).map_err(|e| e.to_string())?)
+        let (tiling, skipped) =
+            Tiling::read(serde_json::from_str(json).map_err(|e| e.to_string())?)?;
+        assert!(skipped.is_empty(), "{skipped:?}");
+        Ok(tiling)
     }
 
     #[test]
     fn defaults_match_defaults_json() {
         let shipped: serde_json::Value =
             serde_json::from_str(include_str!("../../../../defaults.json")).unwrap();
-        let tiling =
-            Tiling::read(serde_json::from_value(shipped["tiling"].clone()).unwrap()).unwrap();
+        let tiling = Tiling::read(serde_json::from_value(shipped["tiling"].clone()).unwrap())
+            .unwrap()
+            .0;
         let default = Tiling::default();
         assert_eq!(
             (tiling.layout, tiling.gap, tiling.ratio),
@@ -430,15 +436,31 @@ mod tests {
             r#"{"layout":"spiral"}"#,
             r#"{"gap":-1}"#,
             r#"{"ratio":1}"#,
-            r#"{"rules":[{"action":"float"}]}"#,
-            r#"{"rules":[{"process":"a.exe","action":"workspace"}]}"#,
-            r#"{"rules":[{"process":"a.exe","action":"workspace","workspace":10}]}"#,
-            r#"{"rules":[{"process":"a.exe","action":"float","workspace":2}]}"#,
-            r#"{"rules":[{"title":"(","action":"float"}]}"#,
             r#"{"rules":[{"process":"a.exe","action":"tile"}]}"#,
             r#"{"rules":[],"extra":1}"#,
         ] {
             assert!(read(json).is_err(), "{json}");
+        }
+    }
+
+    #[test]
+    fn a_rule_the_agent_cannot_use_is_skipped_alone() {
+        for rule in [
+            r#"{"action":"float"}"#,
+            r#"{"process":"a.exe","action":"workspace"}"#,
+            r#"{"process":"a.exe","action":"workspace","workspace":10}"#,
+            r#"{"process":"a.exe","action":"float","workspace":2}"#,
+            r#"{"title":"(","action":"float"}"#,
+            r#"{"title":"^(?!Settings).+","action":"float"}"#,
+        ] {
+            let json =
+                format!(r#"{{"gap":20,"rules":[{rule},{{"process":"b.exe","action":"ignore"}}]}}"#);
+            let (tiling, skipped) = Tiling::read(serde_json::from_str(&json).unwrap()).unwrap();
+            assert_eq!(
+                (tiling.gap, tiling.rules.len(), skipped.len()),
+                (20, 1, 1),
+                "{rule}"
+            );
         }
     }
 }
