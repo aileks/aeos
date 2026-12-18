@@ -134,9 +134,13 @@ impl Hidden {
         Ok(matches)
     }
 
+    /// Shown windows go behind the ones already visible, so a window from another workspace, such
+    /// as a fullscreen game, doesn't cover the desktop the user is looking at.
     pub fn show_all(&mut self, cloaker: &mut Option<cloak::Cloaker>) -> Result<()> {
         self.restore_all(Saved::read, |id| {
-            cloak::set(cloaker, platform::hwnd(id), false)
+            let window = platform::hwnd(id);
+            platform::send_to_back(window);
+            cloak::set(cloaker, window, false)
         })
     }
 

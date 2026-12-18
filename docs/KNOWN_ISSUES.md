@@ -4,6 +4,8 @@
 
 - **Uninstall can leave a fullscreen app always on top.** Leave a normal window in Aeos fullscreen with Mod+F. After `gather`, the plan still had `fullscreen: true` and covered the monitor. Uninstall calls `windows restore` and later stops the scheduled task without calling `Manager::stop`, which clears the flag. *Isolated Rust test and code review.*
 
+- **Fullscreen games come to the front after uninstall or upgrade.** Leave a fullscreen game on a hidden workspace, then uninstall or upgrade. The game covered every window except the focused one. Alt+Tab still switches away from it. Aeos now sends the windows it shows behind the visible ones first, so the game likely raises itself once it is shown. *Maintainer test.*
+
 - **An interrupted upgrade can leave windows hidden.** Run the installer with windows on a hidden workspace. `PrepareToInstall` in `aeos.iss` runs `Stop-ScheduledTask`, which ends the agent without its shutdown, so it never shows hidden windows. They stay hidden until `setup.ps1` starts the new agent. If setup fails first, they stay hidden. Restarting Explorer or `aeosctl revert-all --offline` shows them. *Code review.*
 
 - **An upgrade checks the account too late.** Choose Keep my settings from a different administrator account. `aeos.iss` checks only that `owner.txt` exists before stopping the agent and replacing files. The account check in `setup.ps1` runs at post-install, after those steps. The earlier check in `options.ps1` runs only for Clean installation. *Code review.*

@@ -134,6 +134,17 @@ pub fn set_topmost(window: HWND, topmost: bool) {
     );
 }
 
+/// Puts a window behind every other window without changing focus. A topmost window loses its
+/// topmost state, as `SetWindowPos` documents for `HWND_BOTTOM`.
+pub fn send_to_back(window: HWND) {
+    set_position(
+        window,
+        Some(HWND_BOTTOM),
+        Rect::default(),
+        SWP_NOMOVE | SWP_NOSIZE,
+    );
+}
+
 pub fn is_topmost(window: HWND) -> bool {
     unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 }
 }
