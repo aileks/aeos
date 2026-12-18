@@ -26,8 +26,6 @@
 
 - **Overview can open on the wrong monitor.** Focus a window on the second display, then open Win+Tab. The monitor change handler saw monitor 1 while processing a reply for monitor 2. The current handle updates after the list. *Isolated Qt test.*
 
-- **A window can stay monitor-sized after leaving fullscreen.** On a tile, press Mod+F, Mod+Shift+Space, then Mod+F. `toggle_fullscreen` saved no floating bounds on entry. After switching to floating, exit returned no restore rectangle and `plan` supplied no tile. *Isolated Rust test.*
-
 - **Floating windows can stay on the wrong monitor.** Use Mod+Shift+Right on a float at the right edge with a second monitor to the right. `move_direction` changed the assigned monitor. The placement had `rect: None`, so `Manager::place` has no coordinates to move the window. Switching workspaces on the second monitor can hide a window still on the first. *Isolated Rust test.*
 
 - **Growing the main tile can shrink it.** Minimize the first of three tiles in Main + Stack. Grow the new main tile. In a 1200 x 800 work area with an 8 px gap, Grow shrank it from 588 to 529 px. `resize` counts the minimized tile when identifying the main tile. Layout skips it. *Isolated Rust test.*

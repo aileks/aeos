@@ -573,7 +573,7 @@ impl Workspaces {
     }
 
     /// Turns fullscreen on or off. Returns the new state and, on leaving, the bounds an unplaced
-    /// window returns to.
+    /// window returns to. A tile's bounds are kept too, in case it floats while fullscreen.
     pub fn toggle_fullscreen(
         &mut self,
         id: WindowId,
@@ -584,10 +584,11 @@ impl Workspaces {
         let window = self.windows.get_mut(&id)?;
         window.fullscreen = !window.fullscreen;
         if window.fullscreen {
-            window.restore = (!tiled).then_some(current);
+            window.restore = Some(current);
             return Some((true, None));
         }
-        Some((false, window.restore.take()))
+        let restore = window.restore.take();
+        Some((false, restore.filter(|_| !tiled)))
     }
 
     /// Tiles of a monitor's shown workspace, with their slots.
@@ -1003,6 +1004,15 @@ mod tests {
         assert_eq!(
             state.toggle_fullscreen(1, float, &tiling()),
             Some((false, None))
+        );
+
+        // A tile that floats while fullscreen returns to its tile's bounds.
+        let tile = state.plan(&tiling())[0].rect.unwrap();
+        state.toggle_fullscreen(1, tile, &tiling());
+        state.set_floating(1, true);
+        assert_eq!(
+            state.toggle_fullscreen(1, Rect::default(), &tiling()),
+            Some((false, Some(tile)))
         );
     }
 

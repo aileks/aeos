@@ -29,3 +29,4 @@
 - Changing the wallpaper and theme in quick succession now applies the right image.
 - Restoring the original wallpaper now reports a failure instead of success.
 - Fixed a bug where a failed wallpaper change could leave a lock screen record for an image Windows never received.
+- A tile that floats while fullscreen now returns to its earlier size when it leaves fullscreen.
