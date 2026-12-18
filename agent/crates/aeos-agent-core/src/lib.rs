@@ -510,6 +510,14 @@ pub fn apply(change: Change, current: Value, recorded: Option<&Entry>) -> Step {
         if current == entry.applied {
             return Step::Done;
         }
+        if partly_written(&current, entry) {
+            // Finish the interrupted write. The journal checks the partial value before writing.
+            return Step::Apply(Entry {
+                original: entry.original.clone(),
+                applied: entry.applied.clone(),
+                previous: Some(current),
+            });
+        }
         if current != entry.original {
             return Step::Conflict;
         }
@@ -573,11 +581,38 @@ pub fn revert(current: Value, recorded: Option<&Entry>) -> Step {
     match recorded {
         None => Step::Done,
         Some(entry) if current == entry.original => Step::Forget,
-        Some(entry) if current == entry.applied || entry.previous.as_ref() == Some(&current) => {
+        Some(entry)
+            if current == entry.applied
+                || entry.previous.as_ref() == Some(&current)
+                || partly_written(&current, entry) =>
+        {
             Step::Restore(entry.original.clone())
         }
         Some(_) => Step::Conflict,
     }
+}
+
+/// Whether a write of several registry values stopped partway: each value matches the same value
+/// in the original, the applied, or the previous record.
+fn partly_written(current: &Value, entry: &Entry) -> bool {
+    let Value::Dwords { dwords } = current else {
+        return false;
+    };
+    let known: Vec<&Vec<Option<u32>>> = [Some(&entry.original), Some(&entry.applied)]
+        .into_iter()
+        .chain([entry.previous.as_ref()])
+        .flatten()
+        .filter_map(|value| match value {
+            Value::Dwords { dwords } => Some(dwords),
+            _ => None,
+        })
+        .collect();
+    known.len() >= 2
+        && known.iter().all(|values| values.len() == dwords.len())
+        && dwords
+            .iter()
+            .enumerate()
+            .all(|(index, dword)| known.iter().any(|values| values[index] == *dword))
 }
 
 #[cfg(test)]
@@ -600,6 +635,46 @@ mod tests {
         assert_eq!(set_value(n(500), n(0), Some(&second)), Step::Restore(n(0)));
         assert_eq!(set_value(n(900), n(200), Some(&second)), Step::Conflict);
         assert_eq!(set_value(n(0), n(0), None), Step::Done);
+    }
+
+    #[test]
+    fn interrupted_writes_of_two_values_finish_or_revert() {
+        let absent = Value::Dwords {
+            dwords: vec![None, None],
+        };
+        let half = Value::Dwords {
+            dwords: vec![Some(0), None],
+        };
+        let Step::Apply(entry) = apply(Change::WebSearch, absent.clone(), None) else {
+            panic!()
+        };
+        assert_eq!(
+            apply(Change::WebSearch, half.clone(), Some(&entry)),
+            Step::Apply(Entry {
+                previous: Some(half.clone()),
+                ..entry.clone()
+            })
+        );
+        assert_eq!(
+            revert(half.clone(), Some(&entry)),
+            Step::Restore(absent.clone())
+        );
+        let other = Value::Dwords {
+            dwords: vec![Some(5), None],
+        };
+        assert_eq!(revert(other, Some(&entry)), Step::Conflict);
+
+        let mode = Entry {
+            original: absent.clone(),
+            applied: Value::Dwords {
+                dwords: vec![Some(0), Some(0)],
+            },
+            previous: None,
+        };
+        assert_eq!(
+            revert_change(Change::WindowsMode, half, Some(&mode)),
+            Step::Restore(absent)
+        );
     }
 
     #[test]

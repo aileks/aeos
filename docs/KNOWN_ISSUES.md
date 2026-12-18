@@ -16,8 +16,6 @@
 
 ## Windows Settings
 
-- **Interrupted registry changes can prevent recovery.** Interrupt Web Search or Windows mode after the first of two registry writes. `catalog.rs` writes each value separately. With both initially absent and only the first set to zero, Web Search returned `Conflict` for both apply and revert. For Windows mode, `revert_change` returned `Forget`, dropping the record without undoing the first write. *Isolated Rust test.*
-
 - **A conflicting change can leave a false journal entry.** Change a setting in Windows between the agent's record and its write. `State::change` in `journal.rs` saves the entry, then reads the setting again. When the value differs it returns "Setting changed during apply" but keeps the entry. Revert then reports a change outside Aeos, and apply reports a conflict, so Settings can't clear it. *Code review.*
 
 - **Restoring the classic menu setting can delete unrelated values.** Start without the `InprocServer32` key, enable the full menu, add an unrelated named value there, then revert. `read_classic_menu` compares only the default value. `write_classic_menu` removes the whole subkey when the original was absent. The emptiness check protects only its parent. *Code review.*
