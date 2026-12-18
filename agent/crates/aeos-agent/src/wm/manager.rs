@@ -1202,6 +1202,9 @@ impl Manager {
                 // Uninstall and revert-all stop the agent or expect every window to stay shown.
                 self.suspended =
                     Some("Workspace switching is disabled until the agent restarts.".into());
+                // The agent may stop next without its own shutdown, which would leave a fullscreen
+                // window above everything.
+                self.forget_fullscreen();
                 self.apply();
                 self.hidden
                     .show_all(&mut self.cloaker)
@@ -1297,7 +1300,14 @@ mod tests {
         assert_eq!(normal.locate(id), Some((0, 2)));
         assert!(!normal.is_shown(id));
 
+        let tiling = manager.tiling.clone();
+        manager
+            .state
+            .toggle_fullscreen(id, Rect::default(), &tiling);
+        manager.topmost.insert(id);
         manager.ask(Ask::Restore)?;
+        assert!(!manager.state.windows[&id].fullscreen);
+        assert!(manager.topmost.is_empty());
         manager.state.set_displays(&displays[..1]);
         manager.apply();
         assert_eq!(manager.state.locate(id), Some((0, 0)));
