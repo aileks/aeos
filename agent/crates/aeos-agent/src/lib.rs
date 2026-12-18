@@ -64,7 +64,7 @@ fn execute(request: Request) -> Result<Value> {
         | Request::ConfirmedApply(_)
         | Request::Revert(_)
         | Request::ApplyGroup(_)
-        | Request::ConfirmedApplyGroup(_)
+        | Request::ConfirmedApplyGroup { .. }
         | Request::RevertGroup(_)
         | Request::RevertAll) => execute_change(request),
     }
@@ -128,8 +128,10 @@ fn execute_change(request: Request) -> Result<Value> {
         }
         Request::ConfirmedApply(change) => apply(&mut state, change, true)?,
         Request::Revert(change) => state.undo(change)?,
-        Request::ApplyGroup(group) => return Ok(apply_group(&mut state, group, false)),
-        Request::ConfirmedApplyGroup(group) => return Ok(apply_group(&mut state, group, true)),
+        Request::ApplyGroup(group) => return Ok(apply_group(&mut state, group, &[])),
+        Request::ConfirmedApplyGroup { group, removals } => {
+            return Ok(apply_group(&mut state, group, &removals));
+        }
         Request::RevertGroup(group) => {
             return Ok(results(group_changes(group), |c| {
                 state.undo(c).map(|()| None)
@@ -311,12 +313,14 @@ fn skip_reason(
     ))
 }
 
-fn apply_group(state: &mut journal::State, group: Group, confirmed: bool) -> Value {
+/// Applies a group's default changes. Only the listed removals count as confirmed.
+fn apply_group(state: &mut journal::State, group: Group, removals: &[Change]) -> Value {
     let defaults = group_changes(group)
         .into_iter()
         .filter(|change| change.in_group_default())
         .collect();
     results(defaults, |change| {
+        let confirmed = removals.contains(&change);
         match skip_reason(state, change, confirmed)? {
             Some(reason) => Ok(Some(reason)),
             None => apply(state, change, confirmed).map(|()| None),

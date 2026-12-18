@@ -94,14 +94,17 @@ Column {
         return Settings.matchesSearch(query, [WindowsTools.label(change.change, diagnosticDataOff), scope(change)]);
     }
 
-    /** Removals run only after the user confirms them here. */
+    /**
+     * Removals run only after the user confirms them here. The agent removes only the changes named,
+     * so one that became available while the prompt was open stays.
+     */
     function confirmFirst(args: var, removals: var): void {
         if (removals.length === 0) {
             run(args);
             return;
         }
         confirming = {
-            args: args.concat(["--confirm-removal"]),
+            args: args.concat(["--confirm-removal=" + removals.map(change => change.change).join(",")]),
             names: removals.map(change => WindowsTools.label(change.change, diagnosticDataOff))
         };
     }

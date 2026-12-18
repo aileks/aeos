@@ -50,9 +50,11 @@ enum Command {
     Apply {
         #[command(flatten)]
         target: Target,
-        /// Confirm removal of apps or Windows features.
-        #[arg(long)]
-        confirm_removal: bool,
+        /// Confirm removal of apps or Windows features. A group removes only the listed changes,
+        /// as in --confirm-removal=copilot,recall.
+        #[arg(long, num_args = 0..=1, require_equals = true, value_delimiter = ',',
+            value_parser = parse_name::<Change>)]
+        confirm_removal: Option<Vec<Change>>,
     },
     /// Restore a Windows setting or group.
     Revert(Target),
@@ -155,6 +157,24 @@ fn request(target: Target, one: fn(Change) -> Request, all: fn(Group) -> Request
     }
 }
 
+/// A group confirms only the removals it names, so a removal that became available after the user
+/// confirmed stays.
+fn apply_request(target: Target, confirmed: Option<Vec<Change>>) -> Result<Request, String> {
+    Ok(match (target.change, target.group, confirmed) {
+        (Some(change), _, None) => Request::Apply(change),
+        (Some(change), _, Some(list)) if list.is_empty() || list.contains(&change) => {
+            Request::ConfirmedApply(change)
+        }
+        (Some(change), _, Some(_)) => Request::Apply(change),
+        (None, Some(group), None) => Request::ApplyGroup(group),
+        (None, Some(_), Some(list)) if list.is_empty() => {
+            return Err("Name the removals to confirm, as in --confirm-removal=recall".into());
+        }
+        (None, Some(group), Some(removals)) => Request::ConfirmedApplyGroup { group, removals },
+        (None, None, _) => unreachable!("clap requires a change or a group"),
+    })
+}
+
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::PrepareWallpaper { path, lock_screen } => {
@@ -197,16 +217,10 @@ fn main() -> ExitCode {
         }),
         Command::Apply {
             target,
-            confirm_removal: false,
-        } => aeos_agent::send(request(target, Request::Apply, Request::ApplyGroup)),
-        Command::Apply {
-            target,
-            confirm_removal: true,
-        } => aeos_agent::send(request(
-            target,
-            Request::ConfirmedApply,
-            Request::ConfirmedApplyGroup,
-        )),
+            confirm_removal,
+        } => apply_request(target, confirm_removal)
+            .map_err(Into::into)
+            .and_then(aeos_agent::send),
         Command::Revert(target) => {
             aeos_agent::send(request(target, Request::Revert, Request::RevertGroup))
         }
@@ -232,5 +246,44 @@ fn main() -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn apply(args: &[&str]) -> Result<Request, String> {
+        let cli = Cli::try_parse_from(["aeosctl", "apply"].iter().chain(args))
+            .map_err(|e| e.to_string())?;
+        let Command::Apply {
+            target,
+            confirm_removal,
+        } = cli.command
+        else {
+            unreachable!()
+        };
+        apply_request(target, confirm_removal)
+    }
+
+    #[test]
+    fn a_group_confirms_only_the_named_removals() {
+        assert!(matches!(
+            apply(&["--group", "ai", "--confirm-removal=recall"]),
+            Ok(Request::ConfirmedApplyGroup { removals, .. }) if removals == [Change::Recall]
+        ));
+        assert!(apply(&["--group", "ai", "--confirm-removal"]).is_err());
+        assert!(matches!(
+            apply(&["--group", "ai"]),
+            Ok(Request::ApplyGroup(_))
+        ));
+        assert!(matches!(
+            apply(&["recall", "--confirm-removal"]),
+            Ok(Request::ConfirmedApply(Change::Recall))
+        ));
+        assert!(matches!(
+            apply(&["recall", "--confirm-removal=copilot-app"]),
+            Ok(Request::Apply(Change::Recall))
+        ));
     }
 }

@@ -475,8 +475,11 @@ pub enum Request {
     ConfirmedApply(Change),
     Revert(Change),
     ApplyGroup(Group),
-    /// Apply a group with its removals after the user confirmed them.
-    ConfirmedApplyGroup(Group),
+    /// Apply a group with the removals the user confirmed. Other removals are skipped.
+    ConfirmedApplyGroup {
+        group: Group,
+        removals: Vec<Change>,
+    },
     RevertGroup(Group),
     RevertAll,
 }
@@ -772,7 +775,10 @@ mod tests {
         assert!(!Change::AdvertisingId.affects_all_accounts());
         assert_eq!(Change::WidgetsApp.target(&Value::Number(1)), Value::Absent);
         assert!(
-            serde_json::from_str::<Request>(r#"{"confirmed-apply-group":"web-and-cloud"}"#).is_ok()
+            serde_json::from_str::<Request>(
+                r#"{"confirmed-apply-group":{"group":"web-and-cloud","removals":["onedrive-startup"]}}"#
+            )
+            .is_ok()
         );
         assert!(
             CATALOG

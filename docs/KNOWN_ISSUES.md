@@ -16,8 +16,6 @@
 
 ## Windows Settings
 
-- **Apply all can remove apps missing from the confirmation.** Open Apply all with Copilot already removed and Recall available. Restore Copilot while the confirmation is open, then confirm Recall. The prompt still named only Recall after the change. `WindowsSettings.qml` keeps the pending confirmation and sends `--confirm-removal` for the whole AI group. The agent's `apply_group` checks availability again and can remove Copilot too. No apps were removed in the test. *Isolated Qt test and code review.*
-
 - **Interrupted registry changes can prevent recovery.** Interrupt Web Search or Windows mode after the first of two registry writes. `catalog.rs` writes each value separately. With both initially absent and only the first set to zero, Web Search returned `Conflict` for both apply and revert. For Windows mode, `revert_change` returned `Forget`, dropping the record without undoing the first write. *Isolated Rust test.*
 
 - **A conflicting change can leave a false journal entry.** Change a setting in Windows between the agent's record and its write. `State::change` in `journal.rs` saves the entry, then reads the setting again. When the value differs it returns "Setting changed during apply" but keeps the entry. Revert then reports a change outside Aeos, and apply reports a conflict, so Settings can't clear it. *Code review.*
