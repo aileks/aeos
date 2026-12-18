@@ -44,8 +44,6 @@
 
 ## Shell and Overlays
 
-- **Welcome can take about 30 seconds after sign-in.** The maintainer reported an intermittent delay before the desktop appears. On the x64 DEV desktop, waku reported its windows ready 3.0 seconds after authentication. Windows finished its shell logon tasks at 3.6 seconds, but Winlogon recorded the TermSrv notification for event 14 at 30.2 seconds. On a faster sign-in the same notification arrived at 4.8 seconds. Both waku and Explorer start at sign-in. The cause is unconfirmed. *Local Windows and waku logs.*
-
 - **Shell exit after Win+D.** The installed shell exited once while the agent kept running. Windows recorded no crash. Four more Win+D presses did not reproduce it. On the x64 test PC, Windows logged no Application Error event 1000 for waku or the agent. The installed log showed no fatal error, unhandled exception, or access violation. The shell now writes `%LOCALAPPDATA%\aeos\waku.log` to help diagnose a recurrence.
 
 - **The weather widget can hide the window title.** The maintainer reported that the weather widget can make the title disappear from the bar. Widgets next to the title then shift, depending on where the title sits in the bar. `BarTitle.qml` hides when no window is active, and `ConfiguredBar.qml` gives a hidden widget zero width. Opening the weather popup activates the popup window, which may leave no active window. In the center, the title also vanishes when the end row grows and `BarSections.qml` leaves no `centerSpace`. The cause is unconfirmed. *Maintainer report and code review.*
