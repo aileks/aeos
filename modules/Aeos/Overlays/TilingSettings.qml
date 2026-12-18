@@ -173,7 +173,7 @@ Column {
         Caption {
             width: Tokens.popupWidth * 2 / 3
             height: Tokens.pillHeight
-            text: "Main area in percent"
+            text: "Main + Stack main area in percent"
         }
         EntryField {
             width: Tokens.popupWidth / 3

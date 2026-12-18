@@ -69,6 +69,9 @@ impl Layout {
     }
 }
 
+/// Share every BSP split starts with, the first one included.
+pub const BSP_SHARE: f64 = 0.5;
+
 /// Sizes the user set. `ratio` is the main tile's share of the width in Main + Stack and BSP. Each
 /// tile has one size, None for the default: its weight in Columns and in the Main + Stack stack,
 /// and its share of the BSP split it takes the first part of. The first BSP split uses `ratio`.
@@ -192,7 +195,7 @@ fn bsp(inner: Rect, gap: i32, sizes: &Sizes) -> (Vec<BspSplit>, Rect) {
         };
         let share = match index {
             0 => sizes.ratio,
-            _ => sizes.tiles[index].unwrap_or(0.5),
+            _ => sizes.tiles[index].unwrap_or(BSP_SHARE),
         };
         let (first, second) = split(rest, axis, share, gap);
         splits.push(BspSplit {

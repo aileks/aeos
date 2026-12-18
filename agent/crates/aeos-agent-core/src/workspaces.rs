@@ -58,7 +58,9 @@ impl Workspace {
 
     fn sizes(&self, tiles: &[WindowId], tiling: &Tiling) -> Sizes {
         Sizes {
-            ratio: self.ratio.unwrap_or(tiling.ratio),
+            ratio: self
+                .ratio
+                .unwrap_or_else(|| tiling.ratio_for(self.layout.unwrap_or(tiling.layout))),
             tiles: tiles.iter().map(|id| self.sizes.get(id).copied()).collect(),
         }
     }
@@ -526,7 +528,8 @@ impl Workspaces {
         } else {
             -RATIO_STEP
         };
-        let ratio = space.ratio.unwrap_or(tiling.ratio) + delta;
+        let start = tiling.ratio_for(space.layout.unwrap_or(tiling.layout));
+        let ratio = space.ratio.unwrap_or(start) + delta;
         space.ratio = Some(ratio.clamp(RATIO_MIN, RATIO_MAX));
     }
 
@@ -921,6 +924,23 @@ mod tests {
             state.resize(0, None, Size::Grow, &tiling());
         }
         assert_eq!(state.monitors[0].workspaces[0].ratio, Some(RATIO_MAX));
+    }
+
+    #[test]
+    fn only_main_and_stack_starts_from_the_main_area_setting() {
+        let mut state = two_monitors();
+        state.add(1, ID, 0, None, false);
+        state.add(2, ID, 0, None, false);
+        let main_right = |layout| {
+            let tiling = Tiling {
+                layout,
+                ratio: 0.75,
+                ..tiling()
+            };
+            state.plan(&tiling)[0].rect.unwrap().right
+        };
+        assert_eq!(main_right(Layout::MainStack), 8 + 732);
+        assert_eq!(main_right(Layout::Bsp), 8 + 488);
     }
 
     #[test]

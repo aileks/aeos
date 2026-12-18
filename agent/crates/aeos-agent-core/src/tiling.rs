@@ -66,6 +66,7 @@ pub struct Tiling {
     pub retired: Option<String>,
     /// Pixels at 100% display scale.
     pub gap: i32,
+    /// Main area's share of the width that Main + Stack starts with.
     pub ratio: f64,
     pub rules: Vec<Rule>,
 }
@@ -137,6 +138,14 @@ impl Rule {
 }
 
 impl Tiling {
+    /// Main split's share before the user resizes it. Only Main + Stack follows the setting.
+    pub fn ratio_for(&self, layout: Layout) -> f64 {
+        match layout {
+            Layout::MainStack => self.ratio,
+            _ => crate::layout::BSP_SHARE,
+        }
+    }
+
     /// User's overrides on top of the defaults.
     pub fn read(settings: TilingSettings) -> Result<Tiling, String> {
         let mut tiling = Tiling::default();
