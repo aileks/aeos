@@ -6,6 +6,7 @@
 
 - **Fullscreen games come to the front after uninstall or upgrade.** Leave a fullscreen game on a hidden workspace, then uninstall or upgrade. The game covered every window except the focused one. Alt+Tab still switches away from it. Aeos now sends the windows it shows behind the visible ones first, so the game likely raises itself once it is shown. *Maintainer test.*
 
+- **Uninstall can leave the agent behind.** After an uninstall that reported success, `C:\Program Files\aeos` still held `aeos-agent.exe`, and the next install stopped with "An Aeos folder without an installation already exists." `setup.ps1` stopped the agent task and returned before the process exited, so the uninstaller could not delete the running file. *Maintainer test.*
 
 - **An upgrade checks the account too late.** Choose Keep my settings from a different administrator account. `aeos.iss` checks only that `owner.txt` exists before stopping the agent and replacing files. The account check in `setup.ps1` runs at post-install, after those steps. The earlier check in `options.ps1` runs only for Clean installation. *Code review.*
 

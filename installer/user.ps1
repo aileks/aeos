@@ -210,6 +210,17 @@ function Enable-Startup {
     if ($LASTEXITCODE) { throw 'Could not enable startup' }
 }
 
+function Stop-Shell {
+    & $client --config-home $config quit | Out-Null
+    # quit returns before waku exits, and waku keeps its log open until then.
+    for ($attempt = 0; $attempt -lt 40; $attempt++) {
+        & $client --config-home $config status | Out-Null
+        if ($LASTEXITCODE -eq 2) { return }
+        Start-Sleep -Milliseconds 250
+    }
+    throw 'The shell did not quit'
+}
+
 function Remove-Keys {
     $daemon = "$aliases\wakukeys.exe"
     if (Test-Path -LiteralPath $daemon) {
@@ -256,7 +267,7 @@ function Update-Shell {
     Invoke-Agent revert shortcuts
     # Restoring the wallpaper on every desktop needs the running shell.
     if ($Clean) { $script:restoreWarnings = @(Restore-Choices) }
-    & $client --config-home $config quit | Out-Null
+    Stop-Shell
     Remove-Keys
     Update-Waku
     # Config home holds only Aeos's own files. Settings live in %LOCALAPPDATA%\aeos.
@@ -277,30 +288,42 @@ function Update-Shell {
 }
 
 function Remove-Shell {
-    # Try each required recovery even if another failed.
-    $failures = @()
-    try { Invoke-Agent windows restore } catch { $failures += $_.Exception.Message }
-    try { Invoke-Agent revert notification-popups } catch { $failures += $_.Exception.Message }
-    try { Invoke-Agent revert automatic-sign-in } catch { $failures += $_.Exception.Message }
-    if ($failures) { throw ($failures -join "`n") }
+    # Every revert runs even if another failed, and the error lists every failure. Aeos stays
+    # installed until all succeed, so the uninstaller can retry.
+    $failures = [Collections.Generic.List[string]]::new()
+    $revert = {
+        try { Invoke-Agent @args } catch { $failures.Add($_.Exception.Message) }
+    }
+    & $revert windows restore
+    & $revert revert notification-popups
+    & $revert revert automatic-sign-in
 
-    $installed = Get-Receipt
-    if (!$installed) { return }
+    try {
+        $installed = Get-Receipt
+    } catch {
+        $failures.Add($_.Exception.Message)
+        throw ($failures -join "`n")
+    }
+    if (!$installed) {
+        if ($failures.Count) { throw ($failures -join "`n") }
+        return
+    }
     if (!$KeepSnap) {
-        foreach ($change in 'snap-assist','snap-bar','snap-flyout') { Invoke-Agent revert $change }
+        foreach ($change in 'snap-assist','snap-bar','snap-flyout') { & $revert revert $change }
     }
     if (!$KeepWallpaper) {
-        foreach ($change in 'wallpaper','all-desktops-wallpaper') { Invoke-Agent revert $change }
+        foreach ($change in 'wallpaper','all-desktops-wallpaper') { & $revert revert $change }
         # A lock screen Windows won't restore doesn't stop uninstall. Settings > Lock screen fixes
         # it.
         & $aeosctl revert lock-screen --json | Out-Null
     }
-    if (!$KeepAnimations) { Invoke-Agent revert animations }
-    Invoke-Agent revert shortcuts
+    if (!$KeepAnimations) { & $revert revert animations }
+    & $revert revert shortcuts
     $kept = Split-Choices $KeepGroups
     foreach ($group in $optionalGroups) {
-        if ($group -notin $kept) { Invoke-Agent revert --group $group }
+        if ($group -notin $kept) { & $revert revert --group $group }
     }
+    if ($failures.Count) { throw ($failures -join "`n") }
     if ($installed.startup) {
         foreach ($task in Get-ScheduledTask -TaskName 'waku','waku keys' -ErrorAction SilentlyContinue) {
             if ($task.Actions.Arguments -notlike "*$config*") { throw 'Another waku configuration owns startup' }
@@ -309,7 +332,7 @@ function Remove-Shell {
         if ($LASTEXITCODE) { throw 'Could not disable startup' }
     }
     if ($installed.shell -and (Test-Path -LiteralPath $config)) {
-        & $client --config-home $config quit | Out-Null
+        Stop-Shell
         foreach ($log in Get-ChildItem -Path "$folder\waku.log*" -File -ErrorAction SilentlyContinue) { Remove-Item -LiteralPath $log.FullName }
         Remove-Keys
         foreach ($source in Get-ChildItem -LiteralPath "$PSScriptRoot\shell" -Recurse -File) {

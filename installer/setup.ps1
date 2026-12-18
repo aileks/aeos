@@ -145,6 +145,9 @@ try {
     if ((Invoke-UserSetup) -eq 2) { exit 2 }
     if ($Mode -eq 'Remove') {
         Stop-ScheduledTask -TaskName $agent
+        # The task stops before the process exits, and the uninstaller can't delete a running agent.
+        Wait-Process -Name aeos-agent -Timeout 15 -ErrorAction SilentlyContinue
+        if (Get-Process aeos-agent -ErrorAction SilentlyContinue) { throw 'The agent did not stop' }
         Unregister-ScheduledTask -TaskName $agent -Confirm:$false
         foreach ($file in "changes-$sid.json","changes-$sid.tmp",'changes-machine.json','changes-machine.tmp',"guard-$sid.txt","recovery-$sid.txt","hidden-$sid.json","hidden-$sid.tmp","workspaces-$sid.json","workspaces-$sid.tmp",'owner.txt','setup.log') {
             $path = Join-Path $PSScriptRoot $file

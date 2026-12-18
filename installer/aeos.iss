@@ -97,6 +97,7 @@ Type: filesandordirs; Name: "{app}\shell"
 
 [Files]
 Source: "options.ps1"; Flags: dontcopy
+Source: "options.ps1"; DestDir: "{app}"
 Source: "prepare.ps1"; Flags: dontcopy
 Source: "..\agent\target\{#Target}\release\aeos*.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}waku-{#Waku}.msix"; DestDir: "{app}"; DestName: "waku.msix"
@@ -313,14 +314,22 @@ begin
   ThemePage.SelectedValueIndex := 0;
 end;
 
+// Exit code of setup.ps1, or -1 if it could not start.
+function RunSetup(Args: String): Integer;
+begin
+  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' +
+    ExpandConstant('{app}\setup.ps1') + '" ' + Args,
+    ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Result) then
+    Result := -1;
+end;
+
 function Configure(Args: String): Boolean;
 var
   Code: Integer;
 begin
-  Result := Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' +
-    ExpandConstant('{app}\setup.ps1') + '" ' + Args,
-    ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code);
+  Code := RunSetup(Args);
+  Result := Code >= 0;
   if Result and (Code = 2) and CleanInstall() then begin
     MsgBox('Some Windows settings could not be restored. Check setup.log in the Aeos settings folder.', mbInformation, MB_OK);
     exit;
@@ -439,6 +448,73 @@ begin
     47: Result := 'sign-in-background';
     48: Result := 'notification-popups';
   end;
+end;
+
+// Same text as the task descriptions in [Tasks], plus the changes Aeos makes without a task.
+function ChangeLabel(Change: String): String;
+var
+  I: Integer;
+begin
+  Result := Change;
+  for I := 0 to TaskCount - 1 do
+    if ChangeName(I) = Change then
+      case I of
+        0: Result := 'Use Caps Lock as Escape';
+        1: Result := 'Open launcher with Copilot key';
+        2: Result := 'Enable focus follows mouse';
+        3: Result := 'Disable mouse acceleration';
+        4: Result := 'Disable Sticky Keys prompt';
+        5: Result := 'Disable Filter Keys prompt';
+        6: Result := 'Enable Mod+drag to move or resize';
+        7: Result := 'Disable Aero Shake';
+        8: Result := 'Disable snapping at screen edges';
+        9: Result := 'Disable Edge tabs in Alt+Tab';
+        10: Result := 'Use Aeos for Alt+Tab';
+        11: Result := 'Win+A quick settings with Win modifier';
+        12: Result := 'Win+N notifications with Win modifier';
+        13: Result := 'Win+X power-user menu with Win modifier';
+        14: Result := 'Win+Tab overview with Win modifier';
+        15: Result := 'Full right-click menu (requires relog)';
+        16: Result := 'Remove the Copilot app';
+        17: Result := 'Remove Recall for all accounts (requires reboot)';
+        18: Result := 'Disable Click to Do';
+        19: Result := 'Disable AI in Paint for all accounts';
+        20: Result := 'Disable AI in Notepad for all accounts';
+        21: Result := 'Disable Edge Copilot for all accounts';
+        22: Result := 'Disable Start recommendations';
+        23: Result := 'Disable Settings suggestions';
+        24: Result := 'Disable setup reminders';
+        25: Result := 'Disable Windows tips';
+        26: Result := 'Disable lock screen tips';
+        27: Result := 'Disable web results in Search for all accounts';
+        28: Result := 'Disable Widgets and news for all accounts';
+        29: Result := 'Remove Widgets';
+        30: Result := 'Disable OneDrive at sign-in';
+        31: Result := 'Uninstall OneDrive';
+        32: Result := 'Disable Edge prompts and background activity for all accounts';
+        33: Result := 'Minimize diagnostic data for all accounts';
+        34: Result := 'Disable tailored experiences';
+        35: Result := 'Disable advertising ID';
+        36: Result := 'Disable feedback prompts';
+        37: Result := 'Disable activity history for all accounts';
+        38: Result := 'Sync light and dark mode with theme';
+        39: Result := 'Sync accent color with theme';
+        40: Result := 'Disable transparency effects';
+        41: Result := 'Use themed focus border';
+        42: Result := 'Square window corners';
+        43: Result := 'Use themed title bars';
+        46: Result := 'Skip lock screen for all accounts';
+        47: Result := 'Use the lock screen picture at sign-in';
+  if Change = 'snap-assist' then Result := 'Disable Snap Assist'
+  else if Change = 'snap-bar' then Result := 'Disable the Snap bar'
+  else if Change = 'snap-flyout' then Result := 'Disable the Snap Layouts flyout'
+  else if Change = 'animations' then Result := 'Disable window animations'
+  else if Change = 'wallpaper' then Result := 'Set the wallpaper'
+  else if Change = 'all-desktops-wallpaper' then Result := 'Set the wallpaper on every desktop'
+  else if Change = 'lock-screen' then Result := 'Set the lock screen picture'
+  else if Change = 'focus-raise' then Result := 'Raise the focused window'
+  else if Change = 'focus-delay' then Result := 'Set the focus delay'
+  else if Change = 'caps-ctrl' then Result := 'Use Caps Lock as Ctrl';
 end;
 
 function IsRemoval(Change: String): Boolean;
@@ -600,43 +676,72 @@ begin
   end;
 end;
 
+// Changes the agent reports as applied that uninstall undoes unless they are kept, one per line.
+// False if the agent did not answer.
+function AppliedChanges(var List: String; var Removals: Boolean): Boolean;
+var
+  Output: TExecOutput;
+  Code, I: Integer;
+  Line: String;
+begin
+  List := '';
+  Removals := False;
+  Result := ExecAndCaptureOutput(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' +
+    ExpandConstant('{app}\options.ps1') + '"', '', SW_HIDE, ewWaitUntilTerminated, Code, Output) and
+    (Code = 0) and not Output.Error;
+  if not Result then exit;
+  for I := 0 to GetArrayLength(Output.StdOut) - 1 do begin
+    Line := Output.StdOut[I];
+    // Settings lines, and the changes uninstall always undoes.
+    if (Pos('=', Line) > 0) or (Line = 'wallpaper-sync') or (Line = 'lock-screen-sync') or
+       (Line = 'shortcuts') or (Line = 'notification-popups') or (Line = 'automatic-sign-in') then
+      continue;
+    List := List + #13#10 + '- ' + ChangeLabel(Line);
+    if IsRemoval(Line) then Removals := True;
+  end;
+end;
+
+// What setup.ps1 and user.ps1 logged about the failure.
+function SetupErrors(): String;
+var
+  Lines: TArrayOfString;
+  I: Integer;
+begin
+  Result := '';
+  if LoadStringsFromFile(ExpandConstant('{app}\setup.log'), Lines) then
+    for I := 0 to GetArrayLength(Lines) - 1 do
+      Result := Result + #13#10 + Lines[I];
+  if (Pos('User setup failed', Result) > 0) and
+     LoadStringsFromFile(ExpandConstant('{localappdata}\aeos\setup.log'), Lines) then begin
+    Result := '';
+    for I := 0 to GetArrayLength(Lines) - 1 do
+      Result := Result + #13#10 + Lines[I];
+  end;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  Args, Keep: String;
+  Args, List, Question: String;
+  Removals: Boolean;
 begin
   if CurUninstallStep <> usUninstall then exit;
   Args := '-Mode Remove';
-  if MsgBox('Keep the changes to Snap?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
-    Args := Args + ' -KeepSnap';
-  if MsgBox('Keep window animations disabled?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
-    Args := Args + ' -KeepAnimations';
-  if MsgBox('Keep the current wallpaper and lock screen?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
-    Args := Args + ' -KeepWallpaper';
-  Keep := '';
-  if MsgBox('Keep the keyboard remaps?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
-    Keep := Keep + ',remaps';
-  if MsgBox('Keep the mouse and pointer changes?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
-    Keep := Keep + ',pointer';
-  if MsgBox('Keep the window behavior changes?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
-    Keep := Keep + ',window-behavior';
-  if MsgBox('Keep the Aeos panels on Windows keys and the full right-click menu?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
-    Keep := Keep + ',panels';
-  if MsgBox('Keep the AI changes? Removed apps stay removed either way if Windows can''t register them again.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
-    Keep := Keep + ',ai';
-  if MsgBox('Keep ads and suggestions disabled?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
-    Keep := Keep + ',ads';
-  if MsgBox('Keep the web and cloud changes?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
-    Keep := Keep + ',web-and-cloud';
-  if MsgBox('Keep the privacy changes?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
-    Keep := Keep + ',privacy';
-  if MsgBox('Keep the Theme Sync changes to mode, accent, transparency, and window frames?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
-    Keep := Keep + ',theme-sync';
-  if MsgBox('Keep the lock screen and sign-in picture settings? Aeos will always undo automatic sign-in.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
-    Keep := Keep + ',sign-in';
-  if Keep <> '' then
-    Args := Args + ' -KeepGroups ' + Copy(Keep, 2, Length(Keep));
-  if MsgBox('Delete your Aeos settings file?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+  if not AppliedChanges(List, Removals) then
+    Question := 'Keep the Windows changes Aeos made?'
+  else if List <> '' then begin
+    Question := 'Keep these Windows changes?' + #13#10 + List;
+    if Removals then
+      Question := Question + #13#10#13#10 + 'Removed apps stay removed if Windows can''t register them again.';
+  end else
+    Question := '';
+  if (Question <> '') and (MsgBox(Question + #13#10#13#10 + 'Aeos always undoes automatic sign-in.',
+    mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES) then
+    Args := Args + ' -KeepSnap -KeepAnimations -KeepWallpaper -KeepGroups ' +
+      'remaps,pointer,window-behavior,panels,ai,ads,web-and-cloud,privacy,theme-sync,sign-in';
+  if MsgBox('Keep your Aeos settings?', mbConfirmation, MB_YESNO) = IDNO then
     Args := Args + ' -DeleteSettings';
-  if not Configure(Args) then
-    RaiseException('Recovery did not finish. Keep Aeos installed. Check %LOCALAPPDATA%\aeos\setup.log before retrying.');
+  if RunSetup(Args) <> 0 then
+    RaiseException('Uninstall did not finish. Aeos stays installed, so you can run the uninstaller again.' + #13#10 +
+      SetupErrors());
 end;

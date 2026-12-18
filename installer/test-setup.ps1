@@ -164,16 +164,18 @@ $failedCommands['revert automatic-sign-in'] = $failure
 $operations.Clear()
 $errorMessage = try { Remove-Shell } catch { $_.Exception.Message }
 if ($errorMessage -notmatch 'automatic-sign-in') { throw 'Ignored failed automatic sign-in reversal' }
-Assert-Operations $mandatory
+# Every revert still runs, but startup and the receipt stay for a retry.
+Assert-Operations "$mandatory,revert shortcuts,revert --group ai"
 
 $failedCommands['windows restore'] = $failure
 $failedCommands['revert notification-popups'] = $failure
+$failedCommands['revert shortcuts'] = $failure
 $operations.Clear()
 $errorMessage = try { Remove-Shell } catch { $_.Exception.Message }
-foreach ($command in $mandatory.Split(',')) {
+foreach ($command in $mandatory.Split(',') + 'revert shortcuts') {
     if ($errorMessage -notmatch $command) { throw "Missing recovery error for $command" }
 }
-Assert-Operations $mandatory
+Assert-Operations "$mandatory,revert shortcuts,revert --group ai"
 
 $failedCommands.Clear()
 $failedCommands['revert --group web-and-cloud'] = '{"ok":false,"failed":[{"change":"widgets-app"}]}'

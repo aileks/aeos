@@ -1,4 +1,5 @@
-# Read the old install before setup stops its agent. Only installer choices go to the wizard.
+# Reads the installed Aeos for the wizard and the uninstaller before setup stops the agent. Lists
+# only installer choices and applied changes.
 $ErrorActionPreference = 'Stop'
 $programs = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
 $folder = "$programs\aeos"
