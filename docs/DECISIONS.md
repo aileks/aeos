@@ -110,6 +110,7 @@ Reason: splitting by readiness means aeos becomes usable as early as possible. P
 - **Your changes** are stored as overrides in `%LOCALAPPDATA%\aeos\settings.json`, outside git.
 - **Reset to defaults** deletes the overrides. Reason for the split: defaults stay versioned, and reset is simple.
 - **Central Command** extends the phase 2 settings window. One movable window keeps editing possible while switching apps. Settings stays a separate page with its own sections. Mod+Shift+C and the default bar button toggle the last page. Mod+Comma goes straight to Settings.
+- **Central Command's icon** is set by the agent with `WM_SETICON` when the window appears. Reason: waku's `FloatingWindow` has no icon property. The taskbar may still show waku's icon.
 - **Home cards** use a centered grid. Users can hide and reorder them or restore the layout without losing shortcuts.
 - **Date and time formats** follow the Windows locale by default. Separate Look preferences override them. Keep local dates and 24-hour due times stable in storage so display changes preserve task order and day notes.
 - **Tasks and notes** share the calendar. One plain-text note per day, no due-time reminders. The focus timer waits for an explicit start after a break or focus period.

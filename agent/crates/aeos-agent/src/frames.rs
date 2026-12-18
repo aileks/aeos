@@ -5,16 +5,21 @@
 //!
 //! Some apps, such as Electron apps, set their own border color right after gaining or losing focus
 //! (seen on build 26300). So after a focus change, the agent sets both windows again a few times.
+//!
+//! The same thread gives Central Command the Aeos icon, because waku's windows have no icon
+//! property. This is always on and changes nothing in Windows.
 
+use crate::identity;
 use aeos_agent_core::{Change, Value};
 use std::{cell::Cell, sync::Mutex, thread};
 use windows::{
     Win32::{
-        Foundation::{HWND, LPARAM},
+        Foundation::{HWND, LPARAM, WPARAM},
         Graphics::Dwm::*,
-        UI::{Accessibility::*, WindowsAndMessaging::*},
+        System::LibraryLoader::GetModuleHandleW,
+        UI::{Accessibility::*, HiDpi::*, WindowsAndMessaging::*},
     },
-    core::BOOL,
+    core::{BOOL, PCWSTR},
 };
 
 #[derive(Clone, Copy, Default)]
@@ -135,6 +140,72 @@ fn frame_all(frames: Frames, touch: Touch) {
     }
 }
 
+const SHELL_TITLE: &str = "Central Command";
+/// Icon resource id in aeos.rc.
+const ICON_ID: usize = 1;
+
+/// Gives Central Command the Aeos icon. Other windows are left alone.
+fn set_shell_icon(window: HWND) {
+    let mut title = [0u16; SHELL_TITLE.len() + 2];
+    let length = unsafe { GetWindowTextW(window, &mut title) };
+    if String::from_utf16_lossy(&title[..length.max(0) as usize]) != SHELL_TITLE {
+        return;
+    }
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
+    let is_shell = identity::image_path(pid)
+        .is_ok_and(|path| path.to_ascii_lowercase().ends_with(r"\waku.exe"));
+    if !is_shell {
+        return;
+    }
+    let dpi = match unsafe { GetDpiForWindow(window) } {
+        0 => 96,
+        dpi => dpi,
+    };
+    let Ok(module) = (unsafe { GetModuleHandleW(None) }) else {
+        return;
+    };
+    for (kind, width, height) in [
+        (ICON_SMALL, SM_CXSMICON, SM_CYSMICON),
+        (ICON_BIG, SM_CXICON, SM_CYICON),
+    ] {
+        // Shared icons stay loaded for the agent's life, so showing the window again leaks nothing.
+        let icon = unsafe {
+            LoadImageW(
+                Some(module.into()),
+                PCWSTR(ICON_ID as *const u16),
+                IMAGE_ICON,
+                GetSystemMetricsForDpi(width, dpi),
+                GetSystemMetricsForDpi(height, dpi),
+                LR_SHARED,
+            )
+        };
+        if let Ok(icon) = icon {
+            // Posted, so a hung window can't stall this thread.
+            unsafe {
+                let _ = PostMessageW(
+                    Some(window),
+                    WM_SETICON,
+                    WPARAM(kind as usize),
+                    LPARAM(icon.0 as isize),
+                );
+            }
+        }
+    }
+}
+
+fn set_shell_icons() {
+    unsafe extern "system" fn each(window: HWND, _: LPARAM) -> BOOL {
+        if unsafe { IsWindowVisible(window).as_bool() } {
+            set_shell_icon(window);
+        }
+        true.into()
+    }
+    unsafe {
+        let _ = EnumWindows(Some(each), LPARAM(0));
+    }
+}
+
 fn pair(value: &Value) -> Option<(u32, u32)> {
     match value {
         Value::Numbers(colors) if colors.len() == 2 => Some((colors[0], colors[1])),
@@ -218,11 +289,17 @@ unsafe extern "system" fn on_event(
     _thread: u32,
     _time: u32,
 ) {
-    let frames = current();
-    if !is_on(frames) || object != OBJID_WINDOW.0 || child != CHILDID_SELF as i32 {
+    if object != OBJID_WINDOW.0 || child != CHILDID_SELF as i32 {
         return;
     }
     if unsafe { GetAncestor(window, GA_ROOT) } != window {
+        return;
+    }
+    if event == EVENT_OBJECT_SHOW {
+        set_shell_icon(window);
+    }
+    let frames = current();
+    if !is_on(frames) {
         return;
     }
     if event == EVENT_SYSTEM_FOREGROUND {
@@ -281,6 +358,8 @@ pub fn start(journal: &aeos_agent_core::Journal) {
             0,
             WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
         );
+        // Central Command may already be open when the agent restarts.
+        set_shell_icons();
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
             if message.message == WM_TIMER && message.hwnd.is_invalid() {
