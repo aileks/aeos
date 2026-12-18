@@ -8,7 +8,7 @@ use windows::{
             *,
         },
         System::Threading::*,
-        UI::Shell::IsUserAnAdmin,
+        UI::{Shell::IsUserAnAdmin, WindowsAndMessaging::GetWindowThreadProcessId},
     },
     core::{HSTRING, PWSTR},
 };
@@ -86,6 +86,13 @@ pub fn image_path(pid: u32) -> Result<String> {
         )?;
     }
     Ok(String::from_utf16_lossy(&buffer[..length as usize]))
+}
+
+/// Whether waku, the shell's runtime, owns the window.
+pub fn is_waku(window: HWND) -> bool {
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
+    image_path(pid).is_ok_and(|path| path.to_ascii_lowercase().ends_with(r"\waku.exe"))
 }
 
 fn account(process: HANDLE) -> Result<String> {

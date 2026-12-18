@@ -144,18 +144,16 @@ const SHELL_TITLE: &str = "Central Command";
 /// Icon resource id in aeos.rc.
 const ICON_ID: usize = 1;
 
-/// Gives Central Command the Aeos icon. Other windows are left alone.
-fn set_shell_icon(window: HWND) {
+pub fn is_central_command(window: HWND) -> bool {
     let mut title = [0u16; SHELL_TITLE.len() + 2];
     let length = unsafe { GetWindowTextW(window, &mut title) };
-    if String::from_utf16_lossy(&title[..length.max(0) as usize]) != SHELL_TITLE {
-        return;
-    }
-    let mut pid = 0;
-    unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
-    let is_shell = identity::image_path(pid)
-        .is_ok_and(|path| path.to_ascii_lowercase().ends_with(r"\waku.exe"));
-    if !is_shell {
+    String::from_utf16_lossy(&title[..length.max(0) as usize]) == SHELL_TITLE
+        && identity::is_waku(window)
+}
+
+/// Gives Central Command the Aeos icon. Other windows are left alone.
+fn set_shell_icon(window: HWND) {
+    if !is_central_command(window) {
         return;
     }
     let dpi = match unsafe { GetDpiForWindow(window) } {

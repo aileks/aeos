@@ -2,7 +2,7 @@
 //! shell to focus it, and moves or resizes it, so a hung window can't stall the hook. A moved
 //! window floats. The window manager places it on the monitor it's dropped on.
 
-use crate::{identity, keys::wakuc, wm};
+use crate::{frames, identity, keys::wakuc, wm};
 use aeos_agent_core::{
     drag::{Corner, Drag, nearest_corner},
     geometry::{Point, Rect},
@@ -40,13 +40,7 @@ fn class_name(window: HWND) -> String {
     String::from_utf16_lossy(&buffer[..length.max(0) as usize])
 }
 
-fn is_waku(window: HWND) -> bool {
-    let mut pid = 0;
-    unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
-    identity::image_path(pid).is_ok_and(|path| path.to_ascii_lowercase().ends_with(r"\waku.exe"))
-}
-
-/// Top-level window under the pointer, if it's an ordinary app window.
+/// Top-level window under the pointer, if it's an ordinary app window or Central Command.
 fn window_at(point: Point) -> Option<HWND> {
     let window = unsafe {
         GetAncestor(
@@ -62,7 +56,7 @@ fn window_at(point: Point) -> Option<HWND> {
         || window == unsafe { GetDesktopWindow() }
         || unsafe { IsZoomed(window).as_bool() || IsIconic(window).as_bool() }
         || SKIPPED_CLASSES.contains(&class_name(window).as_str())
-        || is_waku(window);
+        || (identity::is_waku(window) && !frames::is_central_command(window));
     (!skipped).then_some(window)
 }
 
