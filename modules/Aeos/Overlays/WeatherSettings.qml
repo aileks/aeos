@@ -28,12 +28,6 @@ Column {
         }
     }
     Caption {
-        width: parent.width
-        wrapMode: Text.Wrap
-        color: Colors.textMuted
-        text: "Open-Meteo receives your search and updates forecasts every 30 minutes."
-    }
-    Caption {
         text: WeatherFeed.searchStatus
         visible: !!text
     }

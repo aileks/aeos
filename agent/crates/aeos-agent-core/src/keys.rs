@@ -586,33 +586,34 @@ impl Action {
 
     fn describe(self) -> String {
         match self {
-            Action::Terminal => "open Windows Terminal".into(),
-            Action::Central => "toggle Central Command".into(),
-            Action::Launcher => "open the launcher".into(),
-            Action::Notifications => "toggle the notification popup".into(),
-            Action::Switcher(SwitcherStep::Next) => "switch to the next recent window".into(),
-            Action::Switcher(SwitcherStep::Previous) => "switch to the previous window".into(),
-            Action::Switcher(SwitcherStep::Commit) => "switch to the selected window".into(),
-            Action::Switcher(SwitcherStep::Cancel) => "close the window switcher".into(),
-            Action::QuickSettings => "toggle quick settings".into(),
-            Action::PowerUser => "toggle the power-user menu".into(),
-            Action::Overview => "toggle the workspace overview".into(),
-            Action::Power => "open the power menu".into(),
-            Action::Reload => "reload the shell".into(),
-            Action::Settings => "open the settings window".into(),
-            Action::Close => "close the focused window".into(),
-            Action::Fullscreen => "fullscreen the focused window".into(),
-            Action::Goto(n) => format!("go to workspace {n}"),
-            Action::MoveTo(n) => format!("move the focused window to workspace {n}"),
-            Action::Focus(d) => format!("focus the window to the {}", direction_name(d)),
-            Action::Move(d) => format!("move the focused window {}", direction_name(d)),
-            Action::Float => "float or tile the focused window".into(),
-            Action::CycleLayout(order) => format!("switch to the {} layout", order_name(order)),
-            Action::Resize(Size::Grow) => "grow the main area".into(),
-            Action::Resize(Size::Shrink) => "shrink the main area".into(),
-            Action::FocusCycle(order) => format!("focus the {} tiled window", order_name(order)),
-            Action::Swap(order) => format!("swap with the {} tiled window", order_name(order)),
-            Action::Shell(_) => "run an app or command".into(),
+            Action::Terminal => "Open Terminal".into(),
+            Action::Central => "Toggle Central Command".into(),
+            Action::Launcher => "Open launcher".into(),
+            Action::Notifications => "Toggle notifications".into(),
+            Action::Switcher(SwitcherStep::Next) => "Next recent window".into(),
+            Action::Switcher(SwitcherStep::Previous) => "Previous recent window".into(),
+            Action::Switcher(SwitcherStep::Commit) => "Switch to selected".into(),
+            Action::Switcher(SwitcherStep::Cancel) => "Close switcher".into(),
+            Action::QuickSettings => "Toggle quick settings".into(),
+            Action::PowerUser => "Toggle power-user menu".into(),
+            Action::Overview => "Toggle overview".into(),
+            Action::Power => "Open power menu".into(),
+            Action::Reload => "Reload shell".into(),
+            Action::Settings => "Open settings".into(),
+            Action::Close => "Close window".into(),
+            Action::Fullscreen => "Toggle fullscreen".into(),
+            Action::Goto(n) => format!("Go to workspace {n}"),
+            Action::MoveTo(n) => format!("Move to workspace {n}"),
+            Action::Focus(d) => format!("Focus {}", direction_name(d)),
+            Action::Move(d) => format!("Move window {}", direction_name(d)),
+            Action::Float => "Toggle floating".into(),
+            Action::CycleLayout(Order::Next) => "Next layout".into(),
+            Action::CycleLayout(Order::Previous) => "Previous layout".into(),
+            Action::Resize(Size::Grow) => "Grow main area".into(),
+            Action::Resize(Size::Shrink) => "Shrink main area".into(),
+            Action::FocusCycle(order) => format!("Focus {} tiled", order_name(order)),
+            Action::Swap(order) => format!("Swap with {}", order_name(order)),
+            Action::Shell(_) => "Run app or command".into(),
         }
     }
 }
@@ -683,7 +684,7 @@ pub fn resolve(
         }
         if let Some(other) = taken.insert(chord, binding.action.describe()) {
             return Err(format!(
-                "{} would both {other} and {}",
+                "{} can't be both \"{other}\" and \"{}\"",
                 chord.label(),
                 binding.action.describe()
             ));
@@ -884,7 +885,7 @@ mod tests {
             let overrides: Overrides = [(id.to_owned(), Some(keys.to_owned()))].into();
             resolve(Modifier::Win, Features::default(), &overrides, &[]).unwrap_err()
         };
-        assert!(refuse("launcher", "Win+Q").contains("close the focused window"));
+        assert!(refuse("launcher", "Win+Q").contains("\"Close window\""));
         assert!(refuse("launcher", "Win+L").contains("locks Windows"));
         assert!(refuse("launcher", "Ctrl+Alt+Delete").contains("can't be changed"));
         assert!(refuse("launcher", "Win+Ctrl+Alt+Backspace").contains("can't be changed"));

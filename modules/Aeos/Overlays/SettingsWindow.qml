@@ -23,11 +23,6 @@ FloatingWindow {
     property string page: "bar"
     readonly property var current: Preferences.current
 
-    component Heading: Caption {
-        color: Colors.textMuted
-        font.pixelSize: Tokens.smallFontPixelSize
-        topPadding: Tokens.spacing
-    }
     component Choice: Segment {
         required property var value
         required property var chosen
@@ -199,9 +194,11 @@ FloatingWindow {
                         hint: "Delete your settings and use the defaults"
                         onClicked: Preferences.reset()
                     }
-                    Heading {
+                    Caption {
                         width: Tokens.popupWidth / 3
                         wrapMode: Text.Wrap
+                        color: Colors.textMuted
+                        font.pixelSize: Tokens.smallFontPixelSize
                         text: "Aeos " + AeosVersion.text
                     }
                 }
@@ -265,10 +262,6 @@ FloatingWindow {
         id: timerPage
         Column {
             spacing: Tokens.spacing
-            Caption {
-                text: "Changes apply to the next period."
-                color: Colors.textMuted
-            }
             Repeater {
                 model: [
                     {
@@ -325,7 +318,7 @@ FloatingWindow {
             spacing: Tokens.pillSpacing
             readonly property var layout: root.current.bar
             readonly property var groups: Settings.widgetGroups(layout)
-            Heading {
+            SectionTitle {
                 text: "Widgets"
             }
             Repeater {
@@ -341,7 +334,7 @@ FloatingWindow {
                     onMoved: (id, beforeId) => Preferences.change("bar", Settings.moveWidget(bar.layout, id, modelData, beforeId))
                 }
             }
-            Heading {
+            SectionTitle {
                 text: "Monitors"
             }
             Flow {
@@ -397,8 +390,8 @@ FloatingWindow {
 
             Row {
                 spacing: Tokens.spacing
-                Heading {
-                    text: "Date format"
+                SectionTitle {
+                    text: "Date Format"
                 }
                 Choice {
                     anchors.bottom: parent.bottom
@@ -427,8 +420,8 @@ FloatingWindow {
                     }
                 }
             }
-            Heading {
-                text: "Time format"
+            SectionTitle {
+                text: "Time Format"
             }
             Flow {
                 width: parent.width
@@ -447,7 +440,7 @@ FloatingWindow {
                     }
                 }
             }
-            Heading {
+            SectionTitle {
                 text: "Motion"
             }
             Row {
@@ -466,7 +459,7 @@ FloatingWindow {
                     }
                 }
             }
-            Heading {
+            SectionTitle {
                 text: "Theme"
             }
             Flow {
@@ -485,10 +478,15 @@ FloatingWindow {
                     }
                 }
             }
-            Heading {
-                text: look.isCustom ? look.settings.theme + " is based on " + Themes.themes[look.base].name : "Save as a custom theme to keep your edits."
+            SectionTitle {
+                text: "Colors"
+            }
+            Caption {
+                visible: look.isCustom
                 width: parent.width
                 wrapMode: Text.Wrap
+                color: Colors.textMuted
+                text: look.isCustom ? look.settings.theme + " is based on " + Themes.themes[look.base].name : ""
             }
             Grid {
                 columns: look.width >= 2 * (Tokens.popupWidth * 2 / 3 + Tokens.pillHeight + Tokens.spacing * 2) ? 2 : 1
@@ -585,7 +583,7 @@ FloatingWindow {
                     }
                 }
             }
-            Heading {
+            SectionTitle {
                 text: "Font: " + look.settings.font
             }
             EntryField {

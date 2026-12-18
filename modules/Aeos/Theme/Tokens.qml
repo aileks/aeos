@@ -20,6 +20,8 @@ QtObject {
     readonly property int rowHeight: 36
     readonly property int fontPixelSize: 13
     readonly property int smallFontPixelSize: 12
+    // Fluent 2's Subtitle 2 size, for section titles.
+    readonly property int titleFontPixelSize: 16
 
     // Maintainer's choice, not waku's default of 40.
     readonly property int barHeight: 30

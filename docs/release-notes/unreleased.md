@@ -9,3 +9,4 @@
 ## Fixes
 
 - Aeos now tracks held modifier keys itself, so shortcuts work correctly even when another app intercepts the Win key.
+- Cleaned up titles and wording throughout Settings: section titles now stand out, extra hint text is gone, and shortcut names are shorter so they no longer get cut off.

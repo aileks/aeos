@@ -35,12 +35,6 @@ Column {
         }
     }
 
-    component Heading: Caption {
-        color: Colors.textMuted
-        font.pixelSize: Tokens.smallFontPixelSize
-        topPadding: Tokens.spacing
-    }
-
     /** Drops empty matchers. Only workspace rules keep a workspace. */
     function cleaned(rule: var): var {
         const result = {
@@ -129,7 +123,7 @@ Column {
         color: Colors.error
         text: WorkspaceState.error
     }
-    Heading {
+    SectionTitle {
         text: "Default Layout"
     }
     Row {
@@ -153,13 +147,7 @@ Column {
         color: Colors.warning
         text: "Window Snap is disabled. Enable it if you want Windows' default window management."
     }
-    Caption {
-        width: parent.width
-        wrapMode: Text.Wrap
-        color: Colors.textMuted
-        text: "Each workspace keeps the layout you pick there with Mod+[ and Mod+]."
-    }
-    Heading {
+    SectionTitle {
         text: "Spacing"
     }
     Row {
@@ -200,7 +188,7 @@ Column {
                 })
         }
     }
-    Heading {
+    SectionTitle {
         visible: root.focusChanges.length > 0
         text: "Focus Follows Mouse"
     }
@@ -261,21 +249,8 @@ Column {
             }
         }
     }
-    Caption {
-        visible: root.focusChanges.length > 0
-        width: parent.width
-        wrapMode: Text.Wrap
-        color: Colors.textMuted
-        text: "The delay and raising apply only while focus follows mouse is enabled."
-    }
-    Heading {
+    SectionTitle {
         text: "Window Rules"
-    }
-    Caption {
-        width: parent.width
-        wrapMode: Text.Wrap
-        color: Colors.textMuted
-        text: "The first matching rule applies. Process and class match exactly, the title as a regular expression, ignoring case."
     }
     Repeater {
         model: root.tiling.rules

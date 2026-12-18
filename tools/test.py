@@ -169,9 +169,9 @@ QtObject {
     }
     function shortcutRows(category: string, query: string): string {
         const actions = [
-            { id: "close", category: "windows", action: "close the focused window", keys: "Win+Q", default: "Win+Q" },
-            { id: "workspace-2", category: "workspaces", action: "go to workspace 2", keys: "Win+2", default: "Win+2" },
-            { id: "notes", category: "apps", action: "run an app or command", keys: null, default: null }
+            { id: "close", category: "windows", action: "Close window", keys: "Win+Q", default: "Win+Q" },
+            { id: "workspace-2", category: "workspaces", action: "Go to workspace 2", keys: "Win+2", default: "Win+2" },
+            { id: "notes", category: "apps", action: "Run app or command", keys: null, default: null }
         ];
         return Bindings.rows(Bindings.withNames(actions, { notes: { name: "Notes" } }), category, query).map(action => action.id).join(",");
     }

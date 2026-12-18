@@ -18,12 +18,6 @@ Column {
     property string query: ""
     readonly property bool searching: query.trim() !== ""
 
-    component Heading: Caption {
-        color: Colors.textMuted
-        font.pixelSize: Tokens.smallFontPixelSize
-        topPadding: Tokens.spacing
-    }
-
     /** A null group holds the changes every installation makes. */
     readonly property var groups: [
         {
@@ -158,7 +152,7 @@ Column {
         }
     }
 
-    Heading {
+    SectionTitle {
         text: "Changes to Windows"
     }
     EntryField {
@@ -289,13 +283,6 @@ Column {
                 color: Colors.error
                 text: Surfaces.notificationWarning
             }
-            Caption {
-                visible: section.modelData.group === "sign-in"
-                width: windows.width
-                wrapMode: Text.Wrap
-                color: Colors.textMuted
-                text: "To match the theme, enable wallpaper and lock screen sync in Settings > Wallpaper."
-            }
             Repeater {
                 model: section.members
                 delegate: Row {
@@ -412,11 +399,11 @@ Column {
                 onClicked: S.Shell.open("ms-settings:lockscreen")
             }
             Caption {
-                visible: section.modelData.group === "theme-sync"
+                visible: section.modelData.group === "theme-sync" && text !== ""
                 width: windows.width
                 wrapMode: Text.Wrap
-                color: ThemeSync.message ? Colors.warning : Colors.textMuted
-                text: ThemeSync.message || "Wallpaper and lock screen sync are in Settings > Wallpaper."
+                color: Colors.warning
+                text: ThemeSync.message
             }
         }
     }
@@ -426,7 +413,7 @@ Column {
         enabled: Preferences.installed && !agent.running
         onClicked: windows.run(["revert-all"])
     }
-    Heading {
+    SectionTitle {
         visible: !windows.searching
         text: "Windows Settings"
     }
@@ -442,12 +429,6 @@ Column {
                 onClicked: S.Shell.open(modelData.target)
             }
         }
-    }
-    Caption {
-        width: parent.width
-        wrapMode: Text.Wrap
-        color: Colors.textMuted
-        text: "Manage AI in Photos and Snipping Tool settings. Uninstall OneDrive from Installed apps."
     }
     Flow {
         width: parent.width

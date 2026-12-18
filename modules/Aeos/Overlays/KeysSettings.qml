@@ -29,12 +29,6 @@ Column {
     /** New app or command: name, type, and target. */
     property var adding: null
 
-    component Heading: Caption {
-        color: Colors.textMuted
-        font.pixelSize: Tokens.smallFontPixelSize
-        topPadding: Tokens.spacing
-    }
-
     function setShortcut(action: var, shortcut: var): void {
         failure = "";
         Preferences.change("keys", {
@@ -208,7 +202,7 @@ Column {
         width: parent.width
         wrapMode: Text.Wrap
     }
-    Heading {
+    SectionTitle {
         text: "Modifier"
     }
     Row {
@@ -237,13 +231,7 @@ Column {
             }
         }
     }
-    Caption {
-        width: parent.width
-        wrapMode: Text.Wrap
-        color: Colors.textMuted
-        text: "Only default shortcuts use the modifier."
-    }
-    Heading {
+    SectionTitle {
         text: "Shortcuts"
     }
     EntryField {
@@ -409,7 +397,7 @@ Column {
         visible: root.query.trim() === "" && root.category === "apps"
         width: parent.width
         spacing: Tokens.pillSpacing
-        Heading {
+        SectionTitle {
             text: "Apps and Commands"
         }
         Repeater {
@@ -526,13 +514,6 @@ Column {
                     onTextEdited: root.adding = Object.assign({}, root.adding, {
                         target: text
                     })
-                }
-                Caption {
-                    visible: root.adding?.type === "command"
-                    width: root.width
-                    wrapMode: Text.Wrap
-                    color: Colors.textMuted
-                    text: "Commands run as you, without a window. Pick a shortcut for it afterward."
                 }
                 Row {
                     spacing: Tokens.pillSpacing
