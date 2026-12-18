@@ -34,8 +34,6 @@
 
 - **Resetting a shortcut can create a conflict.** Clear Close, assign Win+Q to another action, then reset Close. Reset drops the override without checking the restored default. The agent then refuses the duplicate binding. *Code review.*
 
-- **Some Windows shortcuts have no replacement warning.** With Alt as Mod, record Ctrl+Esc, Win+Minus, Win+Equals, or Win+Shift+Space. `keys::check` returned `Ok(None)` for all four. They are missing from `WINDOWS_SHORTCUTS`, so Settings saves them without the replacement prompt. *Isolated Rust test.*
-
 - **Search skips panel shortcuts and remaps.** Enable the Win+X panel, then search for Win+X. `KeysSettings.qml` filters only `keyList.actions`. It hides `keyList.extras`, including optional panel keys and remaps, whenever the query is nonempty. *Code review.*
 
 - **Long shortcuts can overlap the Change button.** Open an edited shortcut at minimum window width. In an offscreen Qt test with Iosevka NF and a 484 px viewport, the buttons started at 304 px, inside the label's 244 to 424 px range. At 664 px they started at 484 px and fit.

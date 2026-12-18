@@ -423,7 +423,7 @@ fn protected(chord: Chord) -> Option<&'static str> {
 
 /// What Windows does with its own shortcuts, from Microsoft's keyboard shortcut list. Settings
 /// names it before a custom shortcut replaces one.
-const WINDOWS_SHORTCUTS: [(&str, &str); 38] = [
+const WINDOWS_SHORTCUTS: [(&str, &str); 42] = [
     ("Win+A", "opens quick settings"),
     ("Win+B", "focuses the notification area"),
     ("Win+C", "opens Copilot"),
@@ -448,6 +448,9 @@ const WINDOWS_SHORTCUTS: [(&str, &str); 38] = [
     ("Win+Z", "opens snap layouts"),
     ("Win+Tab", "opens Task View"),
     ("Win+Space", "switches the input language"),
+    ("Win+Shift+Space", "switches to the previous input language"),
+    ("Win+Minus", "zooms out with Magnifier"),
+    ("Win+Equals", "starts Magnifier or zooms in"),
     ("Win+Period", "opens the emoji panel"),
     ("Win+Semicolon", "opens the emoji panel"),
     ("Win+Home", "minimizes all but the active window"),
@@ -460,6 +463,7 @@ const WINDOWS_SHORTCUTS: [(&str, &str); 38] = [
     ("Win+Ctrl+Right", "switches to the next virtual desktop"),
     ("Win+Ctrl+Enter", "enables Narrator"),
     ("Ctrl+Shift+Esc", "opens Task Manager"),
+    ("Ctrl+Esc", "opens Start"),
     ("Alt+F4", "closes the window"),
     ("Alt+Tab", "switches windows"),
 ];
@@ -950,6 +954,10 @@ mod tests {
             ),
             Ok(Some("opens File Explorer"))
         );
+        for keys in ["Ctrl+Esc", "Win+Minus", "Win+Equals", "Win+Shift+Space"] {
+            let found = check(Modifier::Alt, features, &none, &[], "launcher", chord(keys));
+            assert!(matches!(found, Ok(Some(_))), "{keys}: {found:?}");
+        }
         assert_eq!(
             check(
                 Modifier::Win,
