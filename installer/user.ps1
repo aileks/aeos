@@ -193,6 +193,16 @@ function Install-Shell {
     Save-Receipt
 }
 
+# Only a waku package that Aeos installed is updated. prepare.ps1 stops an upgrade before any change otherwise.
+function Update-Waku {
+    if ((Get-AppxPackage JanDeDobbeleer.Waku).Version -eq $version) { return }
+    if (!$state.package) { throw "Aeos needs waku $version. Existing package kept." }
+    Add-AppxPackage -Path "$PSScriptRoot\waku.msix" -ForceUpdateFromAnyVersion -ForceApplicationShutdown
+    $state.package = (Get-AppxPackage JanDeDobbeleer.Waku).PackageFullName
+    Save-Receipt
+    if ((Get-AppxPackage JanDeDobbeleer.Waku).Version -ne $version) { throw 'Unexpected waku version' }
+}
+
 function Enable-Startup {
     # The agent's keyboard hook owns every binding, so waku never starts wakukeys. The agent tiles
     # windows, so waku's tiler stays off. The log shows why the shell stopped after a crash.
@@ -248,6 +258,7 @@ function Update-Shell {
     if ($Clean) { $script:restoreWarnings = @(Restore-Choices) }
     & $client --config-home $config quit | Out-Null
     Remove-Keys
+    Update-Waku
     # Config home holds only Aeos's own files. Settings live in %LOCALAPPDATA%\aeos.
     foreach ($item in 'modules\Aeos','shell.qml','theme.qml','defaults.json','version.txt','wallpapers') {
         $path = Join-Path $config $item

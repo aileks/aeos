@@ -210,6 +210,42 @@ foreach ($receiptText in $validReceipt, $validReceipt.Replace('"test"','{"value"
 }
 'Installer recovery checks passed.'
 
+$version = '0.13.4.0'
+$installedWaku = '0.13.3.0'
+function Get-AppxPackage($Name) { @{Version=$installedWaku; PackageFullName="waku_$installedWaku"} }
+function Add-AppxPackage($Path, [switch]$ForceUpdateFromAnyVersion, [switch]$ForceApplicationShutdown) {
+    $operations.Add('add waku')
+    $script:installedWaku = $version
+}
+function Save-Receipt { $operations.Add("save $($state.package)") }
+$state = @{package=$null}
+$operations.Clear()
+$errorMessage = try { Update-Waku } catch { $_.Exception.Message }
+if ($errorMessage -notmatch 'Aeos needs waku') { throw 'Expected a waku the user installed to be kept' }
+Assert-Operations ''
+$state.package = 'waku_0.13.3.0'
+Update-Waku
+Assert-Operations 'add waku,save waku_0.13.4.0'
+$operations.Clear()
+Update-Waku
+Assert-Operations ''
+'Installer waku checks passed.'
+
+# prepare.ps1 stops an upgrade from another account before anything else.
+$programs = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
+New-Item -ItemType Directory -Path "$programs\aeos" | Out-Null
+Set-Content -LiteralPath "$programs\aeos\owner.txt" -Value 'S-1-0-0'
+$realPrograms = $env:ProgramW6432
+try {
+    $env:ProgramW6432 = $programs
+    & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PSScriptRoot\prepare.ps1" -WakuVersion 0.13.4
+    if ($LASTEXITCODE -ne 2) { throw "Expected prepare.ps1 to refuse another account. Got $LASTEXITCODE." }
+} finally {
+    $env:ProgramW6432 = $realPrograms
+    [IO.Directory]::Delete($programs, $true)
+}
+'Installer account checks passed.'
+
 $folder = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
 New-Item -ItemType Directory -Path $folder | Out-Null
 $settings = "$folder\settings.json"

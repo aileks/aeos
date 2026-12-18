@@ -7,6 +7,7 @@
 - Added the ability to set the font size in Settings > Look.
 - Renamed the Default layout to Main + Stack.
 - A workspace's main area size now resets once its last tiled window closes or moves away, and after every sign-in.
+- Upgrades now update waku if Aeos installed it. When setup needs a different waku version, it offers the download page.
 
 ## Fixes
 
@@ -41,3 +42,4 @@
 - Theme sync no longer undoes a Windows mode or color you changed back in Windows.
 - Win+Tab now opens the overview on the monitor that holds the focused window.
 - Clicking a window in the workspace overview now correctly goes to it.
+- Upgrading now shows windows on hidden workspaces before the agent stops.
