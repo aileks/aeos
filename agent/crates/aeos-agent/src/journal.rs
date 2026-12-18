@@ -239,6 +239,13 @@ impl State {
                     return Err("Setting changed during apply".into());
                 }
                 catalog::write(change, &entry.applied)?;
+                if change.themed() {
+                    // For a theme change, `previous` marks a pending write. See `theme::sync`.
+                    if let Some(entry) = self.entries.get_mut(&change) {
+                        entry.previous = None;
+                    }
+                    self.save()?;
+                }
                 return Ok(());
             }
             Step::Restore(value) => catalog::write(change, &value)?,

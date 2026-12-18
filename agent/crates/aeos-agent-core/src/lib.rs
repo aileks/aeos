@@ -569,7 +569,7 @@ pub fn prepare_wallpaper(current: Value, target: Value, recorded: Option<&Entry>
 }
 
 /// Plans turning a change off. A theme change set to another value in Windows is forgotten and
-/// keeps that value, so it can be turned on again.
+/// keeps that value, so it can be turned on again. A value only partly written is restored.
 pub fn revert_change(change: Change, current: Value, recorded: Option<&Entry>) -> Step {
     match revert(current, recorded) {
         Step::Conflict if change.themed() => Step::Forget,

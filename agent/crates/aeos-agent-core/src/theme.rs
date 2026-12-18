@@ -158,29 +158,26 @@ pub fn target(change: Change, theme: &Theme, current: &Value) -> Value {
 }
 
 /// Plans a theme request for one change. A change that is off stays off. One that is on keeps its
-/// original and takes the new target, unless Windows' value changed outside Aeos.
+/// original and takes the new target, unless Windows' value changed outside Aeos. Returning to the
+/// original in Windows counts as such a change once Aeos has applied a theme.
 pub fn sync(change: Change, theme: &Theme, current: Value, recorded: Option<&Entry>) -> Step {
     let Some(entry) = recorded else {
         return Step::Done;
     };
-    let known = [
-        Some(&entry.applied),
-        Some(&entry.original),
-        entry.previous.as_ref(),
-    ];
-    if !known.contains(&Some(&current)) {
+    let nothing_applied = entry.applied == entry.original && current == entry.original;
+    // `previous` is set only while a write is pending, so it matches after an interrupted write.
+    let interrupted = entry.previous.as_ref() == Some(&current);
+    if current != entry.applied && !nothing_applied && !interrupted {
         return Step::Conflict;
     }
     let applied = target(change, theme, &current);
     if current == applied && entry.applied == applied {
         return Step::Done;
     }
-    // Previous theme's values, so an interrupted write can still revert.
-    let previous = (current != entry.original).then_some(current);
     Step::Apply(Entry {
         original: entry.original.clone(),
         applied,
-        previous,
+        previous: Some(current),
     })
 }
 
@@ -288,6 +285,40 @@ mod tests {
             Step::Conflict
         );
         assert_eq!(sync(Change::WindowsMode, &DARK, original, None), Step::Done);
+    }
+
+    #[test]
+    fn a_manual_return_to_the_original_is_kept_but_an_interrupted_write_finishes() {
+        let dark = Value::Dwords {
+            dwords: vec![Some(0); 2],
+        };
+        let light = Theme {
+            light: true,
+            ..DARK
+        };
+        let recorded = Entry {
+            original: dark.clone(),
+            applied: dark.clone(),
+            previous: None,
+        };
+        let Step::Apply(pending) = sync(Change::WindowsMode, &light, dark.clone(), Some(&recorded))
+        else {
+            panic!()
+        };
+        // The write never happened.
+        assert!(matches!(
+            sync(Change::WindowsMode, &light, dark.clone(), Some(&pending)),
+            Step::Apply(_)
+        ));
+        // The write happened, and the journal cleared `previous`. Then the user chose dark.
+        let written = Entry {
+            previous: None,
+            ..pending
+        };
+        assert_eq!(
+            sync(Change::WindowsMode, &light, dark, Some(&written)),
+            Step::Conflict
+        );
     }
 
     #[test]

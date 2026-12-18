@@ -56,8 +56,6 @@
 
 ## Themes and Wallpaper
 
-- **Theme sync can undo a manual Windows mode change.** Start dark, sync to light, switch back to dark in Windows, then send the light theme again. `theme::sync` returned `Apply` for light mode. It accepts the original and previous values as well as the last applied value, so a manual return to either can be overwritten. *Isolated Rust test.*
-
 - **Theme sync can paint a solid band behind title bar controls.** On the installed beta on Windows 11 x64, enable themed title bars and the focus border with Dustveil. Open Notepad and Task Manager. Screenshots show a `#171717` band behind the tabs and search box. The rest of each window keeps its own colors (`#202020` to `#2c2c2c`). The `#d6c99a` focus border appears along the top and, in Task Manager, the left edge. `DWMWA_CAPTION_COLOR` may be painting over app content. The cause is unconfirmed.
 
 - **The color editor can show an old accent.** Edit a built-in accent, save as a custom theme, then edit the same accent again without leaving Look. The saved accent was `#445566` while the editor still read `#112233`. `SettingsWindow.qml` clears the draft only when the base changes. The new theme shares that base and the draft still wins. *Isolated Qt test.*
