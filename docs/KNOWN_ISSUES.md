@@ -38,6 +38,8 @@
 
 ## Shell and Overlays
 
+- **The tray flyout closes when an icon is right-clicked.** Open the tray flyout and right-click an icon. The icon's context menu opens, but the flyout closes. It should stay open while the context menu is shown. `BarTray.qml` explicitly closes the popup on every non-left click to keep menus from opening behind it. *Maintainer report and code review.*
+
 - **Shell exit after Win+D.** The installed shell exited once while the agent kept running. Windows recorded no crash. Four more Win+D presses did not reproduce it. On the x64 test PC, Windows logged no Application Error event 1000 for waku or the agent. The installed log showed no fatal error, unhandled exception, or access violation. The shell now writes `%LOCALAPPDATA%\aeos\waku.log` to help diagnose a recurrence.
 
 - **The weather widget can hide the window title.** The maintainer reported that the weather widget can make the title disappear from the bar. Widgets next to the title then shift, depending on where the title sits in the bar. `BarTitle.qml` hides when no window is active, and `ConfiguredBar.qml` gives a hidden widget zero width. Opening the weather popup activates the popup window, which may leave no active window. In the center, the title also vanishes when the end row grows and `BarSections.qml` leaves no `centerSpace`. The cause is unconfirmed. *Maintainer report and code review.*
