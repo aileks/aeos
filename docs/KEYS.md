@@ -23,7 +23,7 @@ Mod+Shift+C, Mod+Shift+N, Mod+Shift+E, and Mod+Shift+R use Shift because Windows
 | Mod+Shift+arrows | move the focused window left, down, up or right | `move-left`, `move-down`, `move-up`, `move-right` |
 | Mod+Shift+Space | float or tile the focused window | `float` |
 | Mod+[, Mod+] | switch to the next or previous layout | `next-layout`, `previous-layout` |
-| Mod+Minus, Mod+Equals | shrink or grow the main area | `shrink-main`, `grow-main` |
+| Mod+Minus, Mod+Equals | shrink or grow the main area, or the focused column in Columns | `shrink-main`, `grow-main` |
 | Mod+J, Mod+K | focus the next or previous tiled window | `focus-next`, `focus-previous` |
 | Mod+Shift+J, Mod+Shift+K | swap with the next or previous tiled window | `swap-next`, `swap-previous` |
 

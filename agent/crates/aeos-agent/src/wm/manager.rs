@@ -836,7 +836,7 @@ impl Manager {
         }
     }
 
-    /// User moved or resized a window with the mouse. A resized tile changes the main area. A moved
+    /// User moved or resized a window with the mouse. A resized tile moves the edges it shares with other tiles. A moved
     /// tile floats, except in the float layout. A window dropped on another monitor joins the
     /// workspace shown there.
     fn moved(&mut self, id: WindowId) {
@@ -849,8 +849,8 @@ impl Manager {
             from.width() != frame.width() || from.height() != frame.height()
         });
         let tiled = self.state.is_tiled(id, &self.tiling);
-        if resized && tiled {
-            self.state.resized(id, frame, &self.tiling);
+        if let Some((_, from)) = started.filter(|_| resized && tiled) {
+            self.state.resized(id, from, frame, &self.tiling);
         } else if !resized && started.is_some_and(|(_, from)| from != frame) && tiled {
             self.state.set_floating(id, true);
         }

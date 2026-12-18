@@ -5,6 +5,7 @@
 - Added the ability to drag to reorder elements in the bar and the cards in Central Command.
 - Added the ability to set the font size in Settings > Look.
 - The Default layout is now called Main + Stack, shown as M+S in the bar.
+- Every edge between tiles in Main + Stack, BSP, and Columns can now be resized with the mouse, and the resize shortcuts now work in Columns.
 - A workspace's main area size now resets once its last tiled window closes or moves away, and after every sign-in.
 
 ## Fixes

@@ -5,7 +5,7 @@
 use crate::{
     geometry::{Point, Rect},
     keys::{Direction, Order, Size},
-    layout::{self, Layout},
+    layout::{self, Layout, Sizes},
     tiling::Tiling,
 };
 use serde::{Deserialize, Serialize};
@@ -36,6 +36,9 @@ pub struct Workspace {
     pub layout: Option<Layout>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ratio: Option<f64>,
+    /// Each tile's size, as `layout::Sizes` reads it. Tiles without one have the default.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub sizes: BTreeMap<WindowId, f64>,
     /// Tiled windows in layout order: main first, BSP tree order, columns left to right.
     pub tiles: Vec<WindowId>,
     pub floats: Vec<WindowId>,
@@ -51,6 +54,18 @@ impl Workspace {
 
     fn is_empty(&self) -> bool {
         self.tiles.is_empty() && self.floats.is_empty()
+    }
+
+    fn sizes(&self, tiles: &[WindowId], tiling: &Tiling) -> Sizes {
+        Sizes {
+            ratio: self.ratio.unwrap_or(tiling.ratio),
+            tiles: tiles.iter().map(|id| self.sizes.get(id).copied()).collect(),
+        }
+    }
+
+    fn reset_sizes(&mut self) {
+        self.ratio = None;
+        self.sizes.clear();
     }
 }
 
@@ -199,7 +214,7 @@ impl Workspaces {
             for monitor in &mut self.monitors {
                 monitor.active = 0;
                 for space in &mut monitor.workspaces {
-                    space.ratio = None;
+                    space.reset_sizes();
                 }
             }
         }
@@ -301,8 +316,9 @@ impl Workspaces {
         if space.focused == Some(id) {
             space.focused = None;
         }
+        space.sizes.remove(&id);
         if space.tiles.is_empty() {
-            space.ratio = None;
+            space.reset_sizes();
         }
         Some((place, floating))
     }
@@ -404,6 +420,7 @@ impl Workspaces {
         }
         if floating {
             space.tiles.retain(|&t| t != id);
+            space.sizes.remove(&id);
             space.floats.push(id);
         } else {
             space.floats.retain(|&f| f != id);
@@ -412,14 +429,18 @@ impl Workspaces {
         true
     }
 
-    fn tiles_shown(&self, monitor: usize) -> Vec<WindowId> {
-        self.monitors[monitor]
-            .shown()
+    /// Tiles that take a slot: all but minimized ones.
+    fn tiles_at(&self, (monitor, workspace): (usize, usize)) -> Vec<WindowId> {
+        self.monitors[monitor].workspaces[workspace]
             .tiles
             .iter()
             .copied()
             .filter(|&id| self.focusable(id))
             .collect()
+    }
+
+    fn tiles_shown(&self, monitor: usize) -> Vec<WindowId> {
+        self.tiles_at((monitor, self.monitors[monitor].active))
     }
 
     /// Next or previous tile of a monitor's shown workspace, wrapping. From a float or another
@@ -461,15 +482,40 @@ impl Workspaces {
     pub fn cycle_layout(&mut self, monitor: usize, order: Order, tiling: &Tiling) {
         let layout = self.layout(monitor, tiling).step(order);
         let active = self.monitors[monitor].active;
-        self.space((monitor, active)).layout = Some(layout);
+        let space = self.space((monitor, active));
+        space.layout = Some(layout);
+        // Each layout reads tile sizes its own way.
+        space.sizes.clear();
     }
 
     /// Grows or shrinks the main area of the window's workspace, or the monitor's shown one. A
-    /// growing stack window takes width from the main window.
+    /// growing stack window takes width from the main window. In Columns, which have no main area,
+    /// the window's own column grows or shrinks.
     pub fn resize(&mut self, monitor: usize, id: Option<WindowId>, size: Size, tiling: &Tiling) {
         let place = id
             .and_then(|id| self.locate(id))
             .unwrap_or((monitor, self.monitors[monitor].active));
+        let layout = self.monitors[place.0].workspaces[place.1].layout;
+        if layout.unwrap_or(tiling.layout) == Layout::Columns {
+            let tiles = self.tiles_at(place);
+            let Some(index) = id.and_then(|id| tiles.iter().position(|&t| t == id)) else {
+                return;
+            };
+            let delta = if size == Size::Grow {
+                RATIO_STEP
+            } else {
+                -RATIO_STEP
+            };
+            let space = self.space(place);
+            let current = space.sizes(&tiles, tiling).tiles;
+            let grown = layout::grow_column(&current, index, delta);
+            for (tile, size) in tiles.into_iter().zip(grown) {
+                if let Some(size) = size {
+                    space.sizes.insert(tile, size);
+                }
+            }
+            return;
+        }
         let space = self.space(place);
         let is_main = match id {
             Some(id) => space.tiles.first() == Some(&id) || !space.tiles.contains(&id),
@@ -484,30 +530,42 @@ impl Workspaces {
         space.ratio = Some(ratio.clamp(RATIO_MIN, RATIO_MAX));
     }
 
-    /// Takes the main area's new width from a tile the user resized with the mouse. Returns false
-    /// if the layout has no main area.
-    pub fn resized(&mut self, id: WindowId, frame: Rect, tiling: &Tiling) -> bool {
+    /// Takes new sizes from a tile the user resized with the mouse from `from` to `to`. Returns
+    /// false if no edge between tiles moved.
+    pub fn resized(&mut self, id: WindowId, from: Rect, to: Rect, tiling: &Tiling) -> bool {
         let Some((m, w)) = self.locate(id) else {
             return false;
         };
-        let monitor = &self.monitors[m];
-        let space = &monitor.workspaces[w];
-        let layout = space.layout.unwrap_or(tiling.layout);
-        let Some(index) = space.tiles.iter().position(|&t| t == id) else {
+        if self.monitors[m].active != w {
+            return false;
+        }
+        let tiles = self.tiles_shown(m);
+        let Some(index) = tiles.iter().position(|&t| t == id) else {
             return false;
         };
-        if !layout.resizes() || space.tiles.len() < 2 || (index > 0 && layout != Layout::MainStack)
-        {
+        let monitor = &self.monitors[m];
+        let sizes = monitor.shown().sizes(&tiles, tiling);
+        let Some(resized) = layout::resize(
+            self.layout(m, tiling),
+            monitor.work,
+            monitor.gap(tiling.gap),
+            &sizes,
+            index,
+            from,
+            to,
+        ) else {
             return false;
+        };
+        let space = self.space((m, w));
+        if resized.ratio != sizes.ratio {
+            space.ratio = Some(resized.ratio);
         }
-        let gap = monitor.gap(tiling.gap);
-        let usable = f64::from(monitor.work.inset(gap).width() - gap);
-        if usable <= 0.0 {
-            return false;
+        for (tile, size) in tiles.into_iter().zip(resized.tiles) {
+            match size {
+                Some(size) => space.sizes.insert(tile, size),
+                None => space.sizes.remove(&tile),
+            };
         }
-        let share = f64::from(frame.width()) / usable;
-        let ratio = if index == 0 { share } else { 1.0 - share };
-        self.space((m, w)).ratio = Some(ratio.clamp(RATIO_MIN, RATIO_MAX));
         true
     }
 
@@ -537,9 +595,8 @@ impl Workspaces {
         let rects = layout::arrange(
             space.layout.unwrap_or(tiling.layout),
             m.work,
-            tiles.len(),
             m.gap(tiling.gap),
-            space.ratio.unwrap_or(tiling.ratio),
+            &space.sizes(&tiles, tiling),
         );
         tiles.into_iter().zip(rects).collect()
     }
@@ -659,6 +716,10 @@ impl Workspaces {
                     .retain(|id| windows.contains_key(id) && seen.insert(*id));
                 space.focused = space.focused.filter(|&id| space.holds(id));
                 space.ratio = space.ratio.map(|r| r.clamp(RATIO_MIN, RATIO_MAX));
+                let tiles = &space.tiles;
+                space
+                    .sizes
+                    .retain(|id, size| tiles.contains(id) && size.is_finite() && *size > 0.0);
             }
         }
         self.windows.retain(|id, _| seen.contains(id));
@@ -850,12 +911,47 @@ mod tests {
             right: 8 + 732,
             bottom: 792,
         };
-        assert!(state.resized(1, frame, &tiling()));
+        let from = Rect {
+            right: 496,
+            ..frame
+        };
+        assert!(state.resized(1, from, frame, &tiling()));
         assert_eq!(state.monitors[0].workspaces[0].ratio, Some(0.75));
         for _ in 0..10 {
             state.resize(0, None, Size::Grow, &tiling());
         }
         assert_eq!(state.monitors[0].workspaces[0].ratio, Some(RATIO_MAX));
+    }
+
+    #[test]
+    fn mouse_and_shortcut_sizes_last_until_the_layout_changes() {
+        let mut state = two_monitors();
+        for id in 1..=3 {
+            state.add(id, ID, 0, None, false);
+        }
+        let columns = Tiling {
+            layout: Layout::Columns,
+            ..tiling()
+        };
+        let slot = |state: &Workspaces, id| {
+            let plan = state.plan(&columns);
+            plan.into_iter()
+                .find(|p| p.window == id)
+                .and_then(|p| p.rect)
+                .unwrap()
+        };
+        let from = slot(&state, 2);
+        let to = Rect {
+            left: from.left + 100,
+            ..from
+        };
+        assert!(state.resized(2, from, to, &columns));
+        assert_eq!(slot(&state, 2).left, to.left);
+        let before = slot(&state, 3);
+        state.resize(0, Some(3), Size::Grow, &columns);
+        assert!(slot(&state, 3).width() > before.width());
+        state.cycle_layout(0, Order::Next, &columns);
+        assert!(state.monitors[0].workspaces[0].sizes.is_empty());
     }
 
     #[test]
@@ -1017,10 +1113,12 @@ mod tests {
         state.add(2, ID, 0, None, false);
         state.add(3, ID, 0, None, true);
         state.resize(0, Some(1), Size::Grow, &tiling());
+        state.monitors[0].workspaces[0].sizes.insert(2, 1.5);
         state.remove(1);
         assert!(state.monitors[0].workspaces[0].ratio.is_some());
         state.send(2, None, 4);
         assert_eq!(state.monitors[0].workspaces[0].ratio, None);
+        assert!(state.monitors[0].workspaces[0].sizes.is_empty());
     }
 
     #[test]
