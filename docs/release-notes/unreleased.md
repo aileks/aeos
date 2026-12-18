@@ -23,3 +23,4 @@
 - Fixed a bug where the bar could lose its workspace list with several hundred windows or long titles.
 - Apply all now removes only the apps named in its confirmation.
 - Web Search and Windows mode can now be applied or restored after an interrupted change.
+- Fixed a bug where a setting changed in Windows during an apply could no longer be cleared in Settings.

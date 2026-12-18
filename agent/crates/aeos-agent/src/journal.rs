@@ -209,12 +209,19 @@ impl State {
         match step {
             Step::Apply(entry) => {
                 restore::before_change(change)?;
-                self.entries.insert(change, entry);
+                // Recorded before the write, so a crash during it still leaves a record.
+                let replaced = self.entries.insert(change, entry);
                 self.save()?;
                 let entry = &self.entries[&change];
                 // A theme switch starts from the previous theme's values, not the original.
                 let expected = entry.previous.as_ref().unwrap_or(&entry.original);
                 if catalog::read(change)? != *expected {
+                    // Nothing was written, so keep the record as it was.
+                    match replaced {
+                        Some(old) => self.entries.insert(change, old),
+                        None => self.entries.remove(&change),
+                    };
+                    self.save()?;
                     return Err("Setting changed during apply".into());
                 }
                 catalog::write(change, &entry.applied)?;
