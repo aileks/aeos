@@ -634,16 +634,18 @@ impl Workspaces {
     }
 
     /// Swaps a tile with the nearest tile in a direction, or moves the window to the next monitor's
-    /// shown workspace that way. Returns that monitor after such a move.
+    /// shown workspace that way. Returns what it moved to and, for a float that changed monitor,
+    /// its new bounds, since only tiles get a slot.
     pub fn move_direction(
         &mut self,
         id: WindowId,
         from: Rect,
         direction: Direction,
         tiling: &Tiling,
-    ) -> Option<Neighbor> {
+    ) -> Option<(Neighbor, Option<Rect>)> {
         let (monitor, workspace) = self.locate(id)?;
         let neighbor = self.neighbor(monitor, from, Some(id), direction, tiling)?;
+        let mut bounds = None;
         match neighbor {
             Neighbor::Window(other) => {
                 let tiles = &mut self.space((monitor, workspace)).tiles;
@@ -654,9 +656,14 @@ impl Workspaces {
             Neighbor::Monitor(target) => {
                 let active = self.monitors[target].active;
                 self.send(id, Some(target), active);
+                if !self.is_tiled(id, tiling) {
+                    bounds = Some(
+                        from.moved_between(self.monitors[monitor].work, self.monitors[target].work),
+                    );
+                }
             }
         }
-        Some(neighbor)
+        Some((neighbor, bounds))
     }
 
     /// Follows the connected displays, primary first. Windows of a removed display move to the same
@@ -1067,14 +1074,30 @@ mod tests {
         assert_eq!(state.neighbor(0, main, Some(1), Direction::Left, &t), None);
         assert_eq!(
             state.move_direction(1, main, Direction::Right, &t),
-            Some(Neighbor::Window(3))
+            Some((Neighbor::Window(3), None))
         );
         assert_eq!(state.monitors[0].workspaces[0].tiles, [3, 2, 1]);
         assert_eq!(
             state.move_direction(3, lower, Direction::Right, &t),
-            Some(Neighbor::Monitor(1))
+            Some((Neighbor::Monitor(1), None))
         );
         assert_eq!(state.monitors[1].workspaces[0].tiles, [4, 3]);
+
+        // A float has no slot, so it gets bounds on the new monitor.
+        state.add(5, ID, 0, None, true);
+        let work = state.monitors[0].work;
+        let float = Rect {
+            left: work.right - 300,
+            top: work.top + 50,
+            right: work.right,
+            bottom: work.top + 350,
+        };
+        let moved = float.moved_between(work, state.monitors[1].work);
+        assert_eq!(
+            state.move_direction(5, float, Direction::Right, &t),
+            Some((Neighbor::Monitor(1), Some(moved)))
+        );
+        assert!(state.monitors[1].work.contains(moved.center()));
     }
 
     #[test]

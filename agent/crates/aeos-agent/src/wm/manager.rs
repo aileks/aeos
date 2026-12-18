@@ -1092,11 +1092,13 @@ impl Manager {
             }
             Action::Move(direction) => {
                 if let (Some(id), Some(frame)) = (managed, platform::frame(foreground))
-                    && self
-                        .state
-                        .move_direction(id, frame, direction, &self.tiling)
-                        .is_some()
+                    && let Some((_, bounds)) =
+                        self.state
+                            .move_direction(id, frame, direction, &self.tiling)
                 {
+                    if let Some(rect) = bounds {
+                        platform::place(foreground, rect);
+                    }
                     self.apply();
                 }
             }

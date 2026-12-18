@@ -55,4 +55,45 @@ impl Rect {
             bottom: top + self.height(),
         }
     }
+
+    /// Same size, moved from work area `from` to `to`. Keeps its offset from the top-left corner
+    /// but stays inside `to` where it fits.
+    pub fn moved_between(self, from: Rect, to: Rect) -> Rect {
+        let left = to.left + self.left - from.left;
+        let top = to.top + self.top - from.top;
+        self.at(
+            left.min(to.right - self.width()).max(to.left),
+            top.min(to.bottom - self.height()).max(to.top),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rect_keeps_its_offset_and_stays_inside_the_new_area() {
+        let first = Rect {
+            left: 0,
+            top: 0,
+            right: 1200,
+            bottom: 800,
+        };
+        let second = Rect {
+            left: 1200,
+            top: 0,
+            right: 2000,
+            bottom: 600,
+        };
+        let float = Rect {
+            left: 100,
+            top: 50,
+            right: 400,
+            bottom: 350,
+        };
+        assert_eq!(float.moved_between(first, second), float.at(1300, 50));
+        let right_edge = float.at(1000, 600);
+        assert_eq!(right_edge.moved_between(first, second), float.at(1700, 300));
+    }
 }

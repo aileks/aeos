@@ -30,3 +30,4 @@
 - Restoring the original wallpaper now reports a failure instead of success.
 - Fixed a bug where a failed wallpaper change could leave a lock screen record for an image Windows never received.
 - A tile that floats while fullscreen now returns to its earlier size when it leaves fullscreen.
+- Moving a floating window to another monitor with the keyboard now moves it there.
