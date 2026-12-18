@@ -8,11 +8,11 @@ import Aeos.Ui
 import "../Settings/settings.js" as Settings
 import "windowsTools.js" as WindowsTools
 
-// Settings > Windows: the changes Aeos makes to Windows, by category, with a search across them.
+/** Settings > Windows: changes Aeos makes to Windows, by category, with a search across them. */
 Column {
     id: windows
     spacing: Tokens.pillSpacing
-    // Errors show at the top of the page, so the page asks to be scrolled there.
+    /** Errors show at the top of the page, so the page asks to scroll there. */
     signal scrollToTop
     property string category: "required"
     property string query: ""
@@ -24,7 +24,7 @@ Column {
         topPadding: Tokens.spacing
     }
 
-    // A null group holds the changes every installation makes.
+    /** A null group holds the changes every installation makes. */
     readonly property var groups: [
         {
             group: null,
@@ -73,16 +73,16 @@ Column {
         }
     ]
     property var changes: []
-    // Windows turns diagnostic data fully off only on Enterprise and Education.
+    /** Windows turns diagnostic data fully off only on Enterprise and Education. */
     property bool diagnosticDataOff: true
-    // A request that removes something, waiting for the user to confirm it.
+    /** A removal request waiting for the user to confirm. */
     property var confirming: null
-    // A removed app the agent couldn't register again, so the Store has to bring it back.
+    /** A removed app the agent couldn't register again, so the Store must bring it back. */
     property string storeChange: ""
-    // Aeos takes Windows' own Win keys only with Win as the keys modifier.
+    /** Aeos takes Windows' own Win keys only with Win as the keys modifier. */
     readonly property bool winModifier: Preferences.current?.keys.modifier === "win"
     property string failure: ""
-    // Caps Lock is two exclusive changes in the agent, shown here as one choice.
+    /** Caps Lock is two exclusive agent changes, shown here as one choice. */
     readonly property string capsChoice: changes.some(c => c.change === "caps-ctrl" && c.applied) ? "ctrl" : changes.some(c => c.change === "caps-escape" && c.applied) ? "escape" : "off"
 
     function setCaps(choice: string): void {
@@ -100,7 +100,7 @@ Column {
         return Settings.matchesSearch(query, [WindowsTools.label(change.change, diagnosticDataOff), scope(change)]);
     }
 
-    // Removals run only after the user confirms them here.
+    /** Removals run only after the user confirms them here. */
     function confirmFirst(args: var, removals: var): void {
         if (removals.length === 0) {
             run(args);
@@ -255,10 +255,10 @@ Column {
             id: section
             required property var modelData
             readonly property var inGroup: windows.changes.filter(change => change.group === section.modelData.group && change.change !== "caps-ctrl" && (!change.windowsKey || windows.winModifier))
-            // A search shows matches from every category under their category's title.
+            /** A search shows matches from every category, under their category's title. */
             readonly property var members: windows.searching ? inGroup.filter(change => windows.matches(change)) : windows.category === (section.modelData.group ?? "required") ? inGroup : []
             readonly property var offered: inGroup.filter(change => !change.unavailable)
-            // Apply all leaves out changes the group doesn't turn on, such as raising on focus.
+            /** Apply all leaves out changes the group doesn't turn on, such as raising on focus. */
             readonly property bool allOn: offered.filter(change => change.inGroupDefault !== false).every(change => change.change === "caps-escape" ? windows.capsChoice !== "off" : change.applied)
             visible: members.length > 0
             spacing: Tokens.pillSpacing
@@ -301,8 +301,10 @@ Column {
                 delegate: Row {
                     id: changeRow
                     required property var modelData
-                    // Windows can already match Aeos's value without a recorded change. Aeos
-                    // only reverts what it recorded, so that row has nothing to turn off.
+                    /**
+                     * Windows can already match Aeos's value without a recorded change. Aeos only
+                     * reverts what it recorded, so that row has nothing to turn off.
+                     */
                     readonly property bool fromWindows: modelData.applied && !modelData.recorded
                     readonly property bool isCaps: modelData.change === "caps-escape"
                     readonly property bool isDelay: modelData.change === "focus-delay"

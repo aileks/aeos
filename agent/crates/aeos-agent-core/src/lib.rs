@@ -22,13 +22,13 @@ pub enum Change {
     SnapAssist,
     Animations,
     Wallpaper,
-    /// Retired with the keyboard hook. It stays so older journals still parse and revert.
+    /// Retired with the keyboard hook. Kept so older journals still parse and revert.
     Shortcuts,
     FocusFollowsMouse,
     /// Focus follows mouse brings the focused window to the front.
     FocusRaise,
-    /// How long the pointer rests on a window before it takes the focus, in milliseconds. The
-    /// user picks the value with `Request::FocusDelay`, so it is no switch.
+    /// Pointer rest time before a window takes the focus, in milliseconds. The user picks it with
+    /// `Request::FocusDelay`, so it's not a switch.
     FocusDelay,
     MouseAcceleration,
     StickyKeysPrompt,
@@ -78,14 +78,14 @@ pub enum Change {
     SkipLockScreen,
     SignInBackground,
     AutomaticSignIn,
-    /// A wallpaper on every virtual desktop. `Wallpaper` is Phase 3's record for one desktop,
-    /// which older versions made and which still reverts.
+    /// A wallpaper on every virtual desktop. `Wallpaper` is Phase 3's one-desktop record, which
+    /// older versions made and which still reverts.
     AllDesktopsWallpaper,
-    /// The lock screen picture wallpaper sync replaces.
+    /// Lock screen picture that wallpaper sync replaces.
     LockScreen,
 }
 
-/// The optional groups. In the installer each is a checkbox over one checkbox per change.
+/// Optional groups. In the installer, each is a checkbox over one checkbox per change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Group {
@@ -101,8 +101,8 @@ pub enum Group {
     SignIn,
 }
 
-/// Changes to what the agent's hook does. They change no Windows setting: the journal entry
-/// itself turns them on, so the agent reads nothing else to know them.
+/// Changes to what the agent's hook does. No Windows setting changes: the journal entry itself
+/// turns them on, so the agent reads nothing else to know them.
 pub const HOOK_CHANGES: [Change; 9] = [
     Change::CapsEscape,
     Change::CapsCtrl,
@@ -115,7 +115,7 @@ pub const HOOK_CHANGES: [Change; 9] = [
     Change::OverviewKey,
 ];
 
-/// Which hook changes are on, one bit per entry of `HOOK_CHANGES`.
+/// Which hook changes are on, one bit per `HOOK_CHANGES` entry.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Features(pub u32);
 
@@ -138,7 +138,7 @@ impl Features {
     }
 }
 
-/// Switches that can be turned on and off. A wallpaper needs an explicit choice from the shell.
+/// Switches that turn on and off. A wallpaper needs an explicit choice from the shell.
 pub const CATALOG: &[Change] = &[
     Change::SnapFlyout,
     Change::SnapBar,
@@ -196,11 +196,11 @@ pub const CATALOG: &[Change] = &[
     Change::AutomaticSignIn,
 ];
 
-/// The hotkey flag in STICKYKEYS and FILTERKEYS (`SKF_HOTKEYACTIVE`, `FKF_HOTKEYACTIVE`).
+/// Hotkey flag in STICKYKEYS and FILTERKEYS (`SKF_HOTKEYACTIVE`, `FKF_HOTKEYACTIVE`).
 const HOTKEY_ACTIVE: u32 = 0x4;
 
 impl Change {
-    /// The optional group, or None for a change every installation makes.
+    /// Optional group, or None for a change every installation makes.
     pub fn group(self) -> Option<Group> {
         match self {
             Change::CapsEscape | Change::CapsCtrl | Change::CopilotKey => Some(Group::Remaps),
@@ -261,7 +261,7 @@ impl Change {
         }
     }
 
-    /// The value a switch writes, given the current one.
+    /// Value a switch writes, given the current one.
     pub fn target(self, current: &Value) -> Value {
         let values = registry_values(self);
         if !values.is_empty() {
@@ -345,8 +345,8 @@ impl Change {
         }
     }
 
-    /// Whether turning on the whole group turns on this change. Of two exclusive choices,
-    /// the group picks the first. Focus follows the mouse without raising unless asked.
+    /// Whether turning on the whole group turns on this change. Of two exclusive choices, the group
+    /// picks the first. Focus follows mouse doesn't raise unless asked.
     pub fn in_group_default(self) -> bool {
         !matches!(
             self,
@@ -389,18 +389,18 @@ pub enum Value {
     AllDesktops {
         all_desktops: String,
     },
-    /// The lock screen picture, empty when it isn't a local file, and Spotlight's value.
+    /// Lock screen picture, empty when not a local file, and Spotlight's value.
     LockScreen {
         lock_image: String,
         spotlight: Option<u32>,
     },
-    /// The accent palette and the DWORDs in `theme::ACCENT_VALUES`. An empty palette is a
-    /// missing value. Listed before `Dwords`, which would otherwise match it and drop the palette.
+    /// Accent palette and the DWORDs in `theme::ACCENT_VALUES`. An empty palette is a missing
+    /// value. Listed before `Dwords`, which would otherwise match it and drop the palette.
     Accent {
         palette: Vec<u8>,
         dwords: Vec<Option<u32>>,
     },
-    /// Several DWORDs, in the order `debloat::registry_values` lists them. None is a missing value.
+    /// Several DWORDs, in `debloat::registry_values` order. None is a missing value.
     Dwords {
         dwords: Vec<Option<u32>>,
     },
@@ -415,7 +415,7 @@ pub enum Value {
 pub struct Entry {
     pub original: Value,
     pub applied: Value,
-    /// Keep the prior wallpaper recoverable until waku finishes applying the replacement.
+    /// Keeps the prior wallpaper recoverable until waku finishes applying the new one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous: Option<Value>,
 }
@@ -431,18 +431,18 @@ pub enum Request {
         available: bool,
     },
     Keys,
-    /// Read the keys and tiling settings again.
+    /// Read keys and tiling settings again.
     Reload,
     RestartKeys,
     DiagnoseKeys,
     StopKeyDiagnostics,
     /// Wait for the next shortcut and check it for an action, without running anything.
     RecordKey(String),
-    /// Check that the custom shortcuts still work with another modifier.
+    /// Check the custom shortcuts still work with another modifier.
     CheckModifier(keys::Modifier),
-    /// Monitors, workspaces and their windows.
+    /// Monitors, workspaces, and their windows.
     Windows,
-    /// Show a workspace, 1 to 9, on the monitor with this handle.
+    /// Show workspace 1 to 9 on the monitor with this handle.
     Workspace {
         monitor: i64,
         number: u8,
@@ -455,27 +455,27 @@ pub enum Request {
     },
     /// Show the workspace that holds a window.
     ShowWindow(i64),
-    /// Switch the shown workspace of a monitor to the next layout.
+    /// Switch a monitor's shown workspace to the next layout.
     CycleLayout(i64),
     /// Show every window Aeos hid.
     RestoreWindows,
     ConfigureSignIn,
-    /// Record a wallpaper for every virtual desktop, and the lock screen if asked.
+    /// Record a wallpaper for every virtual desktop, plus the lock screen if asked.
     PrepareWallpaper {
         path: String,
         lock_screen: bool,
     },
     ConfirmWallpaper,
-    /// Set the focus follows mouse delay, in milliseconds up to `FOCUS_DELAY_MAX_MS`.
+    /// Set the focus follows mouse delay, in milliseconds, up to `FOCUS_DELAY_MAX_MS`.
     FocusDelay(u32),
     Apply(Change),
-    /// The shell's theme, for every recorded theme change.
+    /// Shell's theme, for every recorded theme change.
     Theme(theme::Theme),
-    /// Apply a change that removes something, after the user confirmed it.
+    /// Apply a removal change after the user confirmed it.
     ConfirmedApply(Change),
     Revert(Change),
     ApplyGroup(Group),
-    /// Apply a group including its removals, after the user confirmed them.
+    /// Apply a group with its removals after the user confirmed them.
     ConfirmedApplyGroup(Group),
     RevertGroup(Group),
     RevertAll,
@@ -490,8 +490,8 @@ pub enum Step {
     Done,
 }
 
-/// Plans turning a switch on. Wallpaper is chosen separately. A theme change starts with
-/// nothing changed, and the next theme request gives it a target.
+/// Plans turning a switch on. Wallpaper is chosen separately. A theme change starts with nothing
+/// changed. The next theme request gives it a target.
 pub fn apply(change: Change, current: Value, recorded: Option<&Entry>) -> Step {
     if change.themed() {
         return match recorded {
@@ -522,12 +522,11 @@ pub fn apply(change: Change, current: Value, recorded: Option<&Entry>) -> Step {
     })
 }
 
-/// The longest focus follows mouse delay Aeos sets.
+/// Longest focus follows mouse delay Aeos sets.
 pub const FOCUS_DELAY_MAX_MS: u32 = 5000;
 
-/// Plans setting a change to a value the user picked. Picking the original value reverts it.
-/// A changed value keeps the one it replaces in `previous`, which the journal checks before the
-/// write.
+/// Plans setting a change to a value the user picked. Picking the original value reverts it. A
+/// changed value keeps the one it replaces in `previous`, which the journal checks before writing.
 pub fn set_value(current: Value, target: Value, recorded: Option<&Entry>) -> Step {
     if recorded.is_some_and(|entry| current != entry.applied && current != entry.original) {
         return Step::Conflict;
@@ -558,8 +557,8 @@ pub fn prepare_wallpaper(current: Value, target: Value, recorded: Option<&Entry>
     })
 }
 
-/// Plans turning a change off. A theme change set to another value in Windows is forgotten,
-/// keeping that value, so it can be turned on again.
+/// Plans turning a change off. A theme change set to another value in Windows is forgotten and
+/// keeps that value, so it can be turned on again.
 pub fn revert_change(change: Change, current: Value, recorded: Option<&Entry>) -> Step {
     match revert(current, recorded) {
         Step::Conflict if change.themed() => Step::Forget,

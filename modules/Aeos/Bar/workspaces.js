@@ -1,6 +1,6 @@
 .pragma library
 
-// The pills a monitor's bar shows: workspaces with windows, and the shown one even when empty.
+/** Pills a monitor's bar shows: workspaces with windows, plus the shown one even when empty. */
 function pills(monitor) {
     if (!monitor)
         return [];
@@ -10,7 +10,7 @@ function pills(monitor) {
             }));
 }
 
-// The workspace the wheel goes to: the next or previous pill, wrapping at both ends.
+/** Workspace the wheel goes to: next or previous pill, wrapping at both ends. */
 function wheelTarget(monitor, delta) {
     const listed = pills(monitor);
     const index = listed.findIndex(pill => pill.active);

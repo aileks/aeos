@@ -127,7 +127,7 @@ fn restore_banners(state: &mut State, root: &Key) -> Result<()> {
     Ok(())
 }
 
-// waku's available flag only checks that a source exists. Revocation can return an empty list.
+/// waku's available flag only checks that a source exists. Revocation can return an empty list.
 fn listener_access() -> bool {
     UserNotificationListener::Current()
         .and_then(|listener| listener.GetAccessStatus())
@@ -161,7 +161,7 @@ fn track(previous: Option<&Banner>, current: Option<u32>) -> Banner {
     }
 }
 
-// Discover senders from the fixed Windows key. The shell never supplies registry paths.
+/// Discovers senders from the fixed Windows key. The shell never supplies registry paths.
 fn sync(state: &mut State, root: &Key) -> Result<Vec<String>> {
     let mut banners = originals(state)?.clone();
     let mut managed = Vec::new();
@@ -171,7 +171,7 @@ fn sync(state: &mut State, root: &Key) -> Result<Vec<String>> {
         let Some(key) = sender(root, &name)? else {
             continue;
         };
-        // Path-based app IDs such as Windows PowerShell span several registry keys.
+        // Path-based app IDs, such as Windows PowerShell's, span several registry keys.
         let remaining = senders.len();
         senders.extend(key.keys()?.map(|child| format!(r"{name}\{child}")));
         if senders.len() != remaining && key.values()?.next().is_none() {
@@ -195,7 +195,7 @@ fn sync(state: &mut State, root: &Key) -> Result<Vec<String>> {
         }
         banners.insert(name, entry);
     }
-    // Journal the entire batch before suppressing the first banner.
+    // Journal the whole batch before suppressing the first banner.
     save(state, banners)?;
     for (name, expected) in pending {
         if let Some(key) = sender(root, &name)?
@@ -250,7 +250,7 @@ pub fn status(request: Request) -> Result<serde_json::Value> {
     Ok(reply)
 }
 
-// A crashed shell cannot request restoration. Also recover any writes from an earlier agent.
+/// A crashed shell can't request restoration. Also recovers writes from an earlier agent.
 pub fn start() {
     thread::spawn(|| {
         let mut startup = true;

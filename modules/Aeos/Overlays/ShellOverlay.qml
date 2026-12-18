@@ -10,7 +10,7 @@ PanelWindow {
     keyboardFocus: WlrKeyboardFocus.OnDemand
     dismissOnEscape: true
     dismissOnBlur: true
-    // The window stays clear so the surface can round its corners.
+    // Window stays clear so the surface can round its corners.
     color: "transparent"
     Rectangle {
         anchors.fill: parent

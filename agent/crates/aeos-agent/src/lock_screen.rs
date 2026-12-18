@@ -1,9 +1,7 @@
-//! The lock screen picture that wallpaper sync replaces. waku sets the new picture; the agent
-//! records the original and puts it back.
-//!
-//! Windows doesn't report the picture it shows in a form that can be compared with what Aeos
-//! set, so revert restores the original without comparing. Spotlight isn't a file: its
-//! `RotatingLockScreenEnabled` value is recorded and written back, which is undocumented.
+//! Lock screen picture that wallpaper sync replaces. waku sets the new picture. The agent records
+//! the original and puts it back. Windows doesn't report the shown picture in a form comparable
+//! with what Aeos set, so revert restores the original without comparing. Spotlight isn't a file:
+//! its `RotatingLockScreenEnabled` value is recorded and written back, which is undocumented.
 
 use crate::Result;
 use aeos_agent_core::Value;
@@ -23,7 +21,7 @@ fn spotlight() -> Option<u32> {
         .ok()
 }
 
-/// The lock screen's current picture as a local path, or empty when it isn't a local file.
+/// Lock screen's current picture as a local path, or empty when not a local file.
 fn image() -> Result<String> {
     let uri = LockScreen::OriginalImageFile()?;
     if uri.SchemeName()? != "file" {

@@ -79,7 +79,7 @@ PanelWindow {
     implicitWidth: Tokens.popupWidth
     implicitHeight: summary.implicitHeight + 2 * Tokens.padding
     exclusiveZone: 0
-    // The window stays clear so the surface can round its corners.
+    // Window stays clear so the surface can round its corners.
     color: "transparent"
     Rectangle {
         anchors.fill: parent
@@ -101,7 +101,7 @@ PanelWindow {
     Connections {
         target: S.NotificationFeed.notifications
         function onValuesChanged(): void {
-            // A refresh inserts each row separately. Process the completed list once.
+            // A refresh inserts each row separately. Process the finished list once.
             Qt.callLater(root.updateQueue);
         }
     }
@@ -111,7 +111,7 @@ PanelWindow {
             listener.check();
         }
     }
-    // Let waku populate its asynchronous history before asking the agent to take over.
+    // Let waku fill its asynchronous history before asking the agent to take over.
     Component.onCompleted: if (Preferences.installed)
         S.Notifications.refresh()
     Timer {

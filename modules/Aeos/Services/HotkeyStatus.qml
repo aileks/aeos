@@ -8,12 +8,12 @@ S.Process {
     readonly property string status: !checked ? "Checking" : reachable ? "Running" : "Unavailable"
     property bool checked: false
     property string detail: ""
-    // Every action with id, category, action, keys, and default, from `aeosctl keys`.
+    /** Every action with id, category, action, keys, and default, from `aeosctl keys`. */
     property var actions: []
-    // Keys that remaps and optional changes take, with keys and action.
+    /** Keys that remaps and optional changes take, with keys and action. */
     property var extras: []
     property string modifier: ""
-    // Why the custom shortcuts are off, so the defaults are in use.
+    /** Why custom shortcuts are off, so the defaults are in use. */
     property string bindingError: ""
     property bool canRestart: false
     property bool reachable: false
@@ -40,7 +40,7 @@ S.Process {
             }
         }
     }
-    // A missing executable can fail before the process emits exited.
+    /** A missing executable can fail before the process emits exited. */
     readonly property Timer timeout: Timer {
         interval: 6000
         onTriggered: {

@@ -7,7 +7,7 @@ function locations(response) {
                 longitude: place.longitude
             }));
 }
-// Weather Icons from the bundled Iosevka Nerd Font.
+/** Weather Icons from the bundled Iosevka Nerd Font. */
 function conditions(code, daylight) {
     if (code === 0)
         return {
@@ -69,7 +69,7 @@ function forecast(response) {
     if (![c.temperature_2m, c.wind_speed_10m, c.relative_humidity_2m, c.weather_code, d.temperature_2m_max[0], d.temperature_2m_min[0]].every(Number.isFinite))
         throw new Error("Missing conditions");
     const days = [];
-    // Today's high and low are already shown with the current conditions.
+    // Today's high and low already show with the current conditions.
     for (let i = 1; i <= 5; i++) {
         const high = d.temperature_2m_max[i], low = d.temperature_2m_min[i], code = d.weather_code[i];
         if (!/^\d{4}-\d{2}-\d{2}$/.test(d.time[i]) || ![high, low, code].every(Number.isFinite))

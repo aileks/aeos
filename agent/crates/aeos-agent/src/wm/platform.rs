@@ -1,5 +1,5 @@
-//! Small wrappers over the Win32 calls the window manager makes. Coordinates are physical pixels:
-//! the window manager thread is per-monitor DPI aware.
+//! Thin wrappers over the window manager's Win32 calls. Coordinates are physical pixels, since the
+//! window manager thread is per-monitor DPI aware.
 
 use crate::identity;
 use aeos_agent_core::{
@@ -57,7 +57,7 @@ pub fn is_cloaked(window: HWND) -> bool {
     .is_ok_and(|()| cloaked != 0)
 }
 
-/// The visible bounds, without the invisible resize border.
+/// Visible bounds, without the invisible resize border.
 pub fn frame(window: HWND) -> Option<Rect> {
     let mut bounds = RECT::default();
     unsafe {
@@ -78,7 +78,7 @@ fn outer(window: HWND) -> Option<Rect> {
     Some(rect(bounds))
 }
 
-/// The bar is a non-activating waku tool window. Its outer bounds are in physical pixels.
+/// The bar is a non-activating waku tool window. Outer bounds are in physical pixels.
 pub fn panel_rect(window: HWND) -> Option<Rect> {
     let style = unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) } as u32;
     if style & WS_EX_NOACTIVATE.0 == 0 || !is_visible(window) || is_cloaked(window) {
@@ -102,7 +102,7 @@ fn set_position(window: HWND, after: Option<HWND>, bounds: Rect, flags: SET_WIND
     }
 }
 
-/// Moves a window so its visible bounds fill `target`. The invisible border is added per edge.
+/// Moves a window so its visible bounds fill `target`. Adds the invisible border per edge.
 pub fn place(window: HWND, target: Rect) {
     let (Some(outer), Some(visible)) = (outer(window), frame(window)) else {
         return;
@@ -178,7 +178,7 @@ pub fn class(window: HWND) -> String {
     String::from_utf16_lossy(&buffer[..length.max(0) as usize])
 }
 
-/// The title, read without sending the window a message, so a hung window can't block.
+/// Title, read without messaging the window, so a hung window can't block.
 pub fn title(window: HWND) -> String {
     let mut buffer = [0u16; 512];
     let length = unsafe { InternalGetWindowText(window, &mut buffer) };
@@ -261,7 +261,7 @@ unsafe extern "system" fn collect_window(window: HWND, list: LPARAM) -> BOOL {
     BOOL(1)
 }
 
-/// Every top-level window, from the top of the z-order down.
+/// Every top-level window, top of the z-order first.
 pub fn top_level_windows() -> Vec<HWND> {
     let mut list: Vec<HWND> = Vec::new();
     unsafe {
@@ -280,7 +280,7 @@ unsafe extern "system" fn collect_monitor(
     BOOL(1)
 }
 
-/// The connected displays and their handles, the primary one first.
+/// Connected displays and their handles, primary first.
 pub fn displays() -> Vec<(HMONITOR, Display)> {
     let mut handles: Vec<HMONITOR> = Vec::new();
     unsafe {
@@ -359,9 +359,9 @@ pub fn desktop() -> HWND {
     unsafe { GetShellWindow() }
 }
 
-/// Gives a window the focus. Windows only lets the foreground thread do that, so the agent joins
-/// the input of the foreground and target threads for the call. Terminal windows share a UI
-/// thread, so joining only the foreground thread can leave the focus trapped there.
+/// Focuses a window. Windows only lets the foreground thread do that, so the agent joins the
+/// foreground and target threads' input for the call. Terminal windows share a UI thread, so
+/// joining only the foreground thread can trap the focus there.
 pub fn activate(target: HWND) -> bool {
     unsafe {
         let source = GetForegroundWindow();
@@ -389,7 +389,7 @@ pub fn activate(target: HWND) -> bool {
     }
 }
 
-/// Windows that belong to the desktop, the taskbar or the shell are never closed.
+/// Desktop, taskbar, and shell windows are never closed.
 pub fn is_shell_window(window: HWND) -> bool {
     window.is_invalid()
         || window == desktop()

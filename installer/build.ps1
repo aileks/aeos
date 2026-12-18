@@ -8,13 +8,13 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $version = (Get-Content -LiteralPath "$PSScriptRoot\WAKU_VERSION" -Raw).Trim()
 
-# The agent's workspace version is the Aeos version.
+# Agent workspace version is the Aeos version.
 $cargo = Get-Content -LiteralPath "$root\agent\Cargo.toml" -Raw
 if ($cargo -cnotmatch '(?m)^version = "(\d+\.\d+\.\d+)(-beta\.[1-9]\d*|-rc)?"\r?$') { throw 'Missing or invalid version in agent/Cargo.toml' }
 $fileVersion = "$($Matches[1]).0"
 $prerelease = $Matches[2]
 $aeosVersion = "$($Matches[1])$prerelease"
-# The wizard shows a short label. File names include the full release version.
+# Wizard shows a short label. File names include the full release version.
 $label = switch -Regex ($prerelease) {
     '^$' { $aeosVersion }
     '^-beta\.([1-9]\d*)$' { "Beta $($Matches[1])" }
@@ -58,7 +58,7 @@ Get-VerifiedFile "$font/LICENSE.md" 'Iosevka-LICENSE.md' '7484961B97B41985D54C21
 Get-VerifiedFile "$font/README.md" 'Iosevka-README.md' 'C5C8B2EC14A7BD4F96658F3DD501CD076B52BDE43E9FEA6592E1F48BA0EA313F'
 Invoke-WebRequest "https://raw.githubusercontent.com/JanDeDobbeleer/waku/v$version/LICENSE" -OutFile "$build\waku-LICENSE.txt" -UseBasicParsing
 
-# One wallpaper per built-in theme, pinned by commit and SHA-256. Both architectures share them.
+# One wallpaper per built-in theme, pinned by commit and SHA-256. Shared by both architectures.
 $wallpapers = Join-Path $PSScriptRoot 'build\wallpapers'
 $raw = 'https://raw.githubusercontent.com'
 foreach ($image in @(

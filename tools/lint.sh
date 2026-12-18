@@ -1,8 +1,9 @@
 #!/bin/bash
-# Lint aeos's QML and JavaScript against the waku release named in installer/WAKU_VERSION.
+# Lints Aeos's QML and JavaScript against the waku release in installer/WAKU_VERSION.
 #
-# Needs Qt 6's qmlformat and qmllint, on PATH or in the folder QT_BIN names. waku's type files (waku-qml-types.zip from the release) are cached outside
-# the repo, because waku scans every qmldir under its config home.
+# Needs Qt 6's qmlformat and qmllint, on PATH or in the QT_BIN folder. waku's type files
+# (waku-qml-types.zip from the release) are cached outside the repo, since waku scans every qmldir
+# under its config home.
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -53,7 +54,7 @@ for file in "${files[@]}"; do
     fi
 done
 
-# Absolute paths: given a relative path, qmllint misses the singleton entries in the file's qmldir.
+# Absolute paths: with a relative path, qmllint misses the singleton entries in the file's qmldir.
 "$qmllint" --max-warnings 0 -I "$repo/modules" -I "$types" "${files[@]/#/$repo/}" || status=1
 
 exit "$status"

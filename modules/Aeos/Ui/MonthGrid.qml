@@ -13,7 +13,7 @@ Column {
     property int monthShift: 0
     readonly property date shown: new Date(now.getFullYear(), now.getMonth() + monthShift, 1)
     readonly property int firstDay: Qt.locale().firstDayOfWeek % 7
-    // Eight columns, the week number and seven days, fill the popup width.
+    // Eight columns, week number plus seven days, fill the popup width.
     readonly property real cellSize: Tokens.popupWidth / 8
     add: Transition {
         NumberAnimation {

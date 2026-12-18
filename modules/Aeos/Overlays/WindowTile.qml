@@ -3,10 +3,10 @@ import waku
 import Aeos.Theme
 import Aeos.Ui
 
-// A window's live thumbnail with its icon and title.
+/** A window's live thumbnail, with its icon and title. */
 Rectangle {
     id: root
-    // A row of WindowList.snapshot().
+    /** A row of WindowList.snapshot(). */
     required property var openWindow
     property bool selected: false
     property bool live: true

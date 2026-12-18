@@ -2,14 +2,14 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import waku.services as S
 
-// Every open window on every workspace, one row each.
+/** Every open window on every workspace, one row each. */
 Instantiator {
     id: root
-    // Any window of the shell, for the taskbar service.
+    /** Any shell window, for the taskbar service. */
     required property var window
     signal focused(hwnd: double)
 
-    // Plain copies of the rows, each with hwnd, title, and icon.
+    /** Plain copies of the rows, each with hwnd, title, and icon. */
     function snapshot(): var {
         const listed = [];
         for (let row = 0; row < count; ++row) {

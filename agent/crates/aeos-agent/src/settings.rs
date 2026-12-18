@@ -1,6 +1,6 @@
-//! Reads what the agent needs from the user's settings: the keys modifier, custom shortcuts, the
-//! ids of shell actions, and tiling. The file is untrusted. Each part is parsed strictly, and a
-//! part that fails keeps the defaults and reports why.
+//! Reads what the agent needs from the user's settings: keys modifier, custom shortcuts, shell
+//! action ids, and tiling. The file is untrusted. Each part is parsed strictly. A failed part keeps
+//! the defaults and reports why.
 
 use aeos_agent_core::{
     keys::{Modifier, Overrides},
@@ -25,7 +25,7 @@ fn read_file() -> Value {
 pub struct Keys {
     pub modifier: Modifier,
     pub overrides: Overrides,
-    /// The shell action ids, in the file's order.
+    /// Shell action ids, in file order.
     pub shell: Vec<String>,
     pub error: Option<String>,
 }
@@ -55,7 +55,7 @@ fn shell_ids(settings: &Value) -> Result<Vec<String>, String> {
 pub fn keys() -> Keys {
     let settings = read_file();
     let section = &settings["keys"];
-    // An unknown modifier means the default, as before custom shortcuts.
+    // Unknown modifier means the default, as before custom shortcuts.
     let modifier = serde_json::from_value(section["modifier"].clone()).unwrap_or_default();
     let mut error = None;
     let overrides = match section.get("bindings") {
@@ -77,7 +77,7 @@ pub fn keys() -> Keys {
     }
 }
 
-/// The tiling settings, or the defaults and the reason the file's settings were refused.
+/// Tiling settings, or the defaults and why the file's settings were refused.
 pub fn tiling() -> (Tiling, Option<String>) {
     let settings = read_file();
     let Some(section) = settings.get("tiling") else {

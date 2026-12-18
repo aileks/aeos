@@ -1,6 +1,6 @@
 .pragma library
 
-// Applying one of these changes disables the named Windows feature.
+/** Applying one of these changes disables the named Windows feature. */
 var disabledFeatures = {
     "snap-flyout": "Snap Layouts flyout",
     "snap-bar": "Snap bar",
@@ -82,7 +82,7 @@ function state(change, diagnosticDataOff) {
     return change.applied && !change.recorded ? status + " in Windows" : status;
 }
 
-// The agent's limit for `aeosctl focus-delay`.
+/** Agent's limit for `aeosctl focus-delay`. */
 var focusDelayMaxMs = 5000;
 
 function action(change, diagnosticDataOff) {
@@ -117,7 +117,7 @@ function revertFailure(output, exitCode, normalExit) {
     return "Revert all failed. Check the Aeos agent and try again.";
 }
 
-// Windows Settings pages Aeos links to instead of duplicating them.
+/** Windows Settings pages Aeos links to instead of duplicating. */
 var settingsPages = [
     {
         label: "Startup apps",
@@ -137,7 +137,7 @@ var settingsPages = [
     }
 ];
 
-// Apps without an AI policy, opened so the user can turn AI off in their own settings.
+/** Apps without an AI policy, opened so the user can turn AI off in their own settings. */
 var appsWithoutAiPolicy = [
     {
         label: "Photos",
@@ -149,14 +149,16 @@ var appsWithoutAiPolicy = [
     }
 ];
 
-// Where to get back an app Aeos removed when Windows no longer holds a copy to register.
+/** Where to get back a removed app when Windows no longer holds a copy to register. */
 var storePages = {
     "copilot-app": "ms-windows-store://pdp/?ProductId=9NHT9RB2F4HD",
     "widgets-app": "ms-windows-store://pdp/?ProductId=9MSSGKG348SP"
 };
 
-// Windows' admin tools in the power-user menu. Management consoles and Task Manager raise
-// their own elevation prompt; Terminal is started elevated on purpose.
+/**
+ * Windows admin tools in the power-user menu. Management consoles and Task Manager raise their own
+ * elevation prompt. Terminal starts elevated on purpose.
+ */
 var adminTools = [
     {
         label: "Admin Terminal",
@@ -196,7 +198,7 @@ var adminTools = [
     },
     {
         label: "Run",
-        // The shell folder for Windows' Run dialog.
+        // Shell folder for Windows' Run dialog.
         target: "shell:::{2559a1f3-21d7-11d4-bdaf-00c04f60b9f0}"
     }
 ];

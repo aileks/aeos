@@ -29,23 +29,23 @@ use windows::Win32::{
     UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 };
 
-/// Failed shell starts in a row after which the hook stays off.
+/// Failed shell starts in a row before the hook stays off.
 const GUARD_LIMIT: u32 = 3;
-/// How long a sign-in waits for the shell before it counts as a failed start.
+/// How long a sign-in waits for the shell before counting a failed start.
 const GUARD_WAIT: Duration = Duration::from_secs(120);
-/// How often a failed hook installation is tried again.
+/// Retry interval for a failed hook installation.
 const RETRY_MS: u32 = 60_000;
 const RESTART_HOOKS: u32 = WM_APP + 1;
 const COMMAND_TIMEOUT_MS: u32 = 5000;
 /// How long `aeosctl keys record` waits for a shortcut.
 const RECORD_WAIT: Duration = Duration::from_secs(10);
-/// An unassigned virtual key. Pressed before Win is released, it keeps Start closed.
+/// Unassigned virtual key. Pressed before Win is released, it keeps Start closed.
 const MASK_KEY: u16 = 0xE8;
-/// Marks the keys Aeos sends, so the hook can pass them through.
+/// Marks keys Aeos sends, so the hook passes them through.
 const OWN_INPUT: usize = 0x4145_4F53;
 
 static INSTALLED: AtomicBool = AtomicBool::new(false);
-// Neither a refresh nor a manual restart may undo recovery in this session.
+/// Set once per session, so neither a refresh nor a manual restart undoes recovery.
 static DISABLED: OnceLock<&str> = OnceLock::new();
 const RECOVERY: &str = "Recovery disabled hotkeys until your next sign-in.";
 const CRASH_GUARD: &str = "Hotkeys are disabled after three failed shell starts.";
@@ -74,23 +74,23 @@ pub fn diagnostics(enabled: bool) -> Value {
 
 type RestartReply = Sender<std::result::Result<(), String>>;
 static HOOK_THREAD: OnceLock<(u32, Sender<RestartReply>)> = OnceLock::new();
-/// The hook changes that are on, as `Features` bits. The journal is their only source.
+/// Hook changes that are on, as `Features` bits. The journal is their only source.
 static FEATURES: AtomicU32 = AtomicU32::new(0);
 
-/// The shortcuts from settings, resolved against the defaults.
+/// Shortcuts from settings, resolved against the defaults.
 struct Bindings {
     modifier: Modifier,
     overrides: Overrides,
     shell: Vec<String>,
     list: Vec<Binding>,
     table: Vec<(Chord, Action)>,
-    /// Why the custom shortcuts were refused, so the defaults are in use.
+    /// Why custom shortcuts were refused, so the defaults are in use.
     error: Option<String>,
 }
 
 static BINDINGS: Mutex<Option<Bindings>> = Mutex::new(None);
-/// While Settings records a shortcut, the next chord goes here instead of running. None
-/// means Esc canceled.
+/// While Settings records a shortcut, the next chord goes here instead of running. None means Esc
+/// canceled.
 static RECORDING: Mutex<Option<Sender<Option<Chord>>>> = Mutex::new(None);
 
 /// Whether the hook handles input. Recovery and the crash guard turn it off.
@@ -119,7 +119,7 @@ pub fn set_feature(change: Change, on: bool) {
     use_bindings(modifier, overrides, shell, None);
 }
 
-/// Resolves the shortcuts. Invalid custom shortcuts fall back to the defaults with an error.
+/// Resolves the shortcuts. Invalid custom shortcuts fall back to the defaults, with an error.
 fn use_bindings(
     modifier: Modifier,
     overrides: Overrides,
@@ -166,19 +166,18 @@ const MODIFIER_KEYS: [VIRTUAL_KEY; 8] = [
     VK_RSHIFT,
 ];
 
-/// The modifiers the hook saw go down and not yet up. Another program's hook can swallow a
-/// modifier before Windows records it, as Emacs does with Win, so `GetAsyncKeyState` would
-/// miss it.
+/// Modifiers the hook saw go down and not yet up. Another program's hook can swallow a modifier
+/// before Windows records it, as Emacs does with Win, so `GetAsyncKeyState` would miss it.
 #[derive(Default)]
 struct Modifiers {
     down: [bool; MODIFIER_KEYS.len()],
-    /// Windows recorded the key as held too. If Windows later reads it as up, the hook missed
-    /// its release, for example on the lock screen.
+    /// Windows also recorded the key as held. If Windows later reads it as up, the hook missed its
+    /// release, for example on the lock screen.
     seen_by_windows: [bool; MODIFIER_KEYS.len()],
 }
 
 impl Modifiers {
-    /// The modifier's place in `MODIFIER_KEYS`. A key that names no side counts as the left one.
+    /// Modifier's index in `MODIFIER_KEYS`. A key with no side counts as left.
     fn slot(key: VIRTUAL_KEY) -> Option<usize> {
         let key = match key {
             VK_MENU => VK_LMENU,
@@ -189,7 +188,7 @@ impl Modifiers {
         MODIFIER_KEYS.iter().position(|&modifier| modifier == key)
     }
 
-    /// Records a press or release and returns true for a new press, not a repeat.
+    /// Records a press or release. Returns true for a new press, not a repeat.
     fn set(&mut self, slot: usize, down: bool) -> bool {
         let pressed = down && !self.down[slot];
         if pressed || !down {
@@ -227,7 +226,7 @@ impl Modifiers {
 struct KeyEvent {
     key: u16,
     down: bool,
-    /// Another program sent it with `SendInput`.
+    /// Sent by another program with `SendInput`.
     injected: bool,
 }
 
@@ -237,7 +236,7 @@ struct HookState {
     modifiers: Modifiers,
     /// Keys whose key-down the hook swallowed, so their key-up is swallowed too.
     swallowed: [bool; 256],
-    /// The button-up message that ends the current Super+drag.
+    /// Button-up message that ends the current Super+drag.
     drag_release: Option<u32>,
     /// Alt+Tab opened the switcher, so releasing Alt switches windows.
     switcher_open: bool,
@@ -257,7 +256,7 @@ fn modifier() -> Modifier {
     with_bindings(|b| b.modifier).unwrap_or_default()
 }
 
-/// Reads the modifier, custom shortcuts, and tiling from settings again.
+/// Rereads modifier, custom shortcuts, and tiling from settings.
 pub fn reload() -> Value {
     let read = settings::keys();
     use_bindings(read.modifier, read.overrides, read.shell, read.error);
@@ -294,8 +293,8 @@ pub fn status() -> Value {
         "recovery":"Win+Ctrl+Alt+Backspace", "actions":actions, "extras":extras})
 }
 
-/// Waits for the next shortcut and checks it for one action without saving it. Settings saves
-/// it, after asking when it replaces one of Windows' own shortcuts.
+/// Waits for the next shortcut and checks it for one action without saving. Settings saves it,
+/// asking first if it replaces one of Windows' own shortcuts.
 pub fn record(id: &str) -> Result<Value> {
     if !is_active() {
         return Err("Hotkeys are disabled".into());
@@ -322,7 +321,7 @@ pub fn record(id: &str) -> Result<Value> {
     })
 }
 
-/// Whether the custom shortcuts still work with another modifier.
+/// Whether custom shortcuts still work with another modifier.
 pub fn check_modifier(modifier: Modifier) -> Value {
     let checked =
         with_bindings(|b| keys::resolve(modifier, features(), &b.overrides, &b.shell).map(|_| ()));
@@ -398,7 +397,7 @@ fn is_shift(key: VIRTUAL_KEY) -> bool {
 }
 
 fn key_input(key: u16, up: bool) -> INPUT {
-    // Some apps read scan codes rather than virtual keys.
+    // Some apps read scan codes, not virtual keys.
     let scan = unsafe { MapVirtualKeyW(u32::from(key), MAPVK_VK_TO_VSC) } as u16;
     INPUT {
         r#type: INPUT_KEYBOARD,
@@ -438,7 +437,7 @@ fn send_keys(inputs: &[INPUT]) {
     }
 }
 
-/// Taps the mask key, so Windows sees a held Win or Alt in a combination instead of a lone tap.
+/// Taps the mask key, so Windows sees a held Win or Alt in a combination, not a lone tap.
 fn mask() {
     send_keys(&[key_input(MASK_KEY, false), key_input(MASK_KEY, true)]);
 }
@@ -479,18 +478,18 @@ impl HookState {
         if is_alt && std::mem::take(&mut self.switcher_open) {
             self.queue(Action::Switcher(SwitcherStep::Commit));
         }
-        // A desktop change can cost us a key-up. Don't let a previous chord block the next one.
+        // A desktop change can lose a key-up. Don't let a previous chord block the next.
         if !is_shift(key) {
             self.swallowed.fill(false);
         }
     }
 
-    /// Handles one key event and returns true when it must not reach Windows or apps.
+    /// Handles one key event. Returns true when it must not reach Windows or apps.
     fn handle(&mut self, event: KeyEvent) -> bool {
         if event.key == keys::VK_CAPITAL
             && let Some(target) = keys::caps_lock_target(features())
         {
-            // The hook skips Aeos's own input, so the sent key can't loop back here.
+            // Hook skips Aeos's own input, so the sent key can't loop back.
             if let Some(slot) = Modifiers::slot(VIRTUAL_KEY(target)) {
                 self.modifiers.set(slot, event.down);
             }
@@ -518,25 +517,25 @@ impl HookState {
     fn handle_modifier(&mut self, event: KeyEvent, slot: usize) -> bool {
         let key = VIRTUAL_KEY(event.key);
         let pressed = self.modifiers.set(slot, event.down);
-        // Both releases can be lost across a desktop switch. A new modifier press
-        // starts a fresh chord even when the old key-up never arrived.
+        // Both releases can be lost across a desktop switch. A new modifier press starts a fresh
+        // chord even if the old key-up never arrived.
         if pressed && !is_shift(key) {
             self.swallowed.fill(false);
         }
         if !event.down {
             self.release_modifier(key);
         }
-        // With Win as the modifier a lone Win tap does nothing; Ctrl+Esc still opens Start.
-        // A real Win key-up must still reach apps, because Emacs swallows the key-down and
-        // waits for the key-up. So the mask key follows the press instead.
+        // With Win as modifier, a lone Win tap does nothing. Ctrl+Esc still opens Start. A real Win
+        // key-up must still reach apps, since Emacs swallows the key-down and waits for the key-up.
+        // So the mask key follows the press instead.
         if !(key == VK_LWIN || key == VK_RWIN) || modifier() != Modifier::Win {
             return false;
         }
         if pressed && !event.injected {
             mask();
         }
-        // Emacs sends a lone Win tap as a key-down and key-up together, so the mask key
-        // would land after both. Send the key-up again after the mask key instead.
+        // Emacs sends a lone Win tap as key-down and key-up together, so the mask key would land
+        // after both. Resend the key-up after the mask key.
         if !event.down && event.injected {
             send_keys(&[
                 key_input(MASK_KEY, false),
@@ -579,7 +578,7 @@ impl HookState {
         true
     }
 
-    /// Handles one mouse event and returns true when it must not reach Windows or apps.
+    /// Handles one mouse event. Returns true when it must not reach Windows or apps.
     fn handle_mouse(&mut self, message: u32, point: Point) -> bool {
         if let Some(release) = self.drag_release {
             if message == WM_MOUSEMOVE {
@@ -607,8 +606,8 @@ impl HookState {
     }
 }
 
-/// While Settings records a shortcut: Some(chord) for a key with Win, Ctrl, or Alt held,
-/// Some(None) for Esc alone, which cancels, and None for keys that pass through.
+/// While Settings records a shortcut: Some(chord) for a key with Win, Ctrl, or Alt held, Some(None)
+/// for Esc alone, which cancels, and None for keys that pass through.
 fn recording(held: Held, key: u16) -> Option<Option<Chord>> {
     if RECORDING
         .lock()
@@ -624,8 +623,8 @@ fn recording(held: Held, key: u16) -> Option<Option<Chord>> {
     chord.name().map(|_| Some(chord))
 }
 
-// Windows can call either hook again during SendInput. Pass nested events through
-// instead of panicking across a Win32 callback.
+/// Windows can reenter either hook during SendInput. Passes nested events through instead of
+/// panicking across a Win32 callback.
 fn with_hook(handle: impl FnOnce(&mut HookState) -> bool) -> bool {
     HOOK.with(|local| {
         let Ok(mut state) = local.try_borrow_mut() else {
@@ -638,7 +637,7 @@ fn with_hook(handle: impl FnOnce(&mut HookState) -> bool) -> bool {
 unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code == HC_ACTION as i32 && is_active() {
         let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
-        // Other programs' sent keys count. Emacs swallows Win+1 and sends it again this way.
+        // Other programs' sent keys count. Emacs swallows Win+1 and resends it this way.
         if info.dwExtraInfo != OWN_INPUT {
             let message = wparam.0 as u32;
             let event = KeyEvent {
@@ -709,7 +708,7 @@ fn run_hook(
         if let Some(reason) = DISABLED.get() {
             return Err((*reason).to_owned());
         }
-        // Keep the old pair in place until both replacements are ready.
+        // Keep the old pair until both replacements are ready.
         HOOK_ATTEMPTS.fetch_add(1, Ordering::Relaxed);
         let result = match install() {
             Ok(next) => {
@@ -968,7 +967,7 @@ mod tests {
         assert!(state.press(two, WIN));
         assert!(state.handle(physical(two, false)));
         assert!(state.press(one, WIN));
-        // The first 1-up is missing. A fresh Win+1 still has to work.
+        // First 1-up is missing. A fresh Win+1 must still work.
         state.release_modifier(VK_LWIN);
         assert!(state.press(one, WIN));
         assert!(state.handle(physical(one, false)));
@@ -1007,7 +1006,7 @@ mod tests {
         // Emacs swallows Win after this hook, so GetAsyncKeyState never reports it.
         sent_keys();
         assert!(!state.handle(physical(VK_LWIN.0, true)));
-        // The mask key follows the press, so the release can pass and Start stays closed.
+        // Mask key follows the press, so the release can pass and Start stays closed.
         assert_eq!(sent_keys(), MASK);
         assert!(state.handle(physical(one, true)));
         assert!(state.handle(physical(one, false)));
@@ -1077,7 +1076,7 @@ mod tests {
 
     #[test]
     fn hook_loop_retries_failed_installs_and_respects_recovery() {
-        // Use the real message loop without intercepting input on the test machine.
+        // Real message loop, without intercepting input on the test machine.
         let (attempt, attempts) = channel();
         let fail = std::sync::Arc::new(AtomicBool::new(true));
         let failed = fail.clone();

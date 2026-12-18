@@ -403,7 +403,7 @@ FloatingWindow {
             readonly property bool isCustom: Object.prototype.hasOwnProperty.call(custom, settings.theme)
             readonly property string base: isCustom ? custom[settings.theme].base : settings.theme
             readonly property real formatWidth: (width - 2 * Tokens.pillSpacing) / 3
-            // Edited colors of a built-in theme, kept until saved as a custom theme.
+            /** Edited colors of a built-in theme, kept until saved as a custom theme. */
             property var draft: ({})
             onBaseChanged: draft = {}
 

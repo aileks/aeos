@@ -7,15 +7,19 @@ import Aeos.Ui
 import "overview.js" as Overview
 import "switcher.js" as Switcher
 
-// Win+Tab: the nine Aeos workspaces of the focused monitor with their windows. A click or Enter
-// focuses a window and goes to its workspace, a click on the empty part of a workspace goes there,
-// and dragging a window onto another workspace moves it there. Left and Right step through
-// windows, Up and Down through rows of workspaces.
+/**
+ * Win+Tab: the focused monitor's nine workspaces with their windows. A click or Enter focuses a
+ * window and goes to its workspace. A click on a workspace's empty part goes there. Dragging a
+ * window onto another workspace moves it there. Left and Right step through windows, Up and Down
+ * through workspace rows.
+ */
 ShellOverlay {
     id: root
     name: "overview"
-    // The overlay has no screen while hidden, so size it for the primary one. It leaves a spacing
-    // around it and room for the bar.
+    /**
+     * The overlay has no screen while hidden, so size it for the primary one, with spacing around
+     * it and room for the bar.
+     */
     readonly property var shownScreen: screen ?? ScreenList.screens.find(entry => entry.primary)
     implicitWidth: (shownScreen?.width ?? Tokens.overlayWidth) - 4 * Tokens.spacing
     implicitHeight: (shownScreen?.height ?? Tokens.overlayHeight) - 4 * Tokens.spacing - Tokens.barHeight
@@ -24,7 +28,7 @@ ShellOverlay {
     property int selected: -1
     property double lastFocused: 0
     property var dragged: null
-    // The monitor the overview shows, read when it opens.
+    /** Monitor the overview shows, read when it opens. */
     property var monitor: null
     readonly property var workspaces: monitor?.workspaces ?? []
     readonly property int columns: 3
@@ -118,7 +122,6 @@ ShellOverlay {
                 readonly property var own: root.entries.filter(entry => entry.workspace === number && entry.window)
                 width: (cards.width - (root.columns - 1) * cards.spacing) / root.columns
                 height: (cards.height - (cards.rows - 1) * cards.spacing) / cards.rows
-                // The card holding a dragged window draws above the others.
                 z: root.dragged?.workspace === number ? 1 : 0
                 radius: Tokens.radius
                 color: drop.containsDrag || cardHover.hovered ? Colors.hover : "transparent"
@@ -193,7 +196,7 @@ ShellOverlay {
                                 }
                             }
                             TapHandler {
-                                // Takes the tap, so the workspace under it doesn't also get it.
+                                // Takes the tap, so the workspace under it doesn't get it too.
                                 gesturePolicy: TapHandler.ReleaseWithinBounds
                                 onTapped: root.choose(root.entries.indexOf(tile.modelData))
                             }

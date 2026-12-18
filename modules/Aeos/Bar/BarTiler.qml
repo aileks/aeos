@@ -4,7 +4,7 @@ import Aeos.Ui
 import Aeos.Services
 import "layouts.js" as Layouts
 
-// The layout of the workspace shown on this bar's monitor. A click switches to the next one.
+/** Layout of the workspace shown on this bar's monitor. A click switches to the next one. */
 Segment {
     id: root
     flat: true

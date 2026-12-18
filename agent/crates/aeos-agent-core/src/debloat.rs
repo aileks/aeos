@@ -1,5 +1,5 @@
-//! Phase 5's registry values, packages, and the rules for when a change is offered. Phase 6's
-//! fixed transparency change uses the same registry table.
+//! Phase 5 registry values, packages, and rules for when a change is offered. Phase 6's fixed
+//! transparency change shares the registry table.
 
 use crate::{Change, Value};
 
@@ -9,7 +9,7 @@ pub enum Hive {
     LocalMachine,
 }
 
-/// One DWORD a change writes. `target` is the value that turns the Windows feature off.
+/// One DWORD a change writes. `target` turns the Windows feature off.
 #[derive(Debug, PartialEq, Eq)]
 pub struct RegistryValue {
     pub hive: Hive,
@@ -44,8 +44,8 @@ const CONTENT: &str = r"Software\Microsoft\Windows\CurrentVersion\ContentDeliver
 const ADVANCED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
 const ACTIVITY: &str = r"SOFTWARE\Policies\Microsoft\Windows\System";
 
-/// The values behind each registry change. Policies follow Microsoft's policy docs. The
-/// per-user values are the ones the Windows Settings toggles write, which are undocumented.
+/// Values behind each registry change. Policies follow Microsoft's policy docs. Per-user values are
+/// what the Windows Settings toggles write, undocumented.
 pub fn registry_values(change: Change) -> &'static [RegistryValue] {
     match change {
         Change::Recall => const { &[machine(WINDOWS_AI, "AllowRecallEnablement", 0)] },
@@ -210,7 +210,7 @@ pub fn registry_values(change: Change) -> &'static [RegistryValue] {
     }
 }
 
-/// The Store package a removal change takes away for the current user.
+/// Store package a removal change takes away for the current user.
 pub fn package_family(change: Change) -> Option<&'static str> {
     match change {
         Change::CopilotApp => Some("Microsoft.Copilot_8wekyb3d8bbwe"),
@@ -223,7 +223,7 @@ pub fn package_family(change: Change) -> Option<&'static str> {
 pub const ONEDRIVE_STARTUP_KEY: &str =
     r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 pub const ONEDRIVE_STARTUP_NAME: &str = "OneDrive";
-/// The entry's first byte: 2 starts the app, 3 doesn't. The rest is when it was changed.
+/// Entry's first byte: 2 starts the app, 3 doesn't. The rest is the change time.
 const STARTUP_DISABLED: u8 = 3;
 
 pub fn startup_disabled(current: &Value) -> Value {
@@ -243,7 +243,7 @@ pub struct Found {
     pub onedrive: bool,
 }
 
-/// Why a change can't be turned on here, or None. A recorded change can always be reverted.
+/// Why a change can't be turned on here, or None. A recorded change can always revert.
 pub fn unavailable(
     change: Change,
     found: Found,

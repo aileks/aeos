@@ -36,7 +36,7 @@ impl Rect {
         (self.left..self.right).contains(&point.x) && (self.top..self.bottom).contains(&point.y)
     }
 
-    /// The rectangle shrunk by `by` on every side.
+    /// Rectangle shrunk by `by` on every side.
     pub fn inset(self, by: i32) -> Rect {
         Rect {
             left: self.left + by,
@@ -46,7 +46,7 @@ impl Rect {
         }
     }
 
-    /// The same size with its top-left corner at `left`, `top`.
+    /// Same size, top-left corner at `left`, `top`.
     pub fn at(self, left: i32, top: i32) -> Rect {
         Rect {
             left,

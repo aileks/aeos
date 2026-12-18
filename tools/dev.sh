@@ -36,8 +36,8 @@ step() {
 
 case ${1:-} in
 run)
-    # Ctrl+C in an MSYS terminal never reaches waku, a native program, and its app alias can
-    # return while the bar keeps running. So follow the bar through wakuc and quit it on Ctrl+C.
+    # Ctrl+C in an MSYS terminal never reaches waku, a native program, and its app alias can return
+    # while the bar keeps running. So follow the bar through wakuc and quit it on Ctrl+C.
     trap 'wakuc --config-home "$home" quit >/dev/null 2>&1 || true' INT TERM
     waku --config-home "$home" --watch --keep-taskbar --no-tray --no-keys --no-tiling --log-file "$LOCALAPPDATA\\Temp\\waku.log" &
     for _ in {1..30}; do

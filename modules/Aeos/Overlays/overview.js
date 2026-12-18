@@ -1,8 +1,10 @@
 .pragma library
 
-// Entries of the Win+Tab overview for one monitor: every window of every workspace in workspace
-// order, and one entry with no window for each empty workspace, so the arrow keys can reach it.
-// Windows take their icon from the taskbar list when it has them.
+/**
+ * Win+Tab overview entries for one monitor: every window of every workspace in workspace order,
+ * plus one windowless entry per empty workspace so the arrow keys can reach it. Windows take their
+ * icon from the taskbar list when it has them.
+ */
 function entries(workspaces, listed) {
     const result = [];
     for (const workspace of workspaces) {
@@ -24,7 +26,7 @@ function entries(workspaces, listed) {
     return result;
 }
 
-// The first entry of the workspace delta away, wrapping at both ends. Workspaces are 1 to count.
+/** First entry of the workspace delta away, wrapping at both ends. Workspaces are 1 to count. */
 function workspaceStep(entries, index, delta, count) {
     if (!entries[index] || count < 1)
         return -1;

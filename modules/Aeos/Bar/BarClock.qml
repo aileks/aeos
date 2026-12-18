@@ -11,7 +11,7 @@ Text {
     id: root
 
     property date now: new Date()
-    // waku's Clock draws its large time at 88 px; the analog clock matches it.
+    // Matches waku's Clock, which draws its large time at 88 px.
     readonly property int clockSize: 88
 
     height: Tokens.pillHeight

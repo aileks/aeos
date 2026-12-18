@@ -1,8 +1,10 @@
 .pragma library
 
-// The built-in color themes, keyed by id. Every theme sets every role that Colors.qml declares.
-// Values come from each theme's official palette.
-// light: Windows' mode for the theme. wallpaper: its bundled image, under the wallpapers folder.
+/**
+ * Built-in color themes, keyed by id. Every theme sets every role Colors.qml declares. Values come
+ * from each theme's official palette. light: Windows' mode for the theme. wallpaper: its bundled
+ * image, under the wallpapers folder.
+ */
 
 var defaultTheme = "dustveil";
 
@@ -199,10 +201,10 @@ var themes = {
     }
 };
 
-// The color roles, in the order the settings window lists them.
+/** Color roles, in the order the settings window lists them. */
 var roles = Object.keys(themes[defaultTheme].colors);
 
-// The built-in theme a theme id stands for: itself, or a custom theme's base.
+/** Built-in theme a theme id stands for: itself, or a custom theme's base. */
 function builtIn(id, customThemes) {
     const custom = customThemes && Object.prototype.hasOwnProperty.call(customThemes, id) ? customThemes[id] : null;
     const key = custom ? custom.base : id;

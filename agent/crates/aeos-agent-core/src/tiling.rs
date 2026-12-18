@@ -1,18 +1,18 @@
-//! Tiling settings and window rules. The agent reads them from the user's settings file, which
-//! is untrusted, so anything unexpected is refused as a whole and the defaults apply.
+//! Tiling settings and window rules. The agent reads them from the untrusted settings file, so
+//! anything unexpected is refused as a whole and the defaults apply.
 
 use crate::layout::Layout;
 use regex::{Regex, RegexBuilder};
 use serde::Deserialize;
 
-/// The defaults that ship in defaults.json. A test keeps the two the same.
+/// Defaults shipped in defaults.json. A test keeps the two in sync.
 pub const DEFAULT_GAP: i32 = 8;
 pub const DEFAULT_RATIO: f64 = 0.5;
 const MAX_GAP: i64 = 200;
-/// Large enough for any title pattern a person writes, small enough to keep matching cheap.
+/// Large enough for any hand-written title pattern, small enough to keep matching cheap.
 const MAX_PATTERN_BYTES: usize = 1 << 16;
 
-/// The `tiling` section of settings.json. Missing values keep their defaults.
+/// `tiling` section of settings.json. Missing values keep their defaults.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TilingSettings {
@@ -29,7 +29,7 @@ pub struct RuleSettings {
     pub class: Option<String>,
     pub title: Option<String>,
     pub action: RuleKind,
-    /// 1 to 9, only for a workspace rule.
+    /// 1 to 9. Workspace rules only.
     pub workspace: Option<u8>,
 }
 
@@ -49,8 +49,8 @@ pub enum RuleAction {
     Workspace(usize),
 }
 
-/// Every set field must match: the process name and class exactly, ignoring case, and the title
-/// as a regular expression, ignoring case, as waku's rules did.
+/// Every set field must match: process name and class exactly, title as a regular expression, all
+/// ignoring case, as waku's rules did.
 #[derive(Clone, Debug)]
 pub struct Rule {
     process: Option<String>,
@@ -137,7 +137,7 @@ impl Rule {
 }
 
 impl Tiling {
-    /// The user's overrides on top of the defaults.
+    /// User's overrides on top of the defaults.
     pub fn read(settings: TilingSettings) -> Result<Tiling, String> {
         let mut tiling = Tiling::default();
         if let Some(name) = settings.layout {
@@ -167,7 +167,7 @@ impl Tiling {
         Ok(tiling)
     }
 
-    /// The first rule that matches a window.
+    /// First rule that matches a window.
     pub fn rule(&self, process: &str, class: &str, title: &str) -> Option<RuleAction> {
         self.rules
             .iter()
@@ -176,11 +176,11 @@ impl Tiling {
     }
 }
 
-/// The shell's process. Its bar and panels are never managed, but a rule can manage one of its
-/// windows, such as Central Command.
+/// Shell's process. Its bar and panels are never managed, but a rule can manage one of its windows,
+/// such as Central Command.
 const SHELL_PROCESS: &str = "waku.exe";
 
-/// Splash, desktop, taskbar and menu windows, as waku's tiler skipped them.
+/// Splash, desktop, taskbar, and menu windows, as waku's tiler skipped them.
 const IGNORED_CLASSES: [&str; 14] = [
     "MsoSplash",
     "SplashScreen",
@@ -227,8 +227,8 @@ pub enum Verdict {
 }
 
 impl Tiling {
-    /// Whether to manage a window and how. A window that can't be resized floats, so it still
-    /// belongs to a workspace.
+    /// Whether and how to manage a window. A window that can't resize floats, so it still belongs
+    /// to a workspace.
     pub fn classify(&self, facts: &Facts) -> Verdict {
         if !facts.visible || facts.cloaked || facts.owned || facts.tool || !facts.caption {
             return Verdict::Ignore;

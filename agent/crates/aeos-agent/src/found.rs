@@ -1,4 +1,4 @@
-//! What is on this PC, which decides the Phase 5 changes Aeos offers.
+//! What's on this PC, which decides the Phase 5 changes Aeos offers.
 
 use crate::Result;
 use aeos_agent_core::debloat::Found;
@@ -33,8 +33,8 @@ fn installed(places: &[(&str, &str)]) -> bool {
     })
 }
 
-/// Windows lists Recall as an optional feature only on PCs that can run it. Asked once per
-/// agent run, because the query takes a moment.
+/// Windows lists Recall as an optional feature only on PCs that can run it. Asked once per agent
+/// run, since the query is slow.
 fn has_recall() -> bool {
     static RECALL: OnceLock<bool> = OnceLock::new();
     *RECALL.get_or_init(|| query_recall().unwrap_or(false))
@@ -75,8 +75,8 @@ fn query_recall() -> Result<bool> {
     }
 }
 
-/// Windows turns diagnostic data fully off only on Enterprise and Education. Other editions
-/// treat the same policy as "Required".
+/// Windows turns diagnostic data fully off only on Enterprise and Education. Other editions treat
+/// the same policy as "Required".
 pub fn diagnostic_data_can_be_off() -> bool {
     LOCAL_MACHINE
         .open(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion")

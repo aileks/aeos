@@ -417,7 +417,7 @@ class TimerTests(unittest.TestCase):
 
 class CalendarTests(unittest.TestCase):
     def test_iso_week_at_year_edges(self):
-        # 2026-01-01 is a Thursday, so it starts week 1; 2027-01-01 is a Friday in week 53.
+        # 2026-01-01 is a Thursday, so it starts week 1. 2027-01-01 is a Friday in week 53.
         cases = [((2026, 0, 1), 1), ((2025, 11, 29), 1), ((2026, 11, 31), 53), ((2027, 0, 3), 53),
                  ((2027, 0, 4), 1), ((2026, 11, 12), 50)]
         for (year, month, day), week in cases:
@@ -434,7 +434,7 @@ class CalendarTests(unittest.TestCase):
         self.assertEqual(sunday[0]["days"][2]["day"], 1)
 
     def test_month_grid_has_only_the_rows_it_needs(self):
-        # February 2027 starts on a Monday; August 2026 starts on a Saturday and has 31 days.
+        # February 2027 starts on a Monday. August 2026 starts on a Saturday and has 31 days.
         self.assertEqual(len(json.loads(logic.monthWeeks(2027, 1, 1))), 4)
         self.assertEqual(len(json.loads(logic.monthWeeks(2026, 7, 1))), 6)
 

@@ -64,7 +64,7 @@ Segment {
                             if (button === Qt.LeftButton && tapCount === 2)
                                 S.Systray.doubleClick(icon.model.id);
                             S.Systray.click(icon.model.id, button);
-                            // Left clicks leave the flyout open so double clicks still land; it
+                            // Left clicks leave the flyout open so double clicks still land. It
                             // closes when the app takes focus. Menus must not open under it.
                             if (button !== Qt.LeftButton)
                                 popup.close();

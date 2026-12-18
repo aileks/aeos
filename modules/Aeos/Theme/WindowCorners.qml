@@ -1,5 +1,7 @@
-// Whether the agent's Square window corners change is on. Tokens squares Aeos's own corners to
-// match. Corners stay rounded until the agent answers, and when it can't be reached.
+/**
+ * Whether the agent's Square window corners change is on. Tokens squares Aeos's own corners to
+ * match. Corners stay rounded until the agent answers, and when it can't be reached.
+ */
 pragma Singleton
 
 import QtQuick
@@ -11,7 +13,7 @@ QtObject {
     property bool square: false
     property var answer: null
 
-    // Takes the changes from an `aeosctl status` reply.
+    /** Takes the changes from an `aeosctl status` reply. */
     function update(changes: var): void {
         square = changes.some(change => change.change === "square-corners" && change.applied);
     }

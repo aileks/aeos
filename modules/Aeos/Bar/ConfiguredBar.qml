@@ -8,7 +8,7 @@ import "../Settings/settings.js" as Settings
 BarSections {
     id: root
     property Item bellButton
-    // Whether key-opened popups such as quick settings open on this bar.
+    /** Whether key-opened popups, such as quick settings, open on this bar. */
     property bool preferred: false
     signal bellClicked
     readonly property var layout: Preferences.current.bar

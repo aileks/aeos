@@ -1,10 +1,8 @@
-//! Hides and shows windows the way Windows hides the windows of other virtual desktops: the shell
-//! cloaks them, so they keep their place, size and taskbar entry but aren't drawn. This uses the
-//! undocumented `IApplicationViewCollection`, checked on Windows 11 build 26300. If Windows
-//! changes it, creating the collection or cloaking fails, and the agent stops switching
-//! workspaces and shows every window again.
-//!
-//! The COM objects belong to the thread that created them, which must be a single-threaded
+//! Hides and shows windows the way Windows hides other virtual desktops' windows: the shell cloaks
+//! them, so they keep their place, size, and taskbar entry but aren't drawn. Uses the undocumented
+//! `IApplicationViewCollection`, checked on Windows 11 build 26300. If Windows changes it, creating
+//! the collection or cloaking fails, and the agent stops switching workspaces and shows every
+//! window again. The COM objects belong to their creating thread, which must be a single-threaded
 //! apartment.
 
 use crate::Result;
@@ -17,10 +15,10 @@ use windows_core::{GUID, HRESULT, IUnknown, Interface, interface};
 const CLSID_IMMERSIVE_SHELL: GUID = GUID::from_u128(0xC2F03A33_21F5_47FA_B4BB_156362A2F239);
 /// `APPLICATION_VIEW_CLOAK_TYPE_DEFAULT`.
 const CLOAK_TYPE: u32 = 1;
-/// The flag that cloaks; zero uncloaks.
+/// Flag that cloaks. Zero uncloaks.
 const CLOAKED: i32 = 2;
 
-// Only the methods Aeos calls matter. The others hold their places in the table.
+// Only the methods Aeos calls matter. The others hold their table slots.
 #[interface("1841c6d7-4f9d-42c0-af41-8747538f10e5")]
 unsafe trait IApplicationViewCollection: IUnknown {
     fn get_views(&self) -> HRESULT;
@@ -70,7 +68,7 @@ impl Cloaker {
     }
 }
 
-/// Explorer restarts drop the shell's objects, so a failed call is tried once more with new ones.
+/// Explorer restarts drop the shell's objects, so a failed call is retried once with new ones.
 pub fn set(cloaker: &mut Option<Cloaker>, window: HWND, hidden: bool) -> Result<()> {
     if let Some(current) = cloaker.as_ref()
         && current.set(window, hidden).is_ok()
@@ -126,8 +124,8 @@ mod tests {
         }
     }
 
-    /// Cloaks and shows a window of this test. Needs a desktop session with Explorer running,
-    /// so it only runs when asked: `cargo test -p aeos-agent -- --ignored cloak`.
+    /// Cloaks and shows a window of this test. Needs a desktop session with Explorer, so it runs
+    /// only when asked: `cargo test -p aeos-agent -- --ignored cloak`.
     #[test]
     #[ignore = "shows a window on the desktop"]
     fn cloak_and_show_a_test_window() {

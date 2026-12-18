@@ -1,7 +1,7 @@
-//! The windows Aeos hid. Each is saved before it is cloaked, beside the protected binaries, so a
-//! crash, a kill or a lost session never leaves a window hidden: the next start, revert-all,
-//! recovery, and uninstall show it again. A handle is trusted only while it still belongs to the
-//! same process and class, so a reused handle is never touched.
+//! Windows Aeos hid. Each is saved beside the protected binaries before it's cloaked, so a crash,
+//! kill, or lost session never leaves a window hidden: the next start, revert-all, recovery, and
+//! uninstall show it again. A handle is trusted only while it belongs to the same process and
+//! class, so a reused handle is never touched.
 
 use super::{cloak, platform};
 use crate::{Result, identity, journal};
@@ -79,7 +79,7 @@ impl Hidden {
         }
     }
 
-    /// Explorer lost the cloak. Recheck the saved handle before hiding it again.
+    /// Explorer lost the cloak. Rechecks the saved handle before hiding it again.
     pub fn recloak(&mut self, id: WindowId, cloaker: &mut Option<cloak::Cloaker>) -> Result<bool> {
         if !self.matches(id)? {
             self.remove(id)?;
@@ -109,8 +109,8 @@ impl Hidden {
         Ok(())
     }
 
-    /// Returns false for a closed or reused handle. Failed queries and failed uncloaks
-    /// leave the entry in the journal for retry.
+    /// Returns false for a closed or reused handle. Failed queries and uncloaks leave the entry in
+    /// the journal for retry.
     pub fn show(&mut self, id: WindowId, cloaker: &mut Option<cloak::Cloaker>) -> Result<bool> {
         self.restore(id, Saved::read, |id| {
             cloak::set(cloaker, platform::hwnd(id), false)
@@ -159,7 +159,7 @@ impl Hidden {
         Ok(())
     }
 
-    /// Keeps the former journal entries for checking saved assignments after recovery.
+    /// Keeps the former journal entries to check saved assignments after recovery.
     pub fn restore_at_start(
         &mut self,
         cloaker: &mut Option<cloak::Cloaker>,
@@ -170,8 +170,8 @@ impl Hidden {
     }
 }
 
-/// Shows every window a stopped or disabled window manager left hidden. Runs on a thread of its
-/// own, because the shell's COM objects need a single-threaded apartment.
+/// Shows every window a stopped or disabled window manager left hidden. Runs on its own thread,
+/// since the shell's COM objects need a single-threaded apartment.
 pub fn recover() -> Result<()> {
     thread::spawn(|| -> std::result::Result<(), String> {
         let initialized = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();

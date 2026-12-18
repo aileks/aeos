@@ -1,13 +1,13 @@
 param(
     [Parameter(Mandatory)][ValidateSet('Install','Upgrade','Remove')][string]$Mode,
     [ValidateSet('Win','Alt','CtrlAlt')][string]$Modifier = 'Win',
-    # Quotes, backslashes and control characters would break the scheduled task's command line.
+    # Quotes, backslashes, and control characters would break the scheduled task's command line.
     [ValidatePattern('^[^"\\\x00-\x1f]{1,100}$')][string]$Font = 'Iosevka NF',
     [ValidatePattern('^[a-z-]{1,40}$')][string]$Theme = 'dustveil',
     [ValidatePattern('^[A-Za-z]{1,40}$')][string]$Layout = 'mainStack',
     [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepWallpaper, [switch]$DeleteSettings,
-    # Comma-separated optional changes and groups, as the agent names them. user.ps1 checks the
-    # change names against the agent's list.
+    # Comma-separated optional changes and groups, as the agent names them. user.ps1 checks change
+    # names against the agent's list.
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Changes = '',
     [switch]$Clean, [switch]$Rollback,
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Restore = '',
@@ -34,7 +34,7 @@ function Read-UserResult {
 
 function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(4)) {
     # conhost --headless runs PowerShell without a console window, which Windows Terminal would
-    # otherwise open on the desktop. The flag is undocumented. It ran with no window on build 26300.
+    # otherwise open on the desktop. Undocumented flag. Ran with no window on build 26300.
     $argsList = "--headless ""$PSHOME\powershell.exe"" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ""$PSScriptRoot\user.ps1"" -Mode $Mode -Modifier $Modifier -Font ""$Font"" -Theme $Theme -Layout $Layout"
     foreach ($option in 'KeepSnap','KeepAnimations','KeepWallpaper','DeleteSettings','Clean','Rollback') {
         if (Get-Variable -Name $option -ValueOnly) { $argsList += " -$option" }
@@ -59,7 +59,7 @@ function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(4)) {
                 if ($started -and $info -and $info.LastRunTime -ne $before) {
                     $command = 'Get-ScheduledTask'
                     if ((Get-ScheduledTask -TaskName $setup).State -eq 'Ready') {
-                        # The first result may have been read while the task was still running.
+                        # First result may have been read while the task was still running.
                         $command = 'Get-ScheduledTaskInfo'
                         $info = Get-ScheduledTaskInfo -TaskName $setup
                         if ($info -and $info.LastRunTime -ne $before) {

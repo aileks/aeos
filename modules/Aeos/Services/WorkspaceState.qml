@@ -3,19 +3,23 @@ import QtQuick
 import waku.services as S
 import Aeos.Settings
 
-// Aeos workspaces as the agent reports them. After each change the agent calls
-// workspacesChanged through wakuc, and this asks for the new state.
+/**
+ * Workspaces as the agent reports them. After each change, the agent calls workspacesChanged
+ * through wakuc, and this asks for the new state.
+ */
 QtObject {
     id: root
-    // One entry per monitor: handle, device, active (1 to 9), layout, and nine workspaces, each
-    // with number, layout, and windows (hwnd, title, floating, minimized).
+    /**
+     * One entry per monitor: handle, device, active (1 to 9), layout, and nine workspaces, each
+     * with number, layout, and windows (hwnd, title, floating, minimized).
+     */
     property var monitors: []
     // Managed windows, most recently focused first.
     property var recent: []
-    // The handle of the monitor with the focused window, else the pointer.
+    /** Handle of the monitor with the focused window, else the pointer. */
     property real current: 0
     property bool connected: false
-    // Why workspaces aren't running or switching is off.
+    /** Why workspaces aren't running or switching is off. */
     property string error: ""
     property string notice: ""
     property bool refreshPending: false
@@ -31,7 +35,7 @@ QtObject {
         query.running = true;
     }
 
-    // Runs `aeosctl windows` with arguments, one request at a time.
+    /** Runs `aeosctl windows` with arguments, one request at a time. */
     function run(args: var): void {
         queued = queued.concat([args]);
         if (!action.running)
@@ -46,7 +50,7 @@ QtObject {
         action.running = true;
     }
 
-    // Every managed window with hwnd and title.
+    /** Every managed window, with hwnd and title. */
     function windows(): var {
         return monitors.reduce((all, monitor) => monitor.workspaces.reduce((list, workspace) => list.concat(workspace.windows), all), []);
     }
@@ -55,7 +59,7 @@ QtObject {
         return monitors.find(entry => entry.handle === handle) ?? null;
     }
 
-    // The monitor and workspace that hold a window, or null.
+    /** Monitor and workspace that hold a window, or null. */
     function locate(hwnd: real): var {
         for (const monitor of monitors) {
             for (const workspace of monitor.workspaces) {

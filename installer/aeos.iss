@@ -23,11 +23,12 @@ UninstallDisplayName=Aeos
 SetupIconFile=..\icons\aeos.ico
 UninstallDisplayIcon={app}\aeos-agent.exe
 CloseApplications=no
-; Upgrades keep the live configuration, including edits made after installation.
+; Upgrades keep the live configuration, including edits made after install.
 UsePreviousTasks=no
 
-; A checkbox per optional group, over one checkbox per change. ChangeName maps each child task to
-; the agent's change name. user.ps1 checks the same names. Edge changes appear only with Edge installed.
+; One checkbox per optional group, over one checkbox per change. ChangeName maps each child task to
+; the agent's change name. user.ps1 checks the same names. Edge changes appear only with Edge
+; installed.
 [Tasks]
 Name: "remaps"; Description: "Keyboard remaps"; GroupDescription: "Optional Windows settings"; Flags: unchecked
 Name: "remaps\capsescape"; Description: "Use Caps Lock as Escape"; Flags: unchecked
@@ -156,7 +157,7 @@ begin
        (PageID = wpSelectTasks));
 end;
 
-// The built-in themes in themes.js, in its order. tools/test.py checks the ids.
+// Built-in themes in themes.js, in its order. tools/test.py checks the ids.
 function ThemeId(Index: Integer): String;
 begin
   case Index of
@@ -189,7 +190,7 @@ begin
   end;
 end;
 
-// The layouts in layouts.js, in its order. tools/test.py checks the ids and names.
+// Layouts in layouts.js, in its order. tools/test.py checks the ids and names.
 function LayoutId(Index: Integer): String;
 begin
   case Index of
@@ -227,7 +228,7 @@ begin
     Result := 'Stop the Aeos agent before upgrading.';
 end;
 
-// Iosevka NF is added even when missing, because setup installs it.
+// Iosevka NF is added even when missing, since setup installs it.
 procedure LoadFonts;
 var
   Names: TArrayOfString;
@@ -362,7 +363,7 @@ begin
   end;
 end;
 
-// The agent's name for each child task. User setup handles OneDrive and the two sync settings.
+// Agent's name for each child task. User setup handles OneDrive and the two sync settings.
 function ChangeName(Index: Integer): String;
 begin
   case Index of
@@ -483,7 +484,7 @@ begin
   for I := 0 to TaskCount - 1 do begin
     if WasOn[I] then WizardSelectTasks(TaskName(I))
     else WizardSelectTasks('!' + TaskName(I));
-    // A task hidden on this PC cannot be unchecked by the user.
+    // The user can't uncheck a task hidden on this PC.
     WasOn[I] := WizardIsTaskSelected(TaskName(I));
   end;
   TasksInitialized := True;
@@ -502,7 +503,7 @@ begin
   end;
 end;
 
-// Removals listed for the confirmation. Silent installs never remove anything.
+// Removals listed for confirmation. Silent installs never remove anything.
 function SelectedRemovals(): String;
 var
   I: Integer;

@@ -53,9 +53,11 @@ var actions = [
     }
 ];
 
-// Apps and the actions that have a word starting with the query, ignoring case. An action whose
-// name starts with a query of 2 or more letters goes above the apps; the other matches go below
-// them. An empty query lists apps only.
+/**
+ * Apps and actions with a word starting with the query, ignoring case. An action whose name starts
+ * with a query of 2 or more letters goes above the apps. Other matches go below. An empty query
+ * lists apps only.
+ */
 function entries(apps, query) {
     const needle = query.trim().toLowerCase();
     if (!needle)
@@ -85,9 +87,11 @@ function parseRun(text) {
     return null;
 }
 
-// Entries Aeos finds outside waku's app list (Steam games and missed Start Menu apps) whose name
-// has every word of the query, ignoring case, without the ones an app of the same name covers.
-// An empty query lists them all.
+/**
+ * Entries Aeos finds outside waku's app list (Steam games and missed Start Menu apps) whose name
+ * has every query word, ignoring case, minus ones an app of the same name covers. An empty query
+ * lists them all.
+ */
 function extras(found, apps, query) {
     const words = query.trim().toLowerCase().split(/\s+/).filter(word => word);
     const listed = apps.map(app => app.name.toLowerCase());

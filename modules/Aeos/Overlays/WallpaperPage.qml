@@ -14,7 +14,7 @@ Column {
     spacing: Tokens.padding
     readonly property var look: Preferences.current?.look ?? null
     readonly property string path: WallpaperChoice.selected.replace(/\\/g, "/")
-    // The bundled image of every built-in theme, one entry per file.
+    /** Bundled image of every built-in theme, one entry per file. */
     readonly property var bundled: Object.keys(Themes.themes).map(id => Preferences.configHome + "/wallpapers/" + Themes.themes[id].wallpaper).filter((file, i, all) => all.indexOf(file) === i)
     function localUrl(file: string): string {
         if (!Settings.localImage(file))

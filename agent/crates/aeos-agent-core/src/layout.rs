@@ -1,6 +1,6 @@
-//! The tiling layouts as geometry: a work area in, one rectangle per tile out. The gap
-//! surrounds every tile, so tiles keep it from each other and from the edges of the work area.
-//! The float layout places nothing, so windows stay where the user puts them.
+//! Tiling layouts as geometry: work area in, one rectangle per tile out. The gap surrounds every
+//! tile, so tiles keep it from each other and from the work area's edges. Float places nothing, so
+//! windows stay where the user puts them.
 
 use crate::{geometry::Rect, keys::Order};
 use serde::{Deserialize, Serialize};
@@ -8,24 +8,24 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Layout {
-    /// The main window on the left, the others stacked on the right.
+    /// Main window on the left, the others stacked on the right.
     #[default]
     MainStack,
     /// Each window splits what the previous ones left, alternating sideways and downward.
     Bsp,
-    /// Every tile fills the work area, and the focused one is on top.
+    /// Every tile fills the work area. The focused one is on top.
     Monocle,
     /// Equal columns from left to right.
     Columns,
-    /// No tiling: windows stay where the user or the app puts them.
+    /// No tiling. Windows stay where the user or app puts them.
     Float,
 }
 
-/// waku layouts that Aeos doesn't offer. A saved one reads as main and stack.
+/// waku layouts Aeos doesn't offer. A saved one reads as main and stack.
 pub const RETIRED: [&str; 4] = ["mainStackTop", "centerMain", "rows", "grid"];
 
 impl Layout {
-    /// The order Mod+[ and Mod+] step through.
+    /// Order Mod+[ and Mod+] step through.
     const CYCLE: [Layout; 5] = [
         Layout::MainStack,
         Layout::Bsp,
@@ -43,7 +43,7 @@ impl Layout {
         Self::CYCLE[(index + offset) % Self::CYCLE.len()]
     }
 
-    /// The layout a saved name means, and whether the name is a retired layout.
+    /// Layout a saved name means, and whether the name is a retired layout.
     pub fn from_setting(name: &str) -> Option<(Layout, bool)> {
         if RETIRED.contains(&name) {
             return Some((Layout::MainStack, true));
@@ -59,7 +59,7 @@ impl Layout {
         Some((layout, false))
     }
 
-    /// Whether the ratio and resizing change this layout.
+    /// Whether ratio and resizing change this layout.
     pub fn resizes(self) -> bool {
         matches!(self, Layout::MainStack | Layout::Bsp)
     }
@@ -71,7 +71,7 @@ enum Axis {
     Height,
 }
 
-/// Splits `rect` into two parts with `gap` between them. The first takes `share` of the space.
+/// Splits `rect` in two with `gap` between. The first part takes `share` of the space.
 fn split(rect: Rect, axis: Axis, share: f64, gap: i32) -> (Rect, Rect) {
     match axis {
         Axis::Width => {
@@ -103,8 +103,8 @@ fn split(rect: Rect, axis: Axis, share: f64, gap: i32) -> (Rect, Rect) {
     }
 }
 
-/// Divides `rect` into `count` equal parts with `gap` between them. Leftover pixels go to
-/// different parts, so the parts end exactly at the edge.
+/// Divides `rect` into `count` equal parts with `gap` between. Leftover pixels spread across parts,
+/// so they end exactly at the edge.
 fn divide(rect: Rect, count: usize, axis: Axis, gap: i32) -> Vec<Rect> {
     let (start, length) = match axis {
         Axis::Width => (rect.left, rect.width()),
@@ -132,8 +132,8 @@ fn divide(rect: Rect, count: usize, axis: Axis, gap: i32) -> Vec<Rect> {
         .collect()
 }
 
-/// One rectangle per tile, in tile order. `ratio` is the first window's share of the width in
-/// main and stack and BSP. The float layout returns none.
+/// One rectangle per tile, in tile order. `ratio` is the first window's share of the width in main
+/// and stack and BSP. Float returns none.
 pub fn arrange(layout: Layout, area: Rect, count: usize, gap: i32, ratio: f64) -> Vec<Rect> {
     let inner = area.inset(gap);
     match (layout, count) {

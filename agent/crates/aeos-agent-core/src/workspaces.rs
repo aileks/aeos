@@ -1,6 +1,6 @@
 //! Workspaces and tiling without Windows calls. Each monitor owns nine workspaces and shows one.
-//! The agent reports windows, focus and monitors, and applies what `plan` returns: which windows
-//! are shown and where tiles go.
+//! The agent reports windows, focus, and monitors, then applies what `plan` returns: which windows
+//! show and where tiles go.
 
 use crate::{
     geometry::{Point, Rect},
@@ -14,17 +14,17 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const COUNT: usize = 9;
 pub const RATIO_MIN: f64 = 0.1;
 pub const RATIO_MAX: f64 = 0.9;
-/// How much one resize step moves the edge of the main area, as waku's tiler did.
+/// How far one resize step moves the main area's edge, as waku's tiler did.
 const RATIO_STEP: f64 = 0.05;
 
 /// A window handle as a number.
 pub type WindowId = i64;
 
-/// What tells a window apart from a later one that reuses its handle.
+/// What tells a window from a later one reusing its handle.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Identity {
     pub pid: u32,
-    /// The process start time, as a FILETIME.
+    /// Process start time, as a FILETIME.
     pub started: u64,
 }
 
@@ -39,7 +39,7 @@ pub struct Workspace {
     /// Tiled windows in layout order: main first, BSP tree order, columns left to right.
     pub tiles: Vec<WindowId>,
     pub floats: Vec<WindowId>,
-    /// The window that gets the focus when the workspace is shown.
+    /// Window that gets the focus when the workspace is shown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub focused: Option<WindowId>,
 }
@@ -57,7 +57,7 @@ impl Workspace {
 /// A display as Windows reports it now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Display {
-    /// The device name, such as `\\.\DISPLAY1`, which outlives the monitor handle.
+    /// Device name, such as `\\.\DISPLAY1`, which outlives the monitor handle.
     pub device: String,
     pub work: Rect,
     pub bounds: Rect,
@@ -80,7 +80,7 @@ impl Display {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Monitor {
     pub device: String,
-    /// The shown workspace, 0 to 8.
+    /// Shown workspace, 0 to 8.
     pub active: usize,
     pub workspaces: Vec<Workspace>,
     #[serde(skip)]
@@ -111,7 +111,7 @@ impl Monitor {
         &self.workspaces[self.active]
     }
 
-    /// The gap in this monitor's pixels.
+    /// Gap in this monitor's pixels.
     fn gap(&self, gap: i32) -> i32 {
         (f64::from(gap) * f64::from(self.dpi) / 96.0).round() as i32
     }
@@ -127,7 +127,7 @@ pub struct Window {
     /// Covers its whole monitor, bar included.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub fullscreen: bool,
-    /// A floating window's bounds before fullscreen. A tile returns to its slot.
+    /// A floating window's bounds before fullscreen. Tiles return to their slot.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub restore: Option<Rect>,
 }
@@ -171,8 +171,8 @@ fn step(index: usize, count: usize, order: Order) -> usize {
     }
 }
 
-/// How far `to` lies in `direction` from `from`, with the sideways offset counted double, as
-/// waku's tiler measured. None when it lies the other way.
+/// How far `to` lies in `direction` from `from`, sideways offset counted double, as waku's tiler
+/// measured. None when it lies the other way.
 fn distance(from: Point, to: Point, direction: Direction) -> Option<i64> {
     let dx = i64::from(to.x) - i64::from(from.x);
     let dy = i64::from(to.y) - i64::from(from.y);
@@ -186,8 +186,8 @@ fn distance(from: Point, to: Point, direction: Direction) -> Option<i64> {
 }
 
 impl Workspaces {
-    /// Call after removing stale assignments. Older saves have no sign-in time, so a
-    /// surviving window is the evidence that this is a restart in the same session.
+    /// Call after removing stale assignments. Older saves have no sign-in time, so a surviving
+    /// window shows this is a restart in the same session.
     pub fn resume(&mut self, logon_time: Option<i64>) {
         let same_session = match (self.logon_time, logon_time) {
             (Some(saved), Some(current)) => saved == current,
@@ -228,8 +228,8 @@ impl Workspaces {
         })
     }
 
-    /// Whether a monitor's shown workspace keeps floats above tiles. The float layout doesn't,
-    /// so any window can come to the front.
+    /// Whether a monitor's shown workspace keeps floats above tiles. Float doesn't, so any window
+    /// can come to the front.
     pub fn stacks_floats(&self, monitor: usize, tiling: &Tiling) -> bool {
         let space = self.monitors[monitor].shown();
         !space.tiles.is_empty()
@@ -255,7 +255,7 @@ impl Workspaces {
     }
 
     /// Adds a window to a monitor's shown workspace, or to `workspace` there. Returns true when
-    /// that workspace was hidden and is now shown, so the new window can be used at once.
+    /// that workspace was hidden and is now shown, so the new window is usable at once.
     pub fn add(
         &mut self,
         id: WindowId,
@@ -298,7 +298,7 @@ impl Workspaces {
         Some((place, floating))
     }
 
-    /// Forgets a window. Returns what to focus when it had the focus on a shown workspace.
+    /// Forgets a window. Returns what to focus if it had the focus on a shown workspace.
     pub fn remove(&mut self, id: WindowId) -> Option<Focus> {
         let had_focus = self.recent.first() == Some(&id);
         let (place, _) = self.detach(id)?;
@@ -313,8 +313,8 @@ impl Workspaces {
         }
     }
 
-    /// What should have the focus on a monitor: the workspace's last focused window, else its
-    /// most recent one, else its first tile or float.
+    /// What should have the focus on a monitor: the workspace's last focused window, else its most
+    /// recent, else its first tile or float.
     pub fn focus_on(&self, monitor: usize) -> Focus {
         let space = self.monitors[monitor].shown();
         let candidate = |id: &WindowId| space.holds(*id) && self.focusable(*id);
@@ -333,8 +333,8 @@ impl Workspaces {
             .map_or(Focus::Desktop(monitor), Focus::Window)
     }
 
-    /// Records the focused window. A window on a hidden workspace shows its workspace. Returns
-    /// true when that happened.
+    /// Records the focused window. A window on a hidden workspace shows its workspace. Returns true
+    /// if so.
     pub fn focused(&mut self, id: WindowId) -> bool {
         let Some(place) = self.locate(id) else {
             return false;
@@ -348,7 +348,7 @@ impl Workspaces {
         switched
     }
 
-    /// Shows a workspace on a monitor and returns what to focus there.
+    /// Shows a workspace on a monitor. Returns what to focus there.
     pub fn switch(&mut self, monitor: usize, workspace: usize) -> Option<Focus> {
         if workspace >= COUNT {
             return None;
@@ -357,8 +357,8 @@ impl Workspaces {
         Some(self.focus_on(monitor))
     }
 
-    /// Moves a window to a workspace on its own monitor or another one. The shown workspaces
-    /// stay. Returns what to focus when the window left a shown workspace with the focus.
+    /// Moves a window to a workspace on its own or another monitor. Shown workspaces stay. Returns
+    /// what to focus if the window left a shown workspace with the focus.
     pub fn send(
         &mut self,
         id: WindowId,
@@ -413,8 +413,8 @@ impl Workspaces {
             .collect()
     }
 
-    /// The next or previous tile of a monitor's shown workspace, wrapping. From a float or
-    /// another window it starts at the first or last tile.
+    /// Next or previous tile of a monitor's shown workspace, wrapping. From a float or another
+    /// window, starts at the first or last tile.
     pub fn cycle(&self, monitor: usize, from: Option<WindowId>, order: Order) -> Option<WindowId> {
         let tiles = self.tiles_shown(monitor);
         match from.and_then(|id| tiles.iter().position(|&t| t == id)) {
@@ -455,8 +455,8 @@ impl Workspaces {
         self.space((monitor, active)).layout = Some(layout);
     }
 
-    /// Grows or shrinks the main area of the window's workspace, or of the monitor's shown one.
-    /// A stack window that grows takes width from the main window.
+    /// Grows or shrinks the main area of the window's workspace, or the monitor's shown one. A
+    /// growing stack window takes width from the main window.
     pub fn resize(&mut self, monitor: usize, id: Option<WindowId>, size: Size, tiling: &Tiling) {
         let place = id
             .and_then(|id| self.locate(id))
@@ -475,8 +475,8 @@ impl Workspaces {
         space.ratio = Some(ratio.clamp(RATIO_MIN, RATIO_MAX));
     }
 
-    /// Takes the main area's new width from a tile the user resized with the mouse. Returns
-    /// false when the layout has no main area to change.
+    /// Takes the main area's new width from a tile the user resized with the mouse. Returns false
+    /// if the layout has no main area.
     pub fn resized(&mut self, id: WindowId, frame: Rect, tiling: &Tiling) -> bool {
         let Some((m, w)) = self.locate(id) else {
             return false;
@@ -502,8 +502,8 @@ impl Workspaces {
         true
     }
 
-    /// Turns fullscreen on or off. Returns the new state, and on leaving it, the bounds a
-    /// window the layout doesn't place returns to.
+    /// Turns fullscreen on or off. Returns the new state and, on leaving, the bounds an unplaced
+    /// window returns to.
     pub fn toggle_fullscreen(
         &mut self,
         id: WindowId,
@@ -520,7 +520,7 @@ impl Workspaces {
         Some((false, window.restore.take()))
     }
 
-    /// The tiles of a monitor's shown workspace with their slots.
+    /// Tiles of a monitor's shown workspace, with their slots.
     fn slots(&self, monitor: usize, tiling: &Tiling) -> Vec<(WindowId, Rect)> {
         let m = &self.monitors[monitor];
         let space = m.shown();
@@ -535,7 +535,7 @@ impl Workspaces {
         tiles.into_iter().zip(rects).collect()
     }
 
-    /// The nearest tile in a direction on the same monitor, else the nearest monitor that way.
+    /// Nearest tile in a direction on the same monitor, else the nearest monitor that way.
     pub fn neighbor(
         &self,
         monitor: usize,
@@ -563,8 +563,8 @@ impl Workspaces {
             .map(|(_, index)| Neighbor::Monitor(index))
     }
 
-    /// Swaps a tile with the nearest tile in a direction, or moves the window to the shown
-    /// workspace of the next monitor that way. Returns that monitor after such a move.
+    /// Swaps a tile with the nearest tile in a direction, or moves the window to the next monitor's
+    /// shown workspace that way. Returns that monitor after such a move.
     pub fn move_direction(
         &mut self,
         id: WindowId,
@@ -589,9 +589,8 @@ impl Workspaces {
         Some(neighbor)
     }
 
-    /// Follows the connected displays, in order with the primary first. Windows of a display
-    /// that went away move to the same workspace numbers on the primary one. A display that
-    /// comes back starts empty.
+    /// Follows the connected displays, primary first. Windows of a removed display move to the same
+    /// workspace numbers on the primary. A returning display starts empty.
     pub fn set_displays(&mut self, displays: &[Display]) {
         if displays.is_empty() {
             return;
@@ -631,8 +630,8 @@ impl Workspaces {
         }
     }
 
-    /// Keeps only the windows `keep` accepts, and repairs a state read from disk: nine
-    /// workspaces per monitor, each window listed once and only with a record.
+    /// Keeps only windows `keep` accepts, and repairs a state read from disk: nine workspaces per
+    /// monitor, each window listed once and only with a record.
     pub fn retain(&mut self, mut keep: impl FnMut(WindowId, &Window) -> bool) {
         self.windows.retain(|&id, window| keep(id, window));
         let mut devices = BTreeSet::new();
@@ -658,7 +657,7 @@ impl Workspaces {
         self.recent.dedup();
     }
 
-    /// Whether any workspace other than the shown ones holds a window.
+    /// Whether a workspace other than the shown ones holds a window.
     pub fn hides_windows(&self) -> bool {
         self.monitors.iter().any(|m| {
             m.workspaces
@@ -917,7 +916,7 @@ mod tests {
         let main = slots[0].1;
         let lower = slots[2].1;
         let t = tiling();
-        // The lower stack tile is a pixel nearer the main window's middle.
+        // Lower stack tile is a pixel nearer the main window's middle.
         assert_eq!(
             state.neighbor(0, main, Some(1), Direction::Right, &t),
             Some(Neighbor::Window(3))

@@ -1,7 +1,7 @@
 .pragma library
 .import "../Theme/themes.js" as Themes
 
-// The bar shows ids missing here as nothing.
+/** The bar shows ids missing here as nothing. */
 var widgetNames = {
     central: "Central Command",
     launcher: "Launcher",
@@ -62,8 +62,10 @@ function validShortcut(entry) {
 var dateFormats = ["auto", "yyyy-MM-dd", "MM/dd/yyyy", "dd/MM/yyyy", "dd.MM.yyyy", "d MMM yyyy", "MMM d, yyyy"];
 var timeFormats = ["auto", "h:mm AP", "HH:mm"];
 var sections = ["start", "center", "end"];
-// Settings older versions wrote. Reading skips them, and writing their section drops them.
-// look.wallpapers held Phase 3's image per theme.
+/**
+ * Settings older versions wrote. Reading skips them. Writing their section drops them.
+ * look.wallpapers held Phase 3's image per theme.
+ */
 var retired = ["wallpapers"];
 
 function merge(defaults, overrides) {
@@ -122,7 +124,7 @@ function isObject(value) {
 var matchers = ["process", "class", "title"];
 var ruleActions = ["float", "ignore", "workspace"];
 
-// A rule matches on at least one of process, class, and title. A workspace rule names 1 to 9.
+/** A rule matches on at least one of process, class, and title. A workspace rule names 1 to 9. */
 function validRule(rule) {
     if (!isObject(rule) || !ruleActions.includes(rule.action))
         return false;
@@ -135,20 +137,22 @@ function validRule(rule) {
     return rule.workspace === undefined;
 }
 
-// Ids of actions and of apps and commands.
+/** Ids of actions, apps, and commands. */
 function validId(id) {
     return /^[a-z0-9-]{1,64}$/.test(id);
 }
 
-// Shortcut overrides by action id. The agent checks the shortcuts themselves and reports a
-// problem, so one bad shortcut doesn't reset every other setting.
+/**
+ * Shortcut overrides by action id. The agent checks the shortcuts itself and reports problems, so
+ * one bad shortcut doesn't reset every other setting.
+ */
 function validBindings(bindings) {
     return isObject(bindings) && Object.keys(bindings).every(id => validId(id) && (bindings[id] === null || typeof bindings[id] === "string"));
 }
 
 var shellActionTypes = ["app", "command"];
 
-// Apps and commands that shortcuts run, by id. An app's target is its id in the app list.
+/** Apps and commands shortcuts run, by id. An app's target is its id in the app list. */
 function validShellActions(actions) {
     return isObject(actions) && Object.keys(actions).every(id => {
         const action = actions[id];
@@ -156,7 +160,7 @@ function validShellActions(actions) {
     });
 }
 
-// A new id for an app or command, from its name.
+/** New id for an app or command, from its name. */
 function shellActionId(name, actions) {
     const base = String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 56) || "action";
     let id = base;
@@ -166,15 +170,17 @@ function shellActionId(name, actions) {
 }
 
 var layouts = ["mainStack", "bsp", "monocle", "columns", "float"];
-// Layouts Aeos no longer has. A saved one is kept until the user picks another, and main and
-// stack is used.
+/**
+ * Layouts Aeos no longer has. A saved one is kept until the user picks another. Main and stack is
+ * used meanwhile.
+ */
 var retiredLayouts = ["mainStackTop", "centerMain", "rows", "grid"];
 
 function retiredLayout(tiling) {
     return retiredLayouts.includes(tiling?.layout) ? tiling.layout : "";
 }
 
-// Rules with one added (index -1), replaced, or removed (rule null).
+/** Rules with one added (index -1), replaced, or removed (rule null). */
 function withRule(rules, index, rule) {
     const next = rules.slice();
     if (rule === null)
@@ -186,7 +192,7 @@ function withRule(rules, index, rule) {
     return next;
 }
 
-// Whether every word of a search appears in one of the texts, ignoring case.
+/** Whether every search word appears in one of the texts, ignoring case. */
 function matchesSearch(query, texts) {
     const words = String(query).toLowerCase().split(/\s+/).filter(Boolean);
     const haystack = texts.filter(Boolean).join(" ").toLowerCase();
@@ -257,7 +263,7 @@ function placeWidget(bar, id, section) {
     return changes;
 }
 
-// Returns null at either end.
+/** Returns null at either end. */
 function shiftWidget(bar, id, offset) {
     const section = sectionOf(bar, id);
     if (!section)
@@ -274,7 +280,7 @@ function shiftWidget(bar, id, offset) {
     return changes;
 }
 
-// A widget turned on that isn't on the bar goes to the end of the end section.
+/** A widget turned on that isn't on the bar goes to the end of the end section. */
 function setWidgetEnabled(bar, id, enabled) {
     if (!enabled)
         return {
@@ -287,7 +293,7 @@ function setWidgetEnabled(bar, id, enabled) {
     };
 }
 
-// Screen names toggle; no names means all screens.
+/** Screen names toggle. No names means all screens. */
 function toggleScreen(screens, choice) {
     if (choice === "all" || choice === "primary")
         return [choice];

@@ -1,7 +1,9 @@
-// The bar's three groups of widgets: start at the left edge, center in the middle, end at the
-// right edge. waku sizes a window's content to the window, so this item sets no size of its own.
-//
-//     BarSections { start: [ BarWorkspaces {} ]; end: [ BarClock {} ] }
+/**
+ * Bar's three widget groups: start at the left edge, center in the middle, end at the right edge.
+ * waku sizes a window's content to the window, so this item sets no size of its own.
+ *
+ *     BarSections { start: [ BarWorkspaces {} ]; end: [ BarClock {} ] }
+ */
 import QtQuick
 import Aeos.Theme
 

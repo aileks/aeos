@@ -4,16 +4,18 @@ import waku.services as S
 import Aeos.Settings
 import "../Settings/settings.js" as Settings
 
-// Sets a wallpaper on every virtual desktop, and the lock screen with lock-screen sync on. The
-// agent records the originals first, and the shell sets the image through waku.
+/**
+ * Sets a wallpaper on every virtual desktop, plus the lock screen with lock-screen sync on. The
+ * agent records the originals first. The shell sets the image through waku.
+ */
 QtObject {
     id: root
     readonly property var look: Preferences.current?.look ?? null
-    // The image picked on the Wallpaper page, not yet applied.
+    /** Image picked on the Wallpaper page, not yet applied. */
     property string selected: ""
     readonly property bool busy: agent.running || picker.running
     property string message: ""
-    // The last lock-screen revert failed, so Settings > Lock screen has to finish it.
+    /** Last lock-screen revert failed, so Settings > Lock screen must finish it. */
     property bool lockScreenHelp: false
     property var answer: null
     property string pending: ""
@@ -30,7 +32,7 @@ QtObject {
     function browse(): void {
         picker.running = true;
     }
-    // Commands run one after another, so a theme switch can follow a page action.
+    /** Commands run one at a time, so a theme switch can follow a page action. */
     function run(args: var): void {
         if (!Preferences.installed)
             return;
@@ -57,7 +59,7 @@ QtObject {
     }
     function restore(): void {
         message = "";
-        // A Phase 3 record covers one desktop; a newer one covers them all.
+        // A Phase 3 record covers one desktop. A newer one covers them all.
         run(["revert", "all-desktops-wallpaper"]);
         run(["revert", "wallpaper"]);
     }

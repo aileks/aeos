@@ -1,5 +1,7 @@
-// The colors of the active theme, by role. aeos components read colors from here and type and
-// sizes from Tokens. The built-in themes are in themes.js.
+/**
+ * Active theme's colors, by role. Aeos components read colors here, type and sizes from Tokens.
+ * Built-in themes are in themes.js.
+ */
 pragma Singleton
 
 import QtQuick
@@ -11,21 +13,21 @@ QtObject {
     readonly property string themeId: look?.theme ?? Themes.defaultTheme
     readonly property var active: Themes.palette(themeId, look?.customThemes ?? {})
 
-    // The bar's background.
+    /** Bar background. */
     readonly property color bar: active.bar
-    // Popups and panels.
+    /** Popups and panels. */
     readonly property color surface: active.surface
-    // A hovered item, on the bar or on a surface.
+    /** Hovered item, on the bar or a surface. */
     readonly property color hover: active.hover
-    // A focused or selected item.
+    /** Focused or selected item. */
     readonly property color selection: active.selection
-    // Separators and outlines.
+    /** Separators and outlines. */
     readonly property color border: active.border
     readonly property color text: active.text
-    // Readable secondary text.
+    /** Readable secondary text. */
     readonly property color textMuted: active.textMuted
     readonly property color accent: active.accent
-    // Text on an accent fill.
+    /** Text on an accent fill. */
     readonly property color textOnAccent: active.textOnAccent
     readonly property color error: active.error
     readonly property color warning: active.warning

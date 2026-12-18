@@ -5,18 +5,20 @@ import Aeos.Settings
 import Aeos.Theme
 import "../Theme/themes.js" as Themes
 
-// Sends the theme to the agent, which gives it to every Theme Sync change that is on. With
-// wallpaper sync on, a theme switch also sets the theme's bundled wallpaper.
+/**
+ * Sends the theme to the agent, which gives it to every Theme Sync change that's on. With wallpaper
+ * sync on, a theme switch also sets the theme's bundled wallpaper.
+ */
 QtObject {
     id: root
     readonly property var look: Preferences.current?.look ?? null
     readonly property var builtIn: look ? Themes.builtIn(look.theme, look.customThemes) : null
-    // The theme's bundled image. Development runs have only Dustveil's.
+    /** Theme's bundled image. Development runs have only Dustveil's. */
     readonly property string wallpaper: builtIn ? Preferences.configHome + "/wallpapers/" + builtIn.wallpaper : ""
-    // Changes the last theme request skipped because they were changed in Windows.
+    /** Changes the last theme request skipped because they were changed in Windows. */
     property string message: ""
     property var answer: null
-    // The theme the last request was for. Empty until the first, so startup isn't a switch.
+    /** Theme of the last request. Empty until the first, so startup isn't a switch. */
     property string sentTheme: ""
     property bool sendAgain: false
     readonly property string colors: look ? [builtIn.light, hex(Colors.accent), hex(Colors.border), hex(Colors.bar), hex(Colors.text)].join() : ""
@@ -34,8 +36,10 @@ QtObject {
             WallpaperChoice.restoreLockScreen();
     }
 
-    // Revert all restores the wallpaper and lock screen. Sync stops too, or the next start would
-    // set the theme's wallpaper again.
+    /**
+     * Revert all restores the wallpaper and lock screen. Sync stops too, or the next start would
+     * set the theme's wallpaper again.
+     */
     function stopWallpaperSync(): void {
         if (wallpaperSync || lockScreenSync)
             Preferences.change("look", {
@@ -53,8 +57,8 @@ QtObject {
         const starting = sentTheme === "";
         const switched = !starting && sentTheme !== look.theme;
         sentTheme = look.theme;
-        // The installer can turn sync on before the shell first runs, so startup sets the theme's
-        // wallpaper if Windows shows another one.
+        // The installer can turn sync on before the shell's first run, so startup sets the theme's
+        // wallpaper if Windows shows another.
         if (wallpaperSync && (switched || starting && !showsWallpaper()))
             WallpaperChoice.apply(wallpaper);
     }

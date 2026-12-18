@@ -9,7 +9,7 @@ Segment {
     id: root
     flat: true
     readonly property string kind: S.Network.kind
-    // On Ethernet the Wi-Fi list stays closed, and unscanned, until the user expands it.
+    /** On Ethernet, the Wi-Fi list stays closed and unscanned until the user expands it. */
     readonly property bool wifiShown: S.Network.wifiAvailable && (kind !== "ethernet" || wifiExpanded)
     property bool wifiExpanded: false
     property string failure: ""
@@ -20,7 +20,7 @@ Segment {
     hint: kind === "ethernet" ? "Ethernet" : kind === "wifi" ? S.Network.ssid : "Disconnected"
     onClicked: popup.toggle()
 
-    // Windows' Wi-Fi strength glyphs, stepped at waku's 20% signal bands (waku's Wifi.qml).
+    /** Windows' Wi-Fi strength glyphs, stepped at waku's 20% signal bands (waku's Wifi.qml). */
     function wifiGlyph(percent: int): string {
         return percent >= 80 ? "" : percent >= 60 ? "" : percent >= 40 ? "" : "";
     }

@@ -1,4 +1,4 @@
-//! Phase 6: Windows follows the Aeos theme. Only the shell can resolve a theme, custom themes
+//! Phase 6: Windows follows the Aeos theme. Only the shell can resolve a theme, custom ones
 //! included, so it sends the colors. Each theme request gives these changes a new target.
 
 use crate::{
@@ -7,13 +7,13 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 
-/// The theme as the shell sends it. Colors are 0xRRGGBB.
+/// Theme as the shell sends it. Colors are 0xRRGGBB.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Theme {
     pub light: bool,
     pub accent: u32,
-    /// The border of windows without the focus.
+    /// Border of windows without the focus.
     pub border: u32,
     /// Title bars.
     pub bar: u32,
@@ -33,18 +33,18 @@ pub const PERSONALIZE: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes
 const ACCENT: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent";
 const DWM: &str = r"Software\Microsoft\Windows\DWM";
 
-/// Windows' mode: apps, then Windows itself. 1 is light. The target comes from the theme.
+/// Windows' mode: apps, then Windows itself. 1 is light. Target comes from the theme.
 pub const MODE: [RegistryValue; 2] = [
     user(PERSONALIZE, "AppsUseLightTheme", 0),
     user(PERSONALIZE, "SystemUsesLightTheme", 0),
 ];
 
-/// The accent palette, a binary value of eight RGBA colors.
+/// Accent palette, a binary value of eight RGBA colors.
 pub const PALETTE_KEY: &str = ACCENT;
 pub const PALETTE_NAME: &str = "AccentPalette";
 const PALETTE_LENGTH: usize = 32;
 
-/// The DWORDs beside the palette, in the order `accent` fills them.
+/// DWORDs beside the palette, in the order `accent` fills them.
 pub const ACCENT_VALUES: [RegistryValue; 5] = [
     user(ACCENT, "AccentColorMenu", 0),
     user(ACCENT, "StartColorMenu", 0),
@@ -56,8 +56,8 @@ pub const ACCENT_VALUES: [RegistryValue; 5] = [
 /// ColorizationAfterglow's place in `ACCENT_VALUES`.
 const AFTERGLOW: usize = 4;
 
-/// Whether Windows kept a written accent. Windows sets ColorizationAfterglow to
-/// ColorizationColor when the colors change, so the afterglow may differ from what was written.
+/// Whether Windows kept a written accent. Windows sets ColorizationAfterglow to ColorizationColor
+/// when colors change, so the afterglow may differ from what was written.
 pub fn same_accent(read: &Value, written: &Value) -> bool {
     let (
         Value::Accent {
@@ -78,11 +78,11 @@ pub fn same_accent(read: &Value, written: &Value) -> bool {
             .all(|(i, (read, written))| i == AFTERGLOW || read == written)
 }
 
-/// The alpha Windows Settings writes into the colorization colors.
+/// Alpha Windows Settings writes into the colorization colors.
 const COLORIZATION_ALPHA: u32 = 0xC4;
 
-/// How far each shade moves toward white, then toward black, in percent. Windows computes its
-/// own shades; these come close to what it wrote for a tan accent on build 26300.
+/// How far each shade moves toward white, then black, in percent. Windows computes its own shades.
+/// These come close to what it wrote for a tan accent on build 26300.
 const LIGHTER: [u32; 3] = [80, 50, 20];
 const DARKER: [u32; 3] = [12, 40, 67];
 
@@ -97,7 +97,7 @@ fn mix(rgb: u32, toward: u32, percent: u32) -> u32 {
         .fold(0, |rgb, c| (rgb << 8) | c)
 }
 
-/// The palette's first seven colors: three lighter shades, the accent, three darker shades.
+/// Palette's first seven colors: three lighter shades, the accent, three darker shades.
 pub fn shades(accent: u32) -> [u32; 7] {
     let mut shades = [accent; 7];
     for (i, percent) in LIGHTER.iter().enumerate() {
@@ -109,7 +109,7 @@ pub fn shades(accent: u32) -> [u32; 7] {
     shades
 }
 
-/// 0xRRGGBB as 0xAABBGGRR, opaque, the way Windows stores accent colors.
+/// 0xRRGGBB as opaque 0xAABBGGRR, the way Windows stores accent colors.
 fn abgr(rgb: u32) -> u32 {
     let [r, g, b] = channels(rgb);
     0xFF00_0000 | (b << 16) | (g << 8) | r
@@ -124,7 +124,7 @@ fn accent(rgb: u32, current: &Value) -> Value {
             [r as u8, g as u8, b as u8, 0]
         })
         .collect();
-    // The eighth color isn't a shade of the accent. Keep what Windows had.
+    // Eighth color isn't an accent shade. Keep what Windows had.
     match current {
         Value::Accent { palette: old, .. } if old.len() == PALETTE_LENGTH => {
             palette.extend_from_slice(&old[28..]);
@@ -157,8 +157,8 @@ pub fn target(change: Change, theme: &Theme, current: &Value) -> Value {
     }
 }
 
-/// Plans a theme request for one change. A change that is off stays off. A change that is on
-/// keeps its original and takes the new target, unless Windows' value changed outside Aeos.
+/// Plans a theme request for one change. A change that is off stays off. One that is on keeps its
+/// original and takes the new target, unless Windows' value changed outside Aeos.
 pub fn sync(change: Change, theme: &Theme, current: Value, recorded: Option<&Entry>) -> Step {
     let Some(entry) = recorded else {
         return Step::Done;
@@ -175,7 +175,7 @@ pub fn sync(change: Change, theme: &Theme, current: Value, recorded: Option<&Ent
     if current == applied && entry.applied == applied {
         return Step::Done;
     }
-    // The previous theme's values, so an interrupted write can still be reverted.
+    // Previous theme's values, so an interrupted write can still revert.
     let previous = (current != entry.original).then_some(current);
     Step::Apply(Entry {
         original: entry.original.clone(),

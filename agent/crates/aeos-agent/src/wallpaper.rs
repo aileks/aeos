@@ -80,8 +80,8 @@ pub fn current() -> Result<Value> {
 const DESKTOPS: &str =
     r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops\Desktops";
 
-/// Checks that no virtual desktop has an image of its own other than `path`. A desktop with its
-/// own image has a `Wallpaper` value under its key, which is undocumented (build 26300).
+/// Checks no virtual desktop has its own image other than `path`. A desktop with its own image has
+/// an undocumented `Wallpaper` value under its key (build 26300).
 fn desktops_agree(path: &str) -> Result<()> {
     let desktops = match CURRENT_USER.open(DESKTOPS) {
         Ok(key) => key,
@@ -112,8 +112,8 @@ pub fn current_synced() -> Result<Value> {
     Ok(Value::AllDesktops { all_desktops: path })
 }
 
-/// Sets the image on every desktop through the shell, which owns waku's all-desktops call. With
-/// the shell stopped, only the current desktop gets it.
+/// Sets the image on every desktop through the shell, which owns waku's all-desktops call. With the
+/// shell stopped, only the current desktop gets it.
 fn restore_synced(path: &str) -> Result<()> {
     let path = local_image(path)?;
     if !Path::new(&path).is_file() {

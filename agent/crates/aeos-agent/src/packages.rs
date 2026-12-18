@@ -1,4 +1,4 @@
-//! Store apps removed and registered again for the current account through the WinRT
+//! Store apps removed and registered again for the current account, through the WinRT
 //! PackageManager.
 
 use crate::Result;
@@ -8,10 +8,10 @@ use windows::{
     core::HSTRING,
 };
 
-/// The full name of the package installed for the current account, if any.
+/// Full name of the package installed for the current account, if any.
 pub fn installed(family: &str) -> Result<Option<HSTRING>> {
     let manager = PackageManager::new()?;
-    // An empty security ID means the current account.
+    // Empty security ID means the current account.
     let packages = manager
         .FindPackagesByUserSecurityIdPackageFamilyName(&HSTRING::new(), &HSTRING::from(family))?;
     match packages.into_iter().next() {
@@ -30,8 +30,8 @@ pub fn remove(family: &str) -> Result<()> {
     check(&result)
 }
 
-/// Works only while Windows still holds the package, for example for another account.
-/// Otherwise the shell sends the user to the Microsoft Store.
+/// Works only while Windows still holds the package, for example for another account. Otherwise the
+/// shell sends the user to the Microsoft Store.
 pub fn register(family: &str) -> Result<()> {
     let result = PackageManager::new()?
         .RegisterPackageByFamilyNameAndOptionalPackagesAsync(

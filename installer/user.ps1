@@ -28,17 +28,20 @@ $client = "$aliases\wakuc.exe"
 $aeosctl = "$PSScriptRoot\aeosctl.exe"
 $version = (Get-Content -LiteralPath "$PSScriptRoot\WAKU_VERSION" -Raw).Trim() + '.0'
 $utf8 = [Text.UTF8Encoding]::new($false)
-# A plain string: Get-Content adds file properties that ConvertTo-Json would save in the receipt.
+# Plain string: Get-Content adds file properties that ConvertTo-Json would save in the receipt.
 $installId = [string](Get-Content -LiteralPath "$PSScriptRoot\owner.txt" -Tail 1)
 
 function Save-Receipt {
     [IO.File]::WriteAllText($receipt, ($state | ConvertTo-Json), $utf8)
 }
 
-# The optional groups the agent knows, in the order the installer lists them.
+# Optional groups the agent knows, in installer order.
 $optionalGroups = 'remaps','pointer','window-behavior','panels','ai','ads','web-and-cloud','privacy','theme-sync','sign-in'
 
-# Windows may no longer have these packages to register again during uninstall.
+<#
+.SYNOPSIS
+Whether every failure is an app Windows may no longer have to register again during uninstall.
+#>
 function Test-PackageFailures($Failed) {
     if ($Failed -isnot [array] -or !$Failed.Count) { return $false }
     foreach ($failure in $Failed) {
@@ -58,7 +61,10 @@ function Invoke-Agent {
     throw "Could not $($args -join ' '). Check aeosctl status."
 }
 
-# Runs the uninstaller Windows registered for this account's OneDrive, without elevation.
+<#
+.SYNOPSIS
+Runs the uninstaller Windows registered for this account's OneDrive, without elevation.
+#>
 function Uninstall-OneDrive {
     $entry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OneDriveSetup.exe' -ErrorAction SilentlyContinue
     if (!$entry) { return }
@@ -71,8 +77,11 @@ function Uninstall-OneDrive {
     if ($process.ExitCode) { throw 'OneDrive did not uninstall' }
 }
 
-# Changes the installer picked. Missing apps and features are skipped; removals were confirmed in
-# the installer, which leaves them out of silent installs.
+<#
+.SYNOPSIS
+Applies the changes the installer picked. Skips missing apps and features. The installer confirmed
+removals and leaves them out of silent installs.
+#>
 function Set-Changes([string[]]$Requested) {
     $status = & $aeosctl status --json | ConvertFrom-Json
     if ($LASTEXITCODE) { throw 'Could not read the agent status' }
@@ -184,8 +193,8 @@ function Install-Shell {
 }
 
 function Enable-Startup {
-    # The agent's keyboard hook owns every binding, so waku never starts wakukeys, and the agent
-    # tiles windows, so waku's tiler stays off. The log shows why the shell stopped after a crash.
+    # The agent's keyboard hook owns every binding, so waku never starts wakukeys. The agent tiles
+    # windows, so waku's tiler stays off. The log shows why the shell stopped after a crash.
     & $client --config-home $config startup enable -- --no-keys --no-tiling --log-file "$folder\waku.log"
     if ($LASTEXITCODE) { throw 'Could not enable startup' }
 }
@@ -217,7 +226,7 @@ function Get-Receipt {
     # The first installer saved the id with those file properties, as an object holding value.
     $id = if ($installed.id -is [string]) { $installed.id } else { $installed.id.value }
     if ($id -isnot [string] -or !$id -or $id -ne $installId) {
-        # A new installation can fail before it saves its first receipt.
+        # A new install can fail before saving its first receipt.
         if ($Rollback) { return $null }
         throw "Missing or mismatched installation.json. $retry"
     }
@@ -238,7 +247,7 @@ function Update-Shell {
     if ($Clean) { $script:restoreWarnings = @(Restore-Choices) }
     & $client --config-home $config quit | Out-Null
     Remove-Keys
-    # The config home holds only Aeos's own files; settings live in %LOCALAPPDATA%\aeos.
+    # Config home holds only Aeos's own files. Settings live in %LOCALAPPDATA%\aeos.
     foreach ($item in 'modules\Aeos','shell.qml','theme.qml','defaults.json','wallpapers') {
         $path = Join-Path $config $item
         if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse }
@@ -256,7 +265,7 @@ function Update-Shell {
 }
 
 function Remove-Shell {
-    # Try each required recovery even if another one failed.
+    # Try each required recovery even if another failed.
     $failures = @()
     try { Invoke-Agent windows restore } catch { $failures += $_.Exception.Message }
     try { Invoke-Agent revert notification-popups } catch { $failures += $_.Exception.Message }
@@ -270,7 +279,8 @@ function Remove-Shell {
     }
     if (!$KeepWallpaper) {
         foreach ($change in 'wallpaper','all-desktops-wallpaper') { Invoke-Agent revert $change }
-        # A lock screen Windows won't restore doesn't stop uninstall. Settings > Lock screen fixes it.
+        # A lock screen Windows won't restore doesn't stop uninstall. Settings > Lock screen fixes
+        # it.
         & $aeosctl revert lock-screen --json | Out-Null
     }
     if (!$KeepAnimations) { Invoke-Agent revert animations }
@@ -339,6 +349,6 @@ try {
     Set-Content -LiteralPath "$folder\setup.log" -Value ($restoreWarnings + $_.Exception.Message)
     $exitCode = 1
 }
-# The task runs through conhost, which doesn't pass the exit code on, so setup.ps1 reads this file.
+# The task runs through conhost, which drops the exit code, so setup.ps1 reads this file.
 Set-Content -LiteralPath "$folder\setup-result.txt" -Value $exitCode
 exit $exitCode

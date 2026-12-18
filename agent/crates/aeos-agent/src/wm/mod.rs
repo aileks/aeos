@@ -1,11 +1,11 @@
-//! The window manager: workspaces and tiling on a thread of its own. It follows window events
-//! through `SetWinEventHook`, hides the windows of hidden workspaces by cloaking them, and places
-//! tiles with `SetWindowPos`. The layout and workspace logic is in `aeos-agent-core`; this module
-//! applies it to live windows.
+//! Window manager: workspaces and tiling on its own thread. Follows window events through
+//! `SetWinEventHook`, hides hidden workspaces' windows by cloaking, and places tiles with
+//! `SetWindowPos`. Layout and workspace logic live in `aeos-agent-core`. This module applies it to
+//! live windows.
 //!
-//! `DeferWindowPos` isn't used: it moves windows as one batch that fails when one window does,
-//! and it waits on each window's thread. Each window gets an asynchronous `SetWindowPos`, as in
-//! waku's tiler, so a hung window can't stall the others.
+//! `DeferWindowPos` isn't used: it moves windows as one batch that fails when one window does, and
+//! waits on each window's thread. Each window gets an asynchronous `SetWindowPos`, as in waku's
+//! tiler, so a hung window can't stall the others.
 
 mod cloak;
 mod hidden;
@@ -53,14 +53,14 @@ enum Command {
     Key(Action),
     /// Super+drag floats a window before moving it.
     Float(WindowId, Sender<()>),
-    /// Super+drag let go of a window.
+    /// Super+drag released a window.
     Dropped(WindowId),
     Reload,
     /// Recovery: show every window and stop managing them.
     Stop(Sender<()>),
 }
 
-/// The running window manager's thread and its command queue.
+/// Running window manager's thread and command queue.
 static MANAGER: Mutex<Option<(u32, Sender<Command>)>> = Mutex::new(None);
 /// Serializes startup and fallback recovery, when the journal has no running manager.
 static LIFECYCLE: Mutex<()> = Mutex::new(());
@@ -84,7 +84,7 @@ fn set_off(reason: &str) {
 }
 
 /// Starts the window manager, unless recovery or the crash guard turned Aeos's keys off for this
-/// sign-in. Then it only shows the windows an earlier run left hidden.
+/// sign-in. Then it only shows windows an earlier run left hidden.
 pub fn start() {
     let (sender, commands) = channel();
     let (started, starting) = channel();
@@ -153,7 +153,7 @@ pub fn dropped(window: HWND) {
     let _ = post(Command::Dropped(platform::id(window)));
 }
 
-/// Reads the tiling settings again.
+/// Rereads the tiling settings.
 pub fn reload() {
     let _ = post(Command::Reload);
 }

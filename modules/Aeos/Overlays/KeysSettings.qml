@@ -8,8 +8,10 @@ import Aeos.Theme
 import "../Settings/bindings.js" as Bindings
 import "../Settings/settings.js" as Settings
 
-// Settings > Keys: the agent's status, the modifier, and one shortcut per action. The agent
-// records a new shortcut and checks it. Settings saves it.
+/**
+ * Settings > Keys: agent status, the modifier, and one shortcut per action. The agent records and
+ * checks a new shortcut. Settings saves it.
+ */
 Column {
     id: root
     spacing: Tokens.pillSpacing
@@ -19,12 +21,12 @@ Column {
     property string category: "windows"
     property string query: ""
     readonly property var shown: Bindings.rows(actions, category, query)
-    // The action waiting for a new shortcut.
+    /** Action waiting for a new shortcut. */
     property var recording: null
-    // A recorded shortcut that replaces one of Windows' own, waiting for the user to confirm.
+    /** Recorded shortcut that replaces one of Windows' own, waiting for the user to confirm. */
     property var confirming: null
     property string failure: ""
-    // A new app or command: name, type, and target.
+    /** New app or command: name, type, and target. */
     property var adding: null
 
     component Heading: Caption {
@@ -81,7 +83,7 @@ Column {
         modifierCheck.running = true;
     }
 
-    // Saves apps and commands, and drops the shortcut of one that was removed.
+    /** Saves apps and commands, and drops a removed one's shortcut. */
     function saveShellActions(next: var, removed: string): void {
         const overrides = Object.assign({}, Preferences.overrides);
         overrides.shellActions = next;
@@ -113,7 +115,7 @@ Column {
         id: keyList
         Component.onCompleted: check()
     }
-    // The shell tells the agent about saved shortcuts. Ask for the result afterward.
+    /** The shell tells the agent about saved shortcuts. Ask for the result after. */
     readonly property string saved: JSON.stringify([keys, shellActions])
     onSavedChanged: recheck.restart()
     Timer {
@@ -155,8 +157,8 @@ Column {
             }
         }
         onExited: {
-            // Without the agent, nothing can be checked, and the agent checks again when it reads
-            // the settings.
+            // Without the agent, nothing can be checked. The agent checks again when it reads the
+            // settings.
             if (reply && !reply.ok) {
                 root.failure = "Can't use " + choice + ": " + reply.error;
                 return;
@@ -378,7 +380,7 @@ Column {
             }
         }
     }
-    // Remaps and Windows' keys that optional changes give to Aeos.
+    // Remaps, and Windows' keys that optional changes give to Aeos.
     Repeater {
         model: root.query.trim() === "" && root.category === "panels" ? keyList.extras : []
         delegate: Row {
@@ -482,7 +484,6 @@ Column {
                     width: Tokens.popupWidth
                     placeholderText: "Search apps"
                     onTextEdited: parent.appQuery = text
-                    // Adds the chosen app, or the first result when none is chosen.
                     onAccepted: {
                         const apps = parent.apps;
                         const app = apps.find(entry => entry.id === root.adding?.target) ?? apps[0];

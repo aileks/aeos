@@ -1,11 +1,10 @@
-//! Window frames that follow the theme: the focus border, square corners, and title bar
-//! colors. Windows draws them through DWM attributes, which work on other processes' windows
-//! (checked on build 26300). A thread with its own message loop watches focus changes and newly
-//! shown windows. The journal is the only source of what is on, as for the hook changes.
+//! Window frames that follow the theme: focus border, square corners, and title bar colors. Windows
+//! draws them through DWM attributes, which work on other processes' windows (checked on build
+//! 26300). A thread with its own message loop watches focus changes and newly shown windows. As for
+//! hook changes, the journal is the only source of what's on.
 //!
-//! Some apps, such as Electron apps, set their own border color right after they gain or lose
-//! focus (seen on build 26300). So after a focus change the agent sets both windows again a few
-//! times.
+//! Some apps, such as Electron apps, set their own border color right after gaining or losing focus
+//! (seen on build 26300). So after a focus change, the agent sets both windows again a few times.
 
 use aeos_agent_core::{Change, Value};
 use std::{cell::Cell, sync::Mutex, thread};
@@ -50,8 +49,8 @@ fn set_attribute(window: HWND, attribute: DWMWINDOWATTRIBUTE, value: u32) {
     }
 }
 
-/// Which attributes to set. Only the changes that are on, plus one just turned off, so an app's
-/// own frame colors stay while Aeos doesn't change them.
+/// Which attributes to set: only changes that are on, plus one just turned off, so an app's own
+/// frame colors stay while Aeos doesn't change them.
 #[derive(Clone, Copy)]
 struct Touch {
     border: bool,
@@ -179,7 +178,7 @@ pub fn write(change: Change, value: &Value) -> crate::Result<()> {
 }
 
 static FOCUSED: Mutex<isize> = Mutex::new(0);
-/// The window that lost focus last, set again with the focused one.
+/// Window that lost focus last, set again with the focused one.
 static UNFOCUSED: Mutex<isize> = Mutex::new(0);
 
 const REPEAT_MS: u32 = 150;
@@ -187,7 +186,7 @@ const REPEATS: u32 = 4;
 
 thread_local! {
     static REPEATS_LEFT: Cell<u32> = const { Cell::new(0) };
-    /// The thread timer's id, reused so focus changes in a row share one timer.
+    /// Thread timer id, reused so focus changes in a row share one timer.
     static TIMER: Cell<usize> = const { Cell::new(0) };
 }
 
@@ -242,7 +241,7 @@ unsafe extern "system" fn on_event(
             }
         }
         frame(window, frames, true, Touch::on(frames));
-        // The callback runs on the frames thread, so the timer's messages come to its loop.
+        // Callback runs on the frames thread, so the timer's messages reach its loop.
         REPEATS_LEFT.with(|left| left.set(REPEATS));
         TIMER.with(|timer| timer.set(unsafe { SetTimer(None, timer.get(), REPEAT_MS, None) }));
     } else {

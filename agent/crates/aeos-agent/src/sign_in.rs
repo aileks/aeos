@@ -191,7 +191,7 @@ impl Policy {
         Ok(Self(handle))
     }
 
-    // Refuse to overwrite a pre-existing secret, including one left by a disabled setup.
+    /// Refuses to overwrite an existing secret, including one left by a disabled setup.
     fn ensure_unused(&self) -> Result<()> {
         let mut existing = std::ptr::null_mut();
         unsafe {
@@ -346,8 +346,8 @@ fn write_string(key: &Key, name: &str, value: &Option<String>) -> Result<()> {
 }
 
 fn can_restore(current: &SignIn, before: &SignIn, applied: &SignIn) -> bool {
-    // Enabling automatic sign-in is the final write. A different active account
-    // cannot be the result of an interrupted setup.
+    // Enabling automatic sign-in is the last write, so a different active account can't come from
+    // an interrupted setup.
     if current.enabled.as_deref() == Some("1") {
         return current == applied;
     }

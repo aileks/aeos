@@ -7,15 +7,17 @@ import Aeos.Services
 import Aeos.Ui
 import "windowsTools.js" as WindowsTools
 
-// Win+X: Windows' admin tools, Aeos's own tools, and Windows Settings pages. Power actions stay
-// in the power menu.
+/**
+ * Win+X: Windows admin tools, Aeos tools, and Windows Settings pages. Power actions stay in the
+ * power menu.
+ */
 ShellOverlay {
     id: root
     name: "poweruser"
     signal agentStatusRequested
     implicitWidth: Tokens.popupWidth
     implicitHeight: entries.implicitHeight + 2 * Tokens.spacing
-    // Revert all asks for a second click, like the power menu's actions.
+    /** Revert all asks for a second click, like the power menu's actions. */
     property bool confirmingRevert: false
     property bool reverting: false
     property string revertError: ""

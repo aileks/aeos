@@ -18,11 +18,11 @@ fn name() -> Result<String> {
     Ok(format!("aeos-{}", identity::sid()?))
 }
 
-/// Large enough for a status answer with every change in the catalog.
+/// Large enough for a status answer with every catalog change.
 pub(crate) const MAX_MESSAGE_BYTES: usize = 64 * 1024;
-/// How long the agent waits for a client to send its request.
+/// How long the agent waits for a client's request.
 const REQUEST_WAIT: Duration = Duration::from_secs(5);
-/// How long a client waits for the answer. A restore point or an app removal can take minutes.
+/// How long a client waits for the answer. A restore point or app removal can take minutes.
 const ANSWER_WAIT: Duration = Duration::from_secs(300);
 
 fn read(stream: &mut Stream, wait: Duration) -> Result<Vec<u8>> {
@@ -70,7 +70,7 @@ pub fn serve() -> Result<()> {
     if let Ok(state) = crate::journal::State::load() {
         crate::frames::start(&state.entries);
     }
-    // Each request gets its own thread, so status checks answer while a slow change runs.
+    // One thread per request, so status checks answer while a slow change runs.
     for client in listener.incoming() {
         let mut stream = client?;
         thread::spawn(move || {

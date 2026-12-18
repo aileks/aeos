@@ -1,6 +1,6 @@
-//! Super+drag. The mouse hook only queues pointer positions. This thread finds the window, asks
-//! the shell to focus it, and moves or resizes it, so a hung window can't stall the hook. A moved
-//! window floats, and the window manager places it on the monitor where it is dropped.
+//! Super+drag. The mouse hook only queues pointer positions. This thread finds the window, asks the
+//! shell to focus it, and moves or resizes it, so a hung window can't stall the hook. A moved
+//! window floats. The window manager places it on the monitor it's dropped on.
 
 use crate::{identity, keys::wakuc, wm};
 use aeos_agent_core::{
@@ -26,7 +26,7 @@ enum Active {
     Sizing(HWND),
 }
 
-/// Windows that belong to the desktop, the taskbar or the shell itself are never dragged.
+/// Desktop, taskbar, and shell windows are never dragged.
 const SKIPPED_CLASSES: [&str; 4] = [
     "Progman",
     "WorkerW",
@@ -46,7 +46,7 @@ fn is_waku(window: HWND) -> bool {
     identity::image_path(pid).is_ok_and(|path| path.to_ascii_lowercase().ends_with(r"\waku.exe"))
 }
 
-/// The top-level window under the pointer, if it is an ordinary app window.
+/// Top-level window under the pointer, if it's an ordinary app window.
 fn window_at(point: Point) -> Option<HWND> {
     let window = unsafe {
         GetAncestor(
@@ -81,8 +81,8 @@ fn packed_position(x: i32, y: i32) -> LPARAM {
     LPARAM((x as u16 as isize) | ((y as u16 as isize) << 16))
 }
 
-/// Starts the sizing loop a border drag starts, so the window manager resizes a tiled window
-/// inside its layout instead of floating it. The `SC_SIZE` codes for corners are the `WMSZ_` values.
+/// Starts the sizing loop a border drag starts, so the window manager resizes a tiled window in its
+/// layout instead of floating it. `SC_SIZE` corner codes are the `WMSZ_` values.
 fn start_sizing(window: HWND, point: Point) -> Option<Active> {
     let code = match nearest_corner(window_rect(window)?, point) {
         Corner::TopLeft => 4,
@@ -107,8 +107,8 @@ impl Drop for Active {
         let Self::Sizing(window) = *self else {
             return;
         };
-        // SC_SIZE runs a left-button border drag. Queue its release on the same
-        // window even if Windows hasn't started processing SC_SIZE yet.
+        // SC_SIZE runs a left-button border drag. Queue its release on the same window even if
+        // Windows hasn't started on SC_SIZE yet.
         let mut point = POINT::default();
         unsafe {
             let _ = GetCursorPos(&mut point);
@@ -125,7 +125,7 @@ impl Drop for Active {
 
 fn begin(point: Point, resize: bool) -> Option<Active> {
     let window = window_at(point)?;
-    // The shell takes the focus more reliably than the agent can.
+    // The shell takes the focus more reliably than the agent.
     let _ = wakuc(&[
         "call".into(),
         "aeos".into(),
@@ -136,7 +136,7 @@ fn begin(point: Point, resize: bool) -> Option<Active> {
         return start_sizing(window, point);
     }
     wm::float(window);
-    // Floating can move the window, so read its place afterward.
+    // Floating can move the window, so read its place after.
     Some(Active::Moving(
         window,
         Drag::begin(window_rect(window)?, point),
@@ -159,7 +159,7 @@ fn move_to(window: HWND, drag: &Drag, point: Point) {
 }
 
 pub fn run(receiver: Receiver<Message>) {
-    // The hook reports per-monitor physical coordinates; window positions must use the same.
+    // Hook reports per-monitor physical coordinates. Window positions must match.
     unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     let mut current: Option<Active> = None;
     for first in receiver.iter() {

@@ -1,4 +1,4 @@
-//! Rectangle math for Super+drag. The agent feeds it screen coordinates from the mouse hook.
+//! Rectangle math for Super+drag. Takes screen coordinates from the agent's mouse hook.
 
 use crate::geometry::{Point, Rect};
 
@@ -10,7 +10,7 @@ pub enum Corner {
     BottomRight,
 }
 
-/// The window corner nearest the pointer, which a resize drags.
+/// Window corner nearest the pointer. A resize drags it.
 pub fn nearest_corner(window: Rect, pointer: Point) -> Corner {
     let left = pointer.x < (window.left + window.right) / 2;
     let top = pointer.y < (window.top + window.bottom) / 2;
@@ -34,7 +34,7 @@ impl Drag {
         Self { start, pointer }
     }
 
-    /// The window's rectangle with the pointer at `pointer`.
+    /// Window rectangle with the pointer at `pointer`.
     pub fn rect_at(&self, pointer: Point) -> Rect {
         let dx = pointer.x - self.pointer.x;
         let dy = pointer.y - self.pointer.y;

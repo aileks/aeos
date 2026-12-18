@@ -1,5 +1,5 @@
-//! The window manager thread. Window events, display changes and commands all arrive here, so
-//! the state has one owner. Callbacks only queue what happened and wake the loop: calls into the
+//! Window manager thread. Window events, display changes, and commands all arrive here, so the
+//! state has one owner. Callbacks only queue what happened and wake the loop: calls into the
 //! shell's COM objects pump messages, so a callback must never touch the state itself.
 
 use super::{Ask, Command, LIFECYCLE, MANAGER, WAKE, cloak, hidden, platform, set_off};
@@ -37,19 +37,19 @@ use windows::{
     core::w,
 };
 
-/// After a shown window closes, hides or minimizes, or after Aeos hides windows, Windows may
-/// give the focus to a hidden window. For this long that doesn't switch workspaces.
+/// After a shown window closes, hides, or minimizes, or after Aeos hides windows, Windows may focus
+/// a hidden window. For this long, that doesn't switch workspaces.
 const QUIET: Duration = Duration::from_millis(300);
 /// Windows reports a display change before the work areas settle.
 const DISPLAY_WAIT_MS: u32 = 400;
-/// Apps resize themselves after a DPI change or when they open, so windows are placed again.
+/// Apps resize themselves after a DPI change or on opening, so windows are placed again.
 const SETTLE_MS: u32 = 250;
 const RETRY_MS: u32 = 250;
-/// A window without a title is checked this many times before it is left alone.
+/// Checks for a window without a title before it's left alone.
 const RETRIES: u8 = 20;
 const SAVE_MS: u32 = 1000;
 const STACK_MS: u32 = 100;
-/// The shell hears about changes at most this often.
+/// Shortest interval between change notices to the shell.
 const NOTIFY_WAIT: Duration = Duration::from_millis(100);
 
 const SETTLE_TIMER: usize = 1;
@@ -67,7 +67,7 @@ const WTS_CONSOLE_CONNECT: usize = 0x1;
 const WTS_REMOTE_CONNECT: usize = 0x3;
 const WTS_SESSION_UNLOCK: usize = 0x8;
 
-/// The events the window manager follows, as ranges so each hook stays narrow.
+/// Events the window manager follows, as ranges so each hook stays narrow.
 const EVENTS: [(u32, u32); 6] = [
     (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
     (EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND),
@@ -147,8 +147,8 @@ unsafe extern "system" fn procedure(
     unsafe { DefWindowProcW(window, message, wparam, lparam) }
 }
 
-/// A hidden top-level window. Display, power and session changes are broadcast only to
-/// top-level windows.
+/// Hidden top-level window. Display, power, and session changes are broadcast only to top-level
+/// windows.
 struct MessageWindow(HWND);
 
 impl MessageWindow {
@@ -237,8 +237,8 @@ impl Drop for Hooks {
     }
 }
 
-/// Tells the shell that workspaces changed, at most once per `NOTIFY_WAIT`. A thread of its own,
-/// because `wakuc` can take seconds.
+/// Tells the shell workspaces changed, at most once per `NOTIFY_WAIT`. Runs on its own thread,
+/// since `wakuc` can take seconds.
 fn notifier() -> Sender<()> {
     let (sender, changes) = channel::<()>();
     thread::spawn(move || {
@@ -301,21 +301,21 @@ struct Manager {
     tiling_error: Option<String>,
     hidden: hidden::Hidden,
     cloaker: Option<cloak::Cloaker>,
-    /// Monitor handles, in the order of `state.monitors`.
+    /// Monitor handles, in `state.monitors` order.
     handles: Vec<HMONITOR>,
     /// waku tool windows can appear before or after the agent starts.
     panels: BTreeSet<WindowId>,
     /// Why switching is off after Windows refused to hide or show a window.
     suspended: Option<String>,
     quiet_until: Instant,
-    /// Windows without a title yet, with how often they were checked.
+    /// Windows without a title yet, with their check count.
     pending: BTreeMap<WindowId, u8>,
     maximized: BTreeSet<WindowId>,
     topmost: BTreeSet<WindowId>,
     stack_timer_running: bool,
-    /// Windows placed even though they cover their monitor, after leaving fullscreen.
+    /// Windows placed despite covering their monitor, after leaving fullscreen.
     force: BTreeSet<WindowId>,
-    /// The window being moved or resized with the mouse, and its bounds when it started.
+    /// Window being moved or resized with the mouse, and its starting bounds.
     moving: Option<(WindowId, Rect)>,
     notify: Sender<()>,
 }
@@ -388,7 +388,7 @@ impl Manager {
         Ok(manager)
     }
 
-    /// Fullscreen doesn't survive a restart: the window may have moved since.
+    /// Fullscreen doesn't survive a restart, since the window may have moved.
     fn forget_fullscreen(&mut self) {
         for window in self.state.windows.values_mut() {
             window.fullscreen = false;
@@ -473,7 +473,7 @@ impl Manager {
         self.quiet_until = Instant::now() + QUIET;
     }
 
-    /// Returns whether a work area changed. Opening a waku popup should not retile apps.
+    /// Returns whether a work area changed. Opening a waku popup shouldn't retile apps.
     fn read_displays(&mut self) -> bool {
         let list = platform::displays();
         if list.is_empty() {
@@ -514,7 +514,7 @@ impl Manager {
         self.state.windows.contains_key(&id)
     }
 
-    /// The focused window's monitor, else the pointer's.
+    /// Focused window's monitor, else the pointer's.
     fn current_monitor(&self) -> usize {
         let foreground = platform::id(platform::foreground());
         match self.state.locate(foreground) {
@@ -529,7 +529,7 @@ impl Manager {
             Input::Displays => self.window.start_timer(DISPLAY_TIMER, DISPLAY_WAIT_MS),
             Input::ExplorerRestarted => {
                 self.window.start_timer(DISPLAY_TIMER, DISPLAY_WAIT_MS);
-                // The cloaks belong to the shell, so a new Explorer shows hidden windows again.
+                // Cloaks belong to the shell, so a new Explorer shows hidden windows again.
                 self.cloaker = None;
                 if self.suspended.is_some() {
                     return;
@@ -548,8 +548,8 @@ impl Manager {
                 }
             }
             Input::EndSession => {
-                // Apps may ask to save their work. Show everything; if the sign-out is
-                // canceled, the next change hides the windows again.
+                // Apps may ask to save their work. Show everything. If the sign-out is canceled,
+                // the next change hides the windows again.
                 self.save();
                 if let Err(error) = self.hidden.show_all(&mut self.cloaker) {
                     self.suspend(&error.to_string());
@@ -611,7 +611,7 @@ impl Manager {
         }
     }
 
-    /// New windows follow workspace rules immediately. Startup places all windows together.
+    /// New windows follow workspace rules at once. Startup places all windows together.
     fn add(&mut self, window: HWND) {
         if self.track(window).is_none() {
             return;
@@ -623,7 +623,7 @@ impl Manager {
         self.window.start_timer(SETTLE_TIMER, SETTLE_MS);
     }
 
-    /// Returns the monitor of a newly managed window.
+    /// Returns a newly managed window's monitor.
     fn track(&mut self, window: HWND) -> Option<usize> {
         let id = platform::id(window);
         if self.is_managed(id) {
@@ -691,8 +691,8 @@ impl Manager {
         }
     }
 
-    /// Stops managing a window that closed or hid itself. A window Aeos cloaked is shown
-    /// first, so it isn't invisible when the app shows it again.
+    /// Stops managing a window that closed or hid itself. A window Aeos cloaked is shown first, so
+    /// it isn't invisible when the app shows it again.
     fn forget(&mut self, id: WindowId) {
         let was_shown = self.state.is_shown(id);
         let monitor = self.state.locate(id).map(|(m, _)| m);
@@ -719,8 +719,8 @@ impl Manager {
         self.state.remove(id)
     }
 
-    /// Minimized windows, and windows another virtual desktop cloaked, keep their workspace
-    /// but give up their tile.
+    /// Minimized windows, and windows another virtual desktop cloaked, keep their workspace but
+    /// give up their tile.
     fn refresh(&mut self, id: WindowId) {
         let window = platform::hwnd(id);
         let away = platform::is_minimized(window)
@@ -741,7 +741,7 @@ impl Manager {
         }
     }
 
-    /// Gives the focus to `target` when Windows left it on a hidden or missing window.
+    /// Focuses `target` when Windows left the focus on a hidden or missing window.
     fn refocus(&self, target: Focus) {
         let foreground = platform::foreground();
         let id = platform::id(foreground);
@@ -761,7 +761,7 @@ impl Manager {
             self.add(window);
             return;
         }
-        // A stale event: something else took the focus since.
+        // Stale event: something else took the focus since.
         if platform::foreground() != window {
             return;
         }
@@ -814,17 +814,17 @@ impl Manager {
                 }
                 Some((id, floating))
             });
-            // Move one float per monitor and read the order again on the next tick. Windows
-            // can apply asynchronous moves to windows on different threads out of order.
+            // Move one float per monitor and reread the order next tick. Windows can apply
+            // asynchronous moves to windows on different threads out of order.
             if let Some((floating, tile)) = float_below_tile(windows) {
                 platform::stack_before(platform::hwnd(floating), platform::hwnd(tile));
             }
         }
     }
 
-    /// The user moved or resized a window with the mouse. A tile that was resized changes the
-    /// main area. A tile that was moved floats, except in the float layout. A window dropped on
-    /// another monitor joins the workspace shown there.
+    /// User moved or resized a window with the mouse. A resized tile changes the main area. A moved
+    /// tile floats, except in the float layout. A window dropped on another monitor joins the
+    /// workspace shown there.
     fn moved(&mut self, id: WindowId) {
         let started = self.moving.take().filter(|&(moving, _)| moving == id);
         let window = platform::hwnd(id);
@@ -915,7 +915,7 @@ impl Manager {
         Ok(())
     }
 
-    /// Hides every window that belongs to a hidden workspace and places the shown ones.
+    /// Hides every window of a hidden workspace and places the shown ones.
     fn apply(&mut self) {
         // A disconnected display can move windows onto an inactive workspace.
         if self.suspended.is_some() {
@@ -969,8 +969,8 @@ impl Manager {
         cloak::set(&mut self.cloaker, window, true)
     }
 
-    /// Windows refused to hide or show a window: show everything, keep tiling, and stop
-    /// switching until the agent starts again.
+    /// Windows refused to hide or show a window: show everything, keep tiling, and stop switching
+    /// until the agent restarts.
     fn suspend(&mut self, reason: &str) {
         self.suspended = Some(format!("Workspace switching disabled: {reason}"));
         self.apply();
@@ -1001,7 +1001,7 @@ impl Manager {
             self.force.remove(&id);
             return;
         }
-        // A tile an app made fullscreen itself, such as a video or a game, stays that way.
+        // A tile an app made fullscreen itself, such as a video or game, stays that way.
         let bounds = self
             .state
             .locate(id)
@@ -1239,7 +1239,7 @@ impl Manager {
     }
 }
 
-/// The first float below the first tile, so successive moves preserve the order of floats.
+/// First float below the first tile, so successive moves keep the floats' order.
 fn float_below_tile(
     mut order: impl Iterator<Item = (WindowId, bool)>,
 ) -> Option<(WindowId, WindowId)> {

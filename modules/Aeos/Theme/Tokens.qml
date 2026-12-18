@@ -1,5 +1,7 @@
-// aeos type and sizes. Colors live in Colors. The values are waku's own ThemeSpec and Panel
-// defaults unless noted; theme.qml copies them into waku's Theme for what waku draws itself.
+/**
+ * Aeos type and sizes. Colors live in Colors. Values are waku's own ThemeSpec and Panel defaults
+ * unless noted. theme.qml copies them into waku's Theme for what waku draws itself.
+ */
 pragma Singleton
 
 import QtQuick
@@ -8,7 +10,7 @@ import Aeos.Settings
 QtObject {
     readonly property string nerdFontFamily: "Iosevka NF"
     readonly property string fontFamily: Preferences.current?.look.font ?? nerdFontFamily
-    // Fades and slides: about 150 ms when motion is on (docs/DECISIONS.md), none when it is off.
+    /** Fades and slides: about 150 ms with motion on (docs/DECISIONS.md), none with it off. */
     readonly property int motionDuration: Preferences.current?.look.motion === false ? 0 : 150
     readonly property string iconFamily: "Segoe Fluent Icons"
     readonly property int iconSize: 16
@@ -19,14 +21,16 @@ QtObject {
     readonly property int fontPixelSize: 13
     readonly property int smallFontPixelSize: 12
 
-    // The maintainer's choice, not waku's default of 40 (docs/DECISIONS.md).
+    // Maintainer's choice, not waku's default of 40 (docs/DECISIONS.md).
     readonly property int barHeight: 30
     readonly property int pillHeight: 24
-    // The gap between pills in one widget (waku's Workspaces uses 4).
+    // Gap between pills in one widget (waku's Workspaces uses 4).
     readonly property int pillSpacing: 4
-    // Windows 11's corner radii: 8 px for windows, flyouts, and cards, 4 px for buttons, fields,
-    // and list items (Fluent's OverlayCornerRadius and ControlCornerRadius). Square while the
-    // Square window corners change is on.
+    /**
+     * Windows 11 corner radii: 8 px for windows, flyouts, and cards, 4 px for buttons, fields, and
+     * list items (Fluent's OverlayCornerRadius and ControlCornerRadius). Square while the Square
+     * window corners change is on.
+     */
     readonly property bool rounded: !WindowCorners.square
     readonly property int radius: rounded ? 8 : 0
     readonly property int controlRadius: rounded ? 4 : 0

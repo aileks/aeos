@@ -22,7 +22,7 @@ ShellRoot {
         value: Tokens.radius
     }
 
-    // The agent reads shortcuts and tiling from settings. Tell it when they change.
+    /** The agent reads shortcuts and tiling from settings. Tells it when they change. */
     readonly property string agentSettings: Preferences.current ? JSON.stringify([Preferences.current.keys, Preferences.current.tiling, Preferences.current.shellActions]) : ""
     onAgentSettingsChanged: if (agentSettings && Preferences.installed)
         Qt.callLater(reloadAgent.reload)
@@ -45,23 +45,25 @@ ShellRoot {
     }
     IpcHandler {
         target: "aeos"
-        // The agent's keyboard hook starts the terminal here, so it doesn't run elevated.
+        /** The agent's keyboard hook starts the terminal here, so it doesn't run elevated. */
         function terminal(): void {
             S.Shell.start("wt");
         }
         function toggle(name: string): void {
             Surfaces.toggle(name);
         }
-        // The agent's keyboard hook drives Alt+Tab: next, previous, commit, or cancel.
+        /** The agent's keyboard hook drives Alt+Tab: next, previous, commit, or cancel. */
         function switcher(step: string): void {
             switcherWindow.step(step);
         }
-        // The agent calls this after workspaces change.
+        /** The agent calls this after workspaces change. */
         function workspacesChanged(): void {
             WorkspaceState.refresh();
         }
-        // A custom shortcut for an app or command. The agent runs elevated, so it asks the shell
-        // to start them as the user.
+        /**
+         * Custom shortcut for an app or command. The agent runs elevated, so it asks the shell to
+         * start them as the user.
+         */
         function runBinding(id: string): void {
             const action = Preferences.current?.shellActions[id];
             if (!action)
@@ -71,15 +73,19 @@ ShellRoot {
             else
                 S.Shell.command(action.target);
         }
-        // Super+drag and the window manager focus windows through the shell when Windows refuses
-        // the agent.
+        /**
+         * Super+drag and the window manager focus windows through the shell when Windows refuses
+         * the agent.
+         */
         function focusWindow(hwnd: string): void {
             const handle = Number(hwnd);
             if (Number.isInteger(handle) && handle > 0)
                 S.WindowControl.activate(handle);
         }
-        // The agent restores a recorded wallpaper on every desktop through waku. It checks the
-        // result itself.
+        /**
+         * The agent restores a recorded wallpaper on every desktop through waku. It checks the
+         * result itself.
+         */
         function restoreWallpaper(path: string): string {
             if (!Settings.localImage(path))
                 return "invalid";

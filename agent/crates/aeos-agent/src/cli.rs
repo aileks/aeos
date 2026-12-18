@@ -27,14 +27,14 @@ enum Command {
     },
     /// Verify the wallpaper change.
     ConfirmWallpaper,
-    /// Set how long the pointer rests on a window before focus follows it, in milliseconds.
+    /// Set how long the pointer rests on a window before focus follows, in milliseconds.
     FocusDelay { ms: u32 },
     /// Show notification preferences.
     Notifications {
         #[arg(long, hide = true)]
         listener: Option<bool>,
     },
-    /// Reread shortcuts, the keys modifier, and tiling from settings.
+    /// Reread shortcuts, keys modifier, and tiling from settings.
     Reload,
     /// Show bindings and hotkey status.
     Keys {
@@ -58,12 +58,12 @@ enum Command {
     Revert(Target),
     /// Sync the active theme with Windows. Use RRGGBB colors.
     Theme {
-        /// The theme is light, so Windows uses light mode.
+        /// Light theme, so Windows uses light mode.
         #[arg(long)]
         light: bool,
         #[arg(long, value_parser = parse_color)]
         accent: u32,
-        /// The border of windows without the focus.
+        /// Border of windows without the focus.
         #[arg(long, value_parser = parse_color)]
         border: u32,
         /// Title bars.
@@ -83,9 +83,9 @@ enum Command {
 
 #[derive(Subcommand)]
 enum KeyVerb {
-    /// Wait for the next shortcut for an action and check it, without saving it.
+    /// Wait for the next shortcut for an action and check it, without saving.
     Record { id: String },
-    /// Check the custom shortcuts against another keys modifier.
+    /// Check custom shortcuts against another keys modifier.
     CheckModifier {
         #[arg(value_parser = parse_name::<Modifier>)]
         modifier: Modifier,
@@ -98,8 +98,8 @@ enum KeyVerb {
     StopDiagnostics,
 }
 
-/// MONITOR is a handle from `aeosctl windows`. Without it, the focused window's monitor is used,
-/// else the pointer's.
+/// MONITOR is a handle from `aeosctl windows`. Defaults to the focused window's monitor, else the
+/// pointer's.
 #[derive(Subcommand)]
 enum WindowVerb {
     /// Show a workspace, 1 to 9.

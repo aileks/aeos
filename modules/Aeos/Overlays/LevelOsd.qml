@@ -8,7 +8,7 @@ PanelWindow {
     id: root
     property string glyph: ""
     property int level: 0
-    // Changes during the first moment after loading are the services reporting their state.
+    /** Changes right after loading are the services reporting their state. */
     property bool armed: false
 
     function show(glyph: string, level: int, quietUntil: real): void {
@@ -30,7 +30,7 @@ PanelWindow {
     implicitWidth: Tokens.popupWidth
     implicitHeight: Tokens.pillHeight + 2 * Tokens.padding
     exclusiveZone: 0
-    // The window stays clear so the surface can round its corners.
+    // Window stays clear so the surface can round its corners.
     color: "transparent"
     Rectangle {
         anchors.fill: parent

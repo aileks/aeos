@@ -1,5 +1,7 @@
-// The look of what waku draws itself (the error pill of a failed reload, tooltips, waku's
-// PopupWindow), filled from aeos's Colors and Tokens. aeos components never read waku's Theme.
+/**
+ * Look of what waku draws itself (the error pill of a failed reload, tooltips, waku's PopupWindow),
+ * from Aeos's Colors and Tokens. Aeos components never read waku's Theme.
+ */
 import waku
 import Aeos.Theme
 

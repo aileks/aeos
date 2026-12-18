@@ -26,7 +26,7 @@ pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 /// Held while a request changes Windows, so changes run one at a time.
 static CHANGING: Mutex<()> = Mutex::new(());
-/// The theme the shell sent last, so a theme change turned on later can follow it at once.
+/// Theme the shell sent last, so a theme change turned on later can follow it at once.
 static THEME: Mutex<Option<theme::Theme>> = Mutex::new(None);
 
 pub use pipe::{send, serve};
@@ -139,8 +139,8 @@ fn execute_change(request: Request) -> Result<Value> {
     Ok(json!({"ok":true}))
 }
 
-/// Lists each Windows change that failed in `failed` and a window recovery failure in
-/// `windowError`, so the shell can name them. `error` holds both as text for the CLI.
+/// Lists each failed Windows change in `failed` and a window recovery failure in `windowError`, so
+/// the shell can name them. `error` holds both as text for the CLI.
 fn revert_all(
     restore_windows: impl FnOnce() -> Result<()>,
     revert_changes: impl FnOnce() -> Result<Value>,
@@ -175,7 +175,7 @@ fn revert_all(
 }
 
 /// WinRT and WMI need COM. Joining the process-wide multithreaded apartment once covers every
-/// request thread that hasn't chosen its own apartment.
+/// request thread that hasn't chosen its own.
 fn join_multithreaded_apartment() -> Result<()> {
     static COOKIE: OnceLock<std::result::Result<isize, String>> = OnceLock::new();
     COOKIE
@@ -220,7 +220,7 @@ fn status(state: &journal::State) -> Result<Value> {
             "inGroupDefault":change.in_group_default(),
             "unavailable":unavailable,
             "recorded":recorded.is_some(),
-            // A theme change is on while it is recorded. Its target comes from the theme.
+            // A theme change is on while recorded. Its target comes from the theme.
             "applied":recorded.map_or(!change.themed() && !picked && change.target(&value) == value,
                 |entry| entry.applied == value)});
         if let (Change::FocusDelay, aeos_agent_core::Value::Number(ms)) = (change, &value) {
@@ -268,7 +268,7 @@ fn apply(state: &mut journal::State, change: Change, confirmed: bool) -> Result<
     }
 }
 
-/// Gives a recorded theme change the theme's colors. A value changed in Windows is skipped.
+/// Gives a recorded theme change the theme's colors. Skips a value changed in Windows.
 fn sync(
     state: &mut journal::State,
     change: Change,
@@ -286,8 +286,7 @@ fn sync(
     state.change(change, step).map(|()| None)
 }
 
-/// Why a change in a request is left alone: it is missing here, or it removes something and
-/// the user didn't confirm.
+/// Why a change in a request is left alone: missing here, or a removal the user didn't confirm.
 fn skip_reason(
     state: &journal::State,
     change: Change,
@@ -332,8 +331,8 @@ fn group_changes(group: Group) -> Vec<Change> {
         .collect()
 }
 
-/// Runs every step, so one failure doesn't stop the rest, and reports each change as done,
-/// skipped with a reason, or failed.
+/// Runs every step, so one failure doesn't stop the rest. Reports each change as done, skipped with
+/// a reason, or failed.
 fn results(
     changes: Vec<Change>,
     mut step: impl FnMut(Change) -> Result<Option<&'static str>>,

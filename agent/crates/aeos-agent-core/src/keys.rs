@@ -1,4 +1,4 @@
-//! docs/KEYS.md lists the same default bindings for people. Update both together.
+//! docs/KEYS.md lists the same default bindings. Update both together.
 
 use crate::{Change, Features};
 use serde::{Deserialize, Serialize};
@@ -55,7 +55,7 @@ pub enum Size {
 pub enum SwitcherStep {
     Next,
     Previous,
-    /// Alt was released: switch to the selected window.
+    /// Alt released: switch to the selected window.
     Commit,
     Cancel,
 }
@@ -84,11 +84,11 @@ pub enum Action {
     Resize(Size),
     FocusCycle(Order),
     Swap(Order),
-    /// An app or command from settings, by its place in the loaded list of shell actions.
+    /// App or command from settings, by index in the loaded shell actions.
     Shell(u16),
 }
 
-/// The groups Settings > Keys shows.
+/// Groups Settings > Keys shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Category {
@@ -122,7 +122,7 @@ const VK_OEM_PERIOD: u16 = 0xBE;
 const VK_OEM_4: u16 = 0xDB;
 const VK_OEM_6: u16 = 0xDD;
 
-/// Key names that aren't a letter, a digit or F1 to F24.
+/// Key names other than letters, digits, and F1 to F24.
 const KEY_NAMES: [(u16, &str); 27] = [
     (VK_RETURN, "Enter"),
     (VK_SPACE, "Space"),
@@ -188,8 +188,8 @@ fn key_code(name: &str) -> Option<u16> {
 }
 
 impl Chord {
-    /// Reads a shortcut such as `Win+Shift+E`. Modifiers come in the order Win, Ctrl, Alt,
-    /// Shift, and Win, Ctrl or Alt must be one of them, so typing never triggers a binding.
+    /// Reads a shortcut such as `Win+Shift+E`. Modifiers come in the order Win, Ctrl, Alt, Shift.
+    /// Win, Ctrl, or Alt is required, so typing never triggers a binding.
     pub fn parse(text: &str) -> Result<Chord, String> {
         let invalid = || format!("Invalid shortcut {text:?}");
         let parts: Vec<&str> = text.split('+').collect();
@@ -220,7 +220,7 @@ impl Chord {
         Ok(chord)
     }
 
-    /// The shortcut as Settings and the agent write it. None for a key without a name.
+    /// Shortcut as Settings and the agent write it. None for a key without a name.
     pub fn name(self) -> Option<String> {
         let held = self.held;
         let mut text = String::new();
@@ -255,8 +255,8 @@ impl Chord {
     }
 }
 
-/// Every built-in action that can have a shortcut, with its default as (Shift held, key). The
-/// modifier comes from settings.
+/// Every built-in action that can have a shortcut, with its default as (Shift held, key). Modifier
+/// comes from settings.
 fn defaults() -> Vec<(Action, bool, u16)> {
     let mut list = vec![
         (Action::Terminal, false, VK_RETURN),
@@ -297,8 +297,8 @@ pub fn modifier_held(modifier: Modifier, held: Held) -> bool {
     }
 }
 
-/// Windows' own keys that an optional change gives to Aeos: (change, virtual key, action).
-/// Aeos takes them only with Win as the keys modifier. With Alt or Ctrl+Alt, Windows keeps them.
+/// Windows' own keys an optional change gives to Aeos: (change, virtual key, action). Aeos takes
+/// them only with Win as the keys modifier. With Alt or Ctrl+Alt, Windows keeps them.
 const WINDOWS_KEYS: [(Change, u16, Action); 4] = [
     (Change::QuickSettingsKey, b'A' as u16, Action::QuickSettings),
     (Change::NotificationsKey, b'N' as u16, Action::Notifications),
@@ -310,7 +310,7 @@ pub fn is_windows_key(change: Change) -> bool {
     WINDOWS_KEYS.iter().any(|&(c, ..)| c == change)
 }
 
-/// The Copilot key sends Win+Shift+F23. Its remap works with any keys modifier.
+/// Copilot key sends Win+Shift+F23. Its remap works with any keys modifier.
 const COPILOT: Chord = Chord {
     held: Held {
         win: true,
@@ -324,7 +324,7 @@ const COPILOT: Chord = Chord {
 const ALT_TAB: [(bool, SwitcherStep); 2] =
     [(false, SwitcherStep::Next), (true, SwitcherStep::Previous)];
 
-/// The shortcuts optional changes take, with their actions. Custom bindings can't use them.
+/// Shortcuts optional changes take, with their actions. Custom bindings can't use them.
 pub fn optional_keys(modifier: Modifier, features: Features) -> Vec<(Chord, Action)> {
     let mut list = vec![];
     if features.contains(Change::CopilotKey) {
@@ -350,8 +350,8 @@ pub fn optional_keys(modifier: Modifier, features: Features) -> Vec<(Chord, Acti
     list
 }
 
-/// Alt+Tab and Alt+Shift+Tab move through the switcher, and Esc closes it while it is open.
-/// Releasing Alt switches; the hook handles that, since it is a modifier release.
+/// Alt+Tab and Alt+Shift+Tab move through the switcher. Esc closes it while open. Releasing Alt
+/// switches, which the hook handles as a modifier release.
 pub fn switcher_action(features: Features, held: Held, key: u16, open: bool) -> Option<Action> {
     if !features.contains(Change::SwitcherKey) {
         return None;
@@ -367,7 +367,7 @@ pub fn switcher_action(features: Features, held: Held, key: u16, open: bool) -> 
     }))
 }
 
-/// The key Caps Lock sends instead, if a remap is on.
+/// Key Caps Lock sends instead, if a remap is on.
 pub fn caps_lock_target(features: Features) -> Option<u16> {
     if features.contains(Change::CapsEscape) {
         Some(VK_ESCAPE)
@@ -464,7 +464,7 @@ const WINDOWS_SHORTCUTS: [(&str, &str); 38] = [
     ("Alt+Tab", "switches windows"),
 ];
 
-/// What Windows does with a shortcut, if it is one of its own.
+/// What Windows does with a shortcut, if it's one of its own.
 pub fn windows_shortcut(chord: Chord) -> Option<&'static str> {
     let name = chord.name()?;
     WINDOWS_SHORTCUTS
@@ -510,8 +510,8 @@ fn order_name(order: Order) -> &'static str {
 }
 
 impl Action {
-    /// The id settings use for a built-in action. None for actions without a shortcut of
-    /// their own, such as the switcher, and for shell actions, whose ids come from settings.
+    /// Settings id of a built-in action. None for actions without their own shortcut, such as the
+    /// switcher, and for shell actions, whose ids come from settings.
     pub fn id(self) -> Option<String> {
         match self {
             Action::Goto(n) => Some(format!("workspace-{n}")),
@@ -547,8 +547,8 @@ impl Action {
         self.category() == Category::Windows || self.category() == Category::Workspaces
     }
 
-    /// The `wakuc` arguments for an action the shell carries out. `shell` lists the loaded
-    /// shell action ids.
+    /// `wakuc` arguments for an action the shell carries out. `shell` lists the loaded shell action
+    /// ids.
     pub fn wakuc_args(self, shell: &[String]) -> Option<Vec<String>> {
         let call = |args: &[&str]| {
             Some(
@@ -621,18 +621,18 @@ impl Action {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Binding {
     pub action: Action,
-    /// The settings id: the built-in id, or the shell action's id.
+    /// Settings id: the built-in id or the shell action's id.
     pub id: String,
     pub keys: Option<Chord>,
     pub default: Option<Chord>,
 }
 
-/// Shortcut overrides from settings by action id. None turns a default off.
+/// Shortcut overrides from settings, by action id. None turns a default off.
 pub type Overrides = BTreeMap<String, Option<String>>;
 
-/// Every action with its shortcut: the defaults with the modifier, then the overrides. Fails
-/// with a message naming the problem when an override is unknown, invalid, protected, or
-/// clashes with another shortcut or with an optional change's key.
+/// Every action with its shortcut: defaults with the modifier, then overrides. Fails with a message
+/// naming the problem when an override is unknown, invalid, protected, or clashes with another
+/// shortcut or an optional change's key.
 pub fn resolve(
     modifier: Modifier,
     features: Features,
@@ -692,7 +692,7 @@ pub fn resolve(
     Ok(list)
 }
 
-/// The shortcuts the hook matches, from a resolved list.
+/// Shortcuts the hook matches, from a resolved list.
 pub fn table(bindings: &[Binding]) -> Vec<(Chord, Action)> {
     bindings
         .iter()
@@ -708,7 +708,7 @@ pub fn find(table: &[(Chord, Action)], held: Held, key: u16) -> Option<Action> {
         .map(|&(_, action)| action)
 }
 
-/// What Windows does with Win+Shift+F23 and the Win keys that optional changes take.
+/// What Windows does with Win+Shift+F23 and the Win keys optional changes take.
 pub fn optional_action(
     modifier: Modifier,
     features: Features,
@@ -720,7 +720,7 @@ pub fn optional_action(
 }
 
 /// Checks a new shortcut for one action against the rest. Ok holds what Windows does with the
-/// shortcut, if it is one of Windows' own, so Settings can ask before replacing it.
+/// shortcut, if it's one of Windows' own, so Settings can ask before replacing it.
 pub fn check(
     modifier: Modifier,
     features: Features,
@@ -738,7 +738,7 @@ pub fn check(
     Ok(windows_shortcut(keys))
 }
 
-/// Shortcuts and their actions for `aeosctl keys`: the remaps and optional keys first.
+/// Shortcuts and actions for `aeosctl keys`, remaps and optional keys first.
 pub fn describe_extras(modifier: Modifier, features: Features) -> Vec<(String, String)> {
     let mut list = vec![];
     if let Some(target) = caps_lock_target(features) {
@@ -890,7 +890,7 @@ mod tests {
         assert!(refuse("launcher", "Win+Ctrl+Alt+Backspace").contains("can't be changed"));
         assert!(refuse("unknown", "Win+E").contains("Unknown action"));
         assert!(refuse("launcher", "Win").contains("Invalid shortcut"));
-        // A custom shortcut that matches another action's default after a modifier change.
+        // Custom shortcut that matches another action's default after a modifier change.
         let overrides: Overrides = [("launcher".to_owned(), Some("Alt+Q".to_owned()))].into();
         assert!(resolve(Modifier::Win, Features::default(), &overrides, &[]).is_ok());
         assert!(resolve(Modifier::Alt, Features::default(), &overrides, &[]).is_err());

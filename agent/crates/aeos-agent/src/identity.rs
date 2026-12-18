@@ -41,7 +41,7 @@ pub fn sid() -> Result<String> {
     account(unsafe { GetCurrentProcess() })
 }
 
-/// The sign-in time stays the same when Task Scheduler restarts the agent.
+/// Sign-in time stays the same when Task Scheduler restarts the agent.
 pub fn logon_time() -> Result<i64> {
     unsafe {
         let mut token = HANDLE::default();
@@ -72,7 +72,7 @@ pub fn check_client(pid: u32) -> Result<()> {
     Ok(())
 }
 
-/// The full path of a process's executable.
+/// Full path of a process's executable.
 pub fn image_path(pid: u32) -> Result<String> {
     let process = Owned(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)? });
     let mut buffer = [0u16; 1024];

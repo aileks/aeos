@@ -10,8 +10,8 @@ use windows::{
     core::HSTRING,
 };
 
-/// The changes Aeos recorded. Changes for the current account are kept per account, and
-/// changes that affect all accounts in one shared file, so accounts never hold two originals.
+/// Changes Aeos recorded. Current-account changes are kept per account, all-account changes in one
+/// shared file, so accounts never hold two originals.
 pub struct State {
     user_path: PathBuf,
     machine_path: PathBuf,
@@ -26,7 +26,7 @@ fn read(path: &Path) -> Result<Journal> {
     }
 }
 
-/// Replaces a file in one step, so a crash leaves the old or the new contents.
+/// Replaces a file in one step, so a crash leaves the old or new contents.
 pub(crate) fn write(path: &Path, value: &impl serde::Serialize) -> Result<()> {
     let tmp = path.with_extension("tmp");
     let mut file = fs::File::create(&tmp)?;
@@ -82,8 +82,8 @@ impl State {
         Ok(())
     }
 
-    /// Records the image every desktop shows, and the lock screen if asked, before the shell
-    /// sets the new image.
+    /// Records the image every desktop shows, plus the lock screen if asked, before the shell sets
+    /// the new image.
     pub fn prepare_wallpaper(&mut self, path: &str, lock_screen: bool) -> Result<String> {
         if self.entries.contains_key(&Change::Wallpaper) {
             return Err("Restore the original wallpaper in Settings > Wallpaper first".into());
@@ -127,7 +127,7 @@ impl State {
         Ok(all_desktops)
     }
 
-    /// Confirms whichever wallpaper change is waiting for the shell.
+    /// Confirms whichever wallpaper change is waiting on the shell.
     pub fn confirm_wallpaper(&mut self) -> Result<()> {
         let change = [Change::AllDesktopsWallpaper, Change::Wallpaper]
             .into_iter()

@@ -9,20 +9,19 @@ import "../Settings/settings.js" as Settings
 import "../Bar/layouts.js" as Layouts
 import "windowsTools.js" as WindowsTools
 
-// Settings > Tiling: the default layout, the gap, the main area, focus follows mouse, and window
-// rules.
+/** Settings > Tiling: default layout, gap, main area, focus follows mouse, and window rules. */
 Column {
     id: root
     spacing: Tokens.pillSpacing
     readonly property var tiling: Preferences.current.tiling
     readonly property string retired: Settings.retiredLayout(tiling)
-    // The rule being edited: its index, or -1 for a new one. Null when no rule is open.
+    /** Rule being edited: its index, or -1 for a new one. Null when no rule is open. */
     property var editing: null
     property var draft: ({})
-    // The agent's Windows changes, as `aeosctl status` reports them.
+    /** Agent's Windows changes, as `aeosctl status` reports them. */
     property var changes: []
     property string agentError: ""
-    // The agent's edge-arrange change turns off Windows' Snap at screen edges.
+    /** The agent's edge-arrange change turns off Windows' Snap at screen edges. */
     readonly property bool snapDisabled: changes.some(change => change.change === "edge-arrange" && change.applied)
     readonly property var focusChanges: ["focus-follows-mouse", "focus-raise", "focus-delay"].map(name => changes.find(change => change.change === name)).filter(change => change && !change.unavailable)
     readonly property bool usesFloat: tiling.layout === "float" || WorkspaceState.monitors.some(monitor => monitor.workspaces.some(workspace => workspace.layout === "float"))
@@ -42,7 +41,7 @@ Column {
         topPadding: Tokens.spacing
     }
 
-    // Empty matchers are left out, and only workspace rules keep a workspace.
+    /** Drops empty matchers. Only workspace rules keep a workspace. */
     function cleaned(rule: var): var {
         const result = {
             action: rule.action
@@ -77,7 +76,7 @@ Column {
         return parts.join(", ") + ": " + action;
     }
 
-    // Asks the agent for its status, or makes a change and then asks again.
+    /** Asks the agent for its status, or makes a change and then asks again. */
     function run(args: var): void {
         if (agent.running)
             return;
@@ -104,7 +103,7 @@ Column {
             answer = null;
             const asked = command[1];
             if (!result?.ok) {
-                // Without an agent there is nothing to change, so only a failed change shows.
+                // Without an agent, nothing can change, so only a failed change shows.
                 if (asked !== "status")
                     root.agentError = result?.error ?? "Agent unavailable";
                 return;
@@ -225,7 +224,7 @@ Column {
             id: focusRow
             required property var modelData
             readonly property bool isDelay: modelData.change === "focus-delay"
-            // Windows already has Aeos's value, and Aeos only reverts what it recorded.
+            /** Windows already has Aeos's value. Aeos only reverts what it recorded. */
             readonly property bool fromWindows: modelData.applied && !modelData.recorded
             spacing: Tokens.pillSpacing
             height: Tokens.rowHeight
@@ -312,7 +311,7 @@ Column {
         text: "Add rule"
         onClicked: root.edit(-1)
     }
-    // Made again for each rule, so the fields start from that rule.
+    // Rebuilt for each rule, so the fields start from that rule.
     Loader {
         active: root.editing !== null
         sourceComponent: Column {

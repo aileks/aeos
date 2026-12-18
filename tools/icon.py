@@ -30,7 +30,7 @@ def main() -> None:
     if not renderer.isValid():
         raise SystemExit("icons/aeos.svg is not a valid SVG")
     pngs = [render_png(renderer, size_px) for size_px in SIZES_PX]
-    # ICO layout: a header, one 16-byte directory entry per image, then the PNG data. A size of 0 means 256.
+    # ICO layout: header, one 16-byte directory entry per image, then PNG data. Size 0 means 256.
     offset = 6 + 16 * len(pngs)
     header = struct.pack("<HHH", 0, 1, len(pngs))
     entries = b""

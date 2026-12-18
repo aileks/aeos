@@ -21,7 +21,7 @@ const ADVANCED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Adva
 const SAVE: SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS =
     SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(SPIF_UPDATEINIFILE.0 | SPIF_SENDCHANGE.0);
 
-/// The Explorer Advanced value behind a registry change.
+/// Explorer Advanced value behind a registry change.
 fn advanced_name(change: Change) -> Option<&'static str> {
     match change {
         Change::SnapFlyout => Some("EnableSnapAssistFlyout"),
@@ -34,7 +34,7 @@ fn advanced_name(change: Change) -> Option<&'static str> {
     }
 }
 
-/// Reads a setting that SystemParametersInfo returns through a pointer.
+/// Reads a setting SystemParametersInfo returns through a pointer.
 fn get<T>(action: SYSTEM_PARAMETERS_INFO_ACTION, size: u32, mut value: T) -> Result<T> {
     unsafe {
         SystemParametersInfoW(
@@ -47,13 +47,13 @@ fn get<T>(action: SYSTEM_PARAMETERS_INFO_ACTION, size: u32, mut value: T) -> Res
     Ok(value)
 }
 
-/// Writes a setting that SystemParametersInfo takes through a pointer.
+/// Writes a setting SystemParametersInfo takes through a pointer.
 fn set<T>(action: SYSTEM_PARAMETERS_INFO_ACTION, size: u32, mut value: T) -> Result<()> {
     unsafe { SystemParametersInfoW(action, size, Some((&raw mut value).cast()), SAVE)? };
     Ok(())
 }
 
-/// Writes an on/off setting that SystemParametersInfo takes as pvParam itself.
+/// Writes an on/off setting SystemParametersInfo takes as pvParam itself.
 fn set_switch(action: SYSTEM_PARAMETERS_INFO_ACTION, value: &Value) -> Result<()> {
     let Value::Number(n @ 0..=1) = value else {
         return Err("Invalid on/off value".into());
@@ -109,8 +109,8 @@ fn write_registry(change: Change, name: &str, value: &Value) -> Result<()> {
     Ok(())
 }
 
-/// Windows 11 shows the full classic context menu while this COM class has an empty
-/// InprocServer32 default value.
+/// Windows 11 shows the full classic context menu while this COM class has an empty InprocServer32
+/// default value.
 const CLASSIC_MENU: &str = r"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}";
 const CLASSIC_MENU_SERVER: &str =
     r"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32";
@@ -151,7 +151,7 @@ fn write_classic_menu(value: &Value) -> Result<()> {
             .remove_value("")?,
         Value::Absent => {
             CURRENT_USER.remove_tree(CLASSIC_MENU_SERVER)?;
-            // Remove the class key too, but only when Aeos's subkey was all it held.
+            // Remove the class key too, but only if Aeos's subkey was all it held.
             let parent = CURRENT_USER.open(CLASSIC_MENU)?;
             let empty = parent.keys()?.next().is_none() && parent.values()?.next().is_none();
             drop(parent);
@@ -187,7 +187,7 @@ fn read_dwords(values: &[RegistryValue]) -> Result<Value> {
     Ok(Value::Dwords { dwords })
 }
 
-/// Creates a missing key, because most policy keys don't exist until a policy is set.
+/// Creates missing keys, since most policy keys don't exist until a policy is set.
 fn write_dwords(values: &[RegistryValue], value: &Value) -> Result<()> {
     let Value::Dwords { dwords } = value else {
         return Err("Invalid value for a policy".into());
@@ -262,8 +262,8 @@ fn write_accent(value: &Value) -> Result<()> {
     )
 }
 
-/// Tells open windows that Windows' colors changed, as Windows Settings does. Undocumented:
-/// on build 26300 Explorer and apps redraw after it.
+/// Tells open windows Windows' colors changed, as Windows Settings does. Undocumented. On build
+/// 26300, Explorer and apps redraw after it.
 fn broadcast_colors() {
     unsafe {
         let _ = SendMessageTimeoutW(
@@ -457,8 +457,8 @@ fn write_system_setting(change: Change, value: &Value) -> Result<()> {
             )?
         },
         (Change::EdgeArrange, Value::Number(n @ 0..=1)) => {
-            // The docs put the value in pvParam. On build 26300 Windows kept 0 after setting
-            // pvParam to 1, so the value goes in both parameters.
+            // Docs put the value in pvParam. On build 26300, Windows kept 0 after setting pvParam
+            // to 1, so the value goes in both.
             unsafe {
                 SystemParametersInfoW(
                     SPI_SETWINARRANGING,

@@ -4,8 +4,10 @@ import QtQuick
 import waku.services as S
 import "shortcuts.js" as Shortcuts
 
-// Start Menu apps that waku's app list drops because "uninstall" is in their name. `dir` lists
-// matching shortcuts in every subfolder of both Start Menu folders, the user's first.
+/**
+ * Start Menu apps waku's app list drops because "uninstall" is in their name. `dir` lists matching
+ * shortcuts in every subfolder of both Start Menu folders, the user's first.
+ */
 QtObject {
     id: root
     property var apps: []
@@ -31,7 +33,7 @@ QtObject {
         scan.running = true;
     }
 
-    // Hidden shortcuts are skipped, as waku skips them. chcp makes dir print UTF-8.
+    /** Skips hidden shortcuts, as waku does. chcp makes dir print UTF-8. */
     readonly property S.Process scan: S.Process {
         command: ["cmd.exe", "/d", "/c", "chcp 65001>nul & dir /s /b /a:-d-h *uninstall*.lnk"]
         stdout: S.SplitParser {
