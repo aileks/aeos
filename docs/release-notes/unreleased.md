@@ -13,3 +13,4 @@
 - Disabling rounded corners for Windows 11 now properly does the same in Aeos.
 - Apps started by a shortcut, such as Win+Enter, now properly get the focus instead of only the focus border.
 - With focus follows mouse, tiles moving under a still pointer no longer move the focus.
+- Tapping Win alone with Win as the modifier now correctly keeps Start closed.
