@@ -39,3 +39,4 @@
 - Resetting a shortcut now names the action that already uses its default, instead of creating a duplicate.
 - Settings now refuses title patterns with lookaround or backreferences, and the agent skips only a rule it can't read instead of every tiling setting.
 - Theme sync no longer undoes a Windows mode or color you changed back in Windows.
+- Win+Tab now opens the overview on the monitor that holds the focused window.

@@ -24,8 +24,6 @@
 
 - **A saved assignment can match the wrong window.** Simulate a handle reused by a different window class in the same process. Startup checks the class when the hidden-window journal has an entry. The isolated test rejected a class mismatch for the same process. Saved assignments outside that journal still compare only the process ID and start time.
 
-- **Overview can open on the wrong monitor.** Focus a window on the second display, then open Win+Tab. The monitor change handler saw monitor 1 while processing a reply for monitor 2. The current handle updates after the list. *Isolated Qt test.*
-
 ## Shortcuts
 
 - **Search skips panel shortcuts and remaps.** Enable the Win+X panel, then search for Win+X. `KeysSettings.qml` filters only `keyList.actions`. It hides `keyList.extras`, including optional panel keys and remaps, whenever the query is nonempty. *Code review.*

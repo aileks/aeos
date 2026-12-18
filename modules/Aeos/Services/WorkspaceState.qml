@@ -76,9 +76,10 @@ QtObject {
 
     function read(reply: var): void {
         connected = reply?.ok === true && reply.active === true;
+        // Before monitors, so handlers of monitorsChanged read the matching current monitor.
+        current = connected ? reply.current ?? 0 : 0;
         monitors = connected ? reply.monitors : [];
         recent = connected ? reply.recent : [];
-        current = connected ? reply.current ?? 0 : 0;
         error = reply?.ok === true ? reply.suspended ?? reply.settingsError ?? reply.reason ?? "" : "";
         notice = reply?.layoutNotice ?? "";
     }
