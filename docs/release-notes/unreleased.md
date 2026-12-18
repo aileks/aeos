@@ -9,6 +9,8 @@
 - A workspace's main area size now resets once its last tiled window closes or moves away, and after every sign-in.
 - Upgrades now update waku if Aeos installed it. When setup needs a different waku version, it offers the download page.
 - Uninstall now asks two questions and lists the Windows changes it would undo.
+- Installing over settings from an earlier installation now offers to import them, along with the Windows changes you kept.
+- New installs now start the shell right away.
 
 ## Fixes
 

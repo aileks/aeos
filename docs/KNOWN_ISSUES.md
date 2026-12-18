@@ -10,6 +10,8 @@
 
 - **An upgrade checks the account too late.** Choose Keep my settings from a different administrator account. `aeos.iss` checks only that `owner.txt` exists before stopping the agent and replacing files. The account check in `setup.ps1` runs at post-install, after those steps. The earlier check in `options.ps1` runs only for Clean installation. *Code review.*
 
+- **Kept changes stop after a reinstall.** Keep the Windows changes at uninstall, then install again and import settings. New windows had rounded corners although square corners was kept. Uninstall deletes the agent's journal. Frame and key changes run only while the journal records them, and Theme Sync stops following the theme. *Maintainer test and code review.*
+
 - **Upgrades can start the shell on the wrong waku version.** Upgrade with an installed waku version that differs from `WAKU_VERSION`. `Install-Shell` checks the package against `WAKU_VERSION`. `Update-Shell` skips that check and never installs the bundled MSIX. Both upgrade modes can start new QML on a different runtime. *Code review.*
 
 - **Reinstalling can ignore font and sync choices.** Keep settings during uninstall, then reinstall. Select Iosevka NF and leave both sync options unchecked. With Arial and both sync flags enabled in a temporary settings file, `Update-Settings` kept all three old values. Install writes only nondefault fonts and checked sync options over existing preferences. *Isolated Windows PowerShell test.*

@@ -18,7 +18,7 @@ foreach ($file in 'setup.ps1','user.ps1') {
 $Mode = 'Upgrade'
 $Modifier = 'Win'
 $Font = 'Iosevka NF'
-$KeepSnap = $KeepAnimations = $KeepWallpaper = $DeleteSettings = $Clean = $Rollback = $false
+$KeepSnap = $KeepAnimations = $KeepWallpaper = $DeleteSettings = $Clean = $Rollback = $ImportSettings = $false
 $Changes = $Restore = $KeepGroups = ''
 $sid = 'test'
 $policy = 'test'
@@ -141,6 +141,7 @@ $aeosctl = {
         return $failedCommands[$command]
     }
     $script:LASTEXITCODE = 0
+    if ($command -eq 'status' -and $statusReply) { return $statusReply }
     '{"ok":true}'
 }
 $client = {
@@ -208,7 +209,7 @@ $failedCommands['revert --group ai'] = '{"ok":false,"failed":[{"change":"copilot
 foreach ($receiptText in $validReceipt, $validReceipt.Replace('"test"','{"value":"test"}')) {
     $operations.Clear()
     Remove-Shell
-    Assert-Operations "$mandatory,revert shortcuts,revert --group ai,--config-home shell startup disable,remove installation.json"
+    Assert-Operations "$mandatory,revert shortcuts,revert --group ai,--config-home shell startup disable,status,remove installation.json"
 }
 'Installer recovery checks passed.'
 
@@ -248,6 +249,8 @@ try {
 }
 'Installer account checks passed.'
 
+# The settings checks read and write a real file.
+Microsoft.PowerShell.Management\Remove-Item -Path function:Test-Path, function:Get-Content
 $folder = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
 New-Item -ItemType Directory -Path $folder | Out-Null
 $settings = "$folder\settings.json"
@@ -270,6 +273,37 @@ try {
     if ($saved.PSObject.Properties['look'] -or $saved.PSObject.Properties['tiling']) {
         throw 'Expected the default theme and layout to stay out of settings'
     }
+    $earlier = '{"keys":{"modifier":"alt"},"look":{"font":"Arial","lockScreenSync":true},"tiling":{"layout":"float"}}'
+    [IO.File]::WriteAllText($settings, $earlier, $utf8)
+    Update-Settings
+    $saved = [IO.File]::ReadAllText($settings) | ConvertFrom-Json
+    if ($saved.keys.modifier -ne 'win' -or $saved.PSObject.Properties['look'] -or $saved.PSObject.Properties['tiling']) {
+        throw 'Expected new settings to replace an earlier install''s settings'
+    }
+    [IO.File]::WriteAllText($settings, $earlier, $utf8)
+    $ImportSettings = $true
+    $Changes = 'wallpaper-sync'
+    Update-Settings
+    $saved = [IO.File]::ReadAllText($settings) | ConvertFrom-Json
+    if ($saved.keys.modifier -ne 'alt' -or $saved.look.font -ne 'Arial' -or !$saved.look.lockScreenSync -or
+        !$saved.look.wallpaperSync -or $saved.tiling.layout -ne 'float') {
+        throw 'Expected imported settings to keep their choices'
+    }
+
+    $keptChanges = "$folder\kept-changes.json"
+    $statusReply = '{"ok":true,"changes":[' +
+        '{"change":"copilot-app","group":"ai","recorded":true,"applied":true},' +
+        '{"change":"recall","group":"ai","recorded":true,"applied":false},' +
+        '{"change":"overview-key","group":"panels","recorded":true,"applied":true},' +
+        '{"change":"notification-popups","group":"panels","recorded":true,"applied":true},' +
+        '{"change":"square-corners","group":"theme-sync","recorded":true,"applied":true}]}'
+    $KeepGroups = 'ai,panels'
+    Save-KeptChanges
+    $statusReply = '{"ok":true,"changes":[{"change":"overview-key"},{"change":"square-corners"}]}'
+    $kept = @(Get-KeptChanges)
+    if ($kept -join ',' -ne 'overview-key') { throw "Expected only applied, kept changes this agent offers. Got $($kept -join ',')." }
+    $ImportSettings = $false
+    if (@(Get-KeptChanges).Count) { throw 'Expected kept changes only on import' }
 } finally {
     [IO.Directory]::Delete($folder, $true)
 }

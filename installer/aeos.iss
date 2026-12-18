@@ -126,6 +126,8 @@ const
 
 var
   UpgradePage: TInputOptionWizardPage;
+  ImportPage: TInputOptionWizardPage;
+  FoundSettings: Boolean;
   Modifier: TInputOptionWizardPage;
   ThemePage: TInputOptionWizardPage;
   LayoutPage: TInputOptionWizardPage;
@@ -151,12 +153,20 @@ begin
   Result := Upgrade and not WizardSilent and (UpgradePage.SelectedValueIndex = 1);
 end;
 
+// A new install over settings an earlier install left, where the user chose to import them.
+function ImportSettings(): Boolean;
+begin
+  Result := FoundSettings and (ImportPage.SelectedValueIndex = 0);
+end;
+
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   if PageID = UpgradePage.ID then
     Result := not Upgrade
+  else if PageID = ImportPage.ID then
+    Result := not FoundSettings
   else
-    Result := Upgrade and not CleanInstall() and
+    Result := ((Upgrade and not CleanInstall()) or ImportSettings()) and
       ((PageID = Modifier.ID) or (PageID = LayoutPage.ID) or (PageID = FontPage.ID) or (PageID = ThemePage.ID) or
        (PageID = wpSelectTasks));
 end;
@@ -284,7 +294,16 @@ begin
   UpgradePage.Add('Keep my settings');
   UpgradePage.Add('Clean installation');
   UpgradePage.SelectedValueIndex := 0;
-  Modifier := CreateInputOptionPage(UpgradePage.ID, 'Keyboard shortcuts',
+  FoundSettings := not Upgrade and FileExists(ExpandConstant('{localappdata}\aeos\settings.json'));
+  ImportPage := CreateInputOptionPage(UpgradePage.ID, 'Settings', 'Import your settings?',
+    'Aeos found settings from an earlier installation, including shortcuts, layout, font, theme, and tiling rules. ' +
+    'Importing them skips the remaining choices and reapplies the Windows changes you kept when you uninstalled. ' +
+    'You can change Windows options later in Settings > Windows.',
+    True, False);
+  ImportPage.Add('Import my settings');
+  ImportPage.Add('Start with new settings');
+  ImportPage.SelectedValueIndex := 0;
+  Modifier := CreateInputOptionPage(ImportPage.ID, 'Keyboard shortcuts',
     'Choose a modifier key.',
     'Aeos starts at sign-in, hides the taskbar, and arranges windows. Its administrator task handles keyboard input and disables Snap suggestions, Snap Layouts, and window animations.' + #13#10#13#10 +
     'With Win selected, use Ctrl+Esc to open Start. Win+Ctrl+Alt+Backspace restores the taskbar and disables shortcuts until your next sign-in.',
@@ -505,6 +524,7 @@ begin
         43: Result := 'Use themed title bars';
         46: Result := 'Skip lock screen for all accounts';
         47: Result := 'Use the lock screen picture at sign-in';
+      end;
   if Change = 'snap-assist' then Result := 'Disable Snap Assist'
   else if Change = 'snap-bar' then Result := 'Disable the Snap bar'
   else if Change = 'snap-flyout' then Result := 'Disable the Snap Layouts flyout'
@@ -668,10 +688,13 @@ begin
     if CleanInstall() then begin
       if not Configure('-Mode Upgrade -Clean' + Choices) then
         RaiseException('The clean installation did not finish. Run the installer again.');
-    end else if not Configure('-Mode Install' + Choices) then begin
-      if not Configure('-Mode Remove -Rollback') then
-        RaiseException('Recovery did not finish. Use the Aeos uninstaller to retry.');
-      RaiseException('Aeos setup failed. Windows changes have been reverted.');
+    end else begin
+      if ImportSettings() then Choices := Choices + ' -ImportSettings';
+      if not Configure('-Mode Install' + Choices) then begin
+        if not Configure('-Mode Remove -Rollback') then
+          RaiseException('Recovery did not finish. Use the Aeos uninstaller to retry.');
+        RaiseException('Aeos setup failed. Windows changes have been reverted.');
+      end;
     end;
   end;
 end;

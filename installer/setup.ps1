@@ -9,7 +9,7 @@ param(
     # Comma-separated optional changes and groups, as the agent names them. user.ps1 checks change
     # names against the agent's list.
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Changes = '',
-    [switch]$Clean, [switch]$Rollback,
+    [switch]$Clean, [switch]$Rollback, [switch]$ImportSettings,
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Restore = '',
     [ValidatePattern('^((remaps|pointer|window-behavior|panels|ai|ads|web-and-cloud|privacy|theme-sync|sign-in)(,|$))*$')][string]$KeepGroups = ''
 )
@@ -36,7 +36,7 @@ function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(4)) {
     # conhost --headless runs PowerShell without a console window, which Windows Terminal would
     # otherwise open on the desktop. Undocumented flag. Ran with no window on build 26300.
     $argsList = "--headless ""$PSHOME\powershell.exe"" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ""$PSScriptRoot\user.ps1"" -Mode $Mode -Modifier $Modifier -Font ""$Font"" -Theme $Theme -Layout $Layout"
-    foreach ($option in 'KeepSnap','KeepAnimations','KeepWallpaper','DeleteSettings','Clean','Rollback') {
+    foreach ($option in 'KeepSnap','KeepAnimations','KeepWallpaper','DeleteSettings','Clean','Rollback','ImportSettings') {
         if (Get-Variable -Name $option -ValueOnly) { $argsList += " -$option" }
     }
     foreach ($option in 'Changes','Restore','KeepGroups') {

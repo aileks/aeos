@@ -6,7 +6,7 @@ param(
     [ValidatePattern('^[A-Za-z]{1,40}$')][string]$Layout = 'mainStack',
     [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepWallpaper, [switch]$DeleteSettings,
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Changes = '',
-    [switch]$Clean, [switch]$Rollback,
+    [switch]$Clean, [switch]$Rollback, [switch]$ImportSettings,
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Restore = '',
     [ValidatePattern('^((remaps|pointer|window-behavior|panels|ai|ads|web-and-cloud|privacy|theme-sync|sign-in)(,|$))*$')][string]$KeepGroups = ''
 )
@@ -20,6 +20,8 @@ $folder = "$env:LOCALAPPDATA\aeos"
 $config = "$env:LOCALAPPDATA\Programs\aeos"
 $settings = "$folder\settings.json"
 $receipt = "$folder\installation.json"
+# Names of the Windows changes the user kept at uninstall. Importing settings applies them again.
+$keptChanges = "$folder\kept-changes.json"
 $fontKey = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts'
 $fontName = 'Iosevka NF Regular (TrueType)'
 $fontFile = "$env:LOCALAPPDATA\Microsoft\Windows\Fonts\IosevkaNerdFont-Regular.ttf"
@@ -115,10 +117,13 @@ function Restore-Choices {
     }
 }
 
+
 # keys.unavailable is obsolete since the agent's keyboard hook took over the bindings.
 function Update-Settings {
     $overrides = [pscustomobject]@{}
-    if (!$Clean -and (Test-Path -LiteralPath $settings)) {
+    # A new install replaces settings an earlier install left, unless the user imports them.
+    $keep = if ($Mode -eq 'Install') { $ImportSettings } else { !$Clean }
+    if ($keep -and (Test-Path -LiteralPath $settings)) {
         $overrides = Get-Content -Raw -Encoding UTF8 -LiteralPath $settings | ConvertFrom-Json
         if ($overrides -isnot [pscustomobject]) { throw 'Invalid settings.json' }
     }
@@ -126,17 +131,19 @@ function Update-Settings {
     if (!$overrides.PSObject.Properties['keys']) { $overrides | Add-Member keys ([pscustomobject]@{}) }
     if ($overrides.keys -isnot [pscustomobject]) { throw 'Invalid key settings' }
     if ($Mode -eq 'Install' -or $Clean) {
-        $overrides.keys | Add-Member modifier (@{ Win='win'; Alt='alt'; CtrlAlt='ctrl + alt' }[$Modifier]) -Force
         $chosen = Split-Choices $Changes
-        if ($Font -ne 'Iosevka NF' -or $Theme -ne 'dustveil' -or 'wallpaper-sync' -in $chosen -or 'lock-screen-sync' -in $chosen) {
+        # Imported settings keep their own modifier, font, theme, and layout. The wizard skips those pages.
+        $choose = !$ImportSettings
+        if ($choose) { $overrides.keys | Add-Member modifier (@{ Win='win'; Alt='alt'; CtrlAlt='ctrl + alt' }[$Modifier]) -Force }
+        if (($choose -and ($Font -ne 'Iosevka NF' -or $Theme -ne 'dustveil')) -or 'wallpaper-sync' -in $chosen -or 'lock-screen-sync' -in $chosen) {
             if (!$overrides.PSObject.Properties['look']) { $overrides | Add-Member look ([pscustomobject]@{}) }
             if ($overrides.look -isnot [pscustomobject]) { throw 'Invalid look settings' }
-            if ($Font -ne 'Iosevka NF') { $overrides.look | Add-Member font $Font -Force }
-            if ($Theme -ne 'dustveil') { $overrides.look | Add-Member theme $Theme -Force }
+            if ($choose -and $Font -ne 'Iosevka NF') { $overrides.look | Add-Member font $Font -Force }
+            if ($choose -and $Theme -ne 'dustveil') { $overrides.look | Add-Member theme $Theme -Force }
             if ('wallpaper-sync' -in $chosen) { $overrides.look | Add-Member wallpaperSync $true -Force }
             if ('lock-screen-sync' -in $chosen) { $overrides.look | Add-Member lockScreenSync $true -Force }
         }
-        if ($Layout -ne 'mainStack') {
+        if ($choose -and $Layout -ne 'mainStack') {
             if (!$overrides.PSObject.Properties['tiling']) { $overrides | Add-Member tiling ([pscustomobject]@{}) }
             if ($overrides.tiling -isnot [pscustomobject]) { throw 'Invalid tiling settings' }
             $overrides.tiling | Add-Member layout $Layout -Force
@@ -359,8 +366,45 @@ function Remove-Shell {
     if ($installed.package -and $installed.package -eq (Get-AppxPackage JanDeDobbeleer.Waku).PackageFullName) {
         Remove-AppxPackage -Package $installed.package
     }
-    if ($DeleteSettings -and (Test-Path -LiteralPath $settings)) { Remove-Item -LiteralPath $settings }
+    if ($DeleteSettings) {
+        foreach ($path in $settings, $keptChanges) {
+            if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
+        }
+    } else {
+        Save-KeptChanges
+    }
     Remove-Item -LiteralPath $receipt
+}
+
+<#
+.SYNOPSIS
+Saves the applied changes in kept groups, since uninstall deletes the agent's record of them. Without
+that record, frame and key changes stop and Theme Sync stops following the theme.
+#>
+function Save-KeptChanges {
+    $kept = Split-Choices $KeepGroups
+    if (!$kept) { return }
+    $status = & $aeosctl status --json | ConvertFrom-Json
+    if ($LASTEXITCODE -or !$status.ok) { throw 'Could not read the changes to keep. Check aeosctl status.' }
+    # Focus delay needs its value, and uninstall always undoes the others.
+    $names = @($status.changes | Where-Object {
+        $_.recorded -and $_.applied -and $_.group -in $kept -and
+        $_.change -notin 'focus-delay','notification-popups','automatic-sign-in'
+    } | ForEach-Object { $_.change })
+    if ($names) { [IO.File]::WriteAllText($keptChanges, (ConvertTo-Json -InputObject $names), $utf8) }
+}
+
+<#
+.SYNOPSIS
+Changes saved at uninstall that this agent still offers, when the user imports settings.
+#>
+function Get-KeptChanges {
+    if (!$ImportSettings -or !(Test-Path -LiteralPath $keptChanges)) { return }
+    $names = Get-Content -Raw -Encoding UTF8 -LiteralPath $keptChanges | ConvertFrom-Json
+    $status = & $aeosctl status --json | ConvertFrom-Json
+    if ($LASTEXITCODE) { throw 'Could not read the agent status' }
+    $offered = @($status.changes | ForEach-Object { $_.change })
+    @($names) | Where-Object { $_ -is [string] -and $_ -in $offered }
 }
 
 $restoreWarnings = @()
@@ -371,7 +415,10 @@ try {
     switch ($Mode) {
         'Install' {
             Install-Shell
-            if ($Changes) { Set-Changes (Split-Choices $Changes) }
+            $requested = @(Split-Choices $Changes) + @(Get-KeptChanges) | Select-Object -Unique
+            if ($requested) { Set-Changes $requested }
+            if (Test-Path -LiteralPath $keptChanges) { Remove-Item -LiteralPath $keptChanges }
+            Start-ScheduledTask -TaskName 'waku'
         }
         'Upgrade' { Update-Shell }
         'Remove' { Remove-Shell }
