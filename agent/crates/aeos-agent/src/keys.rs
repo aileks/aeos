@@ -527,11 +527,12 @@ impl HookState {
         }
         // With Win as modifier, a lone Win tap does nothing. Ctrl+Esc still opens Start. A real Win
         // key-up must still reach apps, since Emacs swallows the key-down and waits for the key-up.
-        // So the mask key follows the press instead.
+        // Keys sent from inside the hook reach Windows before the key being handled, so the mask
+        // key sent here still lands between the press and the release.
         if !(key == VK_LWIN || key == VK_RWIN) || modifier() != Modifier::Win {
             return false;
         }
-        if pressed && !event.injected {
+        if !event.down && !event.injected {
             mask();
         }
         // Emacs sends a lone Win tap as key-down and key-up together, so the mask key would land
@@ -1006,10 +1007,9 @@ mod tests {
         // Emacs swallows Win after this hook, so GetAsyncKeyState never reports it.
         sent_keys();
         assert!(!state.handle(physical(VK_LWIN.0, true)));
-        // Mask key follows the press, so the release can pass and Start stays closed.
-        assert_eq!(sent_keys(), MASK);
         assert!(state.handle(physical(one, true)));
         assert!(state.handle(physical(one, false)));
+        assert_eq!(sent_keys(), MASK);
         // Emacs waits for this release.
         assert!(!state.handle(physical(VK_LWIN.0, false)));
         assert_eq!(sent_keys(), MASK);
@@ -1020,6 +1020,18 @@ mod tests {
                 .collect::<Vec<_>>(),
             [Action::Goto(1)]
         );
+    }
+
+    #[test]
+    fn a_win_tap_sends_the_mask_key_with_the_release() {
+        let _shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+        use_bindings(Modifier::Win, Overrides::new(), vec![], None);
+        let mut state = HookState::new(channel().0, channel().0);
+        sent_keys();
+        assert!(!state.handle(physical(VK_LWIN.0, true)));
+        assert_eq!(sent_keys(), []);
+        assert!(!state.handle(physical(VK_LWIN.0, false)));
+        assert_eq!(sent_keys(), MASK);
     }
 
     #[test]
