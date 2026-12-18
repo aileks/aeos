@@ -104,6 +104,9 @@ fn set_position(window: HWND, after: Option<HWND>, bounds: Rect, flags: SET_WIND
 
 /// Moves a window so its visible bounds fill `target`. Adds the invisible border per edge.
 pub fn place(window: HWND, target: Rect) {
+    if target.width() <= 0 || target.height() <= 0 {
+        return;
+    }
     let (Some(outer), Some(visible)) = (outer(window), frame(window)) else {
         return;
     };

@@ -208,8 +208,25 @@ fn bsp(inner: Rect, gap: i32, sizes: &Sizes) -> (Vec<BspSplit>, Rect) {
     (splits, rest)
 }
 
-/// One rectangle per tile in `sizes`, in tile order. Float returns none.
+/// One rectangle per tile in `sizes`, in tile order. Float returns none. A gap too large for the
+/// area shrinks until every tile has room.
 pub fn arrange(layout: Layout, area: Rect, gap: i32, sizes: &Sizes) -> Vec<Rect> {
+    fitted(layout, area, gap, sizes).1
+}
+
+/// The gap halved as often as needed to give every tile a positive size, and the tiles with it.
+fn fitted(layout: Layout, area: Rect, gap: i32, sizes: &Sizes) -> (i32, Vec<Rect>) {
+    let mut gap = gap;
+    loop {
+        let rects = arrange_with_gap(layout, area, gap, sizes);
+        if gap <= 0 || rects.iter().all(|r| r.width() > 0 && r.height() > 0) {
+            return (gap, rects);
+        }
+        gap /= 2;
+    }
+}
+
+fn arrange_with_gap(layout: Layout, area: Rect, gap: i32, sizes: &Sizes) -> Vec<Rect> {
     let count = sizes.tiles.len();
     let inner = area.inset(gap);
     match (layout, count) {
@@ -250,6 +267,8 @@ pub fn resize(
     if !layout.resizes() || count < 2 || index >= count {
         return None;
     }
+    // The gap the tiles were placed with.
+    let gap = fitted(layout, area, gap, sizes).0;
     let inner = area.inset(gap);
     let start_moved = |axis: Axis| axis.start(from) != axis.start(to);
     let end_moved = |axis: Axis| axis.end(from) != axis.end(to);
@@ -414,6 +433,26 @@ mod tests {
             );
         }
         assert!(arrange(Layout::MainStack, AREA, 8, &Sizes::new(0, 0.5)).is_empty());
+    }
+
+    #[test]
+    fn a_large_gap_shrinks_so_every_tile_has_room() {
+        let area = rect(0, 0, 1200, 800);
+        for layout in Layout::CYCLE.into_iter().filter(|&l| l != Layout::Float) {
+            for count in 1..=12 {
+                for tile in arrange(layout, area, 200, &Sizes::new(count, 0.5)) {
+                    assert!(
+                        tile.width() > 0 && tile.height() > 0,
+                        "{layout:?} with {count} tiles: {tile:?}"
+                    );
+                }
+            }
+        }
+        // A gap that fits stays as set.
+        assert_eq!(
+            arrange(Layout::MainStack, area, 200, &Sizes::new(2, 0.5))[0],
+            rect(200, 200, 500, 600)
+        );
     }
 
     #[test]

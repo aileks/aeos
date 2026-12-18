@@ -26,8 +26,6 @@
 
 - **Overview can open on the wrong monitor.** Focus a window on the second display, then open Win+Tab. The monitor change handler saw monitor 1 while processing a reply for monitor 2. The current handle updates after the list. *Isolated Qt test.*
 
-- **Large gaps can produce negative tile heights.** Use a 200 px gap with five tiles in Main + Stack on a 1200 x 800 work area at 100% scale. Settings accepts 200. `layout::arrange` returned a 400 px main tile and four stack tiles with heights of -50 px. `platform::place` does not reject inverted rectangles. *Isolated Rust test.*
-
 - **Settings accepts rules the agent cannot read.** Enter `^(?!Settings).+` as a title rule. Qt accepted the lookahead. The agent's Rust regex library rejects it, causing the agent to use default tiling settings.
 
 ## Shortcuts
