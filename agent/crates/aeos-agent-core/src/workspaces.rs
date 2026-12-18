@@ -186,8 +186,9 @@ fn distance(from: Point, to: Point, direction: Direction) -> Option<i64> {
 }
 
 impl Workspaces {
-    /// Call after removing stale assignments. Older saves have no sign-in time, so a surviving
-    /// window shows this is a restart in the same session.
+    /// Call after removing stale assignments. A new sign-in shows the first workspaces and resets
+    /// every ratio. Older saves have no sign-in time, so a surviving window shows this is a restart
+    /// in the same session.
     pub fn resume(&mut self, logon_time: Option<i64>) {
         let same_session = match (self.logon_time, logon_time) {
             (Some(saved), Some(current)) => saved == current,
@@ -197,6 +198,9 @@ impl Workspaces {
         if !same_session {
             for monitor in &mut self.monitors {
                 monitor.active = 0;
+                for space in &mut monitor.workspaces {
+                    space.ratio = None;
+                }
             }
         }
     }
@@ -286,6 +290,8 @@ impl Workspaces {
         target != shown
     }
 
+    /// Takes a window off its workspace. A workspace left without tiles goes back to the default
+    /// ratio.
     fn detach(&mut self, id: WindowId) -> Option<((usize, usize), bool)> {
         let place = self.locate(id)?;
         let space = self.space(place);
@@ -294,6 +300,9 @@ impl Workspaces {
         space.floats.retain(|&f| f != id);
         if space.focused == Some(id) {
             space.focused = None;
+        }
+        if space.tiles.is_empty() {
+            space.ratio = None;
         }
         Some((place, floating))
     }
@@ -981,21 +990,37 @@ mod tests {
     }
 
     #[test]
-    fn only_a_new_sign_in_resets_the_shown_workspaces() {
+    fn only_a_new_sign_in_resets_shown_workspaces_and_ratios() {
         let mut state = two_monitors();
         state.resume(Some(100));
         state.switch(0, 2);
         state.switch(1, 5);
         state.cycle_layout(1, Order::Next, &tiling());
+        state.resize(1, None, Size::Grow, &tiling());
         let layout = state.layout(1, &tiling());
         let saved = serde_json::to_vec(&state).unwrap();
         let mut read: Workspaces = serde_json::from_slice(&saved).unwrap();
         read.resume(Some(100));
         assert_eq!(read.monitors[0].active, 2);
         assert_eq!(read.monitors[1].active, 5);
+        assert!(read.monitors[1].workspaces[5].ratio.is_some());
         read.resume(Some(200));
         assert!(read.monitors.iter().all(|m| m.active == 0));
         assert_eq!(read.monitors[1].workspaces[5].layout, Some(layout));
+        assert_eq!(read.monitors[1].workspaces[5].ratio, None);
+    }
+
+    #[test]
+    fn a_workspace_without_tiles_resets_its_ratio() {
+        let mut state = two_monitors();
+        state.add(1, ID, 0, None, false);
+        state.add(2, ID, 0, None, false);
+        state.add(3, ID, 0, None, true);
+        state.resize(0, Some(1), Size::Grow, &tiling());
+        state.remove(1);
+        assert!(state.monitors[0].workspaces[0].ratio.is_some());
+        state.send(2, None, 4);
+        assert_eq!(state.monitors[0].workspaces[0].ratio, None);
     }
 
     #[test]
