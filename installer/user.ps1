@@ -1,5 +1,5 @@
 param(
-    [Parameter(Mandatory)][ValidateSet('Install','Upgrade','Remove')][string]$Mode,
+    [Parameter(Mandatory)][ValidateSet('Prepare','Install','Upgrade','Remove')][string]$Mode,
     [ValidateSet('Win','Alt','CtrlAlt')][string]$Modifier = 'Win',
     [ValidatePattern('^[^"\\\x00-\x1f]{1,100}$')][string]$Font = 'Iosevka NF',
     [ValidatePattern('^[a-z-]{1,40}$')][string]$Theme = 'dustveil',
@@ -123,7 +123,7 @@ function Restore-Choices {
 # keys.unavailable is obsolete since the agent's keyboard hook took over the bindings.
 function Update-Settings {
     $overrides = [pscustomobject]@{}
-    $keep = if ($Mode -eq 'Install') { $ImportSettings } else { !$Clean }
+    $keep = if ($Mode -in 'Prepare','Install') { $ImportSettings } else { !$Clean }
     if ($keep) {
         if (!(Test-Path -LiteralPath $settings)) {
             if ($ImportSettings) { throw 'Cannot find the settings to import' }
@@ -173,11 +173,18 @@ function Restore-Preferences {
     }
 }
 
-function Install-Shell {
+function Prepare-Install {
     if (Test-Path -LiteralPath $config) { throw 'Config directory already exists' }
     if (Test-Path -LiteralPath $receipt) { throw 'An install receipt already exists' }
     if (Get-ScheduledTask -TaskName 'waku','waku keys' -ErrorAction SilentlyContinue) { throw 'Existing waku startup tasks found' }
     if (Get-Process waku,wakukeys -ErrorAction SilentlyContinue) { throw 'Close waku and wakukeys before installing' }
+    $package = Get-AppxPackage JanDeDobbeleer.Waku
+    if ($package -and $package.Version -ne $version) { throw "Aeos needs waku $version. Existing package kept." }
+    Save-Preferences
+    Update-Settings
+}
+
+function Install-Shell {
     $package = Get-AppxPackage JanDeDobbeleer.Waku
     if ($package -and $package.Version -ne $version) { throw "Aeos needs waku $version. Existing package kept." }
     Save-Receipt
@@ -199,8 +206,6 @@ function Install-Shell {
     Copy-Item -LiteralPath "$PSScriptRoot\shell" -Destination $config -Recurse
     $state.shell = $true
     Save-Receipt
-    Save-Preferences
-    Update-Settings
     $trial = Start-Process -FilePath "$aliases\waku.exe" -ArgumentList "--config-home ""$config"" --keep-taskbar --no-tiling --no-keys --no-hotkeys --no-tray" -PassThru -WindowStyle Hidden
     try {
         for ($i = 0; $i -lt 30; $i++) {
@@ -308,6 +313,7 @@ function Remove-Shell {
     }
     if (!$installed) {
         if ($failures.Count) { throw ($failures -join "`n") }
+        if ($Rollback) { Restore-Preferences }
         return
     }
     if (!$KeepSnap) {
@@ -408,6 +414,7 @@ try {
     New-Item -ItemType Directory -Path $folder -Force | Out-Null
     $state = @{id=$installId; package=$null; font=$false; shell=$false; startup=$false}
     switch ($Mode) {
+        'Prepare' { Prepare-Install }
         'Install' {
             Install-Shell
             $requested = if ($ImportSettings) { Get-KeptChanges } else { Split-Choices $Changes }

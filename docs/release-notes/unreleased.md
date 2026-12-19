@@ -11,3 +11,4 @@
 - Fixed a bug where reverting focus delay could overwrite a later Windows setting.
 - Aeos can now restore your original accent colors after an interrupted change.
 - Setup restores your previous preferences if a reinstall fails.
+- Choosing Float during setup no longer briefly tiles your open windows.

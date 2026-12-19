@@ -52,10 +52,10 @@ function Read-UserResult {
     return $null
 }
 
-function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(4)) {
+function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(4), [string]$Step = $Mode) {
     # conhost --headless runs PowerShell without a console window, which Windows Terminal would
     # otherwise open on the desktop. Undocumented flag. Ran with no window on build 26300.
-    $argsList = "--headless ""$PSHOME\powershell.exe"" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ""$PSScriptRoot\user.ps1"" -Mode $Mode -Modifier $Modifier -Font ""$Font"" -Theme $Theme -Layout $Layout"
+    $argsList = "--headless ""$PSHOME\powershell.exe"" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ""$PSScriptRoot\user.ps1"" -Mode $Step -Modifier $Modifier -Font ""$Font"" -Theme $Theme -Layout $Layout"
     foreach ($option in 'KeepSnap','KeepAnimations','KeepWallpaper','DeleteSettings','Clean','Rollback','ImportSettings') {
         if (Get-Variable -Name $option -ValueOnly) { $argsList += " -$option" }
     }
@@ -153,6 +153,7 @@ try {
         Register-ScheduledTask -TaskName $agent -Action $action -Trigger $trigger -Principal $principal -Settings $agentPolicy -Force:($Mode -eq 'Upgrade') | Out-Null
         if ($Mode -eq 'Install') { Set-Content -LiteralPath $owner -Value @($sid, [guid]::NewGuid().ToString()) }
     }
+    if ($Mode -eq 'Install') { Invoke-UserSetup -Step Prepare | Out-Null }
     if ((Get-ScheduledTask -TaskName $agent).State -ne 'Running') { Start-ScheduledTask -TaskName $agent }
     for ($attempt = 0; $attempt -lt 20; $attempt++) {
         if ((Get-ScheduledTask -TaskName $agent).State -eq 'Running') { break }

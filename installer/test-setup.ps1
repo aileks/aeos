@@ -304,7 +304,7 @@ try {
     [IO.File]::WriteAllText($settings, '{"test":"new"}')
     Restore-Preferences
     if ([IO.File]::ReadAllText($settings) -ne '{"test":"old"}') { throw 'Lost settings on rollback' }
-    $Mode = 'Install'
+    $Mode = 'Prepare'
     $Clean = $false
     $Changes = 'wallpaper-sync'
     $Theme = 'dracula'
@@ -313,6 +313,7 @@ try {
     $saved = [IO.File]::ReadAllText($settings) | ConvertFrom-Json
     if ($saved.look.theme -ne 'dracula' -or $saved.look.wallpaperSync -ne $true) { throw 'Expected the chosen theme and wallpaper sync' }
     if ($saved.tiling.layout -ne 'float') { throw 'Expected the chosen layout' }
+    $Mode = 'Install'
     $Changes = ''
     $Theme = 'dustveil'
     $Layout = 'mainStack'
