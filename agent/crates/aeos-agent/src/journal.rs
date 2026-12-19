@@ -13,8 +13,8 @@ use windows::{
 /// Changes Aeos recorded. Current-account changes are kept per account, all-account changes in one
 /// shared file, so accounts never hold two originals.
 pub struct State {
-    user_path: PathBuf,
-    machine_path: PathBuf,
+    user_path: Option<PathBuf>,
+    machine_path: Option<PathBuf>,
     pub entries: Journal,
 }
 
@@ -44,40 +44,76 @@ pub(crate) fn write(path: &Path, value: &impl serde::Serialize) -> Result<()> {
 }
 
 impl State {
-    pub fn load() -> Result<Self> {
-        // Keep privileged recovery data beside the protected binaries.
+    fn paths() -> Result<(PathBuf, PathBuf)> {
         let exe = std::env::current_exe()?;
-        Self::load_from(
+        Ok((
             exe.with_file_name(format!("changes-{}.json", identity::sid()?)),
             exe.with_file_name("changes-machine.json"),
-        )
+        ))
+    }
+
+    pub fn load() -> Result<Self> {
+        let (user, machine) = Self::paths()?;
+        Self::load_from(user, machine)
     }
 
     pub(crate) fn load_from(user_path: PathBuf, machine_path: PathBuf) -> Result<Self> {
-        let mut entries = read(&user_path)
-            .map_err(|e| format!("Current account Windows changes journal: {e}"))?;
-        entries.extend(
-            read(&machine_path)
-                .map_err(|e| format!("All accounts Windows changes journal: {e}"))?
-                .into_iter()
-                .filter(|(change, _)| change.affects_all_accounts()),
-        );
+        let mut user = Self::user_from(user_path)?;
+        let machine = Self::machine_from(machine_path)?;
+        user.machine_path = machine.machine_path;
+        user.entries.extend(machine.entries);
+        Ok(user)
+    }
+
+    fn user_from(path: PathBuf) -> Result<Self> {
+        let mut entries =
+            read(&path).map_err(|e| format!("Current account Windows changes journal: {e}"))?;
+        entries.retain(|change, _| !change.affects_all_accounts());
         Ok(Self {
-            user_path,
-            machine_path,
+            user_path: Some(path),
+            machine_path: None,
             entries,
         })
+    }
+
+    fn machine_from(path: PathBuf) -> Result<Self> {
+        let mut entries =
+            read(&path).map_err(|e| format!("All accounts Windows changes journal: {e}"))?;
+        entries.retain(|change, _| change.affects_all_accounts());
+        Ok(Self {
+            user_path: None,
+            machine_path: Some(path),
+            entries,
+        })
+    }
+
+    pub fn user() -> Result<Self> {
+        Self::user_from(Self::paths()?.0)
+    }
+    pub fn machine() -> Result<Self> {
+        Self::machine_from(Self::paths()?.1)
+    }
+    pub fn for_change(change: Change) -> Result<Self> {
+        if change.affects_all_accounts() {
+            Self::machine()
+        } else {
+            Self::user()
+        }
     }
 
     pub(crate) fn save(&self) -> Result<()> {
         let (machine, user): (Journal, Journal) = self
             .entries
             .iter()
-            .map(|(change, entry)| (*change, entry.clone()))
-            .partition(|(change, _)| change.affects_all_accounts());
-        write(&self.user_path, &user)?;
-        if !machine.is_empty() || self.machine_path.exists() {
-            write(&self.machine_path, &machine)?;
+            .map(|(c, e)| (*c, e.clone()))
+            .partition(|(c, _)| c.affects_all_accounts());
+        if let Some(path) = &self.user_path {
+            write(path, &user)?;
+        }
+        if let Some(path) = &self.machine_path
+            && (!machine.is_empty() || path.exists())
+        {
+            write(path, &machine)?;
         }
         Ok(())
     }
@@ -271,6 +307,12 @@ mod tests {
         for (corrupt, scope) in [(&user, "Current account"), (&machine, "All accounts")] {
             fs::write(corrupt, b"{")?;
             let result = State::load_from(user.clone(), machine.clone());
+            if corrupt == &user {
+                State::machine_from(machine.clone())?.save()?;
+            } else {
+                State::user_from(user.clone())?.save()?;
+                fs::remove_file(&user)?;
+            }
             let contents = fs::read(corrupt)?;
             fs::remove_file(corrupt)?;
             assert_eq!(contents, b"{");

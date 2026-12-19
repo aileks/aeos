@@ -214,7 +214,7 @@ fn sync(state: &mut State, root: &Key) -> Result<Vec<String>> {
 pub fn status(request: Request) -> Result<serde_json::Value> {
     let duration = catalog::message_duration_ms()?;
     let _changing = CHANGING.lock().unwrap_or_else(|e| e.into_inner());
-    let mut state = State::load()?;
+    let mut state = State::user()?;
     let enabled = state.entries.contains_key(&CHANGE);
     let mut ready = LAST_READY.lock().unwrap_or_else(|e| e.into_inner());
     let mut managed = Vec::new();
@@ -260,7 +260,7 @@ pub fn start() {
                 let mut ready = LAST_READY.lock().unwrap_or_else(|e| e.into_inner());
                 if ready.map_or(startup, |last| {
                     last.elapsed() >= TIMEOUT || keys::disabled().is_some()
-                }) && let Ok(mut state) = State::load()
+                }) && let Ok(mut state) = State::user()
                     && (!state.entries.contains_key(&CHANGE) || restore(&mut state).is_ok())
                 {
                     *ready = None;

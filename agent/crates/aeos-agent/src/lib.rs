@@ -87,13 +87,35 @@ fn execute_change(request: Request) -> Result<Value> {
             || wm::request(&Request::RestoreWindows).map(|_| ()),
             || {
                 join_multithreaded_apartment()?;
-                let mut state = journal::State::load()?;
-                let changes = state.entries.keys().copied().collect();
-                Ok(results(changes, |change| state.undo(change).map(|()| None)))
+                let mut changes = Vec::new();
+                let mut errors = Vec::new();
+                for state in [journal::State::user(), journal::State::machine()] {
+                    match state {
+                        Ok(state) => changes.extend(state.entries.into_keys()),
+                        Err(e) => errors.push(e.to_string()),
+                    }
+                }
+                let mut reply = undo_changes(changes);
+                if !errors.is_empty() {
+                    if let Some(message) = reply["error"].as_str().filter(|s| !s.is_empty()) {
+                        errors.push(message.to_owned());
+                    }
+                    reply["ok"] = json!(false);
+                    reply["error"] = json!(errors.join("\n"));
+                }
+                Ok(reply)
             },
         ));
     }
     join_multithreaded_apartment()?;
+    match request {
+        Request::Revert(change) => {
+            journal::State::for_change(change)?.undo(change)?;
+            return Ok(json!({"ok":true}));
+        }
+        Request::RevertGroup(group) => return Ok(undo_changes(group_changes(group))),
+        _ => {}
+    }
     let mut state = journal::State::load()?;
     match request {
         Request::PrepareWallpaper { path, lock_screen } => {
@@ -130,19 +152,23 @@ fn execute_change(request: Request) -> Result<Value> {
             return Ok(results(recorded, |change| sync(&mut state, change, &theme)));
         }
         Request::ConfirmedApply(change) => apply(&mut state, change, true)?,
-        Request::Revert(change) => state.undo(change)?,
+
         Request::ApplyGroup(group) => return Ok(apply_group(&mut state, group, &[])),
         Request::ConfirmedApplyGroup { group, removals } => {
             return Ok(apply_group(&mut state, group, &removals));
         }
-        Request::RevertGroup(group) => {
-            return Ok(results(group_changes(group), |c| {
-                state.undo(c).map(|()| None)
-            }));
-        }
+
         _ => unreachable!("Only Windows changes reach execute_change"),
     }
     Ok(json!({"ok":true}))
+}
+
+fn undo_changes(changes: Vec<Change>) -> Value {
+    results(changes, |change| {
+        journal::State::for_change(change)?
+            .undo(change)
+            .map(|()| None)
+    })
 }
 
 /// Lists each failed Windows change in `failed` and a window recovery failure in `windowError`, so
