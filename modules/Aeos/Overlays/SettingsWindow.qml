@@ -369,7 +369,8 @@ FloatingWindow {
             readonly property real formatWidth: (width - 2 * Tokens.pillSpacing) / 3
             /** Edited colors of a built-in theme, kept until saved as a custom theme. */
             property var draft: ({})
-            onBaseChanged: draft = {}
+            readonly property string selectedTheme: settings.theme
+            onSelectedThemeChanged: draft = {}
 
             function setColor(role: string, value: string): void {
                 if (!isCustom) {

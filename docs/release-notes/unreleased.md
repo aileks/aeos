@@ -19,3 +19,4 @@
 - Queued pop-ups now reflect changes to their notification text.
 - Deleted tasks, notes, and timer files no longer reappear with old entries after a save.
 - The timer now shows the correct session count when you lower the number of sessions before a long break.
+- The color editor now shows the latest accent after saving a custom theme.
