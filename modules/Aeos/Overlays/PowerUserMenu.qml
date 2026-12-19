@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls.Basic
+import waku
 import waku.services as S
 import Aeos.Theme
 import Aeos.Settings
@@ -16,7 +18,8 @@ ShellOverlay {
     name: "poweruser"
     signal agentStatusRequested
     implicitWidth: Tokens.popupWidth
-    implicitHeight: entries.implicitHeight + 2 * Tokens.spacing
+    readonly property var shownScreen: screen ?? ScreenList.screens.find(entry => entry.primary)
+    implicitHeight: Math.min(entries.implicitHeight + 2 * Tokens.spacing, (shownScreen?.height ?? Tokens.overlayHeight) - 4 * Tokens.spacing - Tokens.barHeight)
     /** Revert all asks for a second click, like the power menu's actions. */
     property bool confirmingRevert: false
     property bool reverting: false
@@ -141,50 +144,50 @@ ShellOverlay {
         border.color: Colors.border
         radius: Tokens.radius
     }
-    Column {
-        id: entries
-        anchors.centerIn: parent
-        opacity: reveal.progress
-        transform: Reveal {
-            id: reveal
-            shown: root.visible
-        }
-        spacing: Tokens.pillSpacing
-        Heading {
-            text: "Windows tools"
-        }
-        Repeater {
-            model: WindowsTools.adminTools
-            delegate: Entry {}
-        }
-        Heading {
-            text: "Aeos"
-        }
-        Repeater {
-            model: root.aeosTools
-            delegate: Entry {}
-        }
-        Flickable {
-            visible: root.revertError !== ""
-            width: Tokens.popupWidth - 2 * Tokens.spacing
-            height: Math.min(failure.implicitHeight, Tokens.overlayHeight / 3)
-            contentHeight: failure.implicitHeight
-            clip: true
+    Flickable {
+        anchors.fill: parent
+        anchors.margins: Tokens.spacing
+        clip: true
+        contentHeight: entries.implicitHeight
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar {}
+        Column {
+            id: entries
+            opacity: reveal.progress
+            transform: Reveal {
+                id: reveal
+                shown: root.visible
+            }
+            spacing: Tokens.pillSpacing
+            Heading {
+                text: "Windows tools"
+            }
+            Repeater {
+                model: WindowsTools.adminTools
+                delegate: Entry {}
+            }
+            Heading {
+                text: "Aeos"
+            }
+            Repeater {
+                model: root.aeosTools
+                delegate: Entry {}
+            }
             Caption {
-                id: failure
-                width: parent.width
+                visible: root.revertError !== ""
+                width: Tokens.popupWidth - 2 * Tokens.spacing
                 text: root.revertError
                 color: Colors.error
                 wrapMode: Text.Wrap
                 elide: Text.ElideNone
             }
-        }
-        Heading {
-            text: "Windows Settings"
-        }
-        Repeater {
-            model: WindowsTools.settingsPages
-            delegate: Entry {}
+            Heading {
+                text: "Windows Settings"
+            }
+            Repeater {
+                model: WindowsTools.settingsPages
+                delegate: Entry {}
+            }
         }
     }
 }
