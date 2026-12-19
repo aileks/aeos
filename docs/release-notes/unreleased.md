@@ -42,3 +42,4 @@
 - Running a shortcut no longer gives the next unrelated window focus.
 - Apply all in Aeos Panels now skips hidden Win shortcuts when you use another modifier.
 - Apply all in Keyboard Remaps now keeps Caps Lock as Ctrl if you chose it.
+- The Settings sidebar now scrolls so Reset all stays reachable at minimum height.

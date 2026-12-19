@@ -121,90 +121,98 @@ FloatingWindow {
                 anchors.fill: parent
                 spacing: Tokens.spacing
 
-                Column {
+                Flickable {
                     id: sidebar
-                    spacing: Tokens.pillSpacing
-                    Repeater {
-                        model: [
-                            {
-                                page: "bar",
-                                label: "Bar",
-                                glyph: "\ue8a1"
-                            },
-                            {
-                                page: "look",
-                                label: "Look",
-                                glyph: "\ue790"
-                            },
-                            {
-                                page: "dashboard",
-                                label: "Dashboard",
-                                glyph: "\ue80f"
-                            },
-                            {
-                                page: "timer",
-                                label: "Timer",
-                                glyph: "\ue916"
-                            },
-                            {
-                                page: "weather",
-                                label: "Weather",
-                                glyph: "\ue753"
-                            },
-                            {
-                                page: "wallpaper",
-                                label: "Wallpaper",
-                                glyph: "\ue91b"
-                            },
-                            {
-                                page: "tiling",
-                                label: "Tiling",
-                                glyph: "\ue80a"
-                            },
-                            {
-                                page: "keys",
-                                label: "Keys",
-                                glyph: "\ue765"
-                            },
-                            {
-                                page: "windows",
-                                label: "Windows",
-                                glyph: "\ue7f8"
+                    width: Tokens.popupWidth / 3
+                    height: parent.height
+                    contentHeight: sidebarEntries.implicitHeight
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar {}
+                    Column {
+                        id: sidebarEntries
+                        spacing: Tokens.pillSpacing
+                        Repeater {
+                            model: [
+                                {
+                                    page: "bar",
+                                    label: "Bar",
+                                    glyph: "\ue8a1"
+                                },
+                                {
+                                    page: "look",
+                                    label: "Look",
+                                    glyph: "\ue790"
+                                },
+                                {
+                                    page: "dashboard",
+                                    label: "Dashboard",
+                                    glyph: "\ue80f"
+                                },
+                                {
+                                    page: "timer",
+                                    label: "Timer",
+                                    glyph: "\ue916"
+                                },
+                                {
+                                    page: "weather",
+                                    label: "Weather",
+                                    glyph: "\ue753"
+                                },
+                                {
+                                    page: "wallpaper",
+                                    label: "Wallpaper",
+                                    glyph: "\ue91b"
+                                },
+                                {
+                                    page: "tiling",
+                                    label: "Tiling",
+                                    glyph: "\ue80a"
+                                },
+                                {
+                                    page: "keys",
+                                    label: "Keys",
+                                    glyph: "\ue765"
+                                },
+                                {
+                                    page: "windows",
+                                    label: "Windows",
+                                    glyph: "\ue7f8"
+                                }
+                            ]
+                            delegate: Segment {
+                                required property var modelData
+                                flat: true
+                                width: Tokens.popupWidth / 3
+                                height: Tokens.rowHeight - Tokens.pillSpacing
+                                alignment: Qt.AlignLeft
+                                glyph: modelData.glyph
+                                text: modelData.label
+                                selected: root.page === modelData.page
+                                onClicked: root.page = modelData.page
                             }
-                        ]
-                        delegate: Segment {
-                            required property var modelData
-                            flat: true
+                        }
+                        Item {
+                            width: 1
+                            height: Tokens.spacing
+                        }
+                        Segment {
                             width: Tokens.popupWidth / 3
-                            height: Tokens.rowHeight - Tokens.pillSpacing
+                            height: Tokens.rowHeight
                             alignment: Qt.AlignLeft
-                            glyph: modelData.glyph
-                            text: modelData.label
-                            selected: root.page === modelData.page
-                            onClicked: root.page = modelData.page
+                            text: "Reset all"
+                            hint: "Delete your settings and use the defaults"
+                            onClicked: Preferences.reset()
+                        }
+                        Caption {
+                            width: Tokens.popupWidth / 3
+                            wrapMode: Text.Wrap
+                            color: Colors.textMuted
+                            font.pixelSize: Tokens.smallFontPixelSize
+                            text: "Aeos " + AeosVersion.text
                         }
                     }
-                    Item {
-                        width: 1
-                        height: Tokens.spacing
-                    }
-                    Segment {
-                        width: Tokens.popupWidth / 3
-                        height: Tokens.rowHeight
-                        alignment: Qt.AlignLeft
-                        text: "Reset all"
-                        hint: "Delete your settings and use the defaults"
-                        onClicked: Preferences.reset()
-                    }
-                    Caption {
-                        width: Tokens.popupWidth / 3
-                        wrapMode: Text.Wrap
-                        color: Colors.textMuted
-                        font.pixelSize: Tokens.smallFontPixelSize
-                        text: "Aeos " + AeosVersion.text
-                    }
                 }
-
                 Flickable {
                     id: settingsScroll
                     opacity: settingsReveal.progress
