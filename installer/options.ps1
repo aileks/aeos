@@ -20,6 +20,9 @@ if (Test-Path -LiteralPath $settings) {
     if ($saved.look.wallpaperSync -is [bool] -and $saved.look.wallpaperSync) { 'wallpaper-sync' }
     if ($saved.look.lockScreenSync -is [bool] -and $saved.look.lockScreenSync) { 'lock-screen-sync' }
 }
+if ($status.wallpaperRecorded) { 'wallpaper' }
+if ($status.allDesktopsWallpaperRecorded) { 'all-desktops-wallpaper' }
+if ($status.lockScreenRecorded) { 'lock-screen' }
 foreach ($entry in $status.changes) {
     if ($entry.recorded -and $entry.applied) { $entry.change }
 }

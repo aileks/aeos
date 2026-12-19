@@ -7,3 +7,4 @@
 - Uninstall now reports a failed lock screen restore and lets you retry.
 - Fixed a bug where importing settings could remove an app you had reinstalled.
 - Upgrades now check the installation receipt before stopping the agent or replacing files.
+- The uninstall prompt now lists recorded wallpaper and lock screen changes.
