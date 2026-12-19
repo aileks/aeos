@@ -423,7 +423,7 @@ fn protected(chord: Chord) -> Option<&'static str> {
 
 /// What Windows does with its own shortcuts, from Microsoft's keyboard shortcut list. Settings
 /// names it before a custom shortcut replaces one.
-const WINDOWS_SHORTCUTS: [(&str, &str); 42] = [
+const WINDOWS_SHORTCUTS: &[(&str, &str)] = &[
     ("Win+A", "opens quick settings"),
     ("Win+B", "focuses the notification area"),
     ("Win+C", "opens Copilot"),
@@ -466,11 +466,29 @@ const WINDOWS_SHORTCUTS: [(&str, &str); 42] = [
     ("Ctrl+Esc", "opens Start"),
     ("Alt+F4", "closes the window"),
     ("Alt+Tab", "switches windows"),
+    ("Alt+Shift+Tab", "switches windows in reverse"),
+    ("Win+Left", "snaps the window left"),
+    ("Win+Right", "snaps the window right"),
+    ("Win+Up", "maximizes the window"),
+    ("Win+Down", "restores or minimizes the window"),
+    (
+        "Win+Shift+Left",
+        "moves the window to the monitor on the left",
+    ),
+    (
+        "Win+Shift+Right",
+        "moves the window to the monitor on the right",
+    ),
+    ("Win+Shift+Up", "stretches the window vertically"),
+    ("Win+Shift+Down", "restores or minimizes the window"),
 ];
 
 /// What Windows does with a shortcut, if it's one of its own.
 pub fn windows_shortcut(chord: Chord) -> Option<&'static str> {
     let name = chord.name()?;
+    if matches!(name.as_bytes(), [b'W', b'i', b'n', b'+', b'0'..=b'9']) {
+        return Some("opens or switches to a pinned taskbar app");
+    }
     WINDOWS_SHORTCUTS
         .iter()
         .find(|&&(keys, _)| keys == name)
@@ -954,7 +972,16 @@ mod tests {
             ),
             Ok(Some("opens File Explorer"))
         );
-        for keys in ["Ctrl+Esc", "Win+Minus", "Win+Equals", "Win+Shift+Space"] {
+        for keys in [
+            "Alt+Shift+Tab",
+            "Win+1",
+            "Win+Left",
+            "Win+Shift+Left",
+            "Ctrl+Esc",
+            "Win+Minus",
+            "Win+Equals",
+            "Win+Shift+Space",
+        ] {
             let found = check(Modifier::Alt, features, &none, &[], "launcher", chord(keys));
             assert!(matches!(found, Ok(Some(_))), "{keys}: {found:?}");
         }
