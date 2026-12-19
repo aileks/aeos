@@ -159,15 +159,18 @@ try {
     $removed = Join-Path $PSScriptRoot 'removed.txt'
     $resume = $Mode -eq 'Remove' -and (Test-Path -LiteralPath $removed) -and
         (Get-Content -LiteralPath $removed -First 1) -eq (Get-Content -LiteralPath $owner -Tail 1)
-    if (!$resume) {
+    if (!$resume -or (Get-ScheduledTask -TaskName $agent -ErrorAction SilentlyContinue)) {
         if ((Get-ScheduledTask -TaskName $agent).State -ne 'Running') { Start-ScheduledTask -TaskName $agent }
         for ($attempt = 0; $attempt -lt 20; $attempt++) {
             if ((Get-ScheduledTask -TaskName $agent).State -eq 'Running') { break }
             Start-Sleep -Milliseconds 250
         }
         if ((Get-ScheduledTask -TaskName $agent).State -ne 'Running') { throw 'Agent did not start' }
-        if ((Invoke-UserSetup) -eq 2) { exit 2 }
-        if ($Mode -eq 'Remove') {
+        # A restart between attempts can hide windows again.
+        if ($resume) {
+            Invoke-UserSetup -Step Recover | Out-Null
+        } elseif ((Invoke-UserSetup) -eq 2) { exit 2 }
+        if ($Mode -eq 'Remove' -and !$resume) {
             Set-Content -LiteralPath $removed -Value (Get-Content -LiteralPath $owner -Tail 1)
         }
     }

@@ -231,6 +231,18 @@ Remove-Shell
 Assert-Operations $mandatory
 
 $Rollback = $false
+$Mode = 'Recover'
+$receiptText = $validReceipt
+$operations.Clear()
+Remove-Shell
+Assert-Operations $mandatory
+$failedCommands['windows restore'] = $failure
+$operations.Clear()
+$errorMessage = try { Remove-Shell } catch { $_.Exception.Message }
+if ($errorMessage -notmatch 'windows restore') { throw 'Ignored failed recovery on uninstall retry' }
+Assert-Operations $mandatory
+$failedCommands.Clear()
+$Mode = 'Remove'
 $failedCommands['revert --group ai'] = '{"ok":false,"failed":[{"change":"copilot-app"}]}'
 foreach ($receiptText in $validReceipt, $validReceipt.Replace('"test"','{"value":"test"}')) {
     $operations.Clear()

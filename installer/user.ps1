@@ -1,5 +1,5 @@
 param(
-    [Parameter(Mandatory)][ValidateSet('Prepare','Install','Upgrade','Remove','Finish')][string]$Mode,
+    [Parameter(Mandatory)][ValidateSet('Prepare','Install','Upgrade','Remove','Recover','Finish')][string]$Mode,
     [ValidateSet('Win','Alt','CtrlAlt')][string]$Modifier = 'Win',
     [ValidatePattern('^[^"\\\x00-\x1f]{1,100}$')][string]$Font = 'Iosevka NF',
     [ValidatePattern('^[a-z-]{1,40}$')][string]$Theme = 'dustveil',
@@ -311,9 +311,9 @@ function Remove-Shell {
         $failures.Add($_.Exception.Message)
         throw ($failures -join "`n")
     }
-    if (!$installed) {
+    if ($Mode -eq 'Recover' -or !$installed) {
         if ($failures.Count) { throw ($failures -join "`n") }
-        if ($Rollback) { Restore-Preferences }
+        if ($Rollback -and $Mode -eq 'Remove') { Restore-Preferences }
         return
     }
     if (!$KeepSnap) {
@@ -429,6 +429,7 @@ try {
         }
         'Upgrade' { Update-Shell }
         'Remove' { Remove-Shell }
+        'Recover' { Remove-Shell }
         'Finish' { Finish-Removal }
     }
     if ($restoreWarnings) {

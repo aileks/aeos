@@ -12,7 +12,7 @@
 
 - **An upgrade can stop the agent before discovering a bad receipt.** With the expected waku version and a mismatched installation ID, `prepare.ps1` checks only the owner account. It stops the agent, and setup replaces files before `Update-Shell` calls `Get-Receipt`. *Code review.*
 
-- **A late uninstall failure can block a retry.** Simulate a failure stopping the agent after user setup succeeds. `Remove-Shell` has already deleted `installation.json`. The next uninstall requires that receipt. *Code review.*
+- **A late uninstall failure can block a retry.** Simulate a failure stopping the agent after user setup succeeds. `Remove-Shell` has already deleted `installation.json`. The next uninstall requires that receipt. If the agent restarts between attempts, skipping recovery on retry can also strand newly hidden windows. *Code review.*
 
 - **The uninstall prompt omits wallpaper and lock screen changes.** Apply a picture, then review the list of changes to keep. `options.ps1` ignores the agent's separate wallpaper and lock screen flags. The answer still controls whether both pictures are restored. *Code review.*
 
