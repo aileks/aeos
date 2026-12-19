@@ -39,6 +39,8 @@ pub struct Workspace {
     /// Each tile's size, as `layout::Sizes` reads it. Tiles without one have the default.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub sizes: BTreeMap<WindowId, f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sizes_layout: Option<Layout>,
     /// Tiled windows in layout order: main first, BSP tree order, columns left to right.
     pub tiles: Vec<WindowId>,
     pub floats: Vec<WindowId>,
@@ -57,11 +59,29 @@ impl Workspace {
     }
 
     fn sizes(&self, tiles: &[WindowId], tiling: &Tiling) -> Sizes {
+        let layout = self.layout.unwrap_or(tiling.layout);
+        let compatible = self.sizes_layout == Some(layout);
         Sizes {
             ratio: self
                 .ratio
                 .unwrap_or_else(|| tiling.ratio_for(self.layout.unwrap_or(tiling.layout))),
-            tiles: tiles.iter().map(|id| self.sizes.get(id).copied()).collect(),
+            tiles: tiles
+                .iter()
+                .map(|id| {
+                    if compatible {
+                        self.sizes.get(id).copied()
+                    } else {
+                        None
+                    }
+                })
+                .collect(),
+        }
+    }
+
+    fn size_for(&mut self, layout: Layout) {
+        if self.sizes_layout != Some(layout) {
+            self.sizes.clear();
+            self.sizes_layout = Some(layout);
         }
     }
 
@@ -537,6 +557,7 @@ impl Workspaces {
                 -RATIO_STEP
             };
             let space = self.space(place);
+            space.size_for(Layout::Columns);
             let current = space.sizes(&tiles, tiling).tiles;
             let grown = layout::grow_column(&current, index, delta);
             for (tile, size) in tiles.into_iter().zip(grown) {
@@ -590,6 +611,7 @@ impl Workspaces {
             return false;
         };
         let space = self.space((m, w));
+        space.size_for(space.layout.unwrap_or(tiling.layout));
         if resized.ratio != sizes.ratio {
             space.ratio = Some(resized.ratio);
         }
@@ -1073,6 +1095,13 @@ mod tests {
         let before = slot(&state, 3);
         state.resize(0, Some(3), Size::Grow, &columns);
         assert!(slot(&state, 3).width() > before.width());
+        let bsp = Tiling {
+            layout: Layout::Bsp,
+            ..tiling()
+        };
+        let mut fresh = state.clone();
+        fresh.monitors[0].workspaces[0].reset_sizes();
+        assert_eq!(state.plan(&bsp), fresh.plan(&bsp));
         state.cycle_layout(0, Order::Next, &columns);
         assert!(state.monitors[0].workspaces[0].sizes.is_empty());
     }
