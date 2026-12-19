@@ -33,11 +33,11 @@ static THEME: Mutex<Option<theme::Theme>> = Mutex::new(None);
 
 pub use pipe::{send, serve};
 
-fn execute(request: Request) -> Result<Value> {
+fn execute(request: Request, client: Option<u32>) -> Result<Value> {
     match request {
         Request::Notifications | Request::NotificationListener { .. } => {
             join_multithreaded_apartment()?;
-            notifications::status(request)
+            notifications::status(request, client)
         }
         Request::Keys => Ok(keys::status()),
         Request::Reload => Ok(keys::reload()),
@@ -398,7 +398,7 @@ pub fn offline_revert() -> Result<Value> {
         return Err("Run offline recovery as administrator".into());
     }
     let _lock = identity::single_instance()?;
-    execute(Request::RevertAll)
+    execute(Request::RevertAll, None)
 }
 
 #[cfg(test)]

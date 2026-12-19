@@ -57,11 +57,10 @@ fn read(stream: &mut Stream, wait: Duration, limit: usize) -> Result<Vec<u8>> {
 fn handle(stream: &mut Stream) -> Result<Value> {
     let pid = stream.peer_creds()?.pid().ok_or("Missing client PID")?;
     identity::check_client(pid)?;
-    execute(serde_json::from_slice(&read(
-        stream,
-        REQUEST_WAIT,
-        MAX_REQUEST_BYTES,
-    )?)?)
+    execute(
+        serde_json::from_slice(&read(stream, REQUEST_WAIT, MAX_REQUEST_BYTES)?)?,
+        Some(pid),
+    )
 }
 
 pub fn serve() -> Result<()> {

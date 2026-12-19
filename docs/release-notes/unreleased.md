@@ -22,3 +22,4 @@
 - The color editor now shows the latest accent after saving a custom theme.
 - Save as custom theme no longer accepts the name of an existing theme.
 - Windows settings now refresh after an Apply all or Revert all action partially fails.
+- Aeos now verifies that its installed notification listener is running before turning off Windows banners.

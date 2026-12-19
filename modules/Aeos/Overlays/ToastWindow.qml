@@ -18,6 +18,11 @@ PanelWindow {
     property var alerts: []
     readonly property var alert: alerts[0] ?? null
     readonly property var current: alert ?? queue[0] ?? null
+    function notificationListener(pid: string): string {
+        if (!Preferences.installed || !listener.running || !watchdog.running || String(listener.processId) !== pid)
+            return "unknown";
+        return available ? "ready" : "unavailable";
+    }
     function showAgentStatus(): void {
         agent.requested = true;
         agent.check();

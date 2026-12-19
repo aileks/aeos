@@ -45,6 +45,9 @@ ShellRoot {
     }
     IpcHandler {
         target: "aeos"
+        function notificationListener(pid: string): string {
+            return toasts.notificationListener(pid);
+        }
         /** The agent's keyboard hook starts the terminal here, so it doesn't run elevated. */
         function terminal(): void {
             S.Shell.start("wt");

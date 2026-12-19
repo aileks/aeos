@@ -211,7 +211,7 @@ fn sync(state: &mut State, root: &Key) -> Result<Vec<String>> {
     Ok(managed)
 }
 
-pub fn status(request: Request) -> Result<serde_json::Value> {
+pub fn status(request: Request, client: Option<u32>) -> Result<serde_json::Value> {
     let duration = catalog::message_duration_ms()?;
     let _changing = CHANGING.lock().unwrap_or_else(|e| e.into_inner());
     let mut state = State::user()?;
@@ -220,7 +220,19 @@ pub fn status(request: Request) -> Result<serde_json::Value> {
     let mut managed = Vec::new();
     let mut problem = None;
     if enabled && let Request::NotificationListener { available } = request {
-        problem = warning(available);
+        let pid = client.ok_or("Missing listener process")?;
+        let reply = crate::waku::send(&[
+            "call".into(),
+            "aeos".into(),
+            "notificationListener".into(),
+            pid.to_string(),
+        ])?;
+        let listening = match reply.as_str() {
+            "ready" => true,
+            "unavailable" => false,
+            _ => return Err("Only the installed notification listener can change banners.".into()),
+        };
+        problem = warning(available && listening);
         if problem.is_none() {
             let root = CURRENT_USER.open(SETTINGS)?;
             match sync(&mut state, &root) {
