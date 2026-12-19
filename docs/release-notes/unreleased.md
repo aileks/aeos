@@ -25,3 +25,4 @@
 - Aeos now verifies that its installed notification listener is running before turning off Windows banners.
 - Windows banners can now return while Aeos is removing apps or creating a restore point.
 - Fixed a bug where changing the default layout from Columns to BSP could push windows off-screen.
+- Floating the last tile now resets the workspace split.

@@ -471,6 +471,9 @@ impl Workspaces {
         if floating {
             space.tiles.retain(|&t| t != id);
             space.sizes.remove(&id);
+            if space.tiles.is_empty() {
+                space.reset_sizes();
+            }
             space.floats.push(id);
         } else {
             space.floats.retain(|&f| f != id);
@@ -1293,6 +1296,9 @@ mod tests {
         state.monitors[0].workspaces[0].sizes.insert(2, 1.5);
         state.remove(1);
         assert!(state.monitors[0].workspaces[0].ratio.is_some());
+        let mut floated = state.clone();
+        floated.set_floating(2, true);
+        assert_eq!(floated.monitors[0].workspaces[0].ratio, None);
         state.send(2, None, 4);
         assert_eq!(state.monitors[0].workspaces[0].ratio, None);
         assert!(state.monitors[0].workspaces[0].sizes.is_empty());
