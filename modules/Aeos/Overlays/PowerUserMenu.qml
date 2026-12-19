@@ -16,6 +16,8 @@ import "windowsTools.js" as WindowsTools
 ShellOverlay {
     id: root
     name: "poweruser"
+    // waku only dismisses a menu on blur if it first received focus.
+    onShown: contentItem.Window.window?.requestActivate()
     signal agentStatusRequested
     implicitWidth: Tokens.popupWidth
     readonly property var shownScreen: screen ?? ScreenList.screens.find(entry => entry.primary)

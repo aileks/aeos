@@ -173,6 +173,7 @@ pub fn send(args: &[String]) -> Result<String> {
     // Let Windows follow the shell's launch. The next window may belong to an unrelated app.
     if line.starts_with("surface toggle ")
         || line.starts_with("surface show ")
+        || line == "call aeos toggle poweruser\n"
         || line.starts_with("call aeos runBinding ")
         || line == "call aeos terminal\n"
     {
