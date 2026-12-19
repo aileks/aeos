@@ -2,26 +2,30 @@
 # shows every window the agent hid and stops the agent. Stop-ScheduledTask ends the agent without
 # its own shutdown, so hidden windows would stay hidden until setup starts the new agent.
 # Exit codes for aeos.iss: 2 another account, 3 a waku version Aeos can't use, 4 window recovery
-# failed, 1 anything else.
+# failed, 5 invalid receipt, 1 anything else.
 param([Parameter(Mandatory)][ValidatePattern('^[0-9]+(\.[0-9]+){2}$')][string]$WakuVersion)
 
 $ErrorActionPreference = 'Stop'
 $programs = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
 $folder = "$programs\aeos"
 try {
+    . "$PSScriptRoot\receipt.ps1"
+    $Rollback = $false
     $upgrade = Test-Path -LiteralPath "$folder\owner.txt"
     if ($upgrade) {
         $owner = Get-Content -LiteralPath "$folder\owner.txt" -First 1
         if ($owner -ne [Security.Principal.WindowsIdentity]::GetCurrent().User.Value) { exit 2 }
+        $installId = [string](Get-Content -LiteralPath "$folder\owner.txt" -Tail 1)
+        $receipt = "$env:LOCALAPPDATA\aeos\installation.json"
+        try { $installed = Get-Receipt } catch { exit 5 }
+        if (!$installed.shell) { exit 5 }
     }
 
     # Setup installs waku when it's missing. On an upgrade, user.ps1 updates only a waku the
     # receipt shows Aeos installed.
     $package = Get-AppxPackage JanDeDobbeleer.Waku
     if ($package.Version -ne "$WakuVersion.0" -and ($package -or $upgrade)) {
-        $receipt = "$env:LOCALAPPDATA\aeos\installation.json"
-        $installed = if ($upgrade -and (Test-Path -LiteralPath $receipt)) { Get-Content -Raw -LiteralPath $receipt | ConvertFrom-Json }
-        if (!$installed.package) { exit 3 }
+        if (!$upgrade -or !$installed.package) { exit 3 }
     }
     if (!$upgrade) { exit 0 }
 

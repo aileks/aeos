@@ -46,7 +46,7 @@ tools/test.py              PySide6 tests for settings, themes, notifications, ag
 tools/lint.sh              qmlformat and qmllint against waku's type files
 tools/icon.py              renders icons/aeos.svg to icons/aeos.ico with PySide6
 agent/                     Rust workspace for aeos-agent-core, aeos-agent and aeosctl; the window manager is in aeos-agent's src/wm/
-installer/                 Inno Setup, build script, the waku release Aeos targets (WAKU_VERSION), current choices (options.ps1), elevated setup, and per-user setup
+installer/                 Inno Setup, build script, the waku release Aeos targets (WAKU_VERSION), current choices (options.ps1), shared receipt validation (receipt.ps1), elevated setup, and per-user setup
 .github/workflows/build.yml  runs only for version tags and manual runs: Windows checks and both installers; a tag also drafts a GitHub release
 ```
 

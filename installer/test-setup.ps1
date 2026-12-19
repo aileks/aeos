@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 
-# Load functions without running either setup script.
-foreach ($file in 'setup.ps1','user.ps1') {
+# Load functions without running setup.
+foreach ($file in 'setup.ps1','user.ps1','receipt.ps1') {
     $parseErrors = $null
     $script = [System.Management.Automation.Language.Parser]::ParseFile(
         (Join-Path $PSScriptRoot $file), [ref]$null, [ref]$parseErrors
@@ -271,6 +271,16 @@ try {
     & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PSScriptRoot\prepare.ps1" -WakuVersion 0.13.4
     if ($LASTEXITCODE -ne 2) { throw "Expected prepare.ps1 to refuse another account. Got $LASTEXITCODE." }
 
+    $savedLocal = $env:LOCALAPPDATA
+    try {
+        $env:LOCALAPPDATA = $programs
+        Set-Content -LiteralPath "$programs\aeos\owner.txt" -Value @([Security.Principal.WindowsIdentity]::GetCurrent().User.Value,'different')
+        Set-Content -LiteralPath "$programs\aeos\installation.json" -Value $validReceipt
+        & "$PSScriptRoot\prepare.ps1" -WakuVersion 0.13.4
+        if ($LASTEXITCODE -ne 5) { throw 'Expected mismatched receipt to block upgrade before recovery' }
+    } finally {
+        $env:LOCALAPPDATA = $savedLocal
+    }
     [IO.File]::Delete("$programs\aeos\owner.txt")
     $installedWaku = '0.13.3.0'
     $operations.Clear()

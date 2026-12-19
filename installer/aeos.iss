@@ -99,6 +99,8 @@ Type: filesandordirs; Name: "{app}\shell"
 Source: "options.ps1"; Flags: dontcopy
 Source: "options.ps1"; DestDir: "{app}"
 Source: "prepare.ps1"; Flags: dontcopy
+Source: "receipt.ps1"; Flags: dontcopy
+Source: "receipt.ps1"; DestDir: "{app}"
 Source: "..\agent\target\{#Target}\release\aeos*.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}waku-{#Waku}.msix"; DestDir: "{app}"; DestName: "waku.msix"
 Source: "{#Payload}IosevkaNerdFont-Regular.ttf"; DestDir: "{app}"
@@ -236,6 +238,8 @@ begin
     Result := 'The agent must be installed in Program Files.'
   else begin
     // Checks the account and waku. On an upgrade, shows hidden windows and stops the agent.
+    if not FileExists(ExpandConstant('{tmp}\receipt.ps1')) then
+      ExtractTemporaryFile('receipt.ps1');
     if not FileExists(ExpandConstant('{tmp}\prepare.ps1')) then
       ExtractTemporaryFile('prepare.ps1');
     if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
@@ -251,6 +255,7 @@ begin
           ShellExec('open', '{#WakuPage}', '', '', SW_SHOWNORMAL, ewNoWait, Code);
         Result := 'Install waku {#Waku} from {#WakuPage}, then run setup again.';
       end;
+      5: Result := 'Restore %LOCALAPPDATA%\aeos\installation.json from a backup of this installation and retry.';
       4: Result := 'Aeos could not show the windows it hid. Run aeosctl windows restore, then try again.';
     else
       if Upgrade then
