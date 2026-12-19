@@ -975,7 +975,30 @@ impl Manager {
         if workspace >= COUNT {
             return Err("No such workspace".into());
         }
+        let (source, _) = self.state.locate(id).ok_or("Unknown window")?;
+        let target = monitor.unwrap_or(source);
+        let frame = if target != source {
+            Some(platform::frame(platform::hwnd(id)).ok_or("Cannot read window bounds")?)
+        } else {
+            None
+        };
         let next = self.state.send(id, monitor, workspace);
+        if let Some(frame) = frame
+            && !self.state.is_tiled(id, &self.tiling)
+        {
+            let from = self.state.monitors[source].work;
+            let to = self.state.monitors[target].work;
+            if let Some(restore) = self
+                .state
+                .windows
+                .get_mut(&id)
+                .and_then(|window| window.restore.as_mut())
+            {
+                *restore = restore.moved_between(from, to);
+            } else {
+                platform::place(platform::hwnd(id), frame.moved_between(from, to));
+            }
+        }
         self.apply();
         if let Some(next) = next {
             self.focus(next);

@@ -28,3 +28,4 @@
 - Floating the last tile now resets the workspace split.
 - Mod+F now leaves maximized windows alone instead of pinning them above other apps.
 - Window recovery now returns Mod+F windows to their previous bounds or tile.
+- Sending a floating window to another monitor now moves it to that screen.
