@@ -404,9 +404,29 @@ impl Manager {
 
     /// Fullscreen doesn't survive a restart, since the window may have moved.
     fn forget_fullscreen(&mut self) {
-        for window in self.state.windows.values_mut() {
-            window.fullscreen = false;
-            window.restore = None;
+        let fullscreen: Vec<_> = self
+            .state
+            .windows
+            .iter()
+            .filter_map(|(&id, w)| w.fullscreen.then_some(id))
+            .collect();
+        for id in fullscreen {
+            self.exit_fullscreen(id);
+        }
+    }
+
+    fn exit_fullscreen(&mut self, id: WindowId) {
+        if let Some((false, restore)) =
+            self.state
+                .toggle_fullscreen(id, Rect::default(), &self.tiling)
+        {
+            if let Some(rect) = restore {
+                if rect.width() > 0 && rect.height() > 0 {
+                    platform::place(platform::hwnd(id), rect);
+                }
+            } else {
+                self.force.insert(id);
+            }
         }
     }
 
@@ -1048,7 +1068,7 @@ impl Manager {
             .state
             .locate(id)
             .map(|(m, _)| self.state.monitors[m].bounds);
-        if !placement.fullscreen && frame == bounds && !self.force.remove(&id) {
+        if !self.force.remove(&id) && !placement.fullscreen && frame == bounds {
             return;
         }
         active_tracking::pause();
@@ -1143,14 +1163,10 @@ impl Manager {
                 let Some(id) = managed else {
                     return;
                 };
-                let frame = platform::frame(foreground).unwrap_or_default();
-                if let Some((false, restore)) =
-                    self.state.toggle_fullscreen(id, frame, &self.tiling)
-                {
-                    self.force.insert(id);
-                    if let Some(rect) = restore {
-                        platform::place(foreground, rect);
-                    }
+                if self.state.windows[&id].fullscreen {
+                    self.exit_fullscreen(id);
+                } else if let Some(frame) = platform::frame(foreground) {
+                    self.state.toggle_fullscreen(id, frame, &self.tiling);
                 }
                 self.apply();
             }

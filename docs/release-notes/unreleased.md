@@ -27,3 +27,4 @@
 - Fixed a bug where changing the default layout from Columns to BSP could push windows off-screen.
 - Floating the last tile now resets the workspace split.
 - Mod+F now leaves maximized windows alone instead of pinning them above other apps.
+- Window recovery now returns Mod+F windows to their previous bounds or tile.
