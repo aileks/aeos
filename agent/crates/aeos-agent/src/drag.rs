@@ -2,7 +2,7 @@
 //! shell to focus it, and moves or resizes it, so a hung window can't stall the hook. A moved
 //! window floats. The window manager places it on the monitor it's dropped on.
 
-use crate::{frames, identity, keys::wakuc, wm};
+use crate::{frames, identity, wm};
 use aeos_agent_core::{
     drag::{Corner, Drag, nearest_corner},
     geometry::{Point, Rect},
@@ -120,7 +120,7 @@ impl Drop for Active {
 fn begin(point: Point, resize: bool) -> Option<Active> {
     let window = window_at(point)?;
     // The shell takes the focus more reliably than the agent.
-    let _ = wakuc(&[
+    let _ = crate::waku::send(&[
         "call".into(),
         "aeos".into(),
         "focusWindow".into(),

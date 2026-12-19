@@ -9,9 +9,7 @@ use std::{
     cell::RefCell,
     collections::VecDeque,
     fs,
-    os::windows::{io::AsRawHandle, process::CommandExt},
     path::PathBuf,
-    process::{Command, Stdio},
     sync::{
         Mutex, OnceLock,
         atomic::{AtomicBool, AtomicU32, Ordering},
@@ -21,11 +19,8 @@ use std::{
     time::{Duration, Instant},
 };
 use windows::Win32::{
-    Foundation::{HANDLE, LPARAM, LRESULT, WAIT_OBJECT_0, WAIT_TIMEOUT, WPARAM},
-    System::{
-        LibraryLoader::GetModuleHandleW,
-        Threading::{CREATE_NO_WINDOW, GetCurrentThreadId, WaitForSingleObject},
-    },
+    Foundation::{LPARAM, LRESULT, WPARAM},
+    System::{LibraryLoader::GetModuleHandleW, Threading::GetCurrentThreadId},
     UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 };
 
@@ -36,7 +31,6 @@ const GUARD_WAIT: Duration = Duration::from_secs(120);
 /// Retry interval for a failed hook installation.
 const RETRY_MS: u32 = 60_000;
 const RESTART_HOOKS: u32 = WM_APP + 1;
-const COMMAND_TIMEOUT_MS: u32 = 5000;
 /// How long `aeosctl keys record` waits for a shortcut.
 const RECORD_WAIT: Duration = Duration::from_secs(10);
 /// Unassigned virtual key. Pressed before Win is released, it keeps Start closed.
@@ -255,12 +249,6 @@ thread_local! {
     static HOOK: RefCell<Option<HookState>> = const { RefCell::new(None) };
 }
 
-fn local_app_data() -> Result<PathBuf> {
-    Ok(PathBuf::from(
-        std::env::var_os("LOCALAPPDATA").ok_or("Missing LOCALAPPDATA")?,
-    ))
-}
-
 fn modifier() -> Modifier {
     with_bindings(|b| b.modifier).unwrap_or_default()
 }
@@ -359,42 +347,6 @@ pub fn restart() -> Result<Value> {
         .recv_timeout(Duration::from_secs(2))
         .map_err(|_| "The hook thread didn't answer.")??;
     Ok(status())
-}
-
-pub(crate) fn wakuc(args: &[String]) -> Result<String> {
-    let folder = local_app_data()?;
-    run_command(
-        Command::new(folder.join(r"Microsoft\WindowsApps\wakuc.exe"))
-            .arg("--config-home")
-            .arg(folder.join(r"Programs\aeos"))
-            .args(args),
-        COMMAND_TIMEOUT_MS,
-    )
-}
-
-fn run_command(command: &mut Command, timeout_ms: u32) -> Result<String> {
-    let mut child = command
-        .creation_flags(CREATE_NO_WINDOW.0)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    let result = unsafe { WaitForSingleObject(HANDLE(child.as_raw_handle()), timeout_ms) };
-    if result != WAIT_OBJECT_0 {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(if result == WAIT_TIMEOUT {
-            "Shell command timed out."
-        } else {
-            "Could not wait for the shell command."
-        }
-        .into());
-    }
-    let output = child.wait_with_output()?;
-    if !output.status.success() {
-        return Err(format!("Shell command failed with {}.", output.status).into());
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 fn is_held(key: VIRTUAL_KEY) -> bool {
@@ -796,10 +748,10 @@ fn run_actions(receiver: Receiver<(Instant, Action)>) {
             action
                 .wakuc_args(&shell)
                 .ok_or_else(|| "This action has no shell command.".into())
-                .and_then(|args| wakuc(&args))
+                .and_then(|args| crate::waku::send(&args))
                 .map(|_| ())
         };
-        if started.elapsed() >= Duration::from_millis(COMMAND_TIMEOUT_MS.into()) {
+        if started.elapsed() >= crate::waku::TIMEOUT {
             discard_before = Some(Instant::now());
         }
         let error = result.err().map(|e| e.to_string());
@@ -864,7 +816,7 @@ fn failed_starts() -> u32 {
 fn watch_shell_start(failures: u32) {
     let deadline = Instant::now() + GUARD_WAIT;
     let started = loop {
-        if wakuc(&["status".into()]).is_ok_and(|status| status.contains("error=none")) {
+        if crate::waku::send(&["status".into()]).is_ok_and(|status| status.contains("error=none")) {
             break true;
         }
         if Instant::now() > deadline {
@@ -919,7 +871,7 @@ pub fn start() {
         if DISABLED.get() == Some(&RECOVERY) {
             let _ = remember_disabled();
             wm::stop(RECOVERY);
-            let result = wakuc(&["taskbar".into(), "show".into()]);
+            let result = crate::waku::send(&["taskbar".into(), "show".into()]);
             *COMMAND_ERROR.lock().unwrap() = result.err().map(|e| e.to_string());
         } else if let Err(error) = result {
             *HOOK_ERROR.lock().unwrap() = Some(error.to_string());
@@ -1081,29 +1033,6 @@ mod tests {
         );
         assert!(RECORDING.lock().unwrap().is_none());
         assert_eq!(actions.try_iter().count(), 0);
-    }
-
-    #[test]
-    fn timeout_terminates_the_child_and_the_next_command_can_run() {
-        let mut slow = Command::new("powershell.exe");
-        slow.args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            "Start-Sleep 10",
-        ]);
-        let started = Instant::now();
-        assert_eq!(
-            run_command(&mut slow, 100).unwrap_err().to_string(),
-            "Shell command timed out."
-        );
-        assert!(started.elapsed() < Duration::from_secs(5));
-        let mut fast = Command::new("cmd.exe");
-        fast.args(["/d", "/c", "echo ready"]);
-        assert_eq!(
-            run_command(&mut fast, COMMAND_TIMEOUT_MS).unwrap().trim(),
-            "ready"
-        );
     }
 
     #[test]

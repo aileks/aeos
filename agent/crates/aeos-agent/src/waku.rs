@@ -1,0 +1,242 @@
+use crate::{Result, identity};
+use std::{
+    fs::{File, OpenOptions},
+    io::{Read, Write},
+    os::windows::{fs::OpenOptionsExt, io::AsRawHandle},
+    thread,
+    time::{Duration, Instant},
+};
+use windows::{
+    Management::Deployment::PackageManager,
+    Win32::{
+        Foundation::HANDLE,
+        Security::Cryptography::{BCRYPT_SHA1_ALG_HANDLE, BCryptHash},
+        Storage::{FileSystem::SECURITY_ANONYMOUS, Packaging::Appx::GetPackageFullName},
+        System::{
+            Pipes::{
+                GetNamedPipeServerProcessId, PIPE_NOWAIT, PeekNamedPipe, SetNamedPipeHandleState,
+            },
+            RemoteDesktop::ProcessIdToSessionId,
+            Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
+        },
+        UI::WindowsAndMessaging::AllowSetForegroundWindow,
+    },
+    core::{HSTRING, PWSTR},
+};
+
+pub const TIMEOUT: Duration = Duration::from_secs(5);
+const FAMILY: &str = "JanDeDobbeleer.Waku_96v55e8n804z4";
+
+// waku v0.13.4 src/control/control.cpp uses the first 12 hex digits as a name only.
+fn pipe_name(home: &str) -> Result<String> {
+    let normalized = home.replace('\\', "/").trim_end_matches('/').to_lowercase();
+    let mut hash = [0; 20];
+    unsafe {
+        BCryptHash(
+            BCRYPT_SHA1_ALG_HANDLE,
+            None,
+            normalized.as_bytes(),
+            &mut hash,
+        )
+        .ok()?
+    };
+    let suffix: String = hash[..6].iter().map(|byte| format!("{byte:02x}")).collect();
+    Ok(format!(r"\\.\pipe\waku-{suffix}"))
+}
+
+fn command(args: &[String]) -> Result<String> {
+    let mut line = String::new();
+    for word in args {
+        if word.contains(['\r', '\n', '\0']) {
+            return Err("Invalid shell argument.".into());
+        }
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        if word.is_empty() || word.contains('"') || word.contains(char::is_whitespace) {
+            line.push('"');
+            line.push_str(&word.replace('"', "\"\""));
+            line.push('"');
+        } else {
+            line.push_str(word);
+        }
+    }
+    if line.is_empty() || line.len() > 1024 {
+        return Err("Invalid shell command length.".into());
+    }
+    line.push('\n');
+    Ok(line)
+}
+
+fn session(pid: u32) -> Result<u32> {
+    let mut id = 0;
+    unsafe { ProcessIdToSessionId(pid, &mut id)? };
+    Ok(id)
+}
+
+fn verify_server(pid: u32) -> Result<identity::Owned> {
+    let process =
+        identity::Owned(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)? });
+    if identity::account(process.0)? != identity::sid()?
+        || session(pid)? != session(std::process::id())?
+    {
+        return Err("Unexpected shell account or session.".into());
+    }
+    let mut name = [0; 256];
+    let mut len = name.len() as u32;
+    unsafe { GetPackageFullName(process.0, &mut len, Some(PWSTR(name.as_mut_ptr()))).ok()? };
+    crate::join_multithreaded_apartment()?;
+    let package = PackageManager::new()?.FindPackageByUserSecurityIdPackageFullName(
+        &HSTRING::new(),
+        &HSTRING::from_wide(&name[..len as usize - 1]),
+    )?;
+    if package.Id()?.FamilyName()? != FAMILY
+        || package.IsDevelopmentMode()?
+        || !identity::executable(process.0)?.eq_ignore_ascii_case(&format!(
+            r"{}\waku.exe",
+            package.InstalledPath()?.to_string_lossy()
+        ))
+    {
+        return Err("Unexpected waku package or executable.".into());
+    }
+    Ok(process)
+}
+
+fn connect(path: &str) -> Result<File> {
+    let pipe = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .security_qos_flags(SECURITY_ANONYMOUS.0)
+        .open(path)?;
+    unsafe {
+        SetNamedPipeHandleState(HANDLE(pipe.as_raw_handle()), Some(&PIPE_NOWAIT), None, None)?
+    };
+    Ok(pipe)
+}
+
+fn exchange(mut pipe: File, line: &str, deadline: Instant) -> Result<String> {
+    pipe.write_all(line.as_bytes())?;
+    let mut response = Vec::new();
+    let mut buffer = [0; 1024];
+    while Instant::now() < deadline {
+        let mut available = 0;
+        unsafe {
+            PeekNamedPipe(
+                HANDLE(pipe.as_raw_handle()),
+                None,
+                0,
+                None,
+                Some(&mut available),
+                None,
+            )?
+        };
+        if available == 0 {
+            thread::sleep(Duration::from_millis(2));
+            continue;
+        }
+        let n = pipe.read(&mut buffer)?;
+        if n == 0 || response.len() + n > 64 * 1024 {
+            break;
+        }
+        response.extend_from_slice(&buffer[..n]);
+        if let Some(line) = response.strip_suffix(b"\n") {
+            let reply = std::str::from_utf8(line)?;
+            if reply.trim().is_empty() || reply.contains(['\n', '\r', '\0']) {
+                break;
+            }
+            if reply.starts_with("error:") {
+                return Err("Shell command failed.".into());
+            }
+            return Ok(reply.to_owned());
+        }
+    }
+    if Instant::now() >= deadline {
+        return Err("Shell command timed out.".into());
+    }
+    Err("Invalid shell response.".into())
+}
+
+pub fn send(args: &[String]) -> Result<String> {
+    let deadline = Instant::now() + TIMEOUT;
+    let line = command(args)?;
+    let home = std::env::var("LOCALAPPDATA")?;
+    let pipe = connect(&pipe_name(&format!(
+        r"{}\Programs\aeos",
+        home.trim_end_matches(['\\', '/'])
+    ))?)?;
+    let mut pid = 0;
+    unsafe { GetNamedPipeServerProcessId(HANDLE(pipe.as_raw_handle()), &mut pid)? };
+    let _server = verify_server(pid)?;
+    if Instant::now() >= deadline {
+        return Err("Shell command timed out.".into());
+    }
+    if line.starts_with("surface toggle ") || line.starts_with("surface show ") {
+        let _ = unsafe { AllowSetForegroundWindow(pid) };
+    }
+    exchange(pipe, &line, deadline)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use interprocess::local_socket::{GenericNamespaced, ListenerOptions, prelude::*};
+
+    #[test]
+    fn matches_waku_protocol() -> Result<()> {
+        assert_eq!(
+            pipe_name(r"C:\Users\Test\AppData\Local\Programs\Aeos")?,
+            r"\\.\pipe\waku-02390af702f2"
+        );
+        assert_eq!(
+            command(&[
+                "call".into(),
+                "".into(),
+                "a \"quote\"".into(),
+                r"C:\é 2.jpg".into()
+            ])?,
+            "call \"\" \"a \"\"quote\"\"\" \"C:\\é 2.jpg\"\n"
+        );
+        assert!(command(&["x\nreload".into()]).is_err());
+        assert!(command(&["é".repeat(513)]).is_err());
+        assert!(verify_server(std::process::id()).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn pipe_requires_a_complete_success_reply() -> Result<()> {
+        let name = format!("aeos-waku-test-{}", std::process::id());
+        let listener = ListenerOptions::new()
+            .name(name.as_str().to_ns_name::<GenericNamespaced>()?)
+            .create_sync()?;
+        let request = |response| -> Result<_> {
+            let client = connect(&format!(r"\\.\pipe\{name}"))?;
+            let mut peer = listener.accept()?;
+            if let Some(reply) = response {
+                peer.write_all(reply)?;
+            }
+            exchange(
+                client,
+                "status\n",
+                Instant::now() + Duration::from_millis(50),
+            )
+        };
+        assert_eq!(
+            request(None).unwrap_err().to_string(),
+            "Shell command timed out."
+        );
+        assert!(request(Some(b"error: failed\n")).is_err());
+        assert!(request(Some(b"\xff\n")).is_err());
+        assert_eq!(request(Some(b"ok\n"))?, "ok");
+        let pipe = connect(&format!(r"\\.\pipe\{name}"))?;
+        drop(listener.accept()?);
+        assert!(exchange(pipe, "status\n", Instant::now() + TIMEOUT).is_err());
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires the installed shell"]
+    fn installed_status() -> Result<()> {
+        assert!(send(&["status".into()])?.contains("error=none"));
+        Ok(())
+    }
+}

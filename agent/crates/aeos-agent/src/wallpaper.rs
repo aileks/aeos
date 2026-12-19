@@ -119,7 +119,7 @@ fn restore_synced(path: &str) -> Result<()> {
     if !Path::new(&path).is_file() {
         return Err("The original wallpaper file is missing".into());
     }
-    let _ = crate::keys::wakuc(&[
+    let _ = crate::waku::send(&[
         "call".into(),
         "aeos".into(),
         "restoreWallpaper".into(),

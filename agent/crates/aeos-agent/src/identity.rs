@@ -13,7 +13,7 @@ use windows::{
     core::{HSTRING, PWSTR},
 };
 
-pub struct Owned(HANDLE);
+pub struct Owned(pub(crate) HANDLE);
 impl Drop for Owned {
     fn drop(&mut self) {
         unsafe {
@@ -75,11 +75,15 @@ pub fn check_client(pid: u32) -> Result<()> {
 /// Full path of a process's executable.
 pub fn image_path(pid: u32) -> Result<String> {
     let process = Owned(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)? });
+    executable(process.0)
+}
+
+pub(crate) fn executable(process: HANDLE) -> Result<String> {
     let mut buffer = [0u16; 1024];
     let mut length = buffer.len() as u32;
     unsafe {
         QueryFullProcessImageNameW(
-            process.0,
+            process,
             PROCESS_NAME_WIN32,
             PWSTR(buffer.as_mut_ptr()),
             &mut length,
@@ -95,7 +99,7 @@ pub fn is_waku(window: HWND) -> bool {
     image_path(pid).is_ok_and(|path| path.to_ascii_lowercase().ends_with(r"\waku.exe"))
 }
 
-fn account(process: HANDLE) -> Result<String> {
+pub(crate) fn account(process: HANDLE) -> Result<String> {
     unsafe {
         let mut token = HANDLE::default();
         OpenProcessToken(process, TOKEN_QUERY, &mut token)?;

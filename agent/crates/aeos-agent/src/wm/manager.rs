@@ -240,14 +240,14 @@ impl Drop for Hooks {
 }
 
 /// Tells the shell workspaces changed, at most once per `NOTIFY_WAIT`. Runs on its own thread,
-/// since `wakuc` can take seconds.
+/// since the shell can take seconds to answer.
 fn notifier() -> Sender<()> {
     let (sender, changes) = channel::<()>();
     thread::spawn(move || {
         while changes.recv().is_ok() {
             thread::sleep(NOTIFY_WAIT);
             changes.try_iter().count();
-            let _ = crate::keys::wakuc(&["call".into(), "aeos".into(), "workspacesChanged".into()]);
+            let _ = crate::waku::send(&["call".into(), "aeos".into(), "workspacesChanged".into()]);
         }
     });
     sender
@@ -914,7 +914,7 @@ impl Manager {
         if let Focus::Window(id) = target {
             // The shell can take the focus when Windows refuses the agent.
             thread::spawn(move || {
-                let _ = crate::keys::wakuc(&[
+                let _ = crate::waku::send(&[
                     "call".into(),
                     "aeos".into(),
                     "focusWindow".into(),

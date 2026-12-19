@@ -13,6 +13,7 @@ mod pipe;
 mod restore;
 mod settings;
 mod sign_in;
+mod waku;
 mod wallpaper;
 mod wm;
 
