@@ -1,5 +1,6 @@
 ## Fixes
 
+- DEV installers now show DEV in both version fields in Windows file properties.
 - The elevated agent now contacts the installed shell directly without starting a program from your user folder.
 - Fixed a bug where Aeos could show rounded corners after sign-in even with square window corners enabled.
 - Fixed a bug where floating windows flickered behind tiles when focus changed. Floating windows can now cover other apps and their dialogs. Fullscreen apps take precedence on their monitor.
@@ -30,7 +31,7 @@
 - Window recovery now returns Mod+F windows to their previous bounds or tile.
 - Sending a floating window to another monitor now moves it to that screen.
 - Failed workspace switches and window moves now report the error.
-- Aeos checks the window class before restoring a saved workspace assignment.
+- Aeos checks the window class before restoring a saved workspace assignment. Visible windows saved by earlier versions may be reassigned on the first upgrade.
 - Adding an app or command while the agent is unavailable no longer risks disabling custom shortcuts.
 - Deleting a command now dismisses its pending shortcut confirmation.
 - Shortcut search now includes optional panel shortcuts and remaps.

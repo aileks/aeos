@@ -5,7 +5,7 @@ import Aeos.Settings
 
 /**
  * Workspaces as the agent reports them. After each change, the agent calls workspacesChanged
- * through wakuc, and this asks for the new state.
+ * through the installed shell's control pipe, and this asks for the new state.
  */
 QtObject {
     id: root
