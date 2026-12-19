@@ -340,7 +340,10 @@ try {
         '{"change":"square-corners","group":"theme-sync","recorded":true,"applied":true}]}'
     $KeepGroups = 'ai,panels'
     Save-KeptChanges
-    $statusReply = '{"ok":true,"changes":[{"change":"overview-key"},{"change":"square-corners"}]}'
+    $statusReply = '{"ok":true,"changes":[{"change":"overview-key"},{"change":"square-corners"},{"change":"copilot-app","confirm":true}]}'
+    $operations.Clear()
+    Set-Changes @('copilot-app','onedrive-uninstall','overview-key')
+    Assert-Operations 'status,apply overview-key'
     $kept = @(Get-KeptChanges)
     if ($kept -join ',' -ne 'overview-key') { throw "Expected only applied, kept changes this agent offers. Got $($kept -join ',')." }
     $ImportSettings = $false

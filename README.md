@@ -119,7 +119,7 @@ For a new installation, sign in as an administrator and close waku and wakukeys 
 
 If `%LOCALAPPDATA%\aeos\settings.json` exists from an earlier installation, setup offers two choices:
 
-- Import my settings keeps your preferences, skips the other setup choices, and reapplies the Windows changes you kept when you uninstalled.
+- Import my settings keeps your preferences, skips the other setup choices, and reapplies the Windows changes you kept when you uninstalled. Import never removes apps again.
 - Start with new settings replaces your earlier preferences with the new setup choices.
 
 ## Upgrades

@@ -89,12 +89,13 @@ function Set-Changes([string[]]$Requested) {
     $status = & $aeosctl status --json | ConvertFrom-Json
     if ($LASTEXITCODE) { throw 'Could not read the agent status' }
     foreach ($change in $Requested) {
+        if ($ImportSettings -and $change -eq 'onedrive-uninstall') { continue }
         if ($change -eq 'onedrive-uninstall') { Uninstall-OneDrive; continue }
         if ($change -in 'wallpaper-sync','lock-screen-sync') { continue }
         if ($change -eq 'onedrive-startup' -and 'onedrive-uninstall' -in $Requested) { continue }
         $entry = $status.changes | Where-Object { $_.change -eq $change }
         if (!$entry) { throw "Unknown change $change" }
-        if ($entry.unavailable) { continue }
+        if ($entry.unavailable -or ($ImportSettings -and $entry.confirm)) { continue }
         if ($entry.confirm) { Invoke-Agent apply $change --confirm-removal } else { Invoke-Agent apply $change }
     }
 }
@@ -382,7 +383,7 @@ function Save-KeptChanges {
     if ($LASTEXITCODE -or !$status.ok) { throw 'Could not read the changes to keep. Check aeosctl status.' }
     # Focus delay needs its value, and uninstall always undoes the others.
     $names = @($status.changes | Where-Object {
-        $_.recorded -and $_.applied -and $_.group -in $kept -and
+        !$_.confirm -and $_.recorded -and $_.applied -and $_.group -in $kept -and
         $_.change -notin 'focus-delay','notification-popups','automatic-sign-in'
     } | ForEach-Object { $_.change })
     if ($names) { [IO.File]::WriteAllText($keptChanges, (ConvertTo-Json -InputObject $names), $utf8) }
@@ -397,7 +398,7 @@ function Get-KeptChanges {
     $names = Get-Content -Raw -Encoding UTF8 -LiteralPath $keptChanges | ConvertFrom-Json
     $status = & $aeosctl status --json | ConvertFrom-Json
     if ($LASTEXITCODE) { throw 'Could not read the agent status' }
-    $offered = @($status.changes | ForEach-Object { $_.change })
+    $offered = @($status.changes | Where-Object { !$_.confirm } | ForEach-Object { $_.change })
     @($names) | Where-Object { $_ -is [string] -and $_ -in $offered }
 }
 

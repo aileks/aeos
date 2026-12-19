@@ -297,7 +297,7 @@ begin
   FoundSettings := not Upgrade and FileExists(ExpandConstant('{localappdata}\aeos\settings.json'));
   ImportPage := CreateInputOptionPage(UpgradePage.ID, 'Settings', 'Import your settings?',
     'Aeos found settings from an earlier installation, including shortcuts, layout, font, theme, and tiling rules. ' +
-    'Importing them skips the remaining choices and reapplies the Windows changes you kept when you uninstalled. ' +
+    'Importing them skips the remaining choices and reapplies the Windows changes you kept, except app removals. ' +
     'You can change Windows options later in Settings > Windows.',
     True, False);
   ImportPage.Add('Import my settings');
