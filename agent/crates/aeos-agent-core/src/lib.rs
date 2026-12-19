@@ -596,15 +596,28 @@ pub fn revert(current: Value, recorded: Option<&Entry>) -> Step {
 /// Whether a write of several registry values stopped partway: each value matches the same value
 /// in the original, the applied, or the previous record.
 fn partly_written(current: &Value, entry: &Entry) -> bool {
-    let Value::Dwords { dwords } = current else {
-        return false;
+    let values = [
+        Some(&entry.original),
+        Some(&entry.applied),
+        entry.previous.as_ref(),
+    ];
+    let dwords = match current {
+        Value::Dwords { dwords } => dwords,
+        Value::Accent { palette, dwords }
+            if values
+                .into_iter()
+                .flatten()
+                .any(|v| matches!(v, Value::Accent { palette: known, .. } if known == palette)) =>
+        {
+            dwords
+        }
+        _ => return false,
     };
-    let known: Vec<&Vec<Option<u32>>> = [Some(&entry.original), Some(&entry.applied)]
+    let known: Vec<&Vec<Option<u32>>> = values
         .into_iter()
-        .chain([entry.previous.as_ref()])
         .flatten()
         .filter_map(|value| match value {
-            Value::Dwords { dwords } => Some(dwords),
+            Value::Dwords { dwords } | Value::Accent { dwords, .. } => Some(dwords),
             _ => None,
         })
         .collect();
@@ -636,6 +649,23 @@ mod tests {
         assert_eq!(set_value(n(500), n(0), Some(&second)), Step::Restore(n(0)));
         assert_eq!(set_value(n(900), n(200), Some(&second)), Step::Conflict);
         assert_eq!(set_value(n(0), n(0), None), Step::Done);
+    }
+
+    #[test]
+    fn partial_accent_restores_only_known_colors() {
+        let accent = |byte, value| Value::Accent {
+            palette: vec![byte; 32],
+            dwords: vec![Some(value), None],
+        };
+        let record = Entry {
+            original: accent(1, 1),
+            applied: accent(2, 2),
+            previous: Some(accent(3, 3)),
+        };
+        let undo = |current| revert_change(Change::AccentColor, current, Some(&record));
+        assert_eq!(undo(accent(2, 3)), Step::Restore(accent(1, 1)));
+        assert_eq!(undo(accent(4, 3)), Step::Forget);
+        assert_eq!(undo(accent(2, 4)), Step::Forget);
     }
 
     #[test]
