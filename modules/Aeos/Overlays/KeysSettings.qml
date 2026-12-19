@@ -30,6 +30,8 @@ Column {
     property var adding: null
 
     function setShortcut(action: var, shortcut: var): void {
+        if (action.name && !Object.prototype.hasOwnProperty.call(shellActions, action.id))
+            return;
         failure = "";
         Preferences.change("keys", {
             bindings: Bindings.withShortcut(keys.bindings, action, shortcut)
@@ -50,7 +52,7 @@ Column {
     function recorded(reply: var): void {
         const action = recording;
         recording = null;
-        if (reply?.canceled)
+        if (reply?.canceled || (action.name && !Object.prototype.hasOwnProperty.call(shellActions, action.id)))
             return;
         if (!reply?.ok) {
             failure = reply?.error ?? "Couldn't record a shortcut.";
@@ -107,6 +109,8 @@ Column {
             failure = action.default + " is used by " + (owner.name ?? owner.action) + ".";
             return;
         }
+        if (action.name && !Object.prototype.hasOwnProperty.call(shellActions, action.id))
+            return;
         failure = "";
         Preferences.change("keys", {
             bindings: Bindings.withoutOverride(keys.bindings, action.id)
@@ -116,6 +120,8 @@ Column {
     function removeShellAction(id: string): void {
         const next = Object.assign({}, shellActions);
         delete next[id];
+        if (confirming?.action.id === id)
+            confirming = null;
         saveShellActions(next, id);
     }
 
@@ -125,7 +131,11 @@ Column {
     }
     /** The shell tells the agent about saved shortcuts. Ask for the result after. */
     readonly property string saved: JSON.stringify([keys, shellActions])
-    onSavedChanged: recheck.restart()
+    onSavedChanged: {
+        if (confirming?.action.name && !Object.prototype.hasOwnProperty.call(shellActions, confirming.action.id))
+            confirming = null;
+        recheck.restart();
+    }
     Timer {
         id: recheck
         interval: 700
