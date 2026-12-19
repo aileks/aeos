@@ -187,9 +187,9 @@ function validShellActions(actions) {
     });
 }
 
-/** New id for an app or command, from its name. Skips ids in `taken`, built-in actions included. */
+/** New id for an app or command, from its name. The prefix reserves built-in ids even when the agent is offline. */
 function shellActionId(name, taken) {
-    const base = String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 56) || "action";
+    const base = "custom-" + (String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 49) || "action");
     let id = base;
     for (let n = 2; taken.includes(id); ++n)
         id = base + "-" + n;

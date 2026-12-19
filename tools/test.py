@@ -615,10 +615,10 @@ class KeysTests(unittest.TestCase):
             self.assertIn("Error", logic.resolve(defaults, bad), bad)
 
     def test_shell_action_ids_come_from_names(self):
-        self.assertEqual(logic.shellActionId("Open Notes!", []), "open-notes")
-        self.assertEqual(logic.shellActionId("Open Notes", ["open-notes"]), "open-notes-2")
-        self.assertEqual(logic.shellActionId("***", []), "action")
-        self.assertEqual(logic.shellActionId("Terminal", ["terminal", "settings"]), "terminal-2")
+        self.assertEqual(logic.shellActionId("Open Notes!", []), "custom-open-notes")
+        self.assertEqual(logic.shellActionId("Open Notes", ["custom-open-notes"]), "custom-open-notes-2")
+        self.assertEqual(logic.shellActionId("***", []), "custom-action")
+        self.assertEqual(logic.shellActionId("Terminal", []), "custom-terminal")
 
     def test_reset_finds_the_action_using_the_default(self):
         self.assertEqual(logic.usedBy("Win+Q", "close"), "Notes")
