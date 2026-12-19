@@ -40,3 +40,4 @@
 - Disabling the Caps Lock remap while holding the key no longer leaves Ctrl pressed.
 - Caps Lock remapped to Escape now cancels the Aeos window switcher.
 - Running a shortcut no longer gives the next unrelated window focus.
+- Apply all in Aeos Panels now skips hidden Win shortcuts when you use another modifier.

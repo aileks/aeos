@@ -344,9 +344,11 @@ fn skip_reason(
 
 /// Applies a group's default changes. Only the listed removals count as confirmed.
 fn apply_group(state: &mut journal::State, group: Group, removals: &[Change]) -> Value {
+    let win = keys::modifier() == aeos_agent_core::keys::Modifier::Win;
     let defaults = group_changes(group)
         .into_iter()
         .filter(|change| change.in_group_default())
+        .filter(|change| win || !aeos_agent_core::keys::is_windows_key(*change))
         .collect();
     results(defaults, |change| {
         let confirmed = removals.contains(&change);

@@ -251,7 +251,7 @@ thread_local! {
     static HOOK: RefCell<Option<HookState>> = const { RefCell::new(None) };
 }
 
-fn modifier() -> Modifier {
+pub(crate) fn modifier() -> Modifier {
     with_bindings(|b| b.modifier).unwrap_or_default()
 }
 
