@@ -42,7 +42,7 @@ Column {
                     anchors.horizontalCenter: parent.horizontalCenter
                     color: Colors.accent
                     font.bold: true
-                    text: FocusTimer.label + "   /   Session " + FocusTimer.contents.session + " of " + (FocusTimer.settings?.sessions ?? "")
+                    text: FocusTimer.label + "   /   Session " + Math.min(FocusTimer.contents.session, FocusTimer.settings?.sessions ?? FocusTimer.contents.session) + " of " + (FocusTimer.settings?.sessions ?? "")
                 }
                 Caption {
                     anchors.horizontalCenter: parent.horizontalCenter
