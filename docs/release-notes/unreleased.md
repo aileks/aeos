@@ -47,3 +47,4 @@
 - The two ends of the bar now scroll independently when there is too little room for all widgets.
 - Right-clicking a tray icon now keeps the flyout open for its context menu.
 - Win+X now requests focus so the menu can close when another app takes focus.
+- Restore original and Revert all now stop wallpaper sync in the running shell so it stays restored after restart.

@@ -59,6 +59,9 @@ ShellRoot {
         function switcher(step: string): void {
             switcherWindow.step(step);
         }
+        function stopWallpaperSync(): void {
+            ThemeSync.stopWallpaperSync();
+        }
         /** The agent calls this after workspaces change. */
         function workspacesChanged(): void {
             WorkspaceState.refresh();

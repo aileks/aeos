@@ -95,6 +95,14 @@ fn execute_change(request: Request) -> Result<Value> {
                         Err(e) => errors.push(e.to_string()),
                     }
                 }
+                if changes.iter().any(|c| {
+                    matches!(
+                        c,
+                        Change::Wallpaper | Change::AllDesktopsWallpaper | Change::LockScreen
+                    )
+                }) {
+                    let _ = waku::send(&["call".into(), "aeos".into(), "stopWallpaperSync".into()]);
+                }
                 let mut reply = undo_changes(changes);
                 if !errors.is_empty() {
                     if let Some(message) = reply["error"].as_str().filter(|s| !s.is_empty()) {
