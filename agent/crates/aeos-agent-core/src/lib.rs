@@ -426,6 +426,7 @@ pub type Journal = BTreeMap<Change, Entry>;
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Request {
     Status,
+    SquareCorners,
     Notifications,
     NotificationListener {
         available: bool,

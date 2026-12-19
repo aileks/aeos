@@ -55,6 +55,8 @@ fn execute(request: Request) -> Result<Value> {
             join_multithreaded_apartment()?;
             status(&journal::State::load()?)
         }
+        // The shell needs its radii at sign-in, before a full status query can finish.
+        Request::SquareCorners => Ok(json!({"ok":true,"square":frames::square_corners()})),
         request @ (Request::PrepareWallpaper { .. }
         | Request::ConfirmWallpaper
         | Request::ConfigureSignIn

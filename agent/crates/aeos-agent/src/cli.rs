@@ -17,6 +17,8 @@ enum Command {
     /// Show recorded Windows settings and their current state.
     Status,
     #[command(hide = true)]
+    SquareCorners,
+    #[command(hide = true)]
     ConfigureSignIn,
     /// Record the current wallpaper before replacing it on all desktops.
     PrepareWallpaper {
@@ -183,6 +185,7 @@ fn main() -> ExitCode {
         Command::ConfirmWallpaper => aeos_agent::send(Request::ConfirmWallpaper),
         Command::FocusDelay { ms } => aeos_agent::send(Request::FocusDelay(ms)),
         Command::Status => aeos_agent::send(Request::Status),
+        Command::SquareCorners => aeos_agent::send(Request::SquareCorners),
         Command::ConfigureSignIn => aeos_agent::send(Request::ConfigureSignIn),
         Command::Notifications { listener } => aeos_agent::send(match listener {
             Some(available) => Request::NotificationListener { available },

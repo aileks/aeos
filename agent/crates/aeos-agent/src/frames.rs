@@ -116,6 +116,10 @@ fn current() -> Frames {
     FRAMES.lock().map(|frames| *frames).unwrap_or_default()
 }
 
+pub fn square_corners() -> bool {
+    current().square
+}
+
 fn is_on(frames: Frames) -> bool {
     frames.border.is_some() || frames.title.is_some() || frames.square
 }
