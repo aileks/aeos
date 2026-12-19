@@ -4,3 +4,4 @@
 - Fixed a bug where Aeos could show rounded corners after sign-in even with square window corners enabled.
 - Fixed a bug where floating windows flickered behind tiles when focus changed. Floating windows can now cover other apps and their dialogs. Fullscreen apps take precedence on their monitor.
 - Uninstall now stops if the installation owner is missing and keeps recovery records for a retry.
+- Uninstall now reports a failed lock screen restore and lets you retry.

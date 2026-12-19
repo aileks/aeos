@@ -178,6 +178,15 @@ foreach ($reply in $failure, '{"ok":false,"failed":[]}', '{"ok":false,"failed":{
     $errorMessage = try { Invoke-Agent revert --group ai } catch { $_.Exception.Message }
     if ($errorMessage -notmatch 'Could not revert --group ai') { throw "Ignored group failure: $reply" }
 }
+$failedCommands.Clear()
+$KeepWallpaper = $false
+$failedCommands['revert lock-screen'] = $failure
+$operations.Clear()
+$errorMessage = try { Remove-Shell } catch { $_.Exception.Message }
+if ($errorMessage -notmatch 'lock-screen') { throw 'Expected lock screen failure to block cleanup' }
+Assert-Operations "$mandatory,revert wallpaper,revert all-desktops-wallpaper,revert lock-screen,revert shortcuts,revert --group ai"
+$KeepWallpaper = $true
+$failedCommands.Clear()
 $failedCommands['revert automatic-sign-in'] = $failure
 $operations.Clear()
 $errorMessage = try { Remove-Shell } catch { $_.Exception.Message }

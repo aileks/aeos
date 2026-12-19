@@ -316,9 +316,7 @@ function Remove-Shell {
     }
     if (!$KeepWallpaper) {
         foreach ($change in 'wallpaper','all-desktops-wallpaper') { & $revert revert $change }
-        # A lock screen Windows won't restore doesn't stop uninstall. Settings > Lock screen fixes
-        # it.
-        & $aeosctl revert lock-screen --json | Out-Null
+        & $revert revert lock-screen
     }
     if (!$KeepAnimations) { & $revert revert animations }
     & $revert revert shortcuts
