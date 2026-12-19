@@ -1,4 +1,4 @@
-use crate::{CHANGING, Result, catalog, journal::State, keys};
+use crate::{Result, catalog, journal::State, keys};
 use aeos_agent_core::{Banner, Change, Entry, Request, Value};
 use serde_json::json;
 use std::{
@@ -21,7 +21,25 @@ static LAST_READY: Mutex<Option<Instant>> = Mutex::new(None);
 
 type Banners = BTreeMap<String, Banner>;
 
+pub(crate) fn session() -> std::sync::MutexGuard<'static, Option<Instant>> {
+    LAST_READY.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub fn disable(state: &mut State) -> Result<()> {
+    let mut ready = session();
+    let mut current = State::user()?;
+    if current.entries.contains_key(&CHANGE) {
+        restore(&mut current)?;
+        current.entries.remove(&CHANGE);
+        current.save_banners()?;
+    }
+    state.entries.remove(&CHANGE);
+    *ready = None;
+    Ok(())
+}
+
 pub fn enable(state: &mut State) -> Result<()> {
+    let _lock = session();
     if state.entries.contains_key(&CHANGE) {
         return Ok(());
     }
@@ -36,7 +54,7 @@ pub fn enable(state: &mut State) -> Result<()> {
             previous: None,
         },
     );
-    state.save()
+    state.save_banners()
 }
 
 fn originals(state: &State) -> Result<&Banners> {
@@ -49,7 +67,7 @@ fn originals(state: &State) -> Result<&Banners> {
 fn save(state: &mut State, banners: Banners) -> Result<()> {
     if originals(state)? != &banners {
         state.entries.get_mut(&CHANGE).unwrap().original = Value::Banners { banners };
-        state.save()?;
+        state.save_banners()?;
     }
     Ok(())
 }
@@ -93,7 +111,7 @@ fn restore_sender(root: &Key, name: &str, original: Option<u32>) -> Result<()> {
     Ok(())
 }
 
-pub fn restore(state: &mut State) -> Result<()> {
+fn restore(state: &mut State) -> Result<()> {
     match CURRENT_USER.open(SETTINGS) {
         Ok(root) => restore_banners(state, &root),
         Err(error) if error.code() == ERROR_FILE_NOT_FOUND.to_hresult() => {
@@ -213,13 +231,8 @@ fn sync(state: &mut State, root: &Key) -> Result<Vec<String>> {
 
 pub fn status(request: Request, client: Option<u32>) -> Result<serde_json::Value> {
     let duration = catalog::message_duration_ms()?;
-    let _changing = CHANGING.lock().unwrap_or_else(|e| e.into_inner());
-    let mut state = State::user()?;
-    let enabled = state.entries.contains_key(&CHANGE);
-    let mut ready = LAST_READY.lock().unwrap_or_else(|e| e.into_inner());
-    let mut managed = Vec::new();
-    let mut problem = None;
-    if enabled && let Request::NotificationListener { available } = request {
+    let received = Instant::now();
+    let listening = if matches!(request, Request::NotificationListener { .. }) {
         let pid = client.ok_or("Missing listener process")?;
         let reply = crate::waku::send(&[
             "call".into(),
@@ -227,21 +240,33 @@ pub fn status(request: Request, client: Option<u32>) -> Result<serde_json::Value
             "notificationListener".into(),
             pid.to_string(),
         ])?;
-        let listening = match reply.as_str() {
+        match reply.as_str() {
             "ready" => true,
             "unavailable" => false,
             _ => return Err("Only the installed notification listener can change banners.".into()),
-        };
+        }
+    } else {
+        false
+    };
+    let mut ready = session();
+    if received.elapsed() >= crate::waku::TIMEOUT || ready.is_some_and(|last| last > received) {
+        return Err("Expired notification listener request.".into());
+    }
+    let mut state = State::user()?;
+    let enabled = state.entries.contains_key(&CHANGE);
+    let mut managed = Vec::new();
+    let mut problem = None;
+    if enabled && let Request::NotificationListener { available } = request {
         problem = warning(available && listening);
         if problem.is_none() {
             let root = CURRENT_USER.open(SETTINGS)?;
             match sync(&mut state, &root) {
                 Ok(apps) => {
-                    *ready = Some(Instant::now());
+                    *ready = Some(received);
                     managed = apps;
                 }
                 Err(error) => {
-                    *ready = Some(Instant::now());
+                    *ready = Some(received);
                     restore_banners(&mut state, &root)?;
                     *ready = None;
                     return Err(error);
@@ -268,8 +293,7 @@ pub fn start() {
         let mut startup = true;
         loop {
             {
-                let _changing = CHANGING.lock().unwrap_or_else(|e| e.into_inner());
-                let mut ready = LAST_READY.lock().unwrap_or_else(|e| e.into_inner());
+                let mut ready = session();
                 if ready.map_or(startup, |last| {
                     last.elapsed() >= TIMEOUT || keys::disabled().is_some()
                 }) && let Ok(mut state) = State::user()
@@ -302,7 +326,18 @@ mod tests {
         let root = software.create(&name)?;
         let load = || State::load_from(folder.join("user.json"), folder.join("machine.json"));
         let mut state = load()?;
+        let mut unrelated = load()?;
         enable(&mut state)?;
+        unrelated.entries.insert(
+            Change::FocusDelay,
+            Entry {
+                original: Value::Number(0),
+                applied: Value::Number(50),
+                previous: None,
+            },
+        );
+        unrelated.save()?;
+        assert!(load()?.entries.contains_key(&CHANGE));
         let default = root.create("Default")?;
         let off = root.create("Off")?;
         off.set_u32(BANNER, 0)?;
@@ -327,6 +362,7 @@ mod tests {
         assert!(!managed.iter().any(|app| app == "Off"));
         assert_eq!(setting(&new, BANNER)?, Some(0));
         restore_banners(&mut load()?, &root)?;
+        assert!(load()?.entries.contains_key(&Change::FocusDelay));
         assert_eq!(setting(&default, BANNER)?, None);
         assert_eq!(setting(&new, BANNER)?, Some(1));
         assert_eq!(setting(&off, BANNER)?, Some(1));

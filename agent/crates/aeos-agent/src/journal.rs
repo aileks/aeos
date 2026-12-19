@@ -102,12 +102,18 @@ impl State {
     }
 
     pub(crate) fn save(&self) -> Result<()> {
-        let (machine, user): (Journal, Journal) = self
+        let (machine, mut user): (Journal, Journal) = self
             .entries
             .iter()
             .map(|(c, e)| (*c, e.clone()))
             .partition(|(c, _)| c.affects_all_accounts());
         if let Some(path) = &self.user_path {
+            // The watchdog may have restored banners during a slow Windows change.
+            let _lock = crate::notifications::session();
+            user.remove(&Change::NotificationPopups);
+            if let Some(entry) = read(path)?.remove(&Change::NotificationPopups) {
+                user.insert(Change::NotificationPopups, entry);
+            }
             write(path, &user)?;
         }
         if let Some(path) = &self.machine_path
@@ -116,6 +122,21 @@ impl State {
             write(path, &machine)?;
         }
         Ok(())
+    }
+
+    /// Called with the notification session locked. Never replace other changes with a stale copy.
+    pub(crate) fn save_banners(&self) -> Result<()> {
+        let path = self
+            .user_path
+            .as_ref()
+            .ok_or("Missing notification journal")?;
+        let mut entries = read(path)?;
+        if let Some(entry) = self.entries.get(&Change::NotificationPopups) {
+            entries.insert(Change::NotificationPopups, entry.clone());
+        } else {
+            entries.remove(&Change::NotificationPopups);
+        }
+        write(path, &entries)
     }
 
     /// Records the image every desktop shows, plus the lock screen if asked, before the shell sets
@@ -229,8 +250,7 @@ impl State {
             return Ok(());
         }
         if change == Change::NotificationPopups {
-            crate::notifications::restore(self)?;
-            return self.change(change, Step::Forget);
+            return crate::notifications::disable(self);
         }
         if change == Change::AutomaticSignIn {
             crate::sign_in::restore(&self.entries[&change])?;
