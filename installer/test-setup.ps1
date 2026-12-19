@@ -299,6 +299,11 @@ New-Item -ItemType Directory -Path $folder | Out-Null
 $settings = "$folder\settings.json"
 $utf8 = [Text.UTF8Encoding]::new($false)
 try {
+    [IO.File]::WriteAllText($settings, '{"test":"old"}')
+    Save-Preferences
+    [IO.File]::WriteAllText($settings, '{"test":"new"}')
+    Restore-Preferences
+    if ([IO.File]::ReadAllText($settings) -ne '{"test":"old"}') { throw 'Lost settings on rollback' }
     $Mode = 'Install'
     $Clean = $false
     $Changes = 'wallpaper-sync'

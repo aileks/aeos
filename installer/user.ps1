@@ -153,6 +153,26 @@ function Update-Settings {
     Move-Item -LiteralPath $temp -Destination $settings -Force
 }
 
+function Save-Preferences {
+    $backup = "$folder\settings-$installId.bak"
+    if (Test-Path -LiteralPath $settings) {
+        [IO.File]::Copy($settings, "$backup.tmp")
+        [IO.File]::Move("$backup.tmp", $backup)
+    } else {
+        [IO.File]::WriteAllText("$backup.absent", '')
+    }
+}
+
+function Restore-Preferences {
+    $backup = "$folder\settings-$installId.bak"
+    if (Test-Path -LiteralPath $backup) {
+        Move-Item -LiteralPath $backup -Destination $settings -Force
+    } elseif (Test-Path -LiteralPath "$backup.absent") {
+        if (Test-Path -LiteralPath $settings) { Remove-Item -LiteralPath $settings }
+        Remove-Item -LiteralPath "$backup.absent"
+    }
+}
+
 function Install-Shell {
     if (Test-Path -LiteralPath $config) { throw 'Config directory already exists' }
     if (Test-Path -LiteralPath $receipt) { throw 'An install receipt already exists' }
@@ -179,6 +199,7 @@ function Install-Shell {
     Copy-Item -LiteralPath "$PSScriptRoot\shell" -Destination $config -Recurse
     $state.shell = $true
     Save-Receipt
+    Save-Preferences
     Update-Settings
     $trial = Start-Process -FilePath "$aliases\waku.exe" -ArgumentList "--config-home ""$config"" --keep-taskbar --no-tiling --no-keys --no-hotkeys --no-tray" -PassThru -WindowStyle Hidden
     try {
@@ -338,7 +359,9 @@ function Remove-Shell {
     if ($installed.package -and $installed.package -eq (Get-AppxPackage JanDeDobbeleer.Waku).PackageFullName) {
         Remove-AppxPackage -Package $installed.package
     }
-    if ($DeleteSettings) {
+    if ($Rollback) {
+        Restore-Preferences
+    } elseif ($DeleteSettings) {
         foreach ($path in $settings, $keptChanges) {
             if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
         }
@@ -389,8 +412,10 @@ try {
             Install-Shell
             $requested = if ($ImportSettings) { Get-KeptChanges } else { Split-Choices $Changes }
             if ($requested) { Set-Changes ($requested | Select-Object -Unique) }
-            if (Test-Path -LiteralPath $keptChanges) { Remove-Item -LiteralPath $keptChanges }
             Start-ScheduledTask -TaskName 'waku'
+            foreach ($path in $keptChanges, "$folder\settings-$installId.bak", "$folder\settings-$installId.bak.absent") {
+                Remove-Item -LiteralPath $path -ErrorAction SilentlyContinue
+            }
         }
         'Upgrade' { Update-Shell }
         'Remove' { Remove-Shell }
