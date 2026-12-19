@@ -237,6 +237,7 @@ struct HookState {
     sender: Sender<(Instant, Action)>,
     drags: Sender<drag::Message>,
     modifiers: Modifiers,
+    caps_target: Option<u16>,
     /// Keys whose key-down the hook swallowed, so their key-up is swallowed too.
     swallowed: [bool; 256],
     /// Button-up message that ends the current Super+drag.
@@ -409,6 +410,7 @@ impl HookState {
             sender,
             drags,
             modifiers: Modifiers::default(),
+            caps_target: None,
             swallowed: [false; 256],
             drag_release: None,
             switcher_open: false,
@@ -416,6 +418,7 @@ impl HookState {
     }
 
     fn reset(&mut self) {
+        self.caps(false, None);
         if self.drag_release.take().is_some() {
             let _ = self.drags.send(drag::Message::End);
         }
@@ -445,17 +448,32 @@ impl HookState {
         }
     }
 
+    fn caps(&mut self, down: bool, remap: Option<u16>) -> bool {
+        if down && self.caps_target.is_some() {
+            return true;
+        }
+        let Some(target) = (if down { remap } else { self.caps_target.take() }) else {
+            return false;
+        };
+        if down {
+            self.caps_target = Some(target);
+        }
+        if !Modifiers::slot(VIRTUAL_KEY(target)).is_some_and(|slot| self.modifiers.down[slot]) {
+            send_keys(&[key_input(target, !down)]);
+        }
+        true
+    }
+
+    fn held(&self) -> Held {
+        let mut held = self.modifiers.held();
+        held.ctrl |= self.caps_target == Some(VK_LCONTROL.0);
+        held
+    }
+
     /// Handles one key event. Returns true when it must not reach Windows or apps.
     fn handle(&mut self, event: KeyEvent) -> bool {
-        if event.key == keys::VK_CAPITAL
-            && let Some(target) = keys::caps_lock_target(features())
-        {
-            // Hook skips Aeos's own input, so the sent key can't loop back.
-            if let Some(slot) = Modifiers::slot(VIRTUAL_KEY(target)) {
-                self.modifiers.set(slot, event.down);
-            }
-            send_keys(&[key_input(target, !event.down)]);
-            return true;
+        if event.key == keys::VK_CAPITAL {
+            return self.caps(event.down, keys::caps_lock_target(features()));
         }
         self.modifiers.forget_missed_releases();
         let virtual_key = VIRTUAL_KEY(event.key);
@@ -467,7 +485,7 @@ impl HookState {
             return std::mem::take(&mut self.swallowed[index]);
         }
         let repeat = self.swallowed[index];
-        let held = self.modifiers.held();
+        let held = self.held();
         let swallow = self.press(event.key, held);
         if swallow && !repeat && (held.win || held.alt) {
             mask();
@@ -478,6 +496,9 @@ impl HookState {
     fn handle_modifier(&mut self, event: KeyEvent, slot: usize) -> bool {
         let key = VIRTUAL_KEY(event.key);
         let pressed = self.modifiers.set(slot, event.down);
+        if self.caps_target == Some(MODIFIER_KEYS[slot].0) {
+            return true;
+        }
         // Both releases can be lost across a desktop switch. A new modifier press starts a fresh
         // chord even if the old key-up never arrived.
         if pressed && !is_shift(key) {
@@ -557,7 +578,7 @@ impl HookState {
             return false;
         }
         self.modifiers.forget_missed_releases();
-        if !keys::modifier_held(modifier(), self.modifiers.held()) {
+        if !keys::modifier_held(modifier(), self.held()) {
             return false;
         }
         let resize = message == WM_RBUTTONDOWN;
@@ -715,6 +736,11 @@ fn run_hook(
             }
         }
     }
+    HOOK.with(|local| {
+        if let Some(mut state) = local.borrow_mut().take() {
+            state.reset();
+        }
+    });
     INSTALLED.store(false, Ordering::SeqCst);
     if DISABLED.get().is_some() {
         return Ok(());
@@ -919,6 +945,23 @@ mod tests {
         HOOK.with(|local| *local.borrow_mut() = Some(HookState::new(channel().0, channel().0)));
         assert!(with_hook(|_| !with_hook(|_| true)));
         HOOK.with(|local| local.borrow_mut().take());
+    }
+
+    #[test]
+    fn caps_release_survives_remap_changes_and_physical_ctrl() {
+        let mut state = HookState::new(channel().0, channel().0);
+        let ctrl = VK_LCONTROL.0;
+        SENT.with(|s| s.borrow_mut().clear());
+        assert!(state.caps(true, Some(ctrl)));
+        assert!(state.caps(false, None));
+        assert!(!state.held().ctrl);
+        assert!(state.caps(true, Some(ctrl)));
+        assert!(state.handle(physical(ctrl, true)));
+        assert!(state.caps(false, None));
+        assert!(state.held().ctrl);
+        assert!(!state.handle(physical(ctrl, false)));
+        assert!(!state.held().ctrl);
+        SENT.with(|s| assert_eq!(*s.borrow(), [(ctrl, false), (ctrl, true), (ctrl, false)]));
     }
 
     #[test]
