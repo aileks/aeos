@@ -12,3 +12,4 @@
 - Aeos can now restore your original accent colors after an interrupted change.
 - Setup restores your previous preferences if a reinstall fails.
 - Choosing Float during setup no longer briefly tiles your open windows.
+- Fixed a bug where failing to stop the agent could prevent a second uninstall attempt.

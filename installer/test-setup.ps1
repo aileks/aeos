@@ -235,6 +235,8 @@ $failedCommands['revert --group ai'] = '{"ok":false,"failed":[{"change":"copilot
 foreach ($receiptText in $validReceipt, $validReceipt.Replace('"test"','{"value":"test"}')) {
     $operations.Clear()
     Remove-Shell
+    Assert-Operations "$mandatory,revert shortcuts,revert --group ai,--config-home shell startup disable,status"
+    Finish-Removal
     Assert-Operations "$mandatory,revert shortcuts,revert --group ai,--config-home shell startup disable,status,remove installation.json"
 }
 'Installer recovery checks passed.'

@@ -154,20 +154,32 @@ try {
         if ($Mode -eq 'Install') { Set-Content -LiteralPath $owner -Value @($sid, [guid]::NewGuid().ToString()) }
     }
     if ($Mode -eq 'Install') { Invoke-UserSetup -Step Prepare | Out-Null }
-    if ((Get-ScheduledTask -TaskName $agent).State -ne 'Running') { Start-ScheduledTask -TaskName $agent }
-    for ($attempt = 0; $attempt -lt 20; $attempt++) {
-        if ((Get-ScheduledTask -TaskName $agent).State -eq 'Running') { break }
-        Start-Sleep -Milliseconds 250
+    # Only the elevated installer can record a completed user cleanup. A retry after stopping
+    # the agent must not need waku, which user setup may already have uninstalled.
+    $removed = Join-Path $PSScriptRoot 'removed.txt'
+    $resume = $Mode -eq 'Remove' -and (Test-Path -LiteralPath $removed) -and
+        (Get-Content -LiteralPath $removed -First 1) -eq (Get-Content -LiteralPath $owner -Tail 1)
+    if (!$resume) {
+        if ((Get-ScheduledTask -TaskName $agent).State -ne 'Running') { Start-ScheduledTask -TaskName $agent }
+        for ($attempt = 0; $attempt -lt 20; $attempt++) {
+            if ((Get-ScheduledTask -TaskName $agent).State -eq 'Running') { break }
+            Start-Sleep -Milliseconds 250
+        }
+        if ((Get-ScheduledTask -TaskName $agent).State -ne 'Running') { throw 'Agent did not start' }
+        if ((Invoke-UserSetup) -eq 2) { exit 2 }
+        if ($Mode -eq 'Remove') {
+            Set-Content -LiteralPath $removed -Value (Get-Content -LiteralPath $owner -Tail 1)
+        }
     }
-    if ((Get-ScheduledTask -TaskName $agent).State -ne 'Running') { throw 'Agent did not start' }
-    if ((Invoke-UserSetup) -eq 2) { exit 2 }
     if ($Mode -eq 'Remove') {
-        Stop-ScheduledTask -TaskName $agent
+        $task = Get-ScheduledTask -TaskName $agent -ErrorAction SilentlyContinue
+        if ($task) { Stop-ScheduledTask -TaskName $agent }
         # The task stops before the process exits, and the uninstaller can't delete a running agent.
         Wait-Process -Name aeos-agent -Timeout 15 -ErrorAction SilentlyContinue
         if (Get-Process aeos-agent -ErrorAction SilentlyContinue) { throw 'The agent did not stop' }
-        Unregister-ScheduledTask -TaskName $agent -Confirm:$false
-        foreach ($file in "changes-$sid.json","changes-$sid.tmp",'changes-machine.json','changes-machine.tmp',"guard-$sid.txt","recovery-$sid.txt","hidden-$sid.json","hidden-$sid.tmp","pins-$sid.json","pins-$sid.tmp","workspaces-$sid.json","workspaces-$sid.tmp",'owner.txt','setup.log') {
+        if ($task) { Unregister-ScheduledTask -TaskName $agent -Confirm:$false }
+        Invoke-UserSetup -Step Finish | Out-Null
+        foreach ($file in "changes-$sid.json","changes-$sid.tmp",'changes-machine.json','changes-machine.tmp',"guard-$sid.txt","recovery-$sid.txt","hidden-$sid.json","hidden-$sid.tmp","pins-$sid.json","pins-$sid.tmp","workspaces-$sid.json","workspaces-$sid.tmp",'setup.log','removed.txt','owner.txt') {
             $path = Join-Path $PSScriptRoot $file
             if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
         }
