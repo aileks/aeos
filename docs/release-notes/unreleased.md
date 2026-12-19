@@ -30,3 +30,4 @@
 - Window recovery now returns Mod+F windows to their previous bounds or tile.
 - Sending a floating window to another monitor now moves it to that screen.
 - Failed workspace switches and window moves now report the error.
+- Aeos checks the window class before restoring a saved workspace assignment.

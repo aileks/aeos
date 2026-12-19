@@ -154,10 +154,11 @@ impl Monitor {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Window {
     pub identity: Identity,
+    pub class: String,
     /// Minimized windows keep their workspace but take no tile.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub minimized: bool,

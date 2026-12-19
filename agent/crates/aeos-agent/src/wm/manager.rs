@@ -379,11 +379,18 @@ impl Manager {
                 hidden.identity == saved.identity
                     && hidden::Saved::read(id).ok().flatten().as_ref() == Some(hidden)
             } else {
-                platform::identity(window) == Some(saved.identity)
+                !saved.class.is_empty()
+                    && platform::class(window) == saved.class
+                    && platform::identity(window) == Some(saved.identity)
                     && platform::is_visible(window)
                     && !platform::is_cloaked(window)
             }
         });
+        for (id, window) in &mut manager.state.windows {
+            if let Some(saved) = previously_hidden.get(id) {
+                window.class.clone_from(&saved.class);
+            }
+        }
         manager.state.resume(identity::logon_time().ok());
         manager.forget_fullscreen();
         let shown: Vec<usize> = manager.state.monitors.iter().map(|m| m.active).collect();
@@ -736,6 +743,9 @@ impl Manager {
         let workspace = workspace.filter(|_| self.suspended.is_none());
         self.state
             .add(id, facts.identity, monitor, workspace, floating);
+        if let Some(record) = self.state.windows.get_mut(&id) {
+            record.class = facts.class;
+        }
         if facts.maximized && self.state.is_tiled(id, &self.tiling) {
             platform::restore(window);
         }
