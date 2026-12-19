@@ -25,6 +25,26 @@ $log = Join-Path $PSScriptRoot 'setup.log'
 # user.ps1 writes its exit code here.
 $userResult = "$env:LOCALAPPDATA\aeos\setup-result.txt"
 
+function Confirm-Owner($Controller = "$PSScriptRoot\aeosctl.exe") {
+    if (!(Test-Path -LiteralPath $owner)) {
+        if ($Mode -eq 'Remove' -and $Rollback) { return $false }
+        if ($Mode -eq 'Remove') {
+            # Only the current account's running agent can answer these requests.
+            foreach ($command in 'windows restore','revert notification-popups','revert automatic-sign-in') {
+                try {
+                    $parts = $command.Split(' ')
+                    & $Controller @parts --json | Out-Null
+                } catch { continue }
+            }
+        }
+        throw 'Missing owner.txt. Restore it from a backup of this installation and retry.'
+    }
+    if ((Get-Content -LiteralPath $owner -First 1) -ne $sid) {
+        throw 'Upgrade or uninstall from the account that installed Aeos'
+    }
+    return $true
+}
+
 function Read-UserResult {
     $code = 0
     $text = Get-Content -LiteralPath $userResult -Raw -ErrorAction SilentlyContinue
@@ -122,11 +142,8 @@ try {
     $policy = New-ScheduledTaskSettingsSet @settings
     if ($Mode -eq 'Install') {
         if (Get-ScheduledTask -TaskName $agent -ErrorAction SilentlyContinue) { throw 'Agent task name already in use' }
-    } elseif (!(Test-Path -LiteralPath $owner)) {
-        if ($Mode -eq 'Upgrade') { throw 'No Aeos installation to upgrade' }
+    } elseif (!(Confirm-Owner)) {
         return
-    } elseif ((Get-Content -LiteralPath $owner -First 1) -ne $sid) {
-        throw 'Upgrade or uninstall from the account that installed Aeos'
     }
     if ($Mode -ne 'Remove') {
         $agentPolicy = New-ScheduledTaskSettingsSet @settings -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)

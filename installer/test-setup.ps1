@@ -160,6 +160,16 @@ function Get-Content($LiteralPath, [switch]$Raw) { $receiptText }
 function Remove-Item($LiteralPath) { $operations.Add("remove $LiteralPath") }
 function Get-ScheduledTask($TaskName) { @{Actions=@{Arguments="--config-home $config"}} }
 
+$owner = 'owner.txt'
+$operations.Clear()
+$errorMessage = try { Confirm-Owner $aeosctl } catch { $_.Exception.Message }
+if ($errorMessage -notmatch 'Missing owner.txt') { throw 'Expected missing owner to prevent uninstall' }
+Assert-Operations $mandatory
+$Rollback = $true
+if (Confirm-Owner $aeosctl) { throw 'Rollback without an owner should stop before task setup' }
+$Rollback = $false
+Assert-Operations $mandatory
+
 $failure = '{"ok":false,"error":"failed to revert"}'
 foreach ($reply in $failure, '{"ok":false,"failed":[]}', '{"ok":false,"failed":{"change":"copilot-app"}}',
     '{"ok":false,"failed":[null,{"change":"widgets-app"}]}', '{"ok":false,"failed":[{}]}',
