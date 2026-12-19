@@ -373,8 +373,9 @@ impl Manager {
                 hidden.identity == saved.identity
                     && hidden::Saved::read(id).ok().flatten().as_ref() == Some(hidden)
             } else {
-                !saved.class.is_empty()
-                    && platform::class(window) == saved.class
+                // Beta 5 saved no class. Its assignments keep the older process check once, so an
+                // upgrade doesn't move every window onto the shown workspace.
+                (saved.class.is_empty() || platform::class(window) == saved.class)
                     && platform::identity(window) == Some(saved.identity)
                     && platform::is_visible(window)
                     && !platform::is_cloaked(window)
@@ -383,6 +384,8 @@ impl Manager {
         for (id, window) in &mut manager.state.windows {
             if let Some(saved) = previously_hidden.get(id) {
                 window.class.clone_from(&saved.class);
+            } else if window.class.is_empty() {
+                window.class = platform::class(platform::hwnd(*id));
             }
         }
         manager.state.resume(identity::logon_time().ok());

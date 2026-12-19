@@ -30,7 +30,12 @@ try {
     if (!$upgrade) { exit 0 }
 
     # If the agent stopped, the next agent recovers hidden windows and pins from the journals.
+    # Recovery moves every window onto the shown workspace and the agent saves that a second later,
+    # so the saved assignments are put back once it stops.
+    $layout = "$folder\workspaces-$owner.json"
+    $assignments = $null
     if (Get-Process aeos-agent -ErrorAction SilentlyContinue) {
+        if (Test-Path -LiteralPath $layout) { $assignments = [IO.File]::ReadAllBytes($layout) }
         $answer = & "$folder\aeosctl.exe" windows restore --json | ConvertFrom-Json
         if ($LASTEXITCODE -or !$answer.ok) { exit 4 }
     }
@@ -38,6 +43,7 @@ try {
     Stop-ScheduledTask -TaskName 'Aeos agent'
     Wait-Process -Name aeos-agent -Timeout 15 -ErrorAction SilentlyContinue
     if (Get-Process aeos-agent -ErrorAction SilentlyContinue) { exit 1 }
+    if ($assignments) { [IO.File]::WriteAllBytes($layout, $assignments) }
 } catch {
     exit 1
 }

@@ -31,7 +31,8 @@
 - Window recovery now returns Mod+F windows to their previous bounds or tile.
 - Sending a floating window to another monitor now moves it to that screen.
 - Failed workspace switches and window moves now report the error.
-- Aeos checks the window class before restoring a saved workspace assignment. Visible windows saved by earlier versions may be reassigned on the first upgrade.
+- Aeos checks the window class before restoring a saved workspace assignment.
+- Fixed a bug where upgrading could leave every window on the workspace that had focus.
 - Adding an app or command while the agent is unavailable no longer risks disabling custom shortcuts.
 - Deleting a command now dismisses its pending shortcut confirmation.
 - Shortcut search now includes optional panel shortcuts and remaps.
