@@ -1135,6 +1135,11 @@ impl Manager {
                 }
             }
             Action::Fullscreen => {
+                if platform::is_maximized(foreground)
+                    && !managed.is_some_and(|id| self.state.windows[&id].fullscreen)
+                {
+                    return;
+                }
                 let Some(id) = managed else {
                     return;
                 };

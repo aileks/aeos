@@ -26,3 +26,4 @@
 - Windows banners can now return while Aeos is removing apps or creating a restore point.
 - Fixed a bug where changing the default layout from Columns to BSP could push windows off-screen.
 - Floating the last tile now resets the workspace split.
+- Mod+F now leaves maximized windows alone instead of pinning them above other apps.
