@@ -96,7 +96,7 @@ QtObject {
                 // Set the image only if Windows still shows what the agent recorded.
                 S.Wallpapers.refresh();
                 if (reply.current.replace(/\\/g, "/").toLowerCase() === S.Wallpapers.current.replace(/\\/g, "/").toLowerCase()) {
-                    S.Wallpapers.setLockScreen = root.look?.lockScreenSync ?? false;
+                    S.Wallpapers.setLockScreen = args.includes("--lock-screen");
                     if (!S.Wallpapers.setWallpaperAllDesktops(args[1]))
                         root.message = "Couldn't set the wallpaper on all desktops.";
                 }
