@@ -961,6 +961,7 @@ impl Manager {
             .switch(monitor, workspace)
             .ok_or("No such workspace")?;
         self.apply();
+        self.check_switching()?;
         self.focus(focus);
         Ok(())
     }
@@ -1000,6 +1001,7 @@ impl Manager {
             }
         }
         self.apply();
+        self.check_switching()?;
         if let Some(next) = next {
             self.focus(next);
         }
@@ -1256,6 +1258,7 @@ impl Manager {
                     self.check_switching()?;
                     self.state.focused(window);
                     self.apply();
+                    self.check_switching()?;
                 }
                 let handle = platform::hwnd(window);
                 if platform::is_minimized(handle) {

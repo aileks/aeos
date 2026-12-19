@@ -20,7 +20,8 @@ QtObject {
     property real current: 0
     property bool connected: false
     /** Why workspaces aren't running or switching is off. */
-    property string error: ""
+    readonly property string error: commandProcess.failure || statusError
+    property string statusError: ""
     property string notice: ""
     property bool refreshPending: false
     property var queued: []
@@ -80,7 +81,7 @@ QtObject {
         current = connected ? reply.current ?? 0 : 0;
         monitors = connected ? reply.monitors : [];
         recent = connected ? reply.recent : [];
-        error = reply?.ok === true ? reply.suspended ?? reply.settingsError ?? reply.reason ?? "" : "";
+        statusError = reply?.ok === true ? reply.suspended ?? reply.settingsError ?? reply.reason ?? "" : "";
         notice = reply?.layoutNotice ?? "";
     }
 
@@ -105,7 +106,21 @@ QtObject {
     }
 
     readonly property S.Process action: S.Process {
+        id: commandProcess
+        property var answer: null
+        property string failure: ""
+        stdout: S.SplitParser {
+            onRead: line => {
+                try {
+                    commandProcess.answer = JSON.parse(line);
+                } catch (e) {
+                    commandProcess.answer = null;
+                }
+            }
+        }
         onExited: {
+            failure = answer?.ok ? "" : answer?.error ?? "Workspace command failed.";
+            answer = null;
             root.refresh();
             root.next();
         }
