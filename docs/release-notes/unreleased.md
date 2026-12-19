@@ -33,3 +33,4 @@
 - Aeos checks the window class before restoring a saved workspace assignment.
 - Adding an app or command while the agent is unavailable no longer risks disabling custom shortcuts.
 - Deleting a command now dismisses its pending shortcut confirmation.
+- Shortcut search now includes optional panel shortcuts and remaps.

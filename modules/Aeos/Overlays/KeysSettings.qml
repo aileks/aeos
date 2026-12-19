@@ -392,7 +392,7 @@ Column {
     }
     // Remaps, and Windows' keys that optional changes give to Aeos.
     Repeater {
-        model: root.query.trim() === "" && root.category === "panels" ? keyList.extras : []
+        model: root.query.trim() ? keyList.extras.filter(entry => Bindings.matches(entry, root.query)) : root.category === "panels" ? keyList.extras : []
         delegate: Row {
             id: extraRow
             required property var modelData
