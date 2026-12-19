@@ -459,7 +459,14 @@ impl Manager {
     }
 
     fn stop(&mut self) {
+        let fullscreen = self.state.windows.values().any(|window| window.fullscreen);
+        self.forget_fullscreen();
+        // Preserve workspace assignments before recovery gathers the windows.
         self.save();
+        if fullscreen {
+            self.suspended = Some("Window management stopped.".into());
+            self.apply();
+        }
         if let Err(error) = self.recover_windows() {
             set_off(&format!("Window recovery failed: {error}"));
         }
@@ -1480,7 +1487,12 @@ mod tests {
         manager.ask(Ask::Restore)?;
         assert!(!manager.hidden.contains(0));
 
-        manager.save();
+        manager
+            .state
+            .toggle_fullscreen(id, Rect::default(), &tiling);
+        assert!(manager.state.windows[&id].fullscreen);
+        manager.stop();
+        assert!(!manager.state.windows[&id].fullscreen);
         drop(manager);
         let restarted = Manager::load(
             MessageWindow::new()?,

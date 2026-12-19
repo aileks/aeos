@@ -40,7 +40,7 @@
 
 - **Switching the default layout from Columns to BSP can put tiles outside the screen.** On a workspace using the default layout, open three columns, grow the middle one once, then change the default to BSP in Settings. The agent reused column widths as split ratios. In a 1000 x 800 work area, the second tile ended at y=920 and the third had a negative height. *Isolated Rust test.*
 
-- **Window recovery can leave a window at fullscreen size.** Use Mod+F on a floating window, then run `aeosctl windows restore`. `forget_fullscreen` discards its previous bounds before placement. A floating window gets no replacement bounds. For tiles, `place` skips monitor-sized windows unless a normal Mod+F exit forced a resize. *Code review.*
+- **Window recovery can leave a window at fullscreen size.** Emergency recovery also skips fullscreen exit in `Manager::stop`. Use Mod+F on a floating window, then run `aeosctl windows restore`. `forget_fullscreen` discards its previous bounds before placement. A floating window gets no replacement bounds. For tiles, `place` skips monitor-sized windows unless a normal Mod+F exit forced a resize. *Code review.*
 
 - **Mod+F can make a maximized window topmost without resizing it.** Maximize a managed window, then press Mod+F. In `wm/manager.rs`, `place` skips maximized windows, but `sync_pins` still pins the fullscreen window. *Code review.*
 
