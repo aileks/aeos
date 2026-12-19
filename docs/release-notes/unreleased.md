@@ -21,3 +21,4 @@
 - The timer now shows the correct session count when you lower the number of sessions before a long break.
 - The color editor now shows the latest accent after saving a custom theme.
 - Save as custom theme no longer accepts the name of an existing theme.
+- Windows settings now refresh after an Apply all or Revert all action partially fails.

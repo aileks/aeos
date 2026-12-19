@@ -139,6 +139,10 @@ Column {
             if (!result?.ok) {
                 windows.failure = result?.error ?? "Agent unavailable";
                 windows.scrollToTop();
+                if (command[1] !== "status" && (command.includes("--group") || command[1] === "revert-all")) {
+                    command = [Preferences.aeosctl, "status", "--json"];
+                    running = true;
+                }
                 return;
             }
             windows.storeChange = "";
