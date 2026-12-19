@@ -41,3 +41,4 @@
 - Caps Lock remapped to Escape now cancels the Aeos window switcher.
 - Running a shortcut no longer gives the next unrelated window focus.
 - Apply all in Aeos Panels now skips hidden Win shortcuts when you use another modifier.
+- Apply all in Keyboard Remaps now keeps Caps Lock as Ctrl if you chose it.
