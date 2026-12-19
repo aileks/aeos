@@ -537,7 +537,7 @@ FloatingWindow {
                 Segment {
                     readonly property string name: themeName.text.trim()
                     text: "Save as custom theme"
-                    enabled: name !== "" && !Object.prototype.hasOwnProperty.call(Themes.themes, name) && Object.keys(look.draft).length > 0
+                    enabled: name !== "" && !Object.prototype.hasOwnProperty.call(Themes.themes, name) && !Object.prototype.hasOwnProperty.call(look.custom, name) && name !== "__proto__" && Object.keys(look.draft).length > 0
                     onClicked: {
                         const themes = Object.assign({}, look.custom);
                         themes[name] = {
