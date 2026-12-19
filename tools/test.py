@@ -34,6 +34,13 @@ import "modules/Aeos/Services/steam.js" as Steam
 import "modules/Aeos/Services/shortcuts.js" as Shortcuts
 
 QtObject {
+    function queuedUpdate(): string {
+        const queued = [{id: 2, title: "old"}, {id: 1}];
+        const message = {id: 2, aumid: "Signal", summary: "new", body: "updated"};
+        const next = Notifications.update([2, 1], queued, [message], ["Signal"]).queue;
+        const same = Notifications.update([2], next, [message], ["Signal"]).queue;
+        return [next[0].title, next[0].body, next[0] === same[0]].join("|");
+    }
     function notifications(previous: string, queued: string, messages: string, enabled: bool): string {
         const queue = JSON.parse(queued).map(id => ({id}));
         const items = JSON.parse(messages).map(id => ({
@@ -210,6 +217,8 @@ defaults = (ROOT / "defaults.json").read_text(encoding="utf-8")
 
 class NotificationTests(unittest.TestCase):
     def test_history_bursts_removal_and_quiet_mode(self):
+        self.assertEqual(logic.queuedUpdate(), "new|updated|true")
+
         def update(previous, queue, messages, enabled=True):
             return json.loads(logic.notifications(
                 json.dumps(previous), json.dumps(queue), json.dumps(messages), enabled
