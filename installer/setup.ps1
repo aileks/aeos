@@ -149,7 +149,7 @@ try {
         Wait-Process -Name aeos-agent -Timeout 15 -ErrorAction SilentlyContinue
         if (Get-Process aeos-agent -ErrorAction SilentlyContinue) { throw 'The agent did not stop' }
         Unregister-ScheduledTask -TaskName $agent -Confirm:$false
-        foreach ($file in "changes-$sid.json","changes-$sid.tmp",'changes-machine.json','changes-machine.tmp',"guard-$sid.txt","recovery-$sid.txt","hidden-$sid.json","hidden-$sid.tmp","workspaces-$sid.json","workspaces-$sid.tmp",'owner.txt','setup.log') {
+        foreach ($file in "changes-$sid.json","changes-$sid.tmp",'changes-machine.json','changes-machine.tmp',"guard-$sid.txt","recovery-$sid.txt","hidden-$sid.json","hidden-$sid.tmp","pins-$sid.json","pins-$sid.tmp","workspaces-$sid.json","workspaces-$sid.tmp",'owner.txt','setup.log') {
             $path = Join-Path $PSScriptRoot $file
             if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
         }

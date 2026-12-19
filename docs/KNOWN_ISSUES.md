@@ -42,7 +42,7 @@
 
 - **Window recovery can leave a window at fullscreen size.** Use Mod+F on a floating window, then run `aeosctl windows restore`. `forget_fullscreen` discards its previous bounds before placement. A floating window gets no replacement bounds. For tiles, `place` skips monitor-sized windows unless a normal Mod+F exit forced a resize. *Code review.*
 
-- **Mod+F can make a maximized window topmost without resizing it.** Maximize a managed window, then press Mod+F. In `wm/manager.rs`, `place` changes the topmost flag before skipping maximized windows. *Code review.*
+- **Mod+F can make a maximized window topmost without resizing it.** Maximize a managed window, then press Mod+F. In `wm/manager.rs`, `place` skips maximized windows, but `sync_pins` still pins the fullscreen window. *Code review.*
 
 - **Sending a floating window to another monitor can move only its workspace assignment.** Use `aeosctl windows send` with the other monitor's handle and visible workspace. The core assigned the window to that monitor with no destination rectangle. The command skips the position adjustment used by the arrow shortcuts. *Isolated Rust test and code review.*
 

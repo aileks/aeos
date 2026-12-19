@@ -2,7 +2,7 @@
 //! state has one owner. Callbacks only queue what happened and wake the loop: calls into the
 //! shell's COM objects pump messages, so a callback must never touch the state itself.
 
-use super::{Ask, Command, LIFECYCLE, MANAGER, WAKE, cloak, hidden, platform, set_off};
+use super::{Ask, Command, LIFECYCLE, MANAGER, WAKE, cloak, hidden, pins::Pins, platform, set_off};
 use crate::{Result, active_tracking, identity, journal, settings};
 use aeos_agent_core::{
     geometry::Rect,
@@ -51,7 +51,6 @@ const RETRY_MS: u32 = 250;
 /// Checks for a window without a title before it's left alone.
 const RETRIES: u8 = 20;
 const SAVE_MS: u32 = 1000;
-const STACK_MS: u32 = 100;
 /// Shortest interval between change notices to the shell.
 const NOTIFY_WAIT: Duration = Duration::from_millis(100);
 
@@ -59,7 +58,7 @@ const SETTLE_TIMER: usize = 1;
 const DISPLAY_TIMER: usize = 2;
 const RETRY_TIMER: usize = 3;
 const SAVE_TIMER: usize = 4;
-const STACK_TIMER: usize = 5;
+const RELEASE_TIMER: usize = 5;
 const PANEL_TIMER: usize = 6;
 
 // Values from WinUser.h and WtsApi32.h.
@@ -314,8 +313,9 @@ struct Manager {
     /// Windows without a title yet, with their check count.
     pending: BTreeMap<WindowId, u8>,
     maximized: BTreeSet<WindowId>,
-    topmost: BTreeSet<WindowId>,
-    stack_timer_running: bool,
+    pins: Pins,
+    /// A borderless game can stay visible while another monitor has focus.
+    fullscreen_apps: BTreeMap<usize, WindowId>,
     /// Windows placed despite covering their monitor, after leaving fullscreen.
     force: BTreeSet<WindowId>,
     /// Window being moved or resized with the mouse, and its starting bounds.
@@ -330,6 +330,7 @@ impl Manager {
         window: MessageWindow,
         path: PathBuf,
         hidden: hidden::Hidden,
+        pins: Pins,
         notify: Sender<()>,
     ) -> Self {
         let saved = fs::read(&path)
@@ -350,8 +351,8 @@ impl Manager {
             quiet_until: Instant::now(),
             pending: BTreeMap::new(),
             maximized: BTreeSet::new(),
-            topmost: BTreeSet::new(),
-            stack_timer_running: false,
+            pins,
+            fullscreen_apps: BTreeMap::new(),
             force: BTreeSet::new(),
             moving: None,
             launch_until: None,
@@ -361,8 +362,15 @@ impl Manager {
 
     /// Shows every window an earlier run left hidden before applying the saved workspaces.
     fn start(window: MessageWindow) -> Result<Self> {
-        let mut manager = Self::load(window, state_path()?, hidden::Hidden::load()?, notifier());
+        let mut manager = Self::load(
+            window,
+            state_path()?,
+            hidden::Hidden::load()?,
+            Pins::load()?,
+            notifier(),
+        );
         (manager.tiling, manager.tiling_error) = settings::tiling();
+        manager.pins.restore()?;
         let previously_hidden = manager.hidden.restore_at_start(&mut manager.cloaker)?;
         manager.read_displays();
         manager.state.retain(|id, saved| {
@@ -431,14 +439,14 @@ impl Manager {
 
     fn stop(&mut self) {
         self.save();
-        for id in std::mem::take(&mut self.topmost) {
-            if !self.hidden.contains(id) || self.hidden.matches(id).unwrap_or(false) {
-                platform::set_topmost(platform::hwnd(id), false);
-            }
-        }
-        if let Err(error) = self.hidden.show_all(&mut self.cloaker) {
+        if let Err(error) = self.recover_windows() {
             set_off(&format!("Window recovery failed: {error}"));
         }
+    }
+
+    fn recover_windows(&mut self) -> Result<()> {
+        let pins = self.pins.restore();
+        self.hidden.show_all(&mut self.cloaker).and(pins)
     }
 
     fn timer(&mut self, id: usize) {
@@ -461,7 +469,10 @@ impl Manager {
                 self.window.stop_timer(id);
                 self.save();
             }
-            STACK_TIMER if self.stack_timer_running => self.stack_floats(),
+            RELEASE_TIMER => {
+                self.window.stop_timer(id);
+                let _ = self.pins.confirm_releases();
+            }
             _ => {}
         }
     }
@@ -557,7 +568,7 @@ impl Manager {
                 // Apps may ask to save their work. Show everything. If the sign-out is canceled,
                 // the next change hides the windows again.
                 self.save();
-                if let Err(error) = self.hidden.show_all(&mut self.cloaker) {
+                if let Err(error) = self.recover_windows() {
                     self.suspend(&error.to_string());
                 }
             }
@@ -567,6 +578,19 @@ impl Manager {
     fn event(&mut self, event: u32, window: HWND) {
         let id = platform::id(window);
         let managed = self.is_managed(id);
+        if !managed
+            && matches!(
+                event,
+                EVENT_OBJECT_DESTROY
+                    | EVENT_OBJECT_HIDE
+                    | EVENT_OBJECT_CLOAKED
+                    | EVENT_SYSTEM_MINIMIZESTART
+            )
+            && self.fullscreen_apps.values().any(|&app| app == id)
+        {
+            self.fullscreen_apps.retain(|_, app| *app != id);
+            self.sync_pins();
+        }
         match event {
             EVENT_OBJECT_DESTROY | EVENT_OBJECT_HIDE | EVENT_OBJECT_CLOAKED
                 if self.panels.remove(&id) =>
@@ -589,7 +613,10 @@ impl Manager {
             EVENT_OBJECT_NAMECHANGE if self.pending.contains_key(&id) => {
                 self.add(window);
             }
-            EVENT_SYSTEM_FOREGROUND => self.foreground(window),
+            EVENT_SYSTEM_FOREGROUND => {
+                self.foreground(window);
+                self.sync_pins();
+            }
             EVENT_SYSTEM_MINIMIZESTART
             | EVENT_SYSTEM_MINIMIZEEND
             | EVENT_OBJECT_CLOAKED
@@ -598,15 +625,21 @@ impl Manager {
             {
                 self.refresh(id);
             }
-            EVENT_OBJECT_LOCATIONCHANGE if managed => {
-                let maximized = platform::is_maximized(window);
-                if maximized != self.maximized.contains(&id) {
+            EVENT_OBJECT_LOCATIONCHANGE => {
+                let maximized = managed && platform::is_maximized(window);
+                if managed && maximized != self.maximized.contains(&id) {
                     if maximized {
                         self.maximized.insert(id);
                     } else {
                         self.maximized.remove(&id);
                     }
                     self.apply();
+                } else if self.fullscreen_apps.values().any(|&app| app == id)
+                    || (window == platform::foreground()
+                        && self.fullscreen_monitor(window).is_some())
+                {
+                    // F11 can enter or leave fullscreen without changing focus or maximizing.
+                    self.sync_pins();
                 }
             }
             EVENT_SYSTEM_MOVESIZESTART if managed => {
@@ -728,7 +761,6 @@ impl Manager {
 
     fn untrack(&mut self, id: WindowId) -> Option<Focus> {
         self.maximized.remove(&id);
-        self.topmost.remove(&id);
         self.force.remove(&id);
         self.state.remove(id)
     }
@@ -789,49 +821,51 @@ impl Manager {
         self.window.start_timer(SAVE_TIMER, SAVE_MS);
     }
 
-    fn update_stack_timer(&mut self) {
-        let mixed = (0..self.state.monitors.len())
-            .any(|monitor| self.state.stacks_floats(monitor, &self.tiling));
-        if mixed != self.stack_timer_running {
-            self.stack_timer_running = mixed;
-            if mixed {
-                // Windows can reorder top-level windows without a focus or reorder event.
-                self.window.start_timer(STACK_TIMER, STACK_MS);
-            } else {
-                self.window.stop_timer(STACK_TIMER);
-            }
+    fn fullscreen_monitor(&self, window: HWND) -> Option<usize> {
+        let frame = platform::frame(window)?;
+        let monitor = self.state.monitors.iter().position(|m| m.bounds == frame)?;
+        if !platform::is_visible(window)
+            || platform::is_minimized(window)
+            || platform::is_cloaked(window)
+            || platform::is_shell_window(window)
+        {
+            return None;
         }
+        Some(monitor)
     }
 
-    fn stack_floats(&self) {
-        let order = platform::top_level_windows();
-        for (index, monitor) in self.state.monitors.iter().enumerate() {
-            if !self.state.stacks_floats(index, &self.tiling) {
-                continue;
+    fn sync_pins(&mut self) {
+        if self.suspended.is_some() {
+            return;
+        }
+        let foreground = platform::foreground();
+        let active = self.index_of(platform::monitor_of(foreground));
+        for (monitor, id) in std::mem::take(&mut self.fullscreen_apps) {
+            if monitor != active && self.fullscreen_monitor(platform::hwnd(id)) == Some(monitor) {
+                self.fullscreen_apps.insert(monitor, id);
             }
-            let space = &monitor.workspaces[monitor.active];
-            let windows = order.iter().copied().filter_map(|window| {
-                let id = platform::id(window);
-                let floating = space.floats.contains(&id);
-                if !floating && !space.tiles.contains(&id) {
-                    return None;
-                }
-                if self.hidden.contains(id)
-                    || self.topmost.contains(&id)
-                    || !platform::is_visible(window)
-                    || platform::is_minimized(window)
-                    || platform::is_cloaked(window)
-                    || platform::is_topmost(window)
-                    || (!floating && platform::frame(window) == Some(monitor.bounds))
-                {
-                    return None;
-                }
-                Some((id, floating))
-            });
-            // Move one float per monitor and reread the order next tick. Windows can apply
-            // asynchronous moves to windows on different threads out of order.
-            if let Some((floating, tile)) = float_below_tile(windows) {
-                platform::stack_before(platform::hwnd(floating), platform::hwnd(tile));
+        }
+        let fullscreen = self.fullscreen_monitor(foreground);
+        if let Some(monitor) = fullscreen {
+            self.fullscreen_apps
+                .insert(monitor, platform::id(foreground));
+        }
+        let wanted = self
+            .state
+            .topmost_windows(&self.tiling, &self.fullscreen_apps);
+        let confirming = self.pins.has_pending_releases();
+        self.pins
+            .release_except(&wanted, fullscreen.map(|_| foreground));
+        if !confirming && self.pins.has_pending_releases() {
+            self.window.start_timer(RELEASE_TIMER, SETTLE_MS);
+        }
+        for id in wanted {
+            let window = platform::hwnd(id);
+            if !self.hidden.contains(id)
+                && platform::is_visible(window)
+                && !platform::is_cloaked(window)
+            {
+                let _ = self.pins.pin(id, self.state.windows[&id].identity);
             }
         }
     }
@@ -960,7 +994,7 @@ impl Manager {
             }
             self.place(placement);
         }
-        self.update_stack_timer();
+        self.sync_pins();
         self.changed();
     }
 
@@ -990,7 +1024,7 @@ impl Manager {
     fn suspend(&mut self, reason: &str) {
         self.suspended = Some(format!("Workspace switching disabled: {reason}"));
         self.apply();
-        if let Err(error) = self.hidden.show_all(&mut self.cloaker) {
+        if let Err(error) = self.recover_windows() {
             self.suspended = Some(format!("Workspace switching disabled: {error}"));
         }
     }
@@ -998,14 +1032,6 @@ impl Manager {
     fn place(&mut self, placement: &Placement) {
         let id = placement.window;
         let window = platform::hwnd(id);
-        if placement.fullscreen != self.topmost.contains(&id) {
-            platform::set_topmost(window, placement.fullscreen);
-            if placement.fullscreen {
-                self.topmost.insert(id);
-            } else {
-                self.topmost.remove(&id);
-            }
-        }
         let Some(rect) = placement.rect else {
             return;
         };
@@ -1206,9 +1232,7 @@ impl Manager {
                 // window above everything.
                 self.forget_fullscreen();
                 self.apply();
-                self.hidden
-                    .show_all(&mut self.cloaker)
-                    .map_err(|e| e.to_string())?;
+                self.recover_windows().map_err(|e| e.to_string())?;
             }
         }
         Ok(json!({"ok":true}))
@@ -1262,27 +1286,118 @@ impl Manager {
     }
 }
 
-/// First float below the first tile, so successive moves keep the floats' order.
-fn float_below_tile(
-    mut order: impl Iterator<Item = (WindowId, bool)>,
-) -> Option<(WindowId, WindowId)> {
-    let (tile, _) = order.find(|&(_, floating)| !floating)?;
-    let (floating, _) = order.find(|&(_, floating)| floating)?;
-    Some((floating, tile))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
+    fn windows_keeps_multiple_floats_above_a_raised_tile_without_agent_events() -> Result<()> {
+        let path = std::env::temp_dir().join(format!("aeos-order-{}.json", std::process::id()));
+        let mut pins = Pins::load_from(path.clone())?;
+        let tile = MessageWindow::new()?;
+        let floats = [MessageWindow::new()?, MessageWindow::new()?];
+        for float in &floats {
+            pins.pin(platform::id(float.0), platform::identity(float.0).unwrap())?;
+        }
+        unsafe {
+            SetWindowPos(
+                tile.0,
+                Some(HWND_TOP),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            )?;
+        }
+        let order = platform::top_level_windows();
+        let position = |window| order.iter().position(|&w| w == window).unwrap();
+        for float in &floats {
+            assert!(position(float.0) < position(tile.0));
+        }
+        pins.restore()?;
+        fs::remove_file(path)?;
+        Ok(())
+    }
+
+    #[test]
+    fn restart_releases_only_aeos_pins_and_preserves_existing_topmost_windows() -> Result<()> {
+        let path = std::env::temp_dir().join(format!("aeos-pins-{}.json", std::process::id()));
+        let float = MessageWindow::new()?;
+        let external = MessageWindow::new()?;
+        let id = platform::id(float.0);
+        let identity = platform::identity(float.0).unwrap();
+        let mut pins = Pins::load_from(path.clone())?;
+        platform::pin(external.0)?;
+        pins.pin(platform::id(external.0), identity)?;
+        assert!(!path.exists());
+        pins.pin(id, identity)?;
+        assert!(platform::is_topmost(float.0));
+        platform::unpin(float.0, None)?;
+        assert!(!platform::is_topmost(float.0));
+        pins.pin(id, identity)?;
+        assert!(platform::is_topmost(float.0));
+        drop(pins);
+
+        Pins::load_from(path.clone())?.restore()?;
+        assert!(!platform::is_topmost(float.0));
+        platform::send_to_back(external.0);
+        assert!(platform::is_topmost(external.0));
+        fs::remove_file(path)?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_quick_workspace_round_trip_cancels_a_pending_release() -> Result<()> {
+        let path = std::env::temp_dir().join(format!("aeos-repin-{}.json", std::process::id()));
+        let float = MessageWindow::new()?;
+        let app = MessageWindow::new()?;
+        let id = platform::id(float.0);
+        let identity = platform::identity(float.0).unwrap();
+        let mut pins = Pins::load_from(path.clone())?;
+        pins.pin(id, identity)?;
+        pins.release_except(&BTreeSet::new(), Some(app.0));
+        assert!(!platform::is_topmost(float.0));
+        pins.pin(id, identity)?;
+        pins.confirm_releases()?;
+        assert!(platform::is_topmost(float.0));
+        Pins::load_from(path.clone())?.restore()?;
+        assert!(!platform::is_topmost(float.0));
+        fs::remove_file(path)?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_stalled_window_stays_in_the_pin_journal_until_recovery_succeeds() -> Result<()> {
+        let path = std::env::temp_dir().join(format!("aeos-stalled-{}.json", std::process::id()));
+        let window = MessageWindow::new()?;
+        let id = platform::id(window.0);
+        let identity = platform::identity(window.0).unwrap();
+        Pins::load_from(path.clone())?.pin(id, identity)?;
+        // The owning thread doesn't pump messages while the recovery thread is running.
+        let journal = path.clone();
+        let failed = thread::spawn(move || Pins::load_from(journal).unwrap().restore().is_err())
+            .join()
+            .unwrap();
+        assert!(failed);
+        assert!(platform::is_topmost(window.0));
+        Pins::load_from(path.clone())?.restore()?;
+        assert!(!platform::is_topmost(window.0));
+        fs::remove_file(path)?;
+        Ok(())
+    }
+
+    #[test]
     fn recovery_keeps_windows_visible_after_disconnect_and_explorer_restart() -> Result<()> {
         let (hidden, path) = hidden::test_journal("suspended");
         let state_path = path.with_extension("workspaces");
+        let pins_path =
+            path.with_file_name(format!("aeos-suspended-pins-{}.json", std::process::id()));
         let mut manager = Manager::load(
             MessageWindow::new()?,
             state_path.clone(),
             hidden,
+            Pins::load_from(pins_path.clone())?,
             channel().0,
         );
         let displays = ["primary", "secondary"].map(|name| Display {
@@ -1304,10 +1419,11 @@ mod tests {
         manager
             .state
             .toggle_fullscreen(id, Rect::default(), &tiling);
-        manager.topmost.insert(id);
+        manager.pins.pin(id, saved.identity)?;
+        assert!(platform::is_topmost(manager.window.0));
         manager.ask(Ask::Restore)?;
         assert!(!manager.state.windows[&id].fullscreen);
-        assert!(manager.topmost.is_empty());
+        assert!(!platform::is_topmost(manager.window.0));
         manager.state.set_displays(&displays[..1]);
         manager.apply();
         assert_eq!(manager.state.locate(id), Some((0, 0)));
@@ -1328,25 +1444,13 @@ mod tests {
             MessageWindow::new()?,
             state_path.clone(),
             hidden::test_journal("suspended").0,
+            Pins::load_from(pins_path.clone())?,
             channel().0,
         );
         assert!(restarted.check_switching().is_ok());
         fs::remove_file(path)?;
         fs::remove_file(state_path)?;
+        fs::remove_file(pins_path)?;
         Ok(())
-    }
-
-    #[test]
-    fn places_only_the_first_misordered_float_above_the_highest_tile() {
-        let order = [(1, true), (2, false), (3, false), (4, true), (5, true)];
-        assert_eq!(float_below_tile(order.into_iter()), Some((4, 2)));
-        let order = [(1, true), (4, true), (2, false), (3, false), (5, true)];
-        assert_eq!(float_below_tile(order.into_iter()), Some((5, 2)));
-    }
-
-    #[test]
-    fn leaves_a_valid_window_order_alone() {
-        let order = [(1, true), (2, true), (3, false), (4, false)];
-        assert_eq!(float_below_tile(order.into_iter()), None);
     }
 }

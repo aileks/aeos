@@ -10,6 +10,7 @@
 mod cloak;
 mod hidden;
 mod manager;
+mod pins;
 mod platform;
 
 use crate::Result;
@@ -86,7 +87,7 @@ fn set_off(reason: &str) {
 }
 
 /// Starts the window manager, unless recovery or the crash guard turned Aeos's keys off for this
-/// sign-in. Then it only shows windows an earlier run left hidden.
+/// sign-in. Then it only releases pins and shows windows an earlier run left hidden.
 pub fn start() {
     let (sender, commands) = channel();
     let (started, starting) = channel();

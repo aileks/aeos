@@ -3,7 +3,7 @@
 //! uninstall show it again. A handle is trusted only while it belongs to the same process and
 //! class, so a reused handle is never touched.
 
-use super::{cloak, platform};
+use super::{cloak, pins::Pins, platform};
 use crate::{Result, identity, journal};
 use aeos_agent_core::workspaces::{Identity, WindowId};
 use serde::{Deserialize, Serialize};
@@ -32,7 +32,7 @@ impl Saved {
         Ok(Some(Self { identity, class }))
     }
 
-    fn matches(&self, current: Option<Self>) -> Result<bool> {
+    pub(super) fn matches(&self, current: Option<Self>) -> Result<bool> {
         let Some(current) = current else {
             return Ok(false);
         };
@@ -134,8 +134,7 @@ impl Hidden {
         Ok(matches)
     }
 
-    /// Shown windows go behind the ones already visible, so a window from another workspace, such
-    /// as a fullscreen game, doesn't cover the desktop the user is looking at.
+    /// Put restored windows behind visible ones unless they have their own always-on-top setting.
     pub fn show_all(&mut self, cloaker: &mut Option<cloak::Cloaker>) -> Result<()> {
         self.restore_all(Saved::read, |id| {
             let window = platform::hwnd(id);
@@ -174,14 +173,14 @@ impl Hidden {
     }
 }
 
-/// Shows every window a stopped or disabled window manager left hidden. Runs on its own thread,
+/// Releases pins and shows windows left hidden by a stopped or disabled manager. Runs on its own thread,
 /// since the shell's COM objects need a single-threaded apartment.
 pub fn recover() -> Result<()> {
     thread::spawn(|| -> std::result::Result<(), String> {
         let initialized = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
-        let result = Hidden::load()
-            .map_err(|e| e.to_string())
-            .and_then(|mut hidden| hidden.show_all(&mut None).map_err(|e| e.to_string()));
+        let pins = Pins::load().and_then(|mut pins| pins.restore());
+        let hidden = Hidden::load().and_then(|mut hidden| hidden.show_all(&mut None));
+        let result = hidden.and(pins).map_err(|e| e.to_string());
         if initialized {
             unsafe { CoUninitialize() };
         }

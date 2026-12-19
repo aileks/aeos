@@ -87,10 +87,15 @@ pub fn panel_rect(window: HWND) -> Option<Rect> {
     outer(window)
 }
 
-fn set_position(window: HWND, after: Option<HWND>, bounds: Rect, flags: SET_WINDOW_POS_FLAGS) {
+fn set_position(
+    window: HWND,
+    after: Option<HWND>,
+    bounds: Rect,
+    flags: SET_WINDOW_POS_FLAGS,
+) -> windows::core::Result<()> {
     // Asynchronous, so a hung window can't stall the window manager.
     unsafe {
-        let _ = SetWindowPos(
+        SetWindowPos(
             window,
             after,
             bounds.left,
@@ -98,7 +103,7 @@ fn set_position(window: HWND, after: Option<HWND>, bounds: Rect, flags: SET_WIND
             bounds.width(),
             bounds.height(),
             flags | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS,
-        );
+        )
     }
 }
 
@@ -116,56 +121,45 @@ pub fn place(window: HWND, target: Rect) {
         right: target.right + (outer.right - visible.right),
         bottom: target.bottom + (outer.bottom - visible.bottom),
     };
-    set_position(window, None, bounds, SWP_NOZORDER | SWP_NOCOPYBITS);
+    let _ = set_position(window, None, bounds, SWP_NOZORDER | SWP_NOCOPYBITS);
 }
 
-/// Keeps a fullscreen window above the bar, or returns it to the normal band.
-pub fn set_topmost(window: HWND, topmost: bool) {
-    let after = if topmost {
-        HWND_TOPMOST
-    } else {
-        HWND_NOTOPMOST
-    };
+pub fn pin(window: HWND) -> windows::core::Result<()> {
+    set_position(
+        window,
+        Some(HWND_TOPMOST),
+        Rect::default(),
+        SWP_NOMOVE | SWP_NOSIZE,
+    )
+}
+
+/// HWND_NOTOPMOST puts the float ahead of ordinary apps. Drop it behind a fullscreen
+/// app on its monitor instead, without depending on the app's own topmost flag.
+pub fn unpin(window: HWND, fullscreen: Option<HWND>) -> windows::core::Result<()> {
+    let after =
+        if fullscreen.is_some_and(|app| app != window && monitor_of(app) == monitor_of(window)) {
+            HWND_BOTTOM
+        } else {
+            HWND_NOTOPMOST
+        };
     set_position(
         window,
         Some(after),
         Rect::default(),
         SWP_NOMOVE | SWP_NOSIZE,
-    );
-}
-
-/// Puts a window behind every other window without changing focus. A topmost window loses its
-/// topmost state, as `SetWindowPos` documents for `HWND_BOTTOM`.
-pub fn send_to_back(window: HWND) {
-    set_position(
-        window,
-        Some(HWND_BOTTOM),
-        Rect::default(),
-        SWP_NOMOVE | SWP_NOSIZE,
-    );
+    )
 }
 
 pub fn is_topmost(window: HWND) -> bool {
     unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 }
 }
 
-/// Puts a normal window just above another normal window without changing focus.
-pub fn stack_before(window: HWND, tile: HWND) {
-    if !exists(tile)
-        || is_topmost(tile)
-        || is_topmost(window)
-        || unsafe { IsHungAppWindow(window).as_bool() }
-    {
-        return;
-    }
-    let after = unsafe { GetWindow(tile, GW_HWNDPREV) }
-        .ok()
-        .filter(|&previous| !is_topmost(previous))
-        .unwrap_or(HWND_TOP);
-    if after != window {
-        set_position(
+/// HWND_BOTTOM would also clear an app's own always-on-top setting.
+pub fn send_to_back(window: HWND) {
+    if !is_topmost(window) {
+        let _ = set_position(
             window,
-            Some(after),
+            Some(HWND_BOTTOM),
             Rect::default(),
             SWP_NOMOVE | SWP_NOSIZE,
         );

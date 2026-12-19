@@ -249,13 +249,41 @@ impl Workspaces {
         })
     }
 
-    /// Whether a monitor's shown workspace keeps floats above tiles. Float doesn't, so any window
-    /// can come to the front.
-    pub fn stacks_floats(&self, monitor: usize, tiling: &Tiling) -> bool {
-        let space = self.monitors[monitor].shown();
-        !space.tiles.is_empty()
-            && !space.floats.is_empty()
-            && self.layout(monitor, tiling) != Layout::Float
+    /// Fullscreen takes precedence over floats on its monitor. An app can also enter
+    /// fullscreen on its own, without changing the workspace's saved window state.
+    pub fn topmost_windows(
+        &self,
+        tiling: &Tiling,
+        fullscreen_apps: &BTreeMap<usize, WindowId>,
+    ) -> BTreeSet<WindowId> {
+        let mut pins = BTreeSet::new();
+        for (index, monitor) in self.monitors.iter().enumerate() {
+            let space = monitor.shown();
+            let mut has_fullscreen = fullscreen_apps.contains_key(&index);
+            for &id in space.tiles.iter().chain(&space.floats) {
+                if self
+                    .windows
+                    .get(&id)
+                    .is_some_and(|w| w.fullscreen && !w.minimized)
+                {
+                    pins.insert(id);
+                    has_fullscreen = true;
+                }
+            }
+            if !has_fullscreen
+                && self.layout(index, tiling) != Layout::Float
+                && space.tiles.iter().any(|&id| self.focusable(id))
+            {
+                pins.extend(
+                    space
+                        .floats
+                        .iter()
+                        .copied()
+                        .filter(|&id| self.focusable(id)),
+                );
+            }
+        }
+        pins
     }
 
     /// Whether the window is on a shown workspace.
@@ -817,6 +845,57 @@ mod tests {
             .filter(|p| p.shown)
             .map(|p| p.window)
             .collect()
+    }
+
+    #[test]
+    fn floats_stay_pinned_across_focus_changes_only_while_sharing_a_workspace_with_tiles() {
+        let mut state = two_monitors();
+        let pins = |state: &Workspaces| state.topmost_windows(&tiling(), &BTreeMap::new());
+        state.add(1, ID, 0, None, true);
+        state.add(2, ID, 0, None, true);
+        assert!(pins(&state).is_empty());
+        state.add(3, ID, 0, None, false);
+        for id in [1, 3, 2] {
+            state.focused(id);
+            assert_eq!(pins(&state), BTreeSet::from([1, 2]));
+        }
+        state.set_minimized(1, true);
+        assert_eq!(pins(&state), BTreeSet::from([2]));
+        state.set_minimized(3, true);
+        assert!(pins(&state).is_empty());
+        state.set_minimized(3, false);
+        state.switch(0, 1);
+        assert!(pins(&state).is_empty());
+        state.switch(0, 0);
+        assert_eq!(pins(&state), BTreeSet::from([2]));
+        state.monitors[0].workspaces[0].layout = Some(Layout::Float);
+        assert!(pins(&state).is_empty());
+        state.monitors[0].workspaces[0].layout = None;
+        state.set_floating(2, false);
+        assert!(pins(&state).is_empty());
+    }
+
+    #[test]
+    fn fullscreen_supersedes_floating_only_on_its_monitor() {
+        let mut state = two_monitors();
+        for (monitor, tile, float) in [(0, 1, 2), (1, 3, 4)] {
+            state.add(tile, ID, monitor, None, false);
+            state.add(float, ID, monitor, None, true);
+        }
+        state.add(5, ID, 0, None, true);
+        let pins = |state: &Workspaces| state.topmost_windows(&tiling(), &BTreeMap::new());
+        assert_eq!(
+            state.topmost_windows(&tiling(), &BTreeMap::from([(0, 1)])),
+            BTreeSet::from([4])
+        );
+        for id in [1, 2] {
+            state.toggle_fullscreen(id, Rect::default(), &tiling());
+            assert_eq!(pins(&state), BTreeSet::from([id, 4]));
+            state.toggle_fullscreen(id, Rect::default(), &tiling());
+            assert_eq!(pins(&state), BTreeSet::from([2, 4, 5]));
+        }
+        state.send(1, Some(1), 0);
+        assert_eq!(pins(&state), BTreeSet::from([4]));
     }
 
     #[test]

@@ -25,7 +25,7 @@ try {
     }
     if (!$upgrade) { exit 0 }
 
-    # A stopped agent left its hidden windows in its journal, and the next agent shows them.
+    # If the agent stopped, the next agent recovers hidden windows and pins from the journals.
     if (Get-Process aeos-agent -ErrorAction SilentlyContinue) {
         $answer = & "$folder\aeosctl.exe" windows restore --json | ConvertFrom-Json
         if ($LASTEXITCODE -or !$answer.ok) { exit 4 }
