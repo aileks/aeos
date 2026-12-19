@@ -44,3 +44,4 @@
 - Apply all in Keyboard Remaps now keeps Caps Lock as Ctrl if you chose it.
 - The Settings sidebar now scrolls so Reset all stays reachable at minimum height.
 - The Win+X menu now scrolls on shorter screens, including when an error is shown.
+- The two ends of the bar now scroll independently when there is too little room for all widgets.

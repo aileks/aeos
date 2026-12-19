@@ -9,18 +9,25 @@ import Aeos.Theme
 
 Item {
     id: root
+    readonly property real edgeSpace: Math.max(0, width - 2 * Tokens.padding - Tokens.spacing)
     readonly property real centerSpace: Math.max(0, width - 2 * (Math.max(startRow.width, endRow.width) + Tokens.padding + Tokens.spacing))
     property alias start: startRow.data
     property alias center: centerRow.data
     property alias end: endRow.data
 
-    Row {
-        id: startRow
-
+    Flickable {
+        width: Math.min(startRow.width, root.edgeSpace - Math.min(endRow.width, root.edgeSpace / 2))
+        height: startRow.height
+        contentWidth: startRow.width
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
         anchors.left: parent.left
         anchors.leftMargin: Tokens.padding
         anchors.verticalCenter: parent.verticalCenter
-        spacing: Tokens.spacing
+        Row {
+            id: startRow
+            spacing: Tokens.spacing
+        }
     }
 
     Flickable {
@@ -36,12 +43,18 @@ Item {
         }
     }
 
-    Row {
-        id: endRow
-
+    Flickable {
+        width: Math.min(endRow.width, root.edgeSpace - Math.min(startRow.width, root.edgeSpace / 2))
+        height: endRow.height
+        contentWidth: endRow.width
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
         anchors.right: parent.right
         anchors.rightMargin: Tokens.padding
         anchors.verticalCenter: parent.verticalCenter
-        spacing: Tokens.spacing
+        Row {
+            id: endRow
+            spacing: Tokens.spacing
+        }
     }
 }
