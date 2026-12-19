@@ -170,7 +170,12 @@ pub fn send(args: &[String]) -> Result<String> {
     if Instant::now() >= deadline {
         return Err("Shell command timed out.".into());
     }
-    if line.starts_with("surface toggle ") || line.starts_with("surface show ") {
+    // Let Windows follow the shell's launch. The next window may belong to an unrelated app.
+    if line.starts_with("surface toggle ")
+        || line.starts_with("surface show ")
+        || line.starts_with("call aeos runBinding ")
+        || line == "call aeos terminal\n"
+    {
         let _ = unsafe { AllowSetForegroundWindow(pid) };
     }
     exchange(pipe, &line, deadline)

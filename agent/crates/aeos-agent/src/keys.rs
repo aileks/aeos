@@ -2,7 +2,7 @@ use crate::{Result, drag, identity, settings, wm};
 use aeos_agent_core::{
     Change, Features, HOOK_CHANGES,
     geometry::Point,
-    keys::{self, Action, Binding, Category, Chord, Held, Modifier, Overrides, SwitcherStep},
+    keys::{self, Action, Binding, Chord, Held, Modifier, Overrides, SwitcherStep},
 };
 use serde_json::{Value, json};
 use std::{
@@ -779,9 +779,6 @@ fn run_actions(receiver: Receiver<(Instant, Action)>) {
             if matches!(action, Action::Shell(_)) && pressed < since {
                 DROPPED.fetch_add(1, Ordering::Relaxed);
                 continue;
-            }
-            if action.category() == Category::Apps {
-                wm::launching();
             }
             action
                 .wakuc_args(&shell)
