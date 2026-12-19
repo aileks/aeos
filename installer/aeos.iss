@@ -7,6 +7,9 @@ AppName=Aeos
 AppVersion={#Version}
 AppVerName=Aeos {#Label}
 VersionInfoVersion={#FileVersion}
+#if Version == "DEV"
+VersionInfoTextVersion=DEV
+#endif
 VersionInfoProductTextVersion={#Version}
 DefaultDirName={commonpf64}\aeos
 UsePreviousAppDir=no

@@ -27,6 +27,7 @@ if ($Release) {
     }
     $output = "aeos-$aeosVersion-$Architecture"
 } else {
+    $fileVersion = '0.0.0.0'
     $aeosVersion = 'DEV'
     $label = 'DEV'
     $output = "aeos-$Architecture"
