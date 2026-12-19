@@ -63,10 +63,11 @@ Segment {
                         onTapped: (point, button) => {
                             if (button === Qt.LeftButton && tapCount === 2)
                                 S.Systray.doubleClick(icon.model.id);
+                            // waku closes an active popup on blur. Let the native menu take focus.
+                            if (button === Qt.RightButton)
+                                popup.wasActive = false;
                             S.Systray.click(icon.model.id, button);
-                            // Left clicks leave the flyout open so double clicks still land. It
-                            // closes when the app takes focus. Menus must not open under it.
-                            if (button !== Qt.LeftButton)
+                            if (button === Qt.MiddleButton)
                                 popup.close();
                         }
                     }
