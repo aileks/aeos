@@ -35,3 +35,4 @@
 - Deleting a command now dismisses its pending shortcut confirmation.
 - Shortcut search now includes optional panel shortcuts and remaps.
 - Long shortcuts no longer overlap Change, Clear, or Reset in narrow windows.
+- Delete buttons in Apps and Commands now line up with the other shortcut controls.

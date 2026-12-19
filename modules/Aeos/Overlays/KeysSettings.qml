@@ -426,22 +426,25 @@ Column {
             model: Object.keys(root.shellActions)
             delegate: Row {
                 id: shellRow
+                width: root.width
                 required property string modelData
                 readonly property var action: root.shellActions[modelData]
                 spacing: Tokens.pillSpacing
                 height: Tokens.rowHeight
                 Caption {
-                    width: Tokens.popupWidth * 2 / 3
+                    id: commandName
+                    width: Math.min(parent.width / 2, Tokens.popupWidth * 2 / 3)
                     height: parent.height
                     text: shellRow.action.name
                 }
                 Caption {
-                    width: Tokens.popupWidth
+                    width: Math.max(0, parent.width - commandName.width - deleteButton.width - 2 * parent.spacing)
                     height: parent.height
                     color: Colors.textMuted
                     text: (shellRow.action.type === "app" ? "App " : "Command ") + shellRow.action.target
                 }
                 Segment {
+                    id: deleteButton
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Delete"
                     onClicked: root.removeShellAction(shellRow.modelData)
