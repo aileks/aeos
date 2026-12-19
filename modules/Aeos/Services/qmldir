@@ -1,5 +1,6 @@
 module Aeos.Services
 LocalStore 1.0 LocalStore.qml
+singleton SaveLock 1.0 SaveLock.qml
 HotkeyStatus 1.0 HotkeyStatus.qml
 singleton Agenda 1.0 Agenda.qml
 singleton FocusTimer 1.0 FocusTimer.qml

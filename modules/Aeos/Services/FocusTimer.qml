@@ -15,6 +15,14 @@ LocalStore {
     readonly property string countdown: settings ? Periods.display(Math.ceil(Periods.remaining(contents, settings, now) / 1000)) : ""
     readonly property string stopwatch: Periods.display(Math.floor(Periods.elapsed(contents, now) / 1000))
     signal finished(string period)
+    property string completed: ""
+    onProblemChanged: if (problem)
+        completed = ""
+    onCommitted: {
+        if (completed)
+            finished(completed);
+        completed = "";
+    }
 
     function change(changes: var): void {
         now = Date.now();
@@ -29,37 +37,42 @@ LocalStore {
             check();
             return;
         }
-        const left = Periods.remaining(contents, settings, time);
-        change(contents.deadline ? {
-            deadline: 0,
-            paused: left
-        } : {
-            deadline: time + left,
-            paused: 0
+        now = time;
+        update(current => {
+            if (Periods.expired(current, time))
+                return current;
+            const left = Periods.remaining(current, settings, time);
+            return Object.assign({}, current, current.deadline ? {
+                deadline: 0,
+                paused: left
+            } : {
+                deadline: time + left,
+                paused: 0
+            });
         });
     }
     function toggleStopwatch(): void {
         const time = Date.now();
-        change(contents.started ? {
-            elapsed: Periods.elapsed(contents, time),
-            started: 0
-        } : {
-            started: time
-        });
+        now = time;
+        update(current => Object.assign({}, current, current.started ? {
+                elapsed: Periods.elapsed(current, time),
+                started: 0
+            } : {
+                started: time
+            }));
     }
     function check(): void {
         now = Date.now();
-        if (!Periods.expired(contents, now))
+        if (pending.length || !Periods.expired(contents, now))
             return;
-        const completed = label;
-        let advanced = false;
+        const deadline = contents.deadline;
         // Another shell may have finished this period already.
         update(current => {
-            advanced = Periods.expired(current, now);
-            return advanced ? Periods.advance(current, settings.sessions) : current;
+            if (current.deadline !== deadline || !Periods.expired(current, now))
+                return current;
+            completed = Periods.names[current.period];
+            return Periods.advance(current, settings.sessions);
         });
-        if (advanced && !problem)
-            finished(completed);
     }
     readonly property Timer tick: Timer {
         interval: 1000

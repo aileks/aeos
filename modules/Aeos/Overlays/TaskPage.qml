@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import waku
+import waku.services as S
 import Aeos.Services
 import Aeos.Settings
 import Aeos.Theme
@@ -34,13 +35,26 @@ Column {
         dueTime.text = Preferences.displayWallTime(task?.time ?? "");
         titleField.forceActiveFocus();
     }
+    property string submitted: ""
+    Connections {
+        target: Agenda.tasks
+        function onCommitted(): void {
+            if (root.submitted === JSON.stringify(root.draft))
+                root.edit(null);
+            root.submitted = "";
+        }
+        function onProblemChanged(): void {
+            if (Agenda.tasks.problem)
+                root.submitted = "";
+        }
+    }
     function submit(): void {
-        if (!Logic.validTask(draft))
+        if (submitted || !Logic.validTask(draft))
             return;
         if (Agenda.put(Object.assign({}, draft, {
-            id: editing || String(Date.now())
+            id: editing || String(Date.now()) + "-" + S.QuickshellSingleton.processId
         })))
-            edit(null);
+            submitted = JSON.stringify(draft);
     }
     Caption {
         visible: !!text
@@ -164,7 +178,7 @@ Column {
             width: options.buttonWidth
             selected: enabled
             text: root.editing ? "Save" : "Add task"
-            enabled: Agenda.tasks.ready && Logic.validTask(root.draft)
+            enabled: !root.submitted && Agenda.tasks.ready && Logic.validTask(root.draft)
             onClicked: root.submit()
         }
         Segment {

@@ -12,11 +12,16 @@ S.FileView {
     required property var initial
     required property var validate
     property var contents: initial
+    property var pending: []
+    property var stored: initial
+    signal committed
+    onProblemChanged: if (problem)
+        pending = []
     property string problem: ""
     property bool ready: false
     path: Preferences.folder + "/" + filename
     atomicWrites: true
-    // Makes reload() read at once, so update() starts from the file's latest contents.
+    // Keep the read and write together while SaveLock holds the mutex.
     blockAllReads: true
     blockLoading: true
     blockWrites: true
@@ -33,22 +38,38 @@ S.FileView {
         contents = next;
         return true;
     }
-    /** Saves `change(contents)`, after reading what another shell may have saved. */
+    /** Accepts a change for the next locked read and write. */
     function update(change: var): bool {
         if (!ready)
             return false;
-        reload();
-        if (problem)
-            return false;
-        return save(change(contents));
+        problem = "";
+        pending = pending.concat([change]);
+        SaveLock.schedule(root);
+        return true;
     }
-    onFileChanged: reload()
+    function flush(): void {
+        reload();
+        if (!ready || problem)
+            return;
+        const next = pending.reduce((current, change) => change(current), stored);
+        if (!save(next)) {
+            if (!problem)
+                problem = "Invalid " + filename + ". Saving disabled.";
+            return;
+        }
+        pending = [];
+        committed();
+    }
+    onFileChanged: if (!pending.length)
+        reload()
     onLoaded: {
         try {
-            const stored = JSON.parse(text());
-            if (!validate(stored))
+            const parsed = JSON.parse(text());
+            if (!validate(parsed))
                 throw new Error("Unexpected content");
-            contents = stored;
+            stored = parsed;
+            if (!pending.length)
+                contents = parsed;
             problem = "";
             ready = true;
         } catch (e) {
@@ -57,7 +78,9 @@ S.FileView {
     }
     onLoadFailed: reason => {
         if (reason === S.FileViewError.FileNotFound) {
-            contents = initial;
+            stored = initial;
+            if (!pending.length)
+                contents = initial;
             problem = "";
             ready = true;
         } else {
