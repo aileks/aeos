@@ -112,35 +112,30 @@ pub fn current_synced() -> Result<Value> {
     Ok(Value::AllDesktops { all_desktops: path })
 }
 
-/// Sets the image on every desktop through the shell, which owns waku's all-desktops call. With the
-/// shell stopped, only the current desktop gets it.
+/// The current desktop alone cannot confirm an all-desktops restore.
 fn restore_synced(path: &str) -> Result<()> {
     let path = local_image(path)?;
     if !Path::new(&path).is_file() {
         return Err("The original wallpaper file is missing".into());
     }
-    let _ = crate::waku::send(&[
+    crate::waku::send(&[
         "call".into(),
         "aeos".into(),
         "restoreWallpaper".into(),
         path.clone(),
-    ]);
-    if current_synced()?
-        == (Value::AllDesktops {
-            all_desktops: path.clone(),
-        })
-    {
-        return Ok(());
-    }
-    with_desktop(|desktop| {
-        unsafe { desktop.SetWallpaper(PCWSTR::null(), &HSTRING::from(&path))? }
-        Ok(())
-    })?;
-    let Value::Wallpaper { path: shown, .. } = current()? else {
-        unreachable!()
-    };
-    if !shown.eq_ignore_ascii_case(&path) {
-        return Err("Windows did not restore the wallpaper".into());
+    ])
+    .and_then(|reply| {
+        if reply.trim() == "ok" {
+            Ok(())
+        } else {
+            Err("Wallpaper restore failed".into())
+        }
+    })
+    .map_err(
+        |_| "Start the installed Aeos shell and retry restoring the wallpaper on all desktops.",
+    )?;
+    if current_synced()? != (Value::AllDesktops { all_desktops: path }) {
+        return Err("Windows did not restore the wallpaper on all desktops".into());
     }
     Ok(())
 }
