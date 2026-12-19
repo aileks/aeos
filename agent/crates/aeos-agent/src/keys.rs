@@ -238,6 +238,7 @@ struct HookState {
     drags: Sender<drag::Message>,
     modifiers: Modifiers,
     caps_target: Option<u16>,
+    caps_canceled_switcher: bool,
     /// Keys whose key-down the hook swallowed, so their key-up is swallowed too.
     swallowed: [bool; 256],
     /// Button-up message that ends the current Super+drag.
@@ -411,6 +412,7 @@ impl HookState {
             drags,
             modifiers: Modifiers::default(),
             caps_target: None,
+            caps_canceled_switcher: false,
             swallowed: [false; 256],
             drag_release: None,
             switcher_open: false,
@@ -449,6 +451,16 @@ impl HookState {
     }
 
     fn caps(&mut self, down: bool, remap: Option<u16>) -> bool {
+        if self.caps_canceled_switcher {
+            self.caps_canceled_switcher = down;
+            return true;
+        }
+        if down && self.caps_target.is_none() && remap == Some(VK_ESCAPE.0) && self.switcher_open {
+            self.caps_canceled_switcher = true;
+            self.switcher_open = false;
+            self.queue(Action::Switcher(SwitcherStep::Cancel));
+            return true;
+        }
         if down && self.caps_target.is_some() {
             return true;
         }
@@ -945,6 +957,21 @@ mod tests {
         HOOK.with(|local| *local.borrow_mut() = Some(HookState::new(channel().0, channel().0)));
         assert!(with_hook(|_| !with_hook(|_| true)));
         HOOK.with(|local| local.borrow_mut().take());
+    }
+
+    #[test]
+    fn caps_escape_cancels_without_committing_on_alt_release() {
+        let (sender, actions) = channel();
+        let mut state = HookState::new(sender, channel().0);
+        state.switcher_open = true;
+        assert!(state.caps(true, Some(VK_ESCAPE.0)));
+        assert!(state.caps(false, None));
+        state.release_modifier(VK_LMENU);
+        assert_eq!(
+            actions.try_recv().unwrap().1,
+            Action::Switcher(SwitcherStep::Cancel)
+        );
+        assert!(actions.try_recv().is_err());
     }
 
     #[test]

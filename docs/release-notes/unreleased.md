@@ -38,3 +38,4 @@
 - Delete buttons in Apps and Commands now line up with the other shortcut controls.
 - Keys now warns before replacing Alt+Shift+Tab, Win+number, and Windows arrow shortcuts.
 - Disabling the Caps Lock remap while holding the key no longer leaves Ctrl pressed.
+- Caps Lock remapped to Escape now cancels the Aeos window switcher.
