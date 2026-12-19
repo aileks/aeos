@@ -56,10 +56,14 @@ S.FileView {
         }
     }
     onLoadFailed: reason => {
-        if (reason === S.FileViewError.FileNotFound)
+        if (reason === S.FileViewError.FileNotFound) {
+            contents = initial;
+            problem = "";
             ready = true;
-        else
+        } else {
+            ready = false;
             problem = "Cannot open " + filename;
+        }
     }
     onSaveFailed: reason => problem = "Can't save " + filename + ". Check folder permissions."
 }

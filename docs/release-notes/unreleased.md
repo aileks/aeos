@@ -17,3 +17,4 @@
 - Changing lock screen sync while applying a wallpaper can no longer change the lock screen without a recovery record.
 - Wallpaper recovery now keeps its record if the installed shell cannot restore every virtual desktop.
 - Queued pop-ups now reflect changes to their notification text.
+- Deleted tasks, notes, and timer files no longer reappear with old entries after a save.
