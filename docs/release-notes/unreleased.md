@@ -8,3 +8,4 @@
 - Fixed a bug where importing settings could remove an app you had reinstalled.
 - Upgrades now check the installation receipt before stopping the agent or replacing files.
 - The uninstall prompt now lists recorded wallpaper and lock screen changes.
+- Fixed a bug where reverting focus delay could overwrite a later Windows setting.

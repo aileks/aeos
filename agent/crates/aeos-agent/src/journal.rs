@@ -239,8 +239,8 @@ impl State {
                     return Err("Setting changed during apply".into());
                 }
                 catalog::write(change, &entry.applied)?;
-                if change.themed() {
-                    // For a theme change, `previous` marks a pending write. See `theme::sync`.
+                if change.themed() || change == Change::FocusDelay {
+                    // The previous value is only valid while a write is pending.
                     if let Some(entry) = self.entries.get_mut(&change) {
                         entry.previous = None;
                     }
