@@ -341,18 +341,18 @@ Column {
             width: root.width
             height: Tokens.rowHeight
             Row {
-                width: parent.width - actionButtons.width - Tokens.pillSpacing
+                width: Math.max(0, parent.width - actionButtons.width - Tokens.pillSpacing)
                 height: parent.height
                 spacing: Tokens.pillSpacing
                 Caption {
                     id: actionName
-                    width: Tokens.popupWidth * 2 / 3
+                    width: Math.min(Tokens.popupWidth * 2 / 3, Math.max(0, parent.width - parent.spacing) / 2)
                     height: parent.height
                     text: actionRow.modelData.name ?? actionRow.modelData.action
                 }
                 Caption {
                     id: actionKeys
-                    width: Tokens.popupWidth / 2
+                    width: Math.min(Tokens.popupWidth / 2, Math.max(0, parent.width - actionName.width - parent.spacing))
                     height: parent.height
                     text: actionRow.modelData.keys ?? "Disabled"
                     color: actionRow.modelData.keys ? Colors.text : Colors.textMuted

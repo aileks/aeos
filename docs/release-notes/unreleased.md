@@ -34,3 +34,4 @@
 - Adding an app or command while the agent is unavailable no longer risks disabling custom shortcuts.
 - Deleting a command now dismisses its pending shortcut confirmation.
 - Shortcut search now includes optional panel shortcuts and remaps.
+- Long shortcuts no longer overlap Change, Clear, or Reset in narrow windows.
