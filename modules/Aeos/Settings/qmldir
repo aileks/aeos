@@ -1,3 +1,4 @@
 module Aeos.Settings
+AgentProcess 1.0 AgentProcess.qml
 singleton Preferences 1.0 Preferences.qml
 singleton Surfaces 1.0 Surfaces.qml

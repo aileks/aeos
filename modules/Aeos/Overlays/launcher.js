@@ -1,26 +1,6 @@
 .pragma library
 
-var actions = [
-    {
-        name: "Central Command",
-        glyph: "\ue80f",
-        surface: "central"
-    },
-    {
-        name: "Aeos settings",
-        glyph: "",
-        surface: "settings"
-    },
-    {
-        name: "Notifications",
-        glyph: "",
-        surface: "notifications"
-    },
-    {
-        name: "Power menu",
-        glyph: "",
-        surface: "power"
-    },
+var powerActions = [
     {
         name: "Lock",
         glyph: "",
@@ -52,6 +32,29 @@ var actions = [
         power: "shutdown"
     }
 ];
+
+var actions = [
+    {
+        name: "Central Command",
+        glyph: "\ue80f",
+        surface: "central"
+    },
+    {
+        name: "Aeos settings",
+        glyph: "",
+        surface: "settings"
+    },
+    {
+        name: "Notifications",
+        glyph: "",
+        surface: "notifications"
+    },
+    {
+        name: "Power menu",
+        glyph: "",
+        surface: "power"
+    }
+].concat(powerActions);
 
 /**
  * Apps and actions with a word starting with the query, ignoring case. An action whose name starts

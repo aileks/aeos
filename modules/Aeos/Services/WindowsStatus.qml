@@ -1,49 +1,28 @@
 import QtQuick
-import waku.services as S
 import Aeos.Settings
 import Aeos.Theme
 
 /** Windows and Tiling share the last status and any change still in progress. */
-S.Process {
-    id: root
+AgentProcess {
+    timeoutMode: AgentProcess.Start
     property var changes: []
     property bool diagnosticDataOff: true
     property string error: ""
-    property var answer: null
     signal settingsChanged
 
     function run(args: var): void {
         if (running || (!Preferences.installed && args[0] !== "status"))
             return;
         error = "";
-        answer = null;
-        command = [Preferences.aeosctl].concat(args, ["--json"]);
-        startTimeout.restart();
-        running = true;
+        request(args);
     }
 
-    // A missing executable can fail without emitting exited. Changes can take minutes.
-    readonly property Timer startTimeout: Timer {
-        interval: 6000
-        onTriggered: {
-            root.running = false;
-            root.error = "Couldn't start aeosctl. Check your Aeos installation and try again.";
-        }
-    }
-    onStarted: startTimeout.stop()
-    stdout: S.SplitParser {
-        onRead: line => {
-            try {
-                root.answer = JSON.parse(line);
-            } catch (e) {
-                root.answer = null;
-            }
-        }
+    onStartFailed: message => {
+        running = false;
+        error = message;
     }
     onExited: {
-        startTimeout.stop();
-        const result = answer;
-        answer = null;
+        const result = reply;
         if (command[1] === "revert-all")
             ThemeSync.stopWallpaperSync();
         const isGroupChange = command.includes("--group") || command[1] === "revert-all";

@@ -17,7 +17,6 @@ QtObject {
     property string message: ""
     /** Last lock-screen revert failed, so Settings > Lock screen must finish it. */
     property bool lockScreenHelp: false
-    property var answer: null
     /** A restore failed, so the next restore step keeps its message. */
     property bool restoreFailed: false
     property var queue: []
@@ -46,9 +45,12 @@ QtObject {
             return;
         const args = queue[0];
         queue = queue.slice(1);
-        answer = null;
-        agent.command = [Preferences.aeosctl].concat(args, ["--json"]);
-        agent.running = true;
+        agent.request(args);
+    }
+    function shows(path: string): bool {
+        S.Wallpapers.refresh();
+        const normalized = value => value.replace(/\\/g, "/").toLowerCase();
+        return normalized(S.Wallpapers.current) === normalized(path);
     }
     function apply(path: string): void {
         if (!supported || !Settings.localImage(path))
@@ -75,18 +77,8 @@ QtObject {
             onRead: line => root.choose(line)
         }
     }
-    readonly property S.Process agent: S.Process {
-        stdout: S.SplitParser {
-            onRead: line => {
-                try {
-                    root.answer = JSON.parse(line);
-                } catch (e) {
-                    root.answer = null;
-                }
-            }
-        }
+    readonly property AgentProcess agent: AgentProcess {
         onExited: {
-            const reply = root.answer;
             const args = command.slice(1, -1);
             if (!reply?.ok) {
                 root.message = reply?.error ?? "Agent unavailable";
@@ -94,8 +86,7 @@ QtObject {
                 root.restoreFailed = args[0] === "revert" && args[1] !== "lock-screen";
             } else if (reply.current !== undefined) {
                 // Set the image only if Windows still shows what the agent recorded.
-                S.Wallpapers.refresh();
-                if (reply.current.replace(/\\/g, "/").toLowerCase() === S.Wallpapers.current.replace(/\\/g, "/").toLowerCase()) {
+                if (root.shows(reply.current)) {
                     S.Wallpapers.setLockScreen = args.includes("--lock-screen");
                     if (!S.Wallpapers.setWallpaperAllDesktops(args[1]))
                         root.message = "Couldn't set the wallpaper on all desktops.";

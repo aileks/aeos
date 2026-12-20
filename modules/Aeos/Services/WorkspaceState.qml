@@ -1,6 +1,5 @@
 pragma Singleton
 import QtQuick
-import waku.services as S
 import Aeos.Settings
 
 /**
@@ -14,26 +13,20 @@ QtObject {
      * with number, layout, and windows (hwnd, title, floating, minimized).
      */
     property var monitors: []
-    // Managed windows, most recently focused first.
-    property var recent: []
     /** Handle of the monitor with the focused window, else the pointer. */
     property real current: 0
-    property bool connected: false
     /** Why workspaces aren't running or switching is off. */
     readonly property string error: commandProcess.failure || statusError
     property string statusError: ""
-    property string notice: ""
     property bool refreshPending: false
     property var queued: []
-    property var reply: null
 
     function refresh(): void {
         if (query.running) {
             refreshPending = true;
             return;
         }
-        reply = null;
-        query.running = true;
+        query.request(["windows"]);
     }
 
     /** Runs `aeosctl windows` with arguments, one request at a time. */
@@ -46,9 +39,9 @@ QtObject {
     function next(): void {
         if (queued.length === 0)
             return;
-        action.command = [Preferences.aeosctl, "windows"].concat(queued[0], ["--json"]);
+        const args = queued[0];
         queued = queued.slice(1);
-        action.running = true;
+        action.request(["windows"].concat(args));
     }
 
     /** Every managed window, with hwnd and title. */
@@ -60,44 +53,21 @@ QtObject {
         return monitors.find(entry => entry.handle === handle) ?? null;
     }
 
-    /** Monitor and workspace that hold a window, or null. */
-    function locate(hwnd: real): var {
-        for (const monitor of monitors) {
-            for (const workspace of monitor.workspaces) {
-                if (workspace.windows.some(window => window.hwnd === hwnd))
-                    return {
-                        monitor: monitor,
-                        number: workspace.number,
-                        shown: workspace.number === monitor.active
-                    };
-            }
-        }
-        return null;
+    function isHidden(hwnd: real): bool {
+        return monitors.some(monitor => monitor.workspaces.some(workspace => workspace.number !== monitor.active && workspace.windows.some(window => window.hwnd === hwnd)));
     }
 
     function read(reply: var): void {
-        connected = reply?.ok === true && reply.active === true;
+        const connected = reply?.ok === true && reply.active === true;
         // Before monitors, so handlers of monitorsChanged read the matching current monitor.
         current = connected ? reply.current ?? 0 : 0;
         monitors = connected ? reply.monitors : [];
-        recent = connected ? reply.recent : [];
         statusError = reply?.ok === true ? reply.suspended ?? reply.settingsError ?? reply.reason ?? "" : "";
-        notice = reply?.layoutNotice ?? "";
     }
 
-    readonly property S.Process query: S.Process {
-        command: [Preferences.aeosctl, "windows", "--json"]
-        stdout: S.SplitParser {
-            onRead: line => {
-                try {
-                    root.reply = JSON.parse(line);
-                } catch (e) {
-                    root.reply = null;
-                }
-            }
-        }
+    readonly property AgentProcess query: AgentProcess {
         onExited: {
-            root.read(root.reply);
+            root.read(reply);
             if (root.refreshPending) {
                 root.refreshPending = false;
                 root.refresh();
@@ -105,22 +75,11 @@ QtObject {
         }
     }
 
-    readonly property S.Process action: S.Process {
+    readonly property AgentProcess action: AgentProcess {
         id: commandProcess
-        property var answer: null
         property string failure: ""
-        stdout: S.SplitParser {
-            onRead: line => {
-                try {
-                    commandProcess.answer = JSON.parse(line);
-                } catch (e) {
-                    commandProcess.answer = null;
-                }
-            }
-        }
         onExited: {
-            failure = answer?.ok ? "" : answer?.error ?? "Workspace command failed.";
-            answer = null;
+            failure = reply?.ok ? "" : reply?.error ?? "Workspace command failed.";
             root.refresh();
             root.next();
         }

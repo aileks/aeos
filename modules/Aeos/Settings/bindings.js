@@ -1,4 +1,5 @@
 .pragma library
+.import "settings.js" as Settings
 
 /**
  * Settings > Keys: categories, search, and shortcut overrides. The agent lists every action with
@@ -30,9 +31,7 @@ function categoryName(id) {
 
 /** Whether every search word appears in the action or its shortcut, ignoring case. */
 function matches(action, query) {
-    const words = String(query).toLowerCase().split(/\s+/).filter(Boolean);
-    const text = [action.action, action.name, action.keys, action.default, categoryName(action.category)].filter(Boolean).join(" ").toLowerCase();
-    return words.every(word => text.includes(word));
+    return Settings.matchesSearch(query, [action.action, action.name, action.keys, action.default, categoryName(action.category)]);
 }
 
 /** Rows to show: a search covers every category, otherwise one category shows. */

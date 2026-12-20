@@ -66,14 +66,22 @@ Column {
             }
         }
     }
-    component Toggle: Segment {
+    component SyncOption: Row {
+        id: option
         required property string setting
-        text: root.look?.[setting] ? "Disable" : "Enable"
-        enabled: Preferences.installed && !WallpaperChoice.busy
-        onClicked: {
-            const changes = {};
-            changes[setting] = !root.look[setting];
-            Preferences.change("look", changes);
+        required property string label
+        spacing: Tokens.pillSpacing
+        Caption {
+            width: Tokens.popupWidth
+            height: Tokens.pillHeight
+            text: option.label
+        }
+        Segment {
+            text: root.look?.[option.setting] ? "Disable" : "Enable"
+            enabled: Preferences.installed && !WallpaperChoice.busy
+            onClicked: Preferences.change("look", {
+                [option.setting]: !root.look[option.setting]
+            })
         }
     }
 
@@ -82,27 +90,13 @@ Column {
         text: "Wallpaper"
         color: Colors.accent
     }
-    Row {
-        spacing: Tokens.pillSpacing
-        Caption {
-            width: Tokens.popupWidth
-            height: Tokens.pillHeight
-            text: "Sync wallpaper with theme"
-        }
-        Toggle {
-            setting: "wallpaperSync"
-        }
+    SyncOption {
+        label: "Sync wallpaper with theme"
+        setting: "wallpaperSync"
     }
-    Row {
-        spacing: Tokens.pillSpacing
-        Caption {
-            width: Tokens.popupWidth
-            height: Tokens.pillHeight
-            text: "Sync lock screen with wallpaper"
-        }
-        Toggle {
-            setting: "lockScreenSync"
-        }
+    SyncOption {
+        label: "Sync lock screen with wallpaper"
+        setting: "lockScreenSync"
     }
     Caption {
         width: parent.width

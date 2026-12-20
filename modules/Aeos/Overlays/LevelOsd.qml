@@ -1,10 +1,9 @@
 import QtQuick
-import waku
 import waku.services as S
 import Aeos.Theme
 import Aeos.Ui
 
-PanelWindow {
+CornerOverlay {
     id: root
     property string glyph: ""
     property int level: 0
@@ -20,24 +19,7 @@ PanelWindow {
         hideTimer.restart();
     }
 
-    screen: ScreenList.primary
-    layer: WlrLayer.Overlay
-    keyboardFocus: WlrKeyboardFocus.None
-    anchors.top: true
-    anchors.right: true
-    margins.top: Tokens.barHeight + Tokens.spacing
-    margins.right: Tokens.spacing
-    implicitWidth: Tokens.popupWidth
     implicitHeight: Tokens.pillHeight + 2 * Tokens.padding
-    exclusiveZone: 0
-    // Window stays clear so the surface can round its corners.
-    color: "transparent"
-    Rectangle {
-        anchors.fill: parent
-        radius: Tokens.radius
-        color: Colors.surface
-    }
-    visible: false
 
     Timer {
         running: true

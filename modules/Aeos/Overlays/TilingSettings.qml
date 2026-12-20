@@ -68,11 +68,7 @@ Column {
         color: Colors.warning
         text: "The " + root.retired + " layout was removed. The Main + Stack layout is used until you pick a layout."
     }
-    Caption {
-        visible: WorkspaceState.error !== ""
-        width: parent.width
-        wrapMode: Text.Wrap
-        color: Colors.error
+    Notice {
         text: WorkspaceState.error
     }
     SectionTitle {
@@ -151,11 +147,8 @@ Column {
         color: Colors.textMuted
         text: "Windows settings are read-only in development."
     }
-    Caption {
+    Notice {
         visible: root.agent.error !== "" && Preferences.installed
-        width: parent.width
-        wrapMode: Text.Wrap
-        color: Colors.error
         text: root.agent.error
     }
     Repeater {
@@ -173,18 +166,10 @@ Column {
                 height: parent.height
                 text: WindowsTools.label(focusRow.modelData.change, true)
             }
-            EntryField {
+            FocusDelayField {
                 visible: focusRow.isDelay
-                width: Tokens.popupWidth / 3
-                anchors.verticalCenter: parent.verticalCenter
-                text: String(focusRow.modelData.value ?? 0)
-                enabled: Preferences.installed && !root.agent.running
-                validator: IntValidator {
-                    bottom: 0
-                    top: WindowsTools.focusDelayMaxMs
-                }
-                onEditingFinished: if (acceptableInput && Number(text) !== focusRow.modelData.value)
-                    root.agent.run(["focus-delay", text])
+                agent: root.agent
+                change: focusRow.modelData
             }
             Caption {
                 visible: !focusRow.isDelay
@@ -333,11 +318,8 @@ Column {
                     }
                 }
             }
-            Caption {
-                visible: text !== ""
+            Notice {
                 width: root.width
-                wrapMode: Text.Wrap
-                color: Colors.error
                 text: root.titleError
             }
             Row {

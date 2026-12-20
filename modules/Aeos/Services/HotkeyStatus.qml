@@ -1,10 +1,8 @@
 import QtQuick
-import waku.services as S
 import Aeos.Settings
 
-S.Process {
-    id: root
-    property var answer: null
+AgentProcess {
+    timeoutMode: AgentProcess.Reply
     readonly property string status: !checked ? "Checking" : reachable ? "Running" : "Unavailable"
     property bool checked: false
     property string detail: ""
@@ -12,7 +10,6 @@ S.Process {
     property var actions: []
     /** Keys that remaps and optional changes take, with keys and action. */
     property var extras: []
-    property string modifier: ""
     /** Why custom shortcuts are off, so the defaults are in use. */
     property string bindingError: ""
     property bool canRestart: false
@@ -29,7 +26,7 @@ S.Process {
             reloadPending = true;
             return;
         }
-        startQuery(["reload"]);
+        request(["reload"]);
     }
 
     function check(verb = ""): void {
@@ -37,39 +34,10 @@ S.Process {
             return;
         if (running)
             return;
-        startQuery(verb ? ["keys", verb] : ["keys"]);
+        request(verb ? ["keys", verb] : ["keys"]);
     }
 
-    function startQuery(args: var): void {
-        answer = null;
-        command = [Preferences.aeosctl].concat(args, ["--json"]);
-        timeout.restart();
-        running = true;
-    }
-
-    stdout: S.SplitParser {
-        onRead: line => {
-            try {
-                root.answer = JSON.parse(line);
-            } catch (e) {
-                root.answer = null;
-            }
-        }
-    }
-    /** A missing executable can fail before the process emits exited. */
-    readonly property Timer timeout: Timer {
-        interval: 6000
-        onTriggered: {
-            root.running = false;
-            root.complete(null);
-        }
-    }
-    onExited: if (timeout.running) {
-        timeout.stop();
-        complete(answer);
-    }
-
-    function complete(reply: var): void {
+    onAnswered: reply => {
         if (reloadPending) {
             reloadPending = false;
             reload();
@@ -93,7 +61,6 @@ S.Process {
                 actions = reply.actions ?? [];
             if (JSON.stringify(extras) !== JSON.stringify(reply.extras))
                 extras = reply.extras ?? [];
-            modifier = reply.modifier ?? "";
             bindingError = reply.bindingError ?? "";
             canRestart = reply.canRestart === true;
             detail = [reply.disabledReason, reply.hookError || restartError, reply.journalError, reply.commandError].filter(Boolean).join("\n");

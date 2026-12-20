@@ -1,6 +1,5 @@
 pragma Singleton
 import QtQuick
-import waku.services as S
 import Aeos.Settings
 import Aeos.Theme
 import "../Theme/themes.js" as Themes
@@ -17,7 +16,6 @@ QtObject {
     readonly property string wallpaper: builtIn ? Preferences.configHome + "/wallpapers/" + builtIn.wallpaper : ""
     /** Changes the last theme request skipped because they were changed in Windows. */
     property string message: ""
-    property var answer: null
     /** Theme of the last request. Empty until the first, so startup isn't a switch. */
     property string sentTheme: ""
     property bool sendAgain: false
@@ -59,36 +57,19 @@ QtObject {
         sentTheme = look.theme;
         // The installer can turn sync on before the shell's first run, so startup sets the theme's
         // wallpaper if Windows shows another.
-        if (wallpaperSync && (switched || starting && !showsWallpaper()))
+        if (wallpaperSync && (switched || starting && !WallpaperChoice.shows(wallpaper)))
             WallpaperChoice.apply(wallpaper);
-    }
-    function showsWallpaper(): bool {
-        S.Wallpapers.refresh();
-        const path = value => value.replace(/\\/g, "/").toLowerCase();
-        return path(S.Wallpapers.current) === path(wallpaper);
     }
     function send(): void {
         if (agent.running) {
             sendAgain = true;
             return;
         }
-        agent.command = [Preferences.aeosctl, "theme", "--accent", hex(Colors.accent), "--border", hex(Colors.border), "--bar", hex(Colors.bar), "--text", hex(Colors.text), "--json"].concat(builtIn.light ? ["--light"] : []);
-        agent.running = true;
+        agent.request(["theme", "--accent", hex(Colors.accent), "--border", hex(Colors.border), "--bar", hex(Colors.bar), "--text", hex(Colors.text)].concat(builtIn.light ? ["--light"] : []));
     }
 
-    readonly property S.Process agent: S.Process {
-        stdout: S.SplitParser {
-            onRead: line => {
-                try {
-                    root.answer = JSON.parse(line);
-                } catch (e) {
-                    root.answer = null;
-                }
-            }
-        }
+    readonly property AgentProcess agent: AgentProcess {
         onExited: {
-            const reply = root.answer;
-            root.answer = null;
             const skipped = reply?.skipped ?? [];
             root.message = !reply ? "Agent unavailable" : skipped.length ? "Changed in Windows: " + skipped.map(entry => entry.change).join(", ") + ". Toggle each setting to resume sync." : reply.ok ? "" : reply.error;
             if (root.sendAgain) {

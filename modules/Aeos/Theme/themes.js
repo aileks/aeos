@@ -204,16 +204,20 @@ var themes = {
 /** Color roles, in the order the settings window lists them. */
 var roles = Object.keys(themes[defaultTheme].colors);
 
+function customTheme(id, customThemes) {
+    return customThemes && Object.prototype.hasOwnProperty.call(customThemes, id) ? customThemes[id] : null;
+}
+
 /** Built-in theme a theme id stands for: itself, or a custom theme's base. */
 function builtIn(id, customThemes) {
-    const custom = customThemes && Object.prototype.hasOwnProperty.call(customThemes, id) ? customThemes[id] : null;
-    const key = custom ? custom.base : id;
+    const key = customTheme(id, customThemes)?.base ?? id;
     return Object.prototype.hasOwnProperty.call(themes, key) ? themes[key] : themes[defaultTheme];
 }
 
 function palette(id, customThemes) {
-    const custom = customThemes && Object.prototype.hasOwnProperty.call(customThemes, id) ? customThemes[id] : null;
-    if (custom)
-        return Object.assign({}, themes[custom.base].colors, custom.colors);
-    return (Object.prototype.hasOwnProperty.call(themes, id) ? themes[id] : themes[defaultTheme]).colors;
+    const colors = builtIn(id, customThemes).colors;
+    const overrides = customTheme(id, customThemes)?.colors;
+    if (overrides)
+        return Object.assign({}, colors, overrides);
+    return colors;
 }

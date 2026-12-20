@@ -146,61 +146,27 @@ Column {
         color: Colors.textMuted
         wrapMode: Text.Wrap
     }
-    Caption {
-        visible: windows.failure !== ""
-        width: parent.width
+    Notice {
         text: windows.failure
-        color: Colors.error
-        wrapMode: Text.Wrap
     }
     Segment {
         visible: windows.storePage !== "" && windows.failure !== ""
         text: "Get it from the Microsoft Store"
         onClicked: S.Shell.open(windows.storePage)
     }
-    Rectangle {
+    ConfirmationBox {
         visible: windows.confirming !== null
-        width: parent.width
-        height: confirmColumn.implicitHeight + 2 * Tokens.padding
-        radius: Tokens.radius
-        color: Colors.surface
         border.color: Colors.error
+        message: "Remove: " + (windows.confirming?.names.join(", ") ?? "")
+        detail: "Removal permanently deletes app settings and any selected Recall snapshots. You may need the Microsoft Store to reinstall apps."
+        action: "Remove"
         onVisibleChanged: if (visible)
-            cancelRemoval.forceActiveFocus()
-        Column {
-            id: confirmColumn
-            x: Tokens.padding
-            y: Tokens.padding
-            width: parent.width - 2 * Tokens.padding
-            spacing: Tokens.pillSpacing
-            Caption {
-                width: parent.width
-                wrapMode: Text.Wrap
-                font.bold: true
-                text: "Remove: " + (windows.confirming?.names.join(", ") ?? "")
-            }
-            Caption {
-                width: parent.width
-                wrapMode: Text.Wrap
-                color: Colors.textMuted
-                text: "Removal permanently deletes app settings and any selected Recall snapshots. You may need the Microsoft Store to reinstall apps."
-            }
-            Row {
-                spacing: Tokens.pillSpacing
-                Segment {
-                    id: cancelRemoval
-                    text: "Cancel"
-                    onClicked: windows.confirming = null
-                }
-                Segment {
-                    text: "Remove"
-                    onClicked: {
-                        const args = windows.confirming.args;
-                        windows.confirming = null;
-                        windows.agent.run(args);
-                    }
-                }
-            }
+            cancelButton.forceActiveFocus()
+        onCanceled: windows.confirming = null
+        onConfirmed: {
+            const args = windows.confirming.args;
+            windows.confirming = null;
+            windows.agent.run(args);
         }
     }
     Repeater {
@@ -237,11 +203,9 @@ Column {
                     onClicked: section.allOn ? windows.agent.run(["revert", "--group", section.modelData.group]) : windows.confirmFirst(["apply", "--group", section.modelData.group], section.offered.filter(change => change.confirm && !change.applied))
                 }
             }
-            Caption {
+            Notice {
                 visible: section.modelData.group === "panels" && text !== ""
                 width: windows.width
-                wrapMode: Text.Wrap
-                color: Colors.error
                 text: Surfaces.notificationWarning
             }
             Repeater {
@@ -312,18 +276,10 @@ Column {
                                 color: Colors.textMuted
                                 font.pixelSize: Tokens.smallFontPixelSize
                             }
-                            EntryField {
+                            FocusDelayField {
                                 visible: changeRow.isDelay
-                                width: Tokens.popupWidth / 3
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: String(changeRow.modelData.value ?? 0)
-                                enabled: Preferences.installed && !windows.agent.running
-                                validator: IntValidator {
-                                    bottom: 0
-                                    top: WindowsTools.focusDelayMaxMs
-                                }
-                                onEditingFinished: if (acceptableInput && Number(text) !== changeRow.modelData.value)
-                                    windows.agent.run(["focus-delay", text])
+                                agent: windows.agent
+                                change: changeRow.modelData
                             }
                             Caption {
                                 id: changeState

@@ -45,9 +45,7 @@ Column {
         failure = "";
         confirming = null;
         recording = action;
-        recorder.reply = null;
-        recorder.command = [Preferences.aeosctl, "keys", "record", action.id, "--json"];
-        recorder.running = true;
+        recorder.request(["keys", "record", action.id]);
     }
 
     function recorded(reply: var): void {
@@ -75,9 +73,7 @@ Column {
             return;
         failure = "";
         modifierCheck.choice = modifier;
-        modifierCheck.reply = null;
-        modifierCheck.command = [Preferences.aeosctl, "keys", "check-modifier", modifier, "--json"];
-        modifierCheck.running = true;
+        modifierCheck.request(["keys", "check-modifier", modifier]);
     }
 
     /** Saves apps and commands, and drops a removed one's shortcut. */
@@ -134,33 +130,13 @@ Column {
         repeat: true
         onTriggered: root.keyList.check()
     }
-    S.Process {
+    AgentProcess {
         id: recorder
-        property var reply: null
-        stdout: S.SplitParser {
-            onRead: line => {
-                try {
-                    recorder.reply = JSON.parse(line);
-                } catch (e) {
-                    recorder.reply = null;
-                }
-            }
-        }
         onExited: root.recorded(reply)
     }
-    S.Process {
+    AgentProcess {
         id: modifierCheck
-        property var reply: null
         property string choice: ""
-        stdout: S.SplitParser {
-            onRead: line => {
-                try {
-                    modifierCheck.reply = JSON.parse(line);
-                } catch (e) {
-                    modifierCheck.reply = null;
-                }
-            }
-        }
         onExited: {
             // Without the agent, nothing can be checked. The agent checks again when it reads the
             // settings.
@@ -200,12 +176,8 @@ Column {
         width: parent.width
         wrapMode: Text.Wrap
     }
-    Caption {
-        visible: text !== ""
+    Notice {
         text: root.keyList.bindingError
-        color: Colors.error
-        width: parent.width
-        wrapMode: Text.Wrap
     }
     Caption {
         text: "Win+Ctrl+Alt+Backspace disables hotkeys until your next sign-in."
@@ -263,11 +235,7 @@ Column {
             }
         }
     }
-    Caption {
-        visible: root.failure !== ""
-        width: parent.width
-        wrapMode: Text.Wrap
-        color: Colors.error
+    Notice {
         text: root.failure
     }
     Caption {
@@ -277,39 +245,15 @@ Column {
         color: Colors.accent
         text: "Press the new shortcut for \"" + (root.recording?.name ?? root.recording?.action ?? "") + "\". Esc cancels."
     }
-    Rectangle {
+    ConfirmationBox {
         visible: root.confirming !== null
-        width: parent.width
-        height: confirmColumn.implicitHeight + 2 * Tokens.padding
-        radius: Tokens.radius
-        color: Colors.surface
-        border.color: Colors.warning
-        Column {
-            id: confirmColumn
-            x: Tokens.padding
-            y: Tokens.padding
-            width: parent.width - 2 * Tokens.padding
-            spacing: Tokens.pillSpacing
-            Caption {
-                width: parent.width
-                wrapMode: Text.Wrap
-                text: (root.confirming?.keys ?? "") + " " + (root.confirming?.replaces ?? "") + " in Windows. Use it here instead?"
-            }
-            Row {
-                spacing: Tokens.pillSpacing
-                Segment {
-                    text: "Cancel"
-                    onClicked: root.confirming = null
-                }
-                Segment {
-                    text: "Replace"
-                    onClicked: {
-                        const choice = root.confirming;
-                        root.confirming = null;
-                        root.setShortcut(choice.action, choice.keys);
-                    }
-                }
-            }
+        message: (root.confirming?.keys ?? "") + " " + (root.confirming?.replaces ?? "") + " in Windows. Use it here instead?"
+        action: "Replace"
+        onCanceled: root.confirming = null
+        onConfirmed: {
+            const choice = root.confirming;
+            root.confirming = null;
+            root.setShortcut(choice.action, choice.keys);
         }
     }
     Caption {

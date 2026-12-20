@@ -1,4 +1,5 @@
 .pragma library
+.import "../Bar/layouts.js" as Layouts
 .import "../Theme/themes.js" as Themes
 
 /** The bar shows ids missing here as nothing. */
@@ -196,7 +197,7 @@ function shellActionId(name, taken) {
     return id;
 }
 
-var layouts = ["mainStack", "bsp", "monocle", "columns", "float"];
+var layouts = Layouts.layouts.map(layout => layout.id);
 /**
  * Layouts Aeos no longer has. A saved one is kept until the user picks another. Main and stack is
  * used meanwhile.

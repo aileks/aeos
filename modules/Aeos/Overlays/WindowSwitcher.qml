@@ -19,8 +19,7 @@ ShellOverlay {
     dismissOnBlur: false
     readonly property int tileWidth: Tokens.popupWidth * 2 / 3
     readonly property int thumbnailHeight: tileWidth * 9 / 16
-    /** The overlay has no screen while hidden, so size it for the primary one. */
-    readonly property int screenWidth: (screen ?? ScreenList.screens.find(entry => entry.primary))?.width ?? Tokens.overlayWidth
+    readonly property int screenWidth: shownScreen?.width ?? Tokens.overlayWidth
     implicitWidth: Math.min(windows.length * (tileWidth + Tokens.spacing) + Tokens.spacing, screenWidth - 2 * Tokens.spacing)
     implicitHeight: thumbnailHeight + Tokens.rowHeight + 3 * Tokens.spacing
 
@@ -56,8 +55,7 @@ ShellOverlay {
         hide();
         if (!target)
             return;
-        const place = WorkspaceState.locate(target.hwnd);
-        if (place && !place.shown)
+        if (WorkspaceState.isHidden(target.hwnd))
             WorkspaceState.run(["show", String(target.hwnd)]);
         else
             S.WindowControl.activate(target.hwnd);

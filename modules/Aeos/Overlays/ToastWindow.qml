@@ -1,5 +1,4 @@
 import QtQuick
-import waku
 import waku.services as S
 import Aeos.Settings
 import Aeos.Services
@@ -7,7 +6,7 @@ import Aeos.Theme
 import Aeos.Ui
 import "notifications.js" as Notifications
 
-PanelWindow {
+CornerOverlay {
     id: root
     property int alertDuration: 5000
     property var managedApps: []
@@ -19,7 +18,7 @@ PanelWindow {
     readonly property var alert: alerts[0] ?? null
     readonly property var current: alert ?? queue[0] ?? null
     function notificationListener(pid: string): string {
-        if (!Preferences.installed || !listener.running || !watchdog.running || String(listener.processId) !== pid)
+        if (!Preferences.installed || !listener.running || !listener.requestTimeout.running || String(listener.processId) !== pid)
             return "unknown";
         return available ? "ready" : "unavailable";
     }
@@ -74,23 +73,7 @@ PanelWindow {
             queue = queue.slice(1);
     }
 
-    screen: ScreenList.primary
-    layer: WlrLayer.Overlay
-    keyboardFocus: WlrKeyboardFocus.None
-    anchors.top: true
-    anchors.right: true
-    margins.top: Tokens.barHeight + Tokens.spacing
-    margins.right: Tokens.spacing
-    implicitWidth: Tokens.popupWidth
     implicitHeight: summary.implicitHeight + 2 * Tokens.padding
-    exclusiveZone: 0
-    // Window stays clear so the surface can round its corners.
-    color: "transparent"
-    Rectangle {
-        anchors.fill: parent
-        radius: Tokens.radius
-        color: Colors.surface
-    }
     visible: current !== null
 
     function updateQueue(): void {
@@ -131,10 +114,10 @@ PanelWindow {
         repeat: true
         onTriggered: listener.check()
     }
-    S.Process {
+    AgentProcess {
         id: listener
+        timeoutMode: AgentProcess.Reply
         property bool configured: false
-        property var answer: null
         property bool again: false
         function check(): void {
             if (!heartbeat.running)
@@ -145,12 +128,9 @@ PanelWindow {
             }
             if (configured)
                 S.Notifications.refresh();
-            answer = null;
-            command = [Preferences.aeosctl, "notifications", "--listener", String(root.available), "--json"];
-            watchdog.restart();
-            running = true;
+            request(["notifications", "--listener", String(root.available)]);
         }
-        function complete(reply: var): void {
+        onAnswered: reply => {
             if (reply?.ok) {
                 configured = reply.enabled;
                 if (reply.durationMs > 0)
@@ -165,27 +145,6 @@ PanelWindow {
                 again = false;
                 Qt.callLater(check);
             }
-        }
-        stdout: S.SplitParser {
-            onRead: line => {
-                try {
-                    listener.answer = JSON.parse(line);
-                } catch (e) {
-                    listener.answer = null;
-                }
-            }
-        }
-        onExited: if (watchdog.running) {
-            watchdog.stop();
-            complete(answer);
-        }
-    }
-    Timer {
-        id: watchdog
-        interval: 6000
-        onTriggered: {
-            listener.running = false;
-            listener.complete(null);
         }
     }
     onCurrentChanged: if (current) {

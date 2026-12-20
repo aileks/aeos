@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
-import waku
 import waku.services as S
 import Aeos.Theme
 import Aeos.Settings
@@ -20,7 +19,6 @@ ShellOverlay {
     onShown: contentItem.Window.window?.requestActivate()
     signal agentStatusRequested
     implicitWidth: Tokens.popupWidth
-    readonly property var shownScreen: screen ?? ScreenList.screens.find(entry => entry.primary)
     implicitHeight: Math.min(entries.implicitHeight + 2 * Tokens.spacing, (shownScreen?.height ?? Tokens.overlayHeight) - 4 * Tokens.spacing - Tokens.barHeight)
     /** Revert all asks for a second click, like the power menu's actions. */
     property bool confirmingRevert: false
@@ -62,8 +60,7 @@ ShellOverlay {
             revertError = "";
             reverting = true;
             revertAll.output = "";
-            startTimeout.restart();
-            revertAll.running = true;
+            revertAll.request(["revert-all"]);
             return;
         }
         if (entry.elevated)
@@ -87,33 +84,26 @@ ShellOverlay {
             startDetached();
         }
     }
-    S.Process {
+    AgentProcess {
         id: revertAll
+        timeoutMode: AgentProcess.Start
         property string output: ""
-        command: [Preferences.aeosctl, "revert-all", "--json"]
         stdout: S.SplitParser {
             onRead: line => revertAll.output += line + "\n"
         }
-        onStarted: startTimeout.stop()
+        onStartFailed: message => {
+            root.reverting = false;
+            running = false;
+            root.revertError = message;
+        }
         onExited: (exitCode, exitStatus) => {
             if (!root.reverting)
                 return;
-            startTimeout.stop();
             root.reverting = false;
             ThemeSync.stopWallpaperSync();
             root.revertError = WindowsTools.revertFailure(output, exitCode, exitStatus === S.Process.NormalExit);
             if (!root.revertError)
                 root.hide();
-        }
-    }
-    // A missing executable can fail without emitting exited. Recovery itself can take minutes.
-    Timer {
-        id: startTimeout
-        interval: 6000
-        onTriggered: {
-            root.reverting = false;
-            revertAll.running = false;
-            root.revertError = "Couldn't start aeosctl. Check your Aeos installation and try again.";
         }
     }
 
@@ -175,12 +165,9 @@ ShellOverlay {
                 model: root.aeosTools
                 delegate: Entry {}
             }
-            Caption {
-                visible: root.revertError !== ""
+            Notice {
                 width: Tokens.popupWidth - 2 * Tokens.spacing
                 text: root.revertError
-                color: Colors.error
-                wrapMode: Text.Wrap
                 elide: Text.ElideNone
             }
             Heading {

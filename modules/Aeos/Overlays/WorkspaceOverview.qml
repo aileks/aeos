@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import waku
 import Aeos.Theme
 import Aeos.Services
 import Aeos.Ui
@@ -16,11 +15,6 @@ import "switcher.js" as Switcher
 ShellOverlay {
     id: root
     name: "overview"
-    /**
-     * The overlay has no screen while hidden, so size it for the primary one, with spacing around
-     * it and room for the bar.
-     */
-    readonly property var shownScreen: screen ?? ScreenList.screens.find(entry => entry.primary)
     implicitWidth: (shownScreen?.width ?? Tokens.overlayWidth) - 4 * Tokens.spacing
     implicitHeight: (shownScreen?.height ?? Tokens.overlayHeight) - 4 * Tokens.spacing - Tokens.barHeight
 

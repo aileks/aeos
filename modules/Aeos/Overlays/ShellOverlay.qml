@@ -3,6 +3,8 @@ import waku
 import Aeos.Theme
 
 PanelWindow {
+    // A hidden overlay has no screen yet. Size it for the primary one.
+    readonly property var shownScreen: screen ?? ScreenList.screens.find(entry => entry.primary)
     visible: false
     implicitWidth: Tokens.overlayWidth
     implicitHeight: Tokens.overlayHeight

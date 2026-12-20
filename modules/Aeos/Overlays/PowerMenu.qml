@@ -3,6 +3,7 @@ import QtQuick
 import waku.services as S
 import Aeos.Theme
 import Aeos.Ui
+import "launcher.js" as Launcher
 
 ShellOverlay {
     id: root
@@ -21,40 +22,15 @@ ShellOverlay {
         }
         spacing: Tokens.pillSpacing
         Repeater {
-            model: [
-                {
-                    label: "Lock",
-                    action: "lock"
-                },
-                {
-                    label: "Sleep",
-                    action: "sleep"
-                },
-                {
-                    label: "Hibernate",
-                    action: "hibernate"
-                },
-                {
-                    label: "Sign out",
-                    action: "signOut"
-                },
-                {
-                    label: "Restart",
-                    action: "restart"
-                },
-                {
-                    label: "Shut down",
-                    action: "shutdown"
-                }
-            ]
+            model: Launcher.powerActions
             delegate: Segment {
                 required property var modelData
                 width: Tokens.popupWidth - 2 * Tokens.spacing
                 height: Tokens.rowHeight
-                selected: S.ControlCenter.pendingAction === modelData.action
-                text: (selected ? "Confirm " : "") + modelData.label
+                selected: S.ControlCenter.pendingAction === modelData.power
+                text: (selected ? "Confirm " : "") + modelData.name
                 onClicked: {
-                    S.ControlCenter.requestAction(modelData.action);
+                    S.ControlCenter.requestAction(modelData.power);
                     if (!S.ControlCenter.pendingAction)
                         root.hide();
                 }
