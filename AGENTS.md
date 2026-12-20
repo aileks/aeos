@@ -11,7 +11,7 @@ Aeos is a desktop shell for **Windows 11 only**, written in QML on [waku](https:
 
 Windows 11 x64 is available for development. Run safe local checks first. Coordinate disruptive tests with the maintainer. Start installed testing with recovery on a restorable desktop. Record unavailable hardware and untested cases separately from passes.
 
-Use the [trial flags](README.md#first-run), reserve bar space to keep window titles accessible, and stop trial instances afterward. A clone shares the user's settings folder and can reach an installed agent.
+Use the [trial flags](INSTALL.md#first-run), reserve bar space to keep window titles accessible, and stop trial instances afterward. A clone shares the user's settings folder and can reach an installed agent.
 
 ## Project Layout
 
@@ -19,7 +19,8 @@ Use the [trial flags](README.md#first-run), reserve bar space to keep window tit
 
 | File | What it holds |
 | --- | --- |
-| [README.md](README.md) | What Aeos is, the **disclaimer** about the changes Aeos makes to Windows, and the manual first run on Windows. |
+| [README.md](README.md) | What Aeos is, short warnings, and the release badge. |
+| [INSTALL.md](INSTALL.md) | The full **disclaimer** about the changes Aeos makes to Windows, risks, recovery, the manual first run, installer builds, and upgrades. |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Development progress and the roadmap to 1.0. Update it when a phase or milestone changes. |
 | `docs/CHECKS.md` | Local check results and pending tests. Git ignores this file. Create it if missing. |
 | [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | Known issues grouped by topic, with reproduction steps and evidence. Cite report sources only when they are GitHub issues. Keep audit dates out of the list. |
@@ -87,7 +88,7 @@ These apply to every change Aeos makes to Windows and to the agent.
 - **Wallpaper changes** use the agent's prepare and confirm commands. waku's lock-screen sync is on only when the agent recorded the lock screen. Preview only in development.
 - **Code injection only after 1.0**, with aeos's own Rust injector. Prefer documented APIs and settings, then undocumented ones listed with the Windows build they were verified on.
 - **Prior art is for ideas only.** GlazeWM can be read freely. komorebi is read only: never copy it, translate it line by line, or depend on it, because its license forbids works based on it.
-- **Keep the [README disclaimer](README.md#disclaimer) current.** If you add, remove or change what Aeos does to Windows, update it in the same change.
+- **Keep the [disclaimer](INSTALL.md#disclaimer) current.** If you add, remove or change what Aeos does to Windows, update it in the same change. Keep the README's caution summary accurate too.
 
 ## Versioning
 
@@ -124,7 +125,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 - In the shell, installer, and CLI, use short labels and plain status text. Avoid restating a selected value or explaining an obvious action. Keep unfamiliar shortcuts, warnings, and recovery steps beside the relevant control.
 - Use Enable and Disable for actions and Enabled and Disabled for states. Reserve parentheses in labels for `(requires reboot)` and `(requires relog)`. Show All accounts separately. Use Not installed when the row already names the app.
 
-- Key docs use all-uppercase file names (`README.md`, `AGENTS.md`, `CLAUDE.md`, `LICENSE`, `docs/DEVELOPMENT.md`, `docs/KEYS.md`, `docs/KNOWN_ISSUES.md`). Other docs use lowercase names.
+- Key docs use all-uppercase file names (`README.md`, `INSTALL.md`, `AGENTS.md`, `CLAUDE.md`, `LICENSE`, `docs/DEVELOPMENT.md`, `docs/KEYS.md`, `docs/KNOWN_ISSUES.md`). Other docs use lowercase names.
 - **US English.** Plain words, short sentences, one idea per sentence.
 - **No em dashes or en dashes.** Use hyphens, commas or new sentences.
 - Don't invent terms or named concepts. Describe things literally.

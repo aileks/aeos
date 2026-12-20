@@ -6,7 +6,7 @@ This document tracks development progress and the roadmap to 1.0.
 
 Phase 9 is finished. Aeos is [in beta](#releases). [Beta 6](release-notes/1.0.0-beta.6.md) fixes bugs across setup and uninstall, window recovery, tiling, shortcuts, notifications, and Aeos Settings.
 
-Aeos targets the waku release in [`installer/WAKU_VERSION`](../installer/WAKU_VERSION). Use [Keys](KEYS.md), the [disclaimer](../README.md#disclaimer), and the [upgrade instructions](../README.md#upgrades) for current behavior.
+Aeos targets the waku release in [`installer/WAKU_VERSION`](../installer/WAKU_VERSION). Use [Keys](KEYS.md), the [disclaimer](../INSTALL.md#disclaimer), and the [upgrade instructions](../INSTALL.md#upgrades) for current behavior.
 
 ## Phases
 

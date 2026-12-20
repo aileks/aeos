@@ -37,7 +37,7 @@ Use Settings > Keys to change, clear, or reset an action's shortcut, or to add a
 
 Settings saves custom shortcuts in `keys.bindings` in `%LOCALAPPDATA%\aeos\settings.json`, by the IDs above. A missing ID keeps its default, and `null` turns the action off. Apps and commands live in `shellActions` by their own IDs.
 
-[Normal and silent upgrades](../README.md#upgrades) keep these shortcuts. Clean installation removes custom shortcuts and app and command definitions. Defaults use the modifier you choose during setup.
+[Normal and silent upgrades](../INSTALL.md#upgrades) keep these shortcuts. Clean installation removes custom shortcuts and app and command definitions. Defaults use the modifier you choose during setup.
 
 A shortcut needs Win, Ctrl, or Alt. Two actions can't share one, and none can take Win+L, Ctrl+Alt+Delete, or the recovery shortcut. Settings asks before a shortcut replaces one of Windows' own and names what Windows did with it. Changing the modifier, or turning on a change in Settings > Windows that takes a Windows key, is checked against your shortcuts the same way. If the saved shortcuts are invalid, the agent uses the defaults and Settings > Keys shows why.
 
@@ -62,7 +62,7 @@ Select or hover over a supported app to see Run as admin. Windows handles the el
 - Win+L stays with Windows and locks the PC.
 - With Win as the modifier, Aeos takes Win+Shift+Space (input language switch), Win+Minus and Win+Plus (Magnifier). Win+Space still switches input languages.
 - Ctrl+Esc opens Start. With Win as the modifier, tapping Win alone does nothing.
-- Win+Ctrl+Alt+Backspace disables Aeos shortcuts, tiling, and workspace switching for this sign-in. It requests [window and taskbar recovery](../README.md#undoing-changes).
+- Win+Ctrl+Alt+Backspace disables Aeos shortcuts, tiling, and workspace switching for this sign-in. It requests [window and taskbar recovery](../INSTALL.md#undoing-changes).
 
 ## Optional Keys
 
