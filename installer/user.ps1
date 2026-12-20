@@ -41,6 +41,12 @@ function Save-Receipt {
 # Optional groups the agent knows, in installer order.
 $optionalGroups = 'remaps','pointer','window-behavior','panels','ai','ads','web-and-cloud','privacy','theme-sync','sign-in'
 
+function Get-AgentStatus {
+    $status = & $aeosctl status --json | ConvertFrom-Json
+    if ($LASTEXITCODE) { throw 'Could not read the agent status' }
+    $status
+}
+
 <#
 .SYNOPSIS
 Whether every failure is an app Windows may no longer have to register again during uninstall.
@@ -87,8 +93,7 @@ Applies the changes the installer picked. Skips missing apps and features. The i
 removals and leaves them out of silent installs.
 #>
 function Set-Changes([string[]]$Requested) {
-    $status = & $aeosctl status --json | ConvertFrom-Json
-    if ($LASTEXITCODE) { throw 'Could not read the agent status' }
+    $status = Get-AgentStatus
     foreach ($change in $Requested) {
         if ($ImportSettings -and $change -eq 'onedrive-uninstall') { continue }
         if ($change -eq 'onedrive-uninstall') { Uninstall-OneDrive; continue }
@@ -405,8 +410,7 @@ Changes saved at uninstall that this agent still offers, when the user imports s
 function Get-KeptChanges {
     if (!$ImportSettings -or !(Test-Path -LiteralPath $keptChanges)) { return }
     $names = Get-Content -Raw -Encoding UTF8 -LiteralPath $keptChanges | ConvertFrom-Json
-    $status = & $aeosctl status --json | ConvertFrom-Json
-    if ($LASTEXITCODE) { throw 'Could not read the agent status' }
+    $status = Get-AgentStatus
     $offered = @($status.changes | Where-Object { !$_.confirm } | ForEach-Object { $_.change })
     @($names) | Where-Object { $_ -is [string] -and $_ -in $offered }
 }

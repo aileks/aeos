@@ -30,69 +30,76 @@ CloseApplications=no
 ; Upgrades keep the live configuration, including edits made after install.
 UsePreviousTasks=no
 
-; One checkbox per optional group, over one checkbox per change. ChangeName maps each child task to
-; the agent's change name. user.ps1 checks the same names. Edge changes appear only with Edge
-; installed.
+; Keep each task's name, agent change, and label together. The index sets the order
+; in which setup applies the changes, even when the wizard lists them in another order.
+#define OptionCount 49
+#dim TaskNames[OptionCount]
+#dim ChangeNames[OptionCount]
+#dim ChangeLabels[OptionCount]
+#define Option(int Index, str Task, str Change, str Label) \
+  TaskNames[Index] = Task, ChangeNames[Index] = Change, ChangeLabels[Index] = Label, \
+  'Name: "' + Task + '"; Description: "' + Label + '"; Flags: unchecked'
+
 [Tasks]
 Name: "remaps"; Description: "Keyboard remaps"; GroupDescription: "Optional Windows settings"; Flags: unchecked
-Name: "remaps\capsescape"; Description: "Use Caps Lock as Escape"; Flags: unchecked
-Name: "remaps\copilotkey"; Description: "Open launcher with Copilot key"; Flags: unchecked
+{#Option(0, "remaps\capsescape", "caps-escape", "Use Caps Lock as Escape")}
+{#Option(1, "remaps\copilotkey", "copilot-key", "Open launcher with Copilot key")}
 Name: "pointer"; Description: "Mouse and pointer"; GroupDescription: "Optional Windows settings"; Flags: unchecked
-Name: "pointer\focusfollowsmouse"; Description: "Enable focus follows mouse"; Flags: unchecked
-Name: "pointer\mouseacceleration"; Description: "Disable mouse acceleration"; Flags: unchecked
-Name: "pointer\stickykeysprompt"; Description: "Disable Sticky Keys prompt"; Flags: unchecked
-Name: "pointer\filterkeysprompt"; Description: "Disable Filter Keys prompt"; Flags: unchecked
+{#Option(2, "pointer\focusfollowsmouse", "focus-follows-mouse", "Enable focus follows mouse")}
+{#Option(3, "pointer\mouseacceleration", "mouse-acceleration", "Disable mouse acceleration")}
+{#Option(4, "pointer\stickykeysprompt", "sticky-keys-prompt", "Disable Sticky Keys prompt")}
+{#Option(5, "pointer\filterkeysprompt", "filter-keys-prompt", "Disable Filter Keys prompt")}
 Name: "windowbehavior"; Description: "Window behavior"; GroupDescription: "Optional Windows settings"; Flags: unchecked
-Name: "windowbehavior\superdrag"; Description: "Enable Mod+drag to move or resize"; Flags: unchecked
-Name: "windowbehavior\aeroshake"; Description: "Disable Aero Shake"; Flags: unchecked
-Name: "windowbehavior\edgearrange"; Description: "Disable snapping at screen edges"; Flags: unchecked
-Name: "windowbehavior\alttabtabs"; Description: "Disable Edge tabs in Alt+Tab"; Flags: unchecked
+{#Option(6, "windowbehavior\superdrag", "super-drag", "Enable Mod+drag to move or resize")}
+{#Option(7, "windowbehavior\aeroshake", "aero-shake", "Disable Aero Shake")}
+{#Option(8, "windowbehavior\edgearrange", "edge-arrange", "Disable snapping at screen edges")}
+{#Option(9, "windowbehavior\alttabtabs", "alt-tab-tabs", "Disable Edge tabs in Alt+Tab")}
 Name: "panels"; Description: "Aeos panels"; GroupDescription: "Optional Windows settings"; Flags: unchecked
-Name: "panels\switcherkey"; Description: "Use Aeos for Alt+Tab"; Flags: unchecked
-Name: "panels\quicksettingskey"; Description: "Win+A quick settings with Win modifier"; Flags: unchecked
-Name: "panels\notificationskey"; Description: "Win+N notifications with Win modifier"; Flags: unchecked
-Name: "panels\notificationpopups"; Description: "Use Aeos notification pop-ups"; Flags: unchecked
-Name: "panels\poweruserkey"; Description: "Win+X power-user menu with Win modifier"; Flags: unchecked
-Name: "panels\overviewkey"; Description: "Win+Tab overview with Win modifier"; Flags: unchecked
-Name: "panels\classicmenu"; Description: "Full right-click menu (requires relog)"; Flags: unchecked
+{#Option(10, "panels\switcherkey", "switcher-key", "Use Aeos for Alt+Tab")}
+{#Option(11, "panels\quicksettingskey", "quick-settings-key", "Win+A quick settings with Win modifier")}
+{#Option(12, "panels\notificationskey", "notifications-key", "Win+N notifications with Win modifier")}
+{#Option(48, "panels\notificationpopups", "notification-popups", "Use Aeos notification pop-ups")}
+{#Option(13, "panels\poweruserkey", "power-user-key", "Win+X power-user menu with Win modifier")}
+{#Option(14, "panels\overviewkey", "overview-key", "Win+Tab overview with Win modifier")}
+{#Option(15, "panels\classicmenu", "classic-menu", "Full right-click menu (requires relog)")}
 Name: "ai"; Description: "AI"; GroupDescription: "Optional Windows settings"; Flags: unchecked
-Name: "ai\copilotapp"; Description: "Remove the Copilot app"; Flags: unchecked
-Name: "ai\recall"; Description: "Remove Recall for all accounts (requires reboot)"; Flags: unchecked
-Name: "ai\clicktodo"; Description: "Disable Click to Do"; Flags: unchecked
-Name: "ai\paintai"; Description: "Disable AI in Paint for all accounts"; Flags: unchecked
-Name: "ai\notepadai"; Description: "Disable AI in Notepad for all accounts"; Flags: unchecked
-Name: "ai\edgecopilot"; Description: "Disable Edge Copilot for all accounts"; Flags: unchecked; Check: EdgeInstalled
+{#Option(16, "ai\copilotapp", "copilot-app", "Remove the Copilot app")}
+{#Option(17, "ai\recall", "recall", "Remove Recall for all accounts (requires reboot)")}
+{#Option(18, "ai\clicktodo", "click-to-do", "Disable Click to Do")}
+{#Option(19, "ai\paintai", "paint-ai", "Disable AI in Paint for all accounts")}
+{#Option(20, "ai\notepadai", "notepad-ai", "Disable AI in Notepad for all accounts")}
+{#Option(21, "ai\edgecopilot", "edge-copilot", "Disable Edge Copilot for all accounts")}; Check: EdgeInstalled
 Name: "ads"; Description: "Ads and suggestions"; GroupDescription: "Optional Windows settings"; Flags: unchecked
-Name: "ads\startrecommendations"; Description: "Disable Start recommendations"; Flags: unchecked
-Name: "ads\settingssuggestions"; Description: "Disable Settings suggestions"; Flags: unchecked
-Name: "ads\setupreminders"; Description: "Disable setup reminders"; Flags: unchecked
-Name: "ads\windowstips"; Description: "Disable Windows tips"; Flags: unchecked
-Name: "ads\lockscreentips"; Description: "Disable lock screen tips"; Flags: unchecked
+{#Option(22, "ads\startrecommendations", "start-recommendations", "Disable Start recommendations")}
+{#Option(23, "ads\settingssuggestions", "settings-suggestions", "Disable Settings suggestions")}
+{#Option(24, "ads\setupreminders", "setup-reminders", "Disable setup reminders")}
+{#Option(25, "ads\windowstips", "windows-tips", "Disable Windows tips")}
+{#Option(26, "ads\lockscreentips", "lock-screen-tips", "Disable lock screen tips")}
 Name: "webcloud"; Description: "Web and cloud"; GroupDescription: "Optional Windows settings"; Flags: unchecked
-Name: "webcloud\websearch"; Description: "Disable web results in Search for all accounts"; Flags: unchecked
-Name: "webcloud\widgets"; Description: "Disable Widgets and news for all accounts"; Flags: unchecked
-Name: "webcloud\widgetsapp"; Description: "Remove Widgets"; Flags: unchecked
-Name: "webcloud\onedrivestartup"; Description: "Disable OneDrive at sign-in"; Flags: unchecked
-Name: "webcloud\onedriveuninstall"; Description: "Uninstall OneDrive"; Flags: unchecked
-Name: "webcloud\edgeprompts"; Description: "Disable Edge prompts and background activity for all accounts"; Flags: unchecked; Check: EdgeInstalled
+{#Option(27, "webcloud\websearch", "web-search", "Disable web results in Search for all accounts")}
+{#Option(28, "webcloud\widgets", "widgets", "Disable Widgets and news for all accounts")}
+{#Option(29, "webcloud\widgetsapp", "widgets-app", "Remove Widgets")}
+{#Option(30, "webcloud\onedrivestartup", "onedrive-startup", "Disable OneDrive at sign-in")}
+{#Option(31, "webcloud\onedriveuninstall", "onedrive-uninstall", "Uninstall OneDrive")}
+{#Option(32, "webcloud\edgeprompts", "edge-prompts", "Disable Edge prompts and background activity for all accounts")}; Check: EdgeInstalled
 Name: "privacy"; Description: "Privacy"; GroupDescription: "Optional Windows settings"; Flags: unchecked
-Name: "privacy\diagnosticdata"; Description: "Minimize diagnostic data for all accounts"; Flags: unchecked
-Name: "privacy\tailoredexperiences"; Description: "Disable tailored experiences"; Flags: unchecked
-Name: "privacy\advertisingid"; Description: "Disable advertising ID"; Flags: unchecked
-Name: "privacy\feedbackprompts"; Description: "Disable feedback prompts"; Flags: unchecked
-Name: "privacy\activityhistory"; Description: "Disable activity history for all accounts"; Flags: unchecked
+{#Option(33, "privacy\diagnosticdata", "diagnostic-data", "Minimize diagnostic data for all accounts")}
+{#Option(34, "privacy\tailoredexperiences", "tailored-experiences", "Disable tailored experiences")}
+{#Option(35, "privacy\advertisingid", "advertising-id", "Disable advertising ID")}
+{#Option(36, "privacy\feedbackprompts", "feedback-prompts", "Disable feedback prompts")}
+{#Option(37, "privacy\activityhistory", "activity-history", "Disable activity history for all accounts")}
 Name: "themesync"; Description: "Theme Sync"; GroupDescription: "Optional Windows settings"; Flags: unchecked
-Name: "themesync\windowsmode"; Description: "Sync light and dark mode with theme"; Flags: unchecked
-Name: "themesync\accentcolor"; Description: "Sync accent color with theme"; Flags: unchecked
-Name: "themesync\transparency"; Description: "Disable transparency effects"; Flags: unchecked
-Name: "themesync\focusborder"; Description: "Use themed focus border"; Flags: unchecked
-Name: "themesync\squarecorners"; Description: "Square window corners"; Flags: unchecked
-Name: "themesync\themedtitlebars"; Description: "Use themed title bars"; Flags: unchecked
-Name: "themesync\wallpapersync"; Description: "Sync wallpaper with theme on every desktop"; Flags: unchecked
-Name: "themesync\lockscreensync"; Description: "Sync lock screen with wallpaper"; Flags: unchecked
+{#Option(38, "themesync\windowsmode", "windows-mode", "Sync light and dark mode with theme")}
+{#Option(39, "themesync\accentcolor", "accent-color", "Sync accent color with theme")}
+{#Option(40, "themesync\transparency", "transparency", "Disable transparency effects")}
+{#Option(41, "themesync\focusborder", "focus-border", "Use themed focus border")}
+{#Option(42, "themesync\squarecorners", "square-corners", "Square window corners")}
+{#Option(43, "themesync\themedtitlebars", "themed-title-bars", "Use themed title bars")}
+{#Option(44, "themesync\wallpapersync", "wallpaper-sync", "Sync wallpaper with theme on every desktop")}
+{#Option(45, "themesync\lockscreensync", "lock-screen-sync", "Sync lock screen with wallpaper")}
 Name: "signin"; Description: "Sign-in"; GroupDescription: "Optional Windows settings"; Flags: unchecked
-Name: "signin\skiplockscreen"; Description: "Skip lock screen for all accounts"; Flags: unchecked; Check: SupportsSkipLockScreen
-Name: "signin\background"; Description: "Use the lock screen picture at sign-in"; Flags: unchecked
+{#Option(46, "signin\skiplockscreen", "skip-lock-screen", "Skip lock screen for all accounts")}; Check: SupportsSkipLockScreen
+{#Option(47, "signin\background", "sign-in-background", "Use the lock screen picture at sign-in")}
 
 [InstallDelete]
 ; Files removed from the shell must not survive an upgrade.
@@ -125,7 +132,7 @@ Source: "..\modules\Aeos\qmldir"; DestDir: "{app}\shell\modules\Aeos"; Flags: re
 
 [Code]
 const
-  TaskCount = 49;
+  TaskCount = {#OptionCount};
   ThemeCount = 10;
   LayoutCount = 5;
 
@@ -366,118 +373,28 @@ begin
     MsgBox('Setup failed. Check setup.log in the Aeos installation folder.', mbError, MB_OK);
 end;
 
+#define I
 function TaskName(Index: Integer): String;
 begin
   case Index of
-    0: Result := 'remaps\capsescape';
-    1: Result := 'remaps\copilotkey';
-    2: Result := 'pointer\focusfollowsmouse';
-    3: Result := 'pointer\mouseacceleration';
-    4: Result := 'pointer\stickykeysprompt';
-    5: Result := 'pointer\filterkeysprompt';
-    6: Result := 'windowbehavior\superdrag';
-    7: Result := 'windowbehavior\aeroshake';
-    8: Result := 'windowbehavior\edgearrange';
-    9: Result := 'windowbehavior\alttabtabs';
-    10: Result := 'panels\switcherkey';
-    11: Result := 'panels\quicksettingskey';
-    12: Result := 'panels\notificationskey';
-    13: Result := 'panels\poweruserkey';
-    14: Result := 'panels\overviewkey';
-    15: Result := 'panels\classicmenu';
-    16: Result := 'ai\copilotapp';
-    17: Result := 'ai\recall';
-    18: Result := 'ai\clicktodo';
-    19: Result := 'ai\paintai';
-    20: Result := 'ai\notepadai';
-    21: Result := 'ai\edgecopilot';
-    22: Result := 'ads\startrecommendations';
-    23: Result := 'ads\settingssuggestions';
-    24: Result := 'ads\setupreminders';
-    25: Result := 'ads\windowstips';
-    26: Result := 'ads\lockscreentips';
-    27: Result := 'webcloud\websearch';
-    28: Result := 'webcloud\widgets';
-    29: Result := 'webcloud\widgetsapp';
-    30: Result := 'webcloud\onedrivestartup';
-    31: Result := 'webcloud\onedriveuninstall';
-    32: Result := 'webcloud\edgeprompts';
-    33: Result := 'privacy\diagnosticdata';
-    34: Result := 'privacy\tailoredexperiences';
-    35: Result := 'privacy\advertisingid';
-    36: Result := 'privacy\feedbackprompts';
-    37: Result := 'privacy\activityhistory';
-    38: Result := 'themesync\windowsmode';
-    39: Result := 'themesync\accentcolor';
-    40: Result := 'themesync\transparency';
-    41: Result := 'themesync\focusborder';
-    42: Result := 'themesync\squarecorners';
-    43: Result := 'themesync\themedtitlebars';
-    44: Result := 'themesync\wallpapersync';
-    45: Result := 'themesync\lockscreensync';
-    46: Result := 'signin\skiplockscreen';
-    47: Result := 'signin\background';
-    48: Result := 'panels\notificationpopups';
+#sub EmitTaskName
+    {#I}: Result := '{#TaskNames[I]}';
+#endsub
+#for {I = 0; I < OptionCount; I++} EmitTaskName
   end;
 end;
 
-// Agent's name for each child task. User setup handles OneDrive and the two sync settings.
 function ChangeName(Index: Integer): String;
 begin
   case Index of
-    0: Result := 'caps-escape';
-    1: Result := 'copilot-key';
-    2: Result := 'focus-follows-mouse';
-    3: Result := 'mouse-acceleration';
-    4: Result := 'sticky-keys-prompt';
-    5: Result := 'filter-keys-prompt';
-    6: Result := 'super-drag';
-    7: Result := 'aero-shake';
-    8: Result := 'edge-arrange';
-    9: Result := 'alt-tab-tabs';
-    10: Result := 'switcher-key';
-    11: Result := 'quick-settings-key';
-    12: Result := 'notifications-key';
-    13: Result := 'power-user-key';
-    14: Result := 'overview-key';
-    15: Result := 'classic-menu';
-    16: Result := 'copilot-app';
-    17: Result := 'recall';
-    18: Result := 'click-to-do';
-    19: Result := 'paint-ai';
-    20: Result := 'notepad-ai';
-    21: Result := 'edge-copilot';
-    22: Result := 'start-recommendations';
-    23: Result := 'settings-suggestions';
-    24: Result := 'setup-reminders';
-    25: Result := 'windows-tips';
-    26: Result := 'lock-screen-tips';
-    27: Result := 'web-search';
-    28: Result := 'widgets';
-    29: Result := 'widgets-app';
-    30: Result := 'onedrive-startup';
-    31: Result := 'onedrive-uninstall';
-    32: Result := 'edge-prompts';
-    33: Result := 'diagnostic-data';
-    34: Result := 'tailored-experiences';
-    35: Result := 'advertising-id';
-    36: Result := 'feedback-prompts';
-    37: Result := 'activity-history';
-    38: Result := 'windows-mode';
-    39: Result := 'accent-color';
-    40: Result := 'transparency';
-    41: Result := 'focus-border';
-    42: Result := 'square-corners';
-    43: Result := 'themed-title-bars';
-    44: Result := 'wallpaper-sync';
-    45: Result := 'lock-screen-sync';
-    46: Result := 'skip-lock-screen';
-    47: Result := 'sign-in-background';
-    48: Result := 'notification-popups';
+#sub EmitChangeName
+    {#I}: Result := '{#ChangeNames[I]}';
+#endsub
+#for {I = 0; I < OptionCount; I++} EmitChangeName
   end;
 end;
 
-// Same text as the task descriptions in [Tasks], plus the changes Aeos makes without a task.
+// Uninstall also lists changes made outside the wizard.
 function ChangeLabel(Change: String): String;
 var
   I: Integer;
@@ -486,52 +403,10 @@ begin
   for I := 0 to TaskCount - 1 do
     if ChangeName(I) = Change then
       case I of
-        0: Result := 'Use Caps Lock as Escape';
-        1: Result := 'Open launcher with Copilot key';
-        2: Result := 'Enable focus follows mouse';
-        3: Result := 'Disable mouse acceleration';
-        4: Result := 'Disable Sticky Keys prompt';
-        5: Result := 'Disable Filter Keys prompt';
-        6: Result := 'Enable Mod+drag to move or resize';
-        7: Result := 'Disable Aero Shake';
-        8: Result := 'Disable snapping at screen edges';
-        9: Result := 'Disable Edge tabs in Alt+Tab';
-        10: Result := 'Use Aeos for Alt+Tab';
-        11: Result := 'Win+A quick settings with Win modifier';
-        12: Result := 'Win+N notifications with Win modifier';
-        13: Result := 'Win+X power-user menu with Win modifier';
-        14: Result := 'Win+Tab overview with Win modifier';
-        15: Result := 'Full right-click menu (requires relog)';
-        16: Result := 'Remove the Copilot app';
-        17: Result := 'Remove Recall for all accounts (requires reboot)';
-        18: Result := 'Disable Click to Do';
-        19: Result := 'Disable AI in Paint for all accounts';
-        20: Result := 'Disable AI in Notepad for all accounts';
-        21: Result := 'Disable Edge Copilot for all accounts';
-        22: Result := 'Disable Start recommendations';
-        23: Result := 'Disable Settings suggestions';
-        24: Result := 'Disable setup reminders';
-        25: Result := 'Disable Windows tips';
-        26: Result := 'Disable lock screen tips';
-        27: Result := 'Disable web results in Search for all accounts';
-        28: Result := 'Disable Widgets and news for all accounts';
-        29: Result := 'Remove Widgets';
-        30: Result := 'Disable OneDrive at sign-in';
-        31: Result := 'Uninstall OneDrive';
-        32: Result := 'Disable Edge prompts and background activity for all accounts';
-        33: Result := 'Minimize diagnostic data for all accounts';
-        34: Result := 'Disable tailored experiences';
-        35: Result := 'Disable advertising ID';
-        36: Result := 'Disable feedback prompts';
-        37: Result := 'Disable activity history for all accounts';
-        38: Result := 'Sync light and dark mode with theme';
-        39: Result := 'Sync accent color with theme';
-        40: Result := 'Disable transparency effects';
-        41: Result := 'Use themed focus border';
-        42: Result := 'Square window corners';
-        43: Result := 'Use themed title bars';
-        46: Result := 'Skip lock screen for all accounts';
-        47: Result := 'Use the lock screen picture at sign-in';
+#sub EmitChangeLabel
+        {#I}: Result := '{#ChangeLabels[I]}';
+#endsub
+#for {I = 0; I < OptionCount; I++} EmitChangeLabel
       end;
   if Change = 'snap-assist' then Result := 'Disable Snap Assist'
   else if Change = 'snap-bar' then Result := 'Disable the Snap bar'
@@ -565,19 +440,25 @@ begin
     FileExists(ExpandConstant('{commonpf64}\Microsoft\Edge\Application\msedge.exe'));
 end;
 
+function ReadOptions(Path: String; var Output: TExecOutput): Boolean;
+var
+  Code: Integer;
+begin
+  Result := ExecAndCaptureOutput(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + Path + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code, Output) and (Code = 0) and not Output.Error;
+end;
+
 function LoadOptions(): Boolean;
 var
   Output: TExecOutput;
-  Code, I, J: Integer;
+  I, J: Integer;
   Line: String;
 begin
   Result := False;
   if not FileExists(ExpandConstant('{tmp}\options.ps1')) then
     ExtractTemporaryFile('options.ps1');
-  if not ExecAndCaptureOutput(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' +
-    ExpandConstant('{tmp}\options.ps1') + '"', '', SW_HIDE, ewWaitUntilTerminated, Code, Output) then exit;
-  if (Code <> 0) or Output.Error then exit;
+  if not ReadOptions(ExpandConstant('{tmp}\options.ps1'), Output) then exit;
   LoadFonts;
   for I := 0 to GetArrayLength(Output.StdOut) - 1 do begin
     Line := Output.StdOut[I];
@@ -717,15 +598,12 @@ end;
 function AppliedChanges(var List: String; var Removals: Boolean): Boolean;
 var
   Output: TExecOutput;
-  Code, I: Integer;
+  I: Integer;
   Line: String;
 begin
   List := '';
   Removals := False;
-  Result := ExecAndCaptureOutput(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' +
-    ExpandConstant('{app}\options.ps1') + '"', '', SW_HIDE, ewWaitUntilTerminated, Code, Output) and
-    (Code = 0) and not Output.Error;
+  Result := ReadOptions(ExpandConstant('{app}\options.ps1'), Output);
   if not Result then exit;
   for I := 0 to GetArrayLength(Output.StdOut) - 1 do begin
     Line := Output.StdOut[I];
@@ -738,22 +616,24 @@ begin
   end;
 end;
 
-// What setup.ps1 and user.ps1 logged about the failure.
-function SetupErrors(): String;
+procedure ReadSetupLog(Path: String; var Message: String);
 var
   Lines: TArrayOfString;
   I: Integer;
 begin
+  if not LoadStringsFromFile(Path, Lines) then exit;
+  Message := '';
+  for I := 0 to GetArrayLength(Lines) - 1 do
+    Message := Message + #13#10 + Lines[I];
+end;
+
+// What setup.ps1 and user.ps1 logged about the failure.
+function SetupErrors(): String;
+begin
   Result := '';
-  if LoadStringsFromFile(ExpandConstant('{app}\setup.log'), Lines) then
-    for I := 0 to GetArrayLength(Lines) - 1 do
-      Result := Result + #13#10 + Lines[I];
-  if (Pos('User setup failed', Result) > 0) and
-     LoadStringsFromFile(ExpandConstant('{localappdata}\aeos\setup.log'), Lines) then begin
-    Result := '';
-    for I := 0 to GetArrayLength(Lines) - 1 do
-      Result := Result + #13#10 + Lines[I];
-  end;
+  ReadSetupLog(ExpandConstant('{app}\setup.log'), Result);
+  if Pos('User setup failed', Result) > 0 then
+    ReadSetupLog(ExpandConstant('{localappdata}\aeos\setup.log'), Result);
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
