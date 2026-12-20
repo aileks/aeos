@@ -1,7 +1,12 @@
 module Aeos.Ui
+ConfirmationBox 1.0 ConfirmationBox.qml
+FadeIn 1.0 FadeIn.qml
 Segment 1.0 Segment.qml
 BarPopup 1.0 BarPopup.qml
 Notice 1.0 Notice.qml
+PlaybackControls 1.0 PlaybackControls.qml
+VolumeSlider 1.0 VolumeSlider.qml
+BrightnessSlider 1.0 BrightnessSlider.qml
 Caption 1.0 Caption.qml
 SectionTitle 1.0 SectionTitle.qml
 CurrentWeather 1.0 CurrentWeather.qml

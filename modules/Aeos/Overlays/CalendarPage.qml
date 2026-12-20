@@ -41,12 +41,8 @@ Flickable {
                 color: Colors.accent
                 font.bold: true
             }
-            Caption {
-                width: parent.width
-                wrapMode: Text.Wrap
+            Notice {
                 text: Agenda.notes.problem
-                visible: !!text
-                color: Colors.error
             }
             TextArea {
                 id: editor

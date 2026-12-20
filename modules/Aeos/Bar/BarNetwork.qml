@@ -101,53 +101,31 @@ Segment {
                     onClicked: S.Network.refresh()
                 }
             }
-            Caption {
+            Notice {
                 width: Tokens.popupWidth
                 text: root.failure || S.Network.wifiSwitchError
-                visible: text !== ""
-                color: Colors.error
-                wrapMode: Text.Wrap
             }
             ListView {
-                id: networks
                 width: Tokens.popupWidth
                 height: Math.min(contentHeight, Tokens.overlayHeight)
                 clip: true
                 model: S.Network.wifiEnabled ? S.Network.networks : []
-                delegate: Row {
-                    id: row
-                    required property var modelData
-                    width: networks.width
-                    height: Tokens.rowHeight
-                    Caption {
-                        width: parent.width - action.width - forget.width
-                        height: Tokens.pillHeight
-                        text: row.modelData.ssid
-                        color: row.modelData.connected ? Colors.accent : Colors.text
+                delegate: ConnectionRow {
+                    label: modelData.ssid
+                    canForget: modelData.known
+                    onActionClicked: {
+                        root.failure = "";
+                        password.clear();
+                        root.pending = "";
+                        if (modelData.connected)
+                            S.Network.disconnectWifi(modelData.ssid);
+                        else if (modelData.secured && !modelData.known) {
+                            root.pending = modelData.ssid;
+                            password.forceActiveFocus();
+                        } else if (!S.Network.connectTo(modelData.ssid))
+                            root.failure = "Cannot connect to " + modelData.ssid;
                     }
-                    Segment {
-                        id: action
-                        text: row.modelData.connected ? "Disconnect" : "Connect"
-                        onClicked: {
-                            const network = row.modelData;
-                            root.failure = "";
-                            password.clear();
-                            root.pending = "";
-                            if (network.connected)
-                                S.Network.disconnectWifi(network.ssid);
-                            else if (network.secured && !network.known) {
-                                root.pending = network.ssid;
-                                password.forceActiveFocus();
-                            } else if (!S.Network.connectTo(network.ssid))
-                                root.failure = "Cannot connect to " + network.ssid;
-                        }
-                    }
-                    Segment {
-                        id: forget
-                        visible: row.modelData.known
-                        text: "Forget"
-                        onClicked: S.Network.forgetWifi(row.modelData.ssid)
-                    }
+                    onForgetClicked: S.Network.forgetWifi(modelData.ssid)
                 }
             }
             TextField {

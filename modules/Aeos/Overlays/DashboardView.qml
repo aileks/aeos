@@ -227,26 +227,9 @@ Flickable {
                 palette.highlight: Colors.accent
                 onMoved: S.Media.seek(value)
             }
-            Row {
+            PlaybackControls {
                 anchors.horizontalCenter: parent.horizontalCenter
-                Segment {
-                    glyph: "\ue892"
-                    hint: "Previous"
-                    enabled: S.Media.canPrevious
-                    onClicked: S.Media.previous()
-                }
-                Segment {
-                    glyph: S.Media.playing ? "\ue769" : "\ue768"
-                    hint: "Play or pause"
-                    enabled: S.Media.canPlayPause
-                    onClicked: S.Media.playPause()
-                }
-                Segment {
-                    glyph: "\ue893"
-                    hint: "Next"
-                    enabled: S.Media.canNext
-                    onClicked: S.Media.next()
-                }
+                playHint: "Play or pause"
             }
         }
     }
@@ -258,26 +241,14 @@ Flickable {
             Caption {
                 text: S.AudioOutput.available ? "Volume  " + S.AudioOutput.volume + "%" : "Audio unavailable"
             }
-            Slider {
+            VolumeSlider {
                 width: parent.width
-                enabled: S.AudioOutput.available
-                palette.highlight: Colors.accent
-                to: 100
-                stepSize: 1
-                value: S.AudioOutput.volume
-                onMoved: S.AudioOutput.volume = value
             }
             Caption {
                 text: S.ControlCenter.brightnessAvailable ? "Brightness  " + S.ControlCenter.brightness + "%" : "Brightness unavailable"
             }
-            Slider {
+            BrightnessSlider {
                 width: parent.width
-                enabled: S.ControlCenter.brightnessAvailable
-                palette.highlight: Colors.accent
-                to: 100
-                stepSize: 1
-                value: S.ControlCenter.brightness
-                onMoved: S.ControlCenter.setBrightness(value)
             }
         }
     }

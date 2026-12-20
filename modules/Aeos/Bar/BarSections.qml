@@ -4,57 +4,46 @@
  *
  *     BarSections { start: [ BarWorkspaces {} ]; end: [ BarClock {} ] }
  */
+pragma ComponentBehavior: Bound
 import QtQuick
 import Aeos.Theme
 
 Item {
     id: root
     readonly property real edgeSpace: Math.max(0, width - 2 * Tokens.padding - Tokens.spacing)
-    readonly property real centerSpace: Math.max(0, width - 2 * (Math.max(startRow.width, endRow.width) + Tokens.padding + Tokens.spacing))
-    property alias start: startRow.data
-    property alias center: centerRow.data
-    property alias end: endRow.data
+    readonly property real centerSpace: Math.max(0, width - 2 * (Math.max(startSection.contentWidth, endSection.contentWidth) + Tokens.padding + Tokens.spacing))
+    property alias start: startSection.widgets
+    property alias center: centerSection.widgets
+    property alias end: endSection.widgets
 
-    Flickable {
-        width: Math.min(startRow.width, root.edgeSpace - Math.min(endRow.width, root.edgeSpace / 2))
-        height: startRow.height
-        contentWidth: startRow.width
+    component Section: Flickable {
+        property alias widgets: row.data
+        height: row.height
+        contentWidth: row.width
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        anchors.verticalCenter: parent.verticalCenter
+        Row {
+            id: row
+            spacing: Tokens.spacing
+        }
+    }
+
+    Section {
+        id: startSection
+        width: Math.min(contentWidth, root.edgeSpace - Math.min(endSection.contentWidth, root.edgeSpace / 2))
         anchors.left: parent.left
         anchors.leftMargin: Tokens.padding
-        anchors.verticalCenter: parent.verticalCenter
-        Row {
-            id: startRow
-            spacing: Tokens.spacing
-        }
     }
-
-    Flickable {
-        width: Math.min(root.centerSpace, centerRow.width)
-        height: centerRow.height
-        contentWidth: centerRow.width
-        anchors.centerIn: parent
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-        Row {
-            id: centerRow
-            spacing: Tokens.spacing
-        }
+    Section {
+        id: centerSection
+        width: Math.min(root.centerSpace, contentWidth)
+        anchors.horizontalCenter: parent.horizontalCenter
     }
-
-    Flickable {
-        width: Math.min(endRow.width, root.edgeSpace - Math.min(startRow.width, root.edgeSpace / 2))
-        height: endRow.height
-        contentWidth: endRow.width
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
+    Section {
+        id: endSection
+        width: Math.min(contentWidth, root.edgeSpace - Math.min(startSection.contentWidth, root.edgeSpace / 2))
         anchors.right: parent.right
         anchors.rightMargin: Tokens.padding
-        anchors.verticalCenter: parent.verticalCenter
-        Row {
-            id: endRow
-            spacing: Tokens.spacing
-        }
     }
 }

@@ -229,12 +229,9 @@ FloatingWindow {
                         id: content
                         width: parent.width - Tokens.spacing
                         spacing: Tokens.pillSpacing
-                        Caption {
-                            width: parent.width
+                        Notice {
                             visible: Preferences.error !== ""
                             text: "Can't save settings. " + Preferences.error
-                            color: Colors.error
-                            wrapMode: Text.Wrap
                         }
                         Loader {
                             width: parent.width

@@ -15,14 +15,8 @@ Column {
     readonly property int firstDay: Qt.locale().firstDayOfWeek % 7
     // Eight columns, week number plus seven days, fill the popup width.
     readonly property real cellSize: Tokens.popupWidth / 8
-    add: Transition {
+    add: FadeIn {
         enabled: Tokens.animateControl(root)
-        NumberAnimation {
-            property: "opacity"
-            from: 0
-            to: 1
-            duration: Tokens.motionDuration
-        }
     }
 
     component Muted: Caption {

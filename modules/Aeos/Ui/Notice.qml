@@ -1,14 +1,9 @@
 import QtQuick
+import Aeos.Theme
 
-Segment {
-    id: root
-    flat: true
-    onClicked: popup.toggle()
-    BarPopup {
-        id: popup
-        anchor.item: root
-        Caption {
-            text: "Not implemented yet"
-        }
-    }
+Caption {
+    width: parent.width
+    visible: text !== ""
+    wrapMode: Text.Wrap
+    color: Colors.error
 }

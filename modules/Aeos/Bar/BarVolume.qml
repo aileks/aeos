@@ -1,8 +1,6 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import waku.services as S
 import Aeos.Ui
-import Aeos.Theme
 
 Segment {
     id: root
@@ -22,14 +20,7 @@ Segment {
         Caption {
             text: root.hint
         }
-        Slider {
-            width: Tokens.popupWidth
-            to: 100
-            stepSize: 1
-            value: S.AudioOutput.volume
-            palette.highlight: Colors.accent
-            onMoved: S.AudioOutput.volume = value
-        }
+        VolumeSlider {}
         Segment {
             text: S.AudioOutput.muted ? "Unmute" : "Mute"
             onClicked: S.AudioOutput.muted = !S.AudioOutput.muted

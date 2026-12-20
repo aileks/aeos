@@ -20,14 +20,7 @@ Segment {
             // waku's own Tray widget defaults to 5 icons per row.
             columns: 5
             spacing: Tokens.pillSpacing
-            add: Transition {
-                NumberAnimation {
-                    property: "opacity"
-                    from: 0
-                    to: 1
-                    duration: Tokens.motionDuration
-                }
-            }
+            add: FadeIn {}
             Repeater {
                 model: S.Systray.icons
                 delegate: Rectangle {

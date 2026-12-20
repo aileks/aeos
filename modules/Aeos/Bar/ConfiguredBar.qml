@@ -45,13 +45,7 @@ BarSections {
             height: widget.height
             Loader {
                 id: widget
-                sourceComponent: root.registry[slot.modelData] ?? placeholder
-            }
-            Component {
-                id: placeholder
-                Notice {
-                    text: slot.modelData
-                }
+                sourceComponent: root.registry[slot.modelData]
             }
         }
     }

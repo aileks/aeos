@@ -7,6 +7,7 @@ BarApps 1.0 BarApps.qml
 BarTray 1.0 BarTray.qml
 BarVolume 1.0 BarVolume.qml
 BarNetwork 1.0 BarNetwork.qml
+ConnectionRow 1.0 ConnectionRow.qml
 BarQuick 1.0 BarQuick.qml
 BarMedia 1.0 BarMedia.qml
 BarTitle 1.0 BarTitle.qml

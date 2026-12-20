@@ -2,14 +2,7 @@ import QtQuick
 import Aeos.Theme
 
 ListView {
-    add: Transition {
-        NumberAnimation {
-            property: "opacity"
-            from: 0
-            to: 1
-            duration: Tokens.motionDuration
-        }
-    }
+    add: FadeIn {}
     displaced: Transition {
         // Moving a row can interrupt its fade before full opacity.
         NumberAnimation {

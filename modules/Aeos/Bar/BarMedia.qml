@@ -26,26 +26,8 @@ Segment {
             text: S.Media.artist
             color: Colors.textMuted
         }
-        Row {
+        PlaybackControls {
             spacing: Tokens.pillSpacing
-            Segment {
-                glyph: ""
-                hint: "Previous"
-                enabled: S.Media.canPrevious
-                onClicked: S.Media.previous()
-            }
-            Segment {
-                glyph: S.Media.playing ? "" : ""
-                hint: S.Media.playing ? "Pause" : "Play"
-                enabled: S.Media.canPlayPause
-                onClicked: S.Media.playPause()
-            }
-            Segment {
-                glyph: ""
-                hint: "Next"
-                enabled: S.Media.canNext
-                onClicked: S.Media.next()
-            }
         }
     }
 }

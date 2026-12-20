@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls.Basic
 import waku.services as S
 import Aeos.Theme
 import Aeos.Settings
@@ -61,14 +60,8 @@ Segment {
             visible: S.ControlCenter.brightnessAvailable
             text: "Brightness " + S.ControlCenter.brightness + "%"
         }
-        Slider {
+        BrightnessSlider {
             visible: S.ControlCenter.brightnessAvailable
-            width: Tokens.popupWidth
-            to: 100
-            stepSize: 1
-            value: S.ControlCenter.brightness
-            palette.highlight: Colors.accent
-            onMoved: S.ControlCenter.setBrightness(value)
         }
         Heading {
             visible: S.ControlCenter.powerModeAvailable
