@@ -44,7 +44,7 @@ Reports marked *Open* still need investigation or reproduction. The other report
 
 - **A failed workspace switch can report success.** Simulate a cloak failure during a switch or send. `Manager::apply` gathers the windows and suspends switching. Its caller still returns success. `WorkspaceState.qml` also ignores the action's reply. *Code review.*
 
-- **An unrelated window can take focus after a shortcut.** Run a command that opens no window, then let another app open a background window within five seconds. `run_actions` marks every app or command as a launch before checking success. `Manager::add` focuses the next managed window regardless of its source. *Code review.*
+- **An unrelated window can take focus after a shortcut.** Run a command that opens no window, then let another app open a background window within five seconds. `run_actions` marks every app or command as a launch before checking success. `Manager::add` focuses the next managed window regardless of its source. Commands no longer count as launches. An app shortcut that opens no window can still pass focus to the next window. *Code review.*
 
 - **A saved assignment can match the wrong window.** Simulate a handle reused by a different window class in the same process. Startup checks the class when the hidden-window journal has an entry. The isolated test rejected a class mismatch for the same process. Saved assignments outside that journal still compare only the process ID and start time.
 
@@ -82,19 +82,11 @@ Reports marked *Open* still need investigation or reproduction. The other report
 
 ## Shell and Overlays
 
-- **The power-user menu can be taller than the screen.** Open Win+X with 768 logical pixels of screen height. The menu measured 800 px at the default font size before any error message. Only the error text scrolls. *Offscreen Qt layout test.*
-
-- **The bottom of the Settings sidebar is cut off at minimum height.** Shrink Central Command to 420 px tall. The sidebar measured 416 px in a 348 px area. Reset all ended at 376 px, with the version below it. Only the page to the right scrolls. *Offscreen Qt layout test.*
-
 - **The ends of the bar can overlap.** Show Running apps at the start, open enough apps to fill the bar, and watch the controls at the end. `BarSections.qml` limits only the center. The start and end rows can grow into each other after the center disappears. *Code review.*
-
-- **The tray flyout closes when an icon is right-clicked.** Open the tray flyout and right-click an icon. The icon's context menu opens, but the flyout closes. It should stay open while the context menu is shown. `BarTray.qml` explicitly closes the popup on every non-left click to keep menus from opening behind it. *Maintainer report and code review.*
 
 - *Open.* **Shell exit after Win+D.** The installed shell exited once while the agent kept running. Windows recorded no crash. Four more Win+D presses did not reproduce it. On the x64 test PC, Windows logged no Application Error event 1000 for waku or the agent. The installed log showed no fatal error, unhandled exception, or access violation. The shell now writes `%LOCALAPPDATA%\aeos\waku.log` to help diagnose a recurrence.
 
 - *Open.* **The weather widget can hide the window title.** The maintainer reported that the weather widget can make the title disappear from the bar. Widgets next to the title then shift, depending on where the title sits in the bar. `BarTitle.qml` hides when no window is active, and `ConfiguredBar.qml` gives a hidden widget zero width. Opening the weather popup activates the popup window, which may leave no active window. In the center, the title also vanishes when the end row grows and `BarSections.qml` leaves no `centerSpace`. The cause is unconfirmed. *Maintainer report and code review.*
-
-- **The power-user menu can fall behind apps.** With Focus follows mouse enabled, press Win+X, then hover over an app so it takes focus. The maintainer reported that the menu stayed open behind other windows. Press Win+X twice to bring it back on top.
 
 - *Open.* **Windows still shows its volume and brightness flyout.** Aeos cannot yet hide this flyout. No flyout window was found on build 26300.
 

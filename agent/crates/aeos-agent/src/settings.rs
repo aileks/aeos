@@ -52,6 +52,11 @@ fn shell_ids(settings: &Value) -> Result<Vec<String>, String> {
         .collect()
 }
 
+/// Whether a shell action starts an app rather than running a command.
+pub fn is_app(id: &str) -> bool {
+    read_file()["shellActions"][id]["type"] == "app"
+}
+
 pub fn keys() -> Keys {
     let settings = read_file();
     let section = &settings["keys"];

@@ -40,6 +40,9 @@ use windows::{
 /// After a shown window closes, hides, or minimizes, or after Aeos hides windows, Windows may focus
 /// a hidden window. For this long, that doesn't switch workspaces.
 const QUIET: Duration = Duration::from_millis(300);
+/// How long after a shortcut starts an app its window still takes the focus. Long enough for a
+/// slow app's first window, short enough that a later, unrelated window doesn't.
+const LAUNCH_WAIT: Duration = Duration::from_secs(5);
 /// Windows reports a display change before the work areas settle.
 const DISPLAY_WAIT_MS: u32 = 400;
 /// Apps resize themselves after a DPI change or on opening, so windows are placed again.
@@ -317,6 +320,8 @@ struct Manager {
     force: BTreeSet<WindowId>,
     /// Window being moved or resized with the mouse, and its starting bounds.
     moving: Option<(WindowId, Rect)>,
+    /// Until when the next new window takes the focus, after a shortcut started an app.
+    launch_until: Option<Instant>,
     notify: Sender<()>,
 }
 
@@ -350,6 +355,7 @@ impl Manager {
             fullscreen_apps: BTreeMap::new(),
             force: BTreeSet::new(),
             moving: None,
+            launch_until: None,
             notify,
         }
     }
@@ -373,8 +379,6 @@ impl Manager {
                 hidden.identity == saved.identity
                     && hidden::Saved::read(id).ok().flatten().as_ref() == Some(hidden)
             } else {
-                // Beta 5 saved no class. Its assignments keep the older process check once, so an
-                // upgrade doesn't move every window onto the shown workspace.
                 (saved.class.is_empty() || platform::class(window) == saved.class)
                     && platform::identity(window) == Some(saved.identity)
                     && platform::is_visible(window)
@@ -682,14 +686,22 @@ impl Manager {
     }
 
     /// New windows follow workspace rules at once. Startup places all windows together.
+    /// The first window after a shortcut started an app takes the focus.
     fn add(&mut self, window: HWND) {
         if self.track(window).is_none() {
             return;
         }
-        if platform::foreground() == window {
+        let launched = self
+            .launch_until
+            .take()
+            .is_some_and(|until| Instant::now() < until);
+        if launched || platform::foreground() == window {
             self.state.focused(platform::id(window));
         }
         self.apply();
+        if launched {
+            self.focus(Focus::Window(platform::id(window)));
+        }
         self.window.start_timer(SETTLE_TIMER, SETTLE_MS);
     }
 
@@ -1126,6 +1138,9 @@ impl Manager {
             Command::Reload => {
                 (self.tiling, self.tiling_error) = settings::tiling();
                 self.apply();
+            }
+            Command::Launching(started) => {
+                self.launch_until = started.then(|| Instant::now() + LAUNCH_WAIT);
             }
             Command::Stop(_) => {}
         }

@@ -780,11 +780,26 @@ fn run_actions(receiver: Receiver<(Instant, Action)>) {
                 DROPPED.fetch_add(1, Ordering::Relaxed);
                 continue;
             }
-            action
+            // A custom command may open no window, so only apps give the next window the focus.
+            let launches = match action {
+                Action::Terminal => true,
+                Action::Shell(index) => shell
+                    .get(usize::from(index))
+                    .is_some_and(|id| settings::is_app(id)),
+                _ => false,
+            };
+            if launches {
+                wm::launching();
+            }
+            let sent = action
                 .wakuc_args(&shell)
                 .ok_or_else(|| "This action has no shell command.".into())
                 .and_then(|args| crate::waku::send(&args))
-                .map(|_| ())
+                .map(|_| ());
+            if launches && sent.is_err() {
+                wm::launch_failed();
+            }
+            sent
         };
         if started.elapsed() >= crate::waku::TIMEOUT {
             discard_before = Some(Instant::now());
