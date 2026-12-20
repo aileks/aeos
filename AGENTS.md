@@ -22,7 +22,7 @@ Use the [trial flags](README.md#first-run), reserve bar space to keep window tit
 | [README.md](README.md) | What Aeos is, the **disclaimer** about the changes Aeos makes to Windows, and the manual first run on Windows. |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Development progress and the roadmap to 1.0. Update it when a phase or milestone changes. |
 | `docs/CHECKS.md` | Local check results and pending tests. Git ignores this file. Create it if missing. |
-| [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | Known issues grouped by topic, with reproduction steps and evidence. Keep audit dates out of the list. |
+| [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | Known issues grouped by topic, with reproduction steps and evidence. Cite report sources only when they are GitHub issues. Keep audit dates out of the list. |
 | [LICENSE](LICENSE) | GPL-3.0, which covers all of Aeos. |
 | [docs/KEYS.md](docs/KEYS.md) | The default key bindings. Update it whenever a binding changes. |
 | [docs/release-notes/](docs/release-notes/) | Draft changes in `unreleased.md`. One file per released version provides the GitHub release text. Use short bullets under New Features and Fixes. |
