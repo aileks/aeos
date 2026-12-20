@@ -293,118 +293,125 @@ Column {
             }
             Repeater {
                 model: section.members
-                delegate: Row {
-                    id: changeRow
+                delegate: Column {
+                    id: changeEntry
                     required property var modelData
-                    /**
-                     * Windows can already match Aeos's value without a recorded change. Aeos only
-                     * reverts what it recorded, so that row has nothing to turn off.
-                     */
-                    readonly property bool fromWindows: modelData.applied && !modelData.recorded
-                    readonly property bool isCaps: modelData.change === "caps-escape"
-                    readonly property bool isDelay: modelData.change === "focus-delay"
                     width: windows.width
                     spacing: Tokens.pillSpacing
-                    height: Math.max(Tokens.rowHeight, changeLabel.implicitHeight, changeState.implicitHeight)
-                    Caption {
-                        id: changeLabel
-                        width: Math.max(0, changeRow.width - controls.width - changeRow.spacing)
-                        height: parent.height
-                        text: WindowsTools.label(changeRow.modelData.change, windows.diagnosticDataOff)
-                        elide: Text.ElideNone
-                        wrapMode: Text.Wrap
-                    }
+
                     Row {
-                        id: controls
-                        spacing: Tokens.spacing
-                        anchors.verticalCenter: parent.verticalCenter
-                        Row {
-                            visible: changeRow.isCaps
-                            spacing: Tokens.pillSpacing
-                            anchors.verticalCenter: parent.verticalCenter
-                            Repeater {
-                                model: [
-                                    {
-                                        value: "off",
-                                        label: "Default"
-                                    },
-                                    {
-                                        value: "escape",
-                                        label: "Escape"
-                                    },
-                                    {
-                                        value: "ctrl",
-                                        label: "Ctrl"
-                                    }
-                                ]
-                                delegate: Segment {
-                                    required property var modelData
-                                    selected: windows.capsChoice === modelData.value
-                                    text: modelData.label
-                                    enabled: Preferences.installed && !agent.running
-                                    onClicked: windows.setCaps(modelData.value)
-                                }
-                            }
-                        }
+                        id: changeRow
+                        readonly property var modelData: changeEntry.modelData
+                        /**
+                         * Windows can already match Aeos's value without a recorded change. Aeos
+                         * only reverts what it recorded, so that row has nothing to turn off.
+                         */
+                        readonly property bool fromWindows: modelData.applied && !modelData.recorded
+                        readonly property bool isCaps: modelData.change === "caps-escape"
+                        readonly property bool isDelay: modelData.change === "focus-delay"
+                        width: windows.width
+                        spacing: Tokens.pillSpacing
+                        height: Math.max(Tokens.rowHeight, changeLabel.implicitHeight, changeState.implicitHeight)
                         Caption {
-                            visible: text !== ""
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: windows.scope(changeRow.modelData)
-                            color: Colors.textMuted
-                            font.pixelSize: Tokens.smallFontPixelSize
-                        }
-                        EntryField {
-                            visible: changeRow.isDelay
-                            width: Tokens.popupWidth / 3
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: String(changeRow.modelData.value ?? 0)
-                            enabled: Preferences.installed && !agent.running
-                            validator: IntValidator {
-                                bottom: 0
-                                top: WindowsTools.focusDelayMaxMs
-                            }
-                            onEditingFinished: if (acceptableInput && Number(text) !== changeRow.modelData.value)
-                                windows.run(["focus-delay", text])
-                        }
-                        Caption {
-                            id: changeState
-                            visible: !changeRow.isCaps && !changeRow.isDelay
-                            width: Math.min(implicitWidth, changeRow.width / 3)
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: WindowsTools.state(changeRow.modelData, windows.diagnosticDataOff)
-                            color: Colors.textMuted
+                            id: changeLabel
+                            width: Math.max(0, changeRow.width - controls.width - changeRow.spacing)
+                            height: parent.height
+                            text: WindowsTools.label(changeRow.modelData.change, windows.diagnosticDataOff)
                             elide: Text.ElideNone
                             wrapMode: Text.Wrap
                         }
-                        Segment {
+                        Row {
+                            id: controls
+                            spacing: Tokens.spacing
                             anchors.verticalCenter: parent.verticalCenter
-                            visible: !changeRow.fromWindows && !changeRow.isCaps && !changeRow.modelData.unavailable && (!changeRow.isDelay || changeRow.modelData.recorded)
-                            text: WindowsTools.action(changeRow.modelData, windows.diagnosticDataOff)
-                            enabled: Preferences.installed && !agent.running
-                            onClicked: {
-                                const change = changeRow.modelData;
-                                if (change.recorded)
-                                    windows.run(["revert", change.change]);
-                                else if (change.change === "automatic-sign-in")
-                                    windows.run(["configure-sign-in"]);
-                                else
-                                    windows.confirmFirst(["apply", change.change], change.confirm ? [change] : []);
+                            Row {
+                                visible: changeRow.isCaps
+                                spacing: Tokens.pillSpacing
+                                anchors.verticalCenter: parent.verticalCenter
+                                Repeater {
+                                    model: [
+                                        {
+                                            value: "off",
+                                            label: "Default"
+                                        },
+                                        {
+                                            value: "escape",
+                                            label: "Escape"
+                                        },
+                                        {
+                                            value: "ctrl",
+                                            label: "Ctrl"
+                                        }
+                                    ]
+                                    delegate: Segment {
+                                        required property var modelData
+                                        selected: windows.capsChoice === modelData.value
+                                        text: modelData.label
+                                        enabled: Preferences.installed && !agent.running
+                                        onClicked: windows.setCaps(modelData.value)
+                                    }
+                                }
+                            }
+                            Caption {
+                                visible: text !== ""
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: windows.scope(changeRow.modelData)
+                                color: Colors.textMuted
+                                font.pixelSize: Tokens.smallFontPixelSize
+                            }
+                            EntryField {
+                                visible: changeRow.isDelay
+                                width: Tokens.popupWidth / 3
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: String(changeRow.modelData.value ?? 0)
+                                enabled: Preferences.installed && !agent.running
+                                validator: IntValidator {
+                                    bottom: 0
+                                    top: WindowsTools.focusDelayMaxMs
+                                }
+                                onEditingFinished: if (acceptableInput && Number(text) !== changeRow.modelData.value)
+                                    windows.run(["focus-delay", text])
+                            }
+                            Caption {
+                                id: changeState
+                                visible: !changeRow.isCaps && !changeRow.isDelay
+                                width: Math.min(implicitWidth, changeRow.width / 3)
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: WindowsTools.state(changeRow.modelData, windows.diagnosticDataOff)
+                                color: Colors.textMuted
+                                elide: Text.ElideNone
+                                wrapMode: Text.Wrap
+                            }
+                            Segment {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: !changeRow.fromWindows && !changeRow.isCaps && !changeRow.modelData.unavailable && (!changeRow.isDelay || changeRow.modelData.recorded)
+                                text: WindowsTools.action(changeRow.modelData, windows.diagnosticDataOff)
+                                enabled: Preferences.installed && !agent.running
+                                onClicked: {
+                                    const change = changeRow.modelData;
+                                    if (change.recorded)
+                                        windows.run(["revert", change.change]);
+                                    else if (change.change === "automatic-sign-in")
+                                        windows.run(["configure-sign-in"]);
+                                    else
+                                        windows.confirmFirst(["apply", change.change], change.confirm ? [change] : []);
+                                }
                             }
                         }
                     }
+                    Caption {
+                        visible: changeEntry.modelData.change === "automatic-sign-in"
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        color: Colors.warning
+                        text: "Automatic sign-in gives anyone with this PC access to your account. Administrators can recover the saved password."
+                    }
+                    Segment {
+                        visible: changeEntry.modelData.change === "sign-in-background" && changeEntry.modelData.unavailable
+                        text: "Open Windows lock screen settings"
+                        onClicked: S.Shell.open("ms-settings:lockscreen")
+                    }
                 }
-            }
-            Caption {
-                visible: section.modelData.group === "sign-in"
-                width: windows.width
-                wrapMode: Text.Wrap
-                color: Colors.warning
-                text: "Automatic sign-in gives anyone with this PC access to your account. Administrators can recover the saved password."
-            }
-            Segment {
-                visible: section.modelData.group === "sign-in" && section.members.some(change => change.change === "sign-in-background" && change.unavailable)
-                text: "Open Windows lock screen settings"
-                onClicked: S.Shell.open("ms-settings:lockscreen")
             }
             Caption {
                 visible: section.modelData.group === "theme-sync" && text !== ""

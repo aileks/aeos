@@ -23,7 +23,7 @@
 - The color editor now shows the latest accent after saving a custom theme.
 - Save as custom theme no longer accepts the name of an existing theme.
 - Windows settings now refresh after an Apply all or Revert all action partially fails.
-- "Revert all" in Settings > Windows now has space between it and the changes above it.
+- In Settings > Windows, the automatic sign-in warning now appears under "Automatic sign-in", and "Revert all" has space above it.
 - Aeos now verifies that its installed notification listener is running before turning off Windows banners.
 - Windows banners can now return while Aeos is removing apps or creating a restore point.
 - Fixed a bug where changing the default layout from Columns to BSP could push windows off-screen.
