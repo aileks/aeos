@@ -99,8 +99,9 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 - Publish one `1.0.0-rc`. Track all RC reports in [KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md). The maintainer fixes and tests on local branches and pushes to main only after verifying the fixes. Release `1.0.0` once all reported bugs are fixed and verified locally.
 - The installer wizard shows `Beta 3` for `-beta.3`, `RC` for `-rc`, and the full version for a final release. Installed apps and file properties show the full version.
 - Builds without `--release` are DEV builds and never carry the version.
+- **Release notes list only changes from the previous release. This rule comes before every other release note rule.** Never list a bug that was introduced and fixed between releases, or a check or behavior added only while fixing another bug. Compare each entry with the previous release's tag. When a fix for a bug that never shipped is verified, remove its known issue without a release note.
 - Each version needs release notes in `docs/release-notes/<version>.md`, or the release build fails. Summarize changes since the previous release in one line, then short bullets under New Features and Fixes.
-- Release notes describe what users see, can do, or experience differently. Keep each bullet concise. Name the affected control, setting, or shortcut when it helps locate the change. Avoid implementation details and vague phrases like "works correctly" without saying what changed.
+- Release notes describe what users see, can do, or experience differently. Keep each bullet concise. Name the affected control, setting, or shortcut when it helps locate the change. Put option, setting, and button names in quotes, such as "Save as custom theme" or "Sessions before long break". Avoid implementation details and vague phrases like "works correctly" without saying what changed.
 - Under Fixes, use "Fixed a bug where..." when describing a concrete failure or incorrect behavior. Vary the phrasing when the corrected behavior is clearer, such as "Tiled windows now correctly stay below the bar after sign-in." Use direct descriptions for smaller improvements, such as wording changes and additional warnings.
 - Describe a new feature's final behavior under New Features, including improvements made while developing it. Only list fixes for behavior from earlier releases under Fixes. Improvements to existing features or setup workflows can also go under Fixes. Review the changes since the previous release so no user-visible change is missed.
 - GitHub releases are titled `Aeos Beta <number>` (such as `Aeos Beta 2`), `Aeos RC`, or `Aeos <version>` for a final release. Tag messages are `release beta <number>`, `release rc`, or `release <version>`.
@@ -157,6 +158,7 @@ Check these before proposing a change to them. Reasons for narrower choices are 
 - **Don't ask about small values** (a size, a color shade, a default). Pick a sourced default, say what you picked, and move on.
 - "Theme" means the color palette only. Fonts and sizes are separate.
 - A question is a request for an answer, not for changes. Answer it and offer the change.
+- "Make a note" means add the rule or preference to AGENTS.md.
 
 ## Git
 

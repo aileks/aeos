@@ -1,54 +1,53 @@
+Aeos Beta 6 is a massive bugfix release that fixes bugs across setup and uninstall, window recovery, tiling, shortcuts, notifications, and Aeos Settings.
+
 ## Fixes
 
-- DEV installers now show DEV in both version fields in Windows file properties.
-- The elevated agent now contacts the installed shell directly without starting a program from your user folder.
-- Fixed a bug where Aeos could show rounded corners after sign-in even with square window corners enabled.
-- Fixed a bug where floating windows flickered behind tiles when focus changed. Floating windows can now cover other apps and their dialogs. Fullscreen apps take precedence on their monitor.
-- Uninstall now stops if the installation owner is missing and keeps recovery records for a retry.
-- Uninstall now reports a failed lock screen restore and lets you retry.
-- Fixed a bug where importing settings could remove an app you had reinstalled.
-- Upgrades now check the installation receipt before stopping the agent or replacing files.
-- The uninstall prompt now lists recorded wallpaper and lock screen changes.
-- Fixed a bug where reverting focus delay could overwrite a later Windows setting.
-- Aeos can now restore your original accent colors after an interrupted change.
-- Setup restores your previous preferences if a reinstall fails.
-- Choosing Float during setup no longer briefly tiles your open windows.
-- Fixed a bug where failing to stop the agent could prevent a second uninstall attempt.
-- Recovery now restores settings from a readable journal even if the other journal is damaged.
-- Changing lock screen sync while applying a wallpaper can no longer change the lock screen without a recovery record.
-- Wallpaper recovery now keeps its record if the installed shell cannot restore every virtual desktop.
-- Queued pop-ups now reflect changes to their notification text.
-- Deleted tasks, notes, and timer files no longer reappear with old entries after a save.
-- The timer now shows the correct session count when you lower the number of sessions before a long break.
-- The color editor now shows the latest accent after saving a custom theme.
-- Save as custom theme no longer accepts the name of an existing theme.
-- Windows settings now refresh after an Apply all or Revert all action partially fails.
+- Importing your settings when reinstalling Aeos no longer removes apps such as Copilot a second time. You can still remove them in Settings > Windows.
+- Upgrades now check the installation record before stopping Aeos or replacing any files.
+- If a reinstall with new settings fails, setup now restores your previous preferences.
+- Choosing Float during setup no longer rearranges your open windows.
+- Uninstalling now stops if the installation owner record is missing and keeps its recovery records so you can try again.
+- Uninstalling now reports a failed lock screen restore and lets you try again.
+- Fixed a bug where uninstall could not be retried after the agent failed to stop.
+- The uninstall prompt now properly lists wallpaper and lock screen changes.
+- Aeos no longer starts a program from your user folder with administrator rights.
+- Windows banners now return within 20 seconds even while Aeos is removing apps or creating a restore point.
+- Pop-ups waiting in the queue now show the latest notification text.
+- Fixed a bug where reverting focus delay could overwrite a value you later chose in Windows.
+- Aeos can now restore your original accent color after an interrupted change.
+- Fixed a bug where a damaged record of this account's Windows changes stopped Aeos from turning automatic sign-in back off.
+- Fixed a bug where a damaged record of all-accounts Windows changes stopped Aeos from restoring your notification banners.
+- Fixed a bug where turning on "Sync lock screen with wallpaper" while a wallpaper was being applied could change the lock screen without a way to restore it.
+- Wallpaper recovery now keeps its record until every virtual desktop shows the original wallpaper again.
+- "Restore original" and "Revert all" now turn off wallpaper sync, so the original wallpaper stays after a restart.
+- "Apply all" in Aeos Panels no longer turns on hidden <kbd>Win</kbd> shortcuts while another modifier is selected.
+- "Apply all" in Keyboard Remaps now keeps Caps Lock as Ctrl if it was previously set.
+- Settings > Windows now refreshes after "Apply all" or "Revert all" partly fails.
 - In Settings > Windows, the automatic sign-in warning now appears under "Automatic sign-in", and "Revert all" has space above it.
-- Aeos now verifies that its installed notification listener is running before turning off Windows banners.
-- Windows banners can now return while Aeos is removing apps or creating a restore point.
-- Fixed a bug where changing the default layout from Columns to BSP could push windows off-screen.
-- Floating the last tile now resets the workspace split.
-- Mod+F now leaves maximized windows alone instead of pinning them above other apps.
-- Window recovery now returns Mod+F windows to their previous bounds or tile.
+- Fixed a bug where floating windows flickered behind tiles when focus changed. Floating windows now stay above other apps and their dialogs. Fullscreen apps still come first on their monitor.
+- Fixed a bug where switching a workspace from Columns to BSP could push windows off-screen.
+- A workspace's main area size now also resets when its last tile becomes floating.
+- Fullscreening an app via the hotkey (default is <kbd>Mod</kbd>+<kbd>F</kbd>) no longer pins a maximized window above other apps without resizing it.
+- Window recovery and the emergency shortcut (<kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Backspace</kbd>) now return fullscreen windows to their previous size or tile.
 - Sending a floating window to another monitor now moves it to that screen.
-- Failed workspace switches and window moves now report the error.
-- Aeos checks the window class before restoring a saved workspace assignment.
-- Fixed a bug where upgrading could leave every window on the workspace that had focus.
-- Adding an app or command while the agent is unavailable no longer risks disabling custom shortcuts.
-- Deleting a command now dismisses its pending shortcut confirmation.
-- Shortcut search now includes optional panel shortcuts and remaps.
-- Long shortcuts no longer overlap Change, Clear, or Reset in narrow windows.
-- Delete buttons in Apps and Commands now line up with the other shortcut controls.
-- Keys now warns before replacing Alt+Shift+Tab, Win+number, and Windows arrow shortcuts.
-- Disabling the Caps Lock remap while holding the key no longer leaves Ctrl pressed.
-- Caps Lock remapped to Escape now cancels the Aeos window switcher.
-- Running a shortcut no longer gives the next unrelated window focus.
-- Apply all in Aeos Panels now skips hidden Win shortcuts when you use another modifier.
-- Apply all in Keyboard Remaps now keeps Caps Lock as Ctrl if you chose it.
-- The Settings sidebar now scrolls so Reset all stays reachable at minimum height.
-- The Win+X menu now scrolls on shorter screens, including when an error is shown.
-- The two ends of the bar now scroll independently when there is too little room for all widgets.
-- Right-clicking a tray icon now keeps the flyout open for its context menu.
-- Win+X now requests focus so the menu can close when another app takes focus.
-- Restore original and Revert all now stop wallpaper sync in the running shell so it stays restored after restart.
-- Simultaneous saves in a trial and installed shell no longer overwrite edits to different tasks or days.
+- Failed workspace switches and window moves now show an error.
+- A custom command that opens no window no longer gives focus to the next window that opens.
+- Fixed a bug where adding an app or command while the agent was unavailable could turn off custom shortcuts.
+- Deleting a command now cancels its pending shortcut confirmation.
+- Shortcut search now finds optional panel shortcuts and key remaps.
+- Long shortcuts no longer overlap the "Change", "Clear", and "Reset" buttons in narrow windows.
+- "Delete" buttons in Apps and Commands now line up with the other shortcut buttons.
+- Settings now warns before a shortcut replaces <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd>, <kbd>Win</kbd>+number keys, or <kbd>Win</kbd>+arrow keys.
+- Fixed a bug where turning off the Caps Lock remap while holding the key left Ctrl pressed.
+- Caps Lock remapped to Escape now cancels the window switcher.
+- Fixed a bug where Aeos could show rounded corners after sign-in even with "Square window corners" enabled.
+- The Settings sidebar now scrolls, so "Reset all" and the version stay reachable at minimum height.
+- The <kbd>Win</kbd>+<kbd>X</kbd> menu now scrolls on short screens.
+- Fixed a bug where the <kbd>Win</kbd>+<kbd>X</kbd> menu could get hidden indefinitely.
+- The start and end of the bar now scroll separately when there isn't room for every widget.
+- Right-clicking a tray icon now keeps the tray flyout open while its menu is shown.
+- Fixed a bug where deleted tasks, notes, or timer files came back with old entries after the next save.
+- The timer now shows the correct session count after decreasing the number of sessions before a long break.
+- The color editor now shows the latest accent after you save a custom theme.
+- "Save as custom theme" now refuses a name that another theme already uses.
+- Fixed a bug where a trial shell and the installed shell saving at the same moment could lose one of the edits.
