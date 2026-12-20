@@ -1,6 +1,6 @@
 # Known Issues
 
-Reports marked *Open* still need investigation or reproduction. The other reports describe bugs from earlier builds with fixes in the Beta 6 DEV installers. Keep them here until installed testing confirms the fixes.
+Reports marked *Open* still need investigation or reproduction. The other reports describe bugs from earlier builds with fixes in Beta 6. Keep them here until installed testing confirms the fixes.
 
 ## Installation and Builds
 
