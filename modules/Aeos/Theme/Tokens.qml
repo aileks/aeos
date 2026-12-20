@@ -5,6 +5,7 @@
 pragma Singleton
 
 import QtQuick
+import waku
 import Aeos.Settings
 
 QtObject {
@@ -12,6 +13,10 @@ QtObject {
     readonly property string fontFamily: Preferences.current?.look.font ?? nerdFontFamily
     /** Fades and slides: about 150 ms with motion on, none with it off. */
     readonly property int motionDuration: Preferences.current?.look.motion === false ? 0 : 150
+    function animateControl(control: Item): bool {
+        return motionDuration > 0 && control.QsWindow.window?.name !== "settings";
+    }
+
     readonly property string iconFamily: "Segoe Fluent Icons"
     readonly property int iconSize: 16
     readonly property int overlayWidth: 640

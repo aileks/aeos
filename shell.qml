@@ -26,22 +26,8 @@ ShellRoot {
     readonly property string agentSettings: Preferences.current ? JSON.stringify([Preferences.current.keys, Preferences.current.tiling, Preferences.current.shellActions]) : ""
     onAgentSettingsChanged: if (agentSettings && Preferences.installed)
         Qt.callLater(reloadAgent.reload)
-    S.Process {
+    HotkeyStatus {
         id: reloadAgent
-        property bool again: false
-        function reload(): void {
-            if (running)
-                again = true;
-            else
-                running = true;
-        }
-        command: [Preferences.aeosctl, "reload", "--json"]
-        onExited: {
-            if (again) {
-                again = false;
-                running = true;
-            }
-        }
     }
     IpcHandler {
         target: "aeos"
@@ -120,6 +106,7 @@ ShellRoot {
     }
     SettingsWindow {
         id: settings
+        hotkeys: reloadAgent
     }
     LevelOsd {}
     Connections {

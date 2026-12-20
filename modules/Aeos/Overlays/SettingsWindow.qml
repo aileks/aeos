@@ -37,12 +37,20 @@ FloatingWindow {
         hide()
 
     property string section: "home"
-    onSectionChanged: {
-        settingsReveal.finish();
-        pageReveal.play();
+
+    required property HotkeyStatus hotkeys
+    WindowsStatus {
+        id: windowsStatus
+        onSettingsChanged: root.hotkeys.check()
+        Component.onCompleted: if (Preferences.installed)
+            run(["status"])
     }
-    onPageChanged: if (section === "settings" && !pageReveal.animation.running)
-        settingsReveal.play()
+    readonly property bool settingsVisible: visible && section === "settings"
+    onSettingsVisibleChanged: if (settingsVisible) {
+        hotkeys.check();
+        windowsStatus.run(["status"]);
+    }
+
     function openPage(destination: string): void {
         section = destination;
         show();
@@ -74,11 +82,6 @@ FloatingWindow {
         }
 
         Item {
-            opacity: pageReveal.progress
-            transform: Reveal {
-                id: pageReveal
-                shown: root.visible
-            }
             anchors.top: tabs.bottom
             anchors.bottom: parent.bottom
             anchors.left: parent.left
@@ -215,12 +218,6 @@ FloatingWindow {
                 }
                 Flickable {
                     id: settingsScroll
-                    opacity: settingsReveal.progress
-                    transform: Reveal {
-                        id: settingsReveal
-                        shown: root.visible && root.section === "settings"
-                        animateOnShow: false
-                    }
                     width: parent.width - sidebar.width - parent.spacing
                     height: parent.height
                     contentHeight: content.height
@@ -645,15 +642,20 @@ FloatingWindow {
 
     Component {
         id: tilingPage
-        TilingSettings {}
+        TilingSettings {
+            agent: windowsStatus
+        }
     }
     Component {
         id: keysPage
-        KeysSettings {}
+        KeysSettings {
+            keyList: root.hotkeys
+        }
     }
     Component {
         id: windowsPage
         WindowsSettings {
+            agent: windowsStatus
             onScrollToTop: settingsScroll.contentY = 0
         }
     }

@@ -3,6 +3,7 @@ import QtQuick.Controls.Basic
 import Aeos.Theme
 
 TextField {
+    id: root
     height: Tokens.pillHeight
     topPadding: 0
     bottomPadding: 0
@@ -19,6 +20,7 @@ TextField {
         color: Colors.selection
         border.color: parent.activeFocus ? Colors.accent : "transparent"
         Behavior on border.color {
+            enabled: Tokens.animateControl(root)
             ColorAnimation {
                 duration: Tokens.motionDuration
             }

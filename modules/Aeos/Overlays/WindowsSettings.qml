@@ -66,24 +66,27 @@ Column {
             title: "Theme Sync"
         }
     ]
-    property var changes: []
+    required property WindowsStatus agent
+    readonly property var changes: agent.changes
     /** Windows turns diagnostic data fully off only on Enterprise and Education. */
-    property bool diagnosticDataOff: true
+    readonly property bool diagnosticDataOff: agent.diagnosticDataOff
     /** A removal request waiting for the user to confirm. */
     property var confirming: null
     /** A removed app the agent couldn't register again, so the Store must bring it back. */
-    property string storeChange: ""
+    readonly property string storePage: agent.command[1] === "revert" ? WindowsTools.storePages[agent.command[2]] ?? "" : ""
     /** Aeos takes Windows' own Win keys only with Win as the keys modifier. */
     readonly property bool winModifier: Preferences.current?.keys.modifier === "win"
-    property string failure: ""
+    readonly property string failure: agent.error
+    onFailureChanged: if (failure)
+        scrollToTop()
     /** Caps Lock is two exclusive agent changes, shown here as one choice. */
     readonly property string capsChoice: changes.some(c => c.change === "caps-ctrl" && c.applied) ? "ctrl" : changes.some(c => c.change === "caps-escape" && c.applied) ? "escape" : "off"
 
     function setCaps(choice: string): void {
         if (choice === "off")
-            run(["revert", capsChoice === "ctrl" ? "caps-ctrl" : "caps-escape"]);
+            agent.run(["revert", capsChoice === "ctrl" ? "caps-ctrl" : "caps-escape"]);
         else
-            run(["apply", choice === "ctrl" ? "caps-ctrl" : "caps-escape"]);
+            agent.run(["apply", choice === "ctrl" ? "caps-ctrl" : "caps-escape"]);
     }
 
     function scope(change: var): string {
@@ -100,63 +103,13 @@ Column {
      */
     function confirmFirst(args: var, removals: var): void {
         if (removals.length === 0) {
-            run(args);
+            agent.run(args);
             return;
         }
         confirming = {
             args: args.concat(["--confirm-removal=" + removals.map(change => change.change).join(",")]),
             names: removals.map(change => WindowsTools.label(change.change, diagnosticDataOff))
         };
-    }
-
-    function run(args: var): void {
-        if (agent.running)
-            return;
-        failure = "";
-        storeChange = args[0] === "revert" && WindowsTools.storePages[args[1]] ? args[1] : "";
-        agent.command = [Preferences.aeosctl].concat(args, ["--json"]);
-        agent.running = true;
-    }
-    Component.onCompleted: run(["status"])
-
-    S.Process {
-        id: agent
-        property var answer: null
-        stdout: S.SplitParser {
-            onRead: line => {
-                try {
-                    agent.answer = JSON.parse(line);
-                } catch (e) {
-                    agent.answer = null;
-                }
-            }
-        }
-        onExited: {
-            const result = answer;
-            answer = null;
-            if (command[1] === "revert-all")
-                ThemeSync.stopWallpaperSync();
-            if (!result?.ok) {
-                windows.failure = result?.error ?? "Agent unavailable";
-                windows.scrollToTop();
-                if (command[1] !== "status" && (command.includes("--group") || command[1] === "revert-all")) {
-                    command = [Preferences.aeosctl, "status", "--json"];
-                    running = true;
-                }
-                return;
-            }
-            windows.storeChange = "";
-            if (result.changes) {
-                Surfaces.notificationSettingsChanged();
-                windows.changes = result.changes;
-                windows.diagnosticDataOff = result.diagnosticDataOff;
-                WindowCorners.update(result.changes);
-            } else {
-                // A Theme Sync change just turned on takes the theme's colors.
-                ThemeSync.send();
-                windows.run(["status"]);
-            }
-        }
     }
 
     SectionTitle {
@@ -201,9 +154,9 @@ Column {
         wrapMode: Text.Wrap
     }
     Segment {
-        visible: windows.storeChange !== "" && windows.failure !== ""
+        visible: windows.storePage !== "" && windows.failure !== ""
         text: "Get it from the Microsoft Store"
-        onClicked: S.Shell.open(WindowsTools.storePages[windows.storeChange])
+        onClicked: S.Shell.open(windows.storePage)
     }
     Rectangle {
         visible: windows.confirming !== null
@@ -244,7 +197,7 @@ Column {
                     onClicked: {
                         const args = windows.confirming.args;
                         windows.confirming = null;
-                        windows.run(args);
+                        windows.agent.run(args);
                     }
                 }
             }
@@ -280,8 +233,8 @@ Column {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: section.modelData.group !== null && section.modelData.group !== "sign-in" && !windows.searching
                     text: section.allOn ? "Restore all" : "Apply all"
-                    enabled: Preferences.installed && !agent.running
-                    onClicked: section.allOn ? windows.run(["revert", "--group", section.modelData.group]) : windows.confirmFirst(["apply", "--group", section.modelData.group], section.offered.filter(change => change.confirm && !change.applied))
+                    enabled: Preferences.installed && !windows.agent.running
+                    onClicked: section.allOn ? windows.agent.run(["revert", "--group", section.modelData.group]) : windows.confirmFirst(["apply", "--group", section.modelData.group], section.offered.filter(change => change.confirm && !change.applied))
                 }
             }
             Caption {
@@ -347,7 +300,7 @@ Column {
                                         required property var modelData
                                         selected: windows.capsChoice === modelData.value
                                         text: modelData.label
-                                        enabled: Preferences.installed && !agent.running
+                                        enabled: Preferences.installed && !windows.agent.running
                                         onClicked: windows.setCaps(modelData.value)
                                     }
                                 }
@@ -364,13 +317,13 @@ Column {
                                 width: Tokens.popupWidth / 3
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: String(changeRow.modelData.value ?? 0)
-                                enabled: Preferences.installed && !agent.running
+                                enabled: Preferences.installed && !windows.agent.running
                                 validator: IntValidator {
                                     bottom: 0
                                     top: WindowsTools.focusDelayMaxMs
                                 }
                                 onEditingFinished: if (acceptableInput && Number(text) !== changeRow.modelData.value)
-                                    windows.run(["focus-delay", text])
+                                    windows.agent.run(["focus-delay", text])
                             }
                             Caption {
                                 id: changeState
@@ -386,13 +339,13 @@ Column {
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: !changeRow.fromWindows && !changeRow.isCaps && !changeRow.modelData.unavailable && (!changeRow.isDelay || changeRow.modelData.recorded)
                                 text: WindowsTools.action(changeRow.modelData, windows.diagnosticDataOff)
-                                enabled: Preferences.installed && !agent.running
+                                enabled: Preferences.installed && !windows.agent.running
                                 onClicked: {
                                     const change = changeRow.modelData;
                                     if (change.recorded)
-                                        windows.run(["revert", change.change]);
+                                        windows.agent.run(["revert", change.change]);
                                     else if (change.change === "automatic-sign-in")
-                                        windows.run(["configure-sign-in"]);
+                                        windows.agent.run(["configure-sign-in"]);
                                     else
                                         windows.confirmFirst(["apply", change.change], change.confirm ? [change] : []);
                                 }
@@ -425,8 +378,8 @@ Column {
     Segment {
         text: "Revert all"
         hint: "Restore every Windows setting Aeos changed"
-        enabled: Preferences.installed && !agent.running
-        onClicked: windows.run(["revert-all"])
+        enabled: Preferences.installed && !windows.agent.running
+        onClicked: windows.agent.run(["revert-all"])
     }
     SectionTitle {
         visible: !windows.searching

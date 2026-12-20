@@ -21,12 +21,14 @@ Rectangle {
     color: tap.pressed || selected ? Colors.selection : hover.hovered ? Colors.hover : flat ? "transparent" : Colors.bar
     border.color: activeFocus || tap.pressed ? Colors.accent : hover.hovered ? Colors.textMuted : flat ? "transparent" : Colors.border
     Behavior on color {
+        enabled: Tokens.animateControl(root)
         ColorAnimation {
             duration: Tokens.motionDuration
         }
     }
     opacity: enabled ? 1 : 0.5
     Behavior on opacity {
+        enabled: Tokens.animateControl(root)
         NumberAnimation {
             duration: Tokens.motionDuration
         }

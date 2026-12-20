@@ -18,15 +18,31 @@ S.Process {
     property bool canRestart: false
     property bool reachable: false
     property string restartError: ""
+    property bool reloadPending: false
     signal finished
+
+    /** Reload returns the same shortcut list as a status check. */
+    function reload(): void {
+        if (!Preferences.installed)
+            return;
+        if (running) {
+            reloadPending = true;
+            return;
+        }
+        startQuery(["reload"]);
+    }
 
     function check(verb = ""): void {
         if (verb && !Preferences.installed)
             return;
         if (running)
             return;
+        startQuery(verb ? ["keys", verb] : ["keys"]);
+    }
+
+    function startQuery(args: var): void {
         answer = null;
-        command = verb ? [Preferences.aeosctl, "keys", verb, "--json"] : [Preferences.aeosctl, "keys", "--json"];
+        command = [Preferences.aeosctl].concat(args, ["--json"]);
         timeout.restart();
         running = true;
     }
@@ -54,6 +70,11 @@ S.Process {
     }
 
     function complete(reply: var): void {
+        if (reloadPending) {
+            reloadPending = false;
+            reload();
+            return;
+        }
         if (command[2] === "restart" && !reply?.ok) {
             restartError = reply?.error ?? "Couldn't restart hotkeys.";
             Qt.callLater(check);
@@ -68,8 +89,10 @@ S.Process {
             extras = [];
             bindingError = "";
         } else {
-            actions = reply.actions ?? [];
-            extras = reply.extras ?? [];
+            if (JSON.stringify(actions) !== JSON.stringify(reply.actions))
+                actions = reply.actions ?? [];
+            if (JSON.stringify(extras) !== JSON.stringify(reply.extras))
+                extras = reply.extras ?? [];
             modifier = reply.modifier ?? "";
             bindingError = reply.bindingError ?? "";
             canRestart = reply.canRestart === true;

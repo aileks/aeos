@@ -35,7 +35,7 @@ theme.qml                  ThemeSpec for what waku draws itself, filled from Col
 modules/Aeos/Theme/        Colors.qml (active theme by role), themes.js (built-in themes), Tokens.qml (type and sizes)
 modules/Aeos/Bar/          bar widgets
 modules/Aeos/Settings/     settings, widget selection, date and time formats, and Keys page logic (bindings.js)
-modules/Aeos/Services/     tasks, notes, timer, weather, wallpaper, hotkey status, the agent's workspaces (WorkspaceState), Steam games and Start Menu apps waku misses for the launcher, the Aeos version, and local storage (SaveLock serializes shared JSON updates across shells)
+modules/Aeos/Services/     tasks, notes, timer, weather, wallpaper, hotkey and Windows status, the agent's workspaces (WorkspaceState), Steam games and Start Menu apps waku misses for the launcher, the Aeos version, and local storage (SaveLock serializes shared JSON updates across shells)
 modules/Aeos/Ui/           shared controls, current weather, the month grid, and transitions
 modules/Aeos/Overlays/     launcher, power menus, notification center, toasts, Central Command and its settings pages, window switcher, and workspace overview
 defaults.json              shipped settings
@@ -65,7 +65,7 @@ The repo root is the waku config home. waku puts `<config home>/modules` on the 
 - Import `waku` for engine types and `waku.services as S` for data sources. **Never import `waku.widgets` or `Quickshell`.** Aeos builds its own widgets.
 - **Never reuse a waku type name** for a file or type, including names waku removed (`Bar`, `BarLayout`) and service names (`Workspaces`, `Clock`, `Media`, ...). That is why the color singleton is `Colors`, not `Theme`.
 - **Colors come from `Colors`, type and sizes from `Tokens`.** Components never read waku's `Theme`. `theme.qml` only maps `Colors` and `Tokens` onto waku's `ThemeSpec`.
-- Use `Tokens.motionDuration` for animations. Display dates and times through `Preferences` and `formats.js`. Keep stored dates and times independent of the display format.
+- Use `Tokens.motionDuration` for animations. Keep Central Command free of transitions. Use `Tokens.animateControl` for controls shared with other windows. Display dates and times through `Preferences` and `formats.js`. Keep stored dates and times independent of the display format.
 - **Colors are named by role.** Every theme in `themes.js` sets every role that `Colors.qml` declares. Add a role to both together. Theme values come from each theme's official palette. Dustveil is the default theme.
 - **No QML property names that start with `on` followed by a capital letter.** QML reads them as signal handlers. That is why `theme.qml` doesn't set ThemeSpec's `onAccent`.
 - **Pure logic goes in `.js` libraries** (`.pragma library`) or in QML files that don't import waku, so it can be tested without waku running.

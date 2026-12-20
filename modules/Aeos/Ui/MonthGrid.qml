@@ -16,6 +16,7 @@ Column {
     // Eight columns, week number plus seven days, fill the popup width.
     readonly property real cellSize: Tokens.popupWidth / 8
     add: Transition {
+        enabled: Tokens.animateControl(root)
         NumberAnimation {
             property: "opacity"
             from: 0
@@ -118,11 +119,13 @@ Column {
                         border.color: cell.activeFocus || hover.hovered ? (cell.isToday ? Colors.text : Colors.accent) : color
                         opacity: hover.hovered || cell.isToday || cell.activeFocus || cell.dayKey === root.selectedDay ? 1 : 0
                         Behavior on opacity {
+                            enabled: Tokens.animateControl(root)
                             NumberAnimation {
                                 duration: Tokens.motionDuration
                             }
                         }
                         Behavior on border.color {
+                            enabled: Tokens.animateControl(root)
                             ColorAnimation {
                                 duration: Tokens.motionDuration
                             }

@@ -85,21 +85,6 @@ Column {
                 height: contentItem.implicitHeight + 2 * padding
                 modal: true
                 focus: true
-                enter: Transition {
-                    NumberAnimation {
-                        property: "opacity"
-                        from: 0
-                        to: 1
-                        duration: Tokens.motionDuration
-                    }
-                }
-                exit: Transition {
-                    NumberAnimation {
-                        property: "opacity"
-                        to: 0
-                        duration: Tokens.motionDuration
-                    }
-                }
                 background: Rectangle {
                     radius: Tokens.radius
                     color: Colors.surface
@@ -207,7 +192,7 @@ Column {
             }
         }
     }
-    AnimatedList {
+    ListView {
         id: results
         width: root.width
         height: root.height - y

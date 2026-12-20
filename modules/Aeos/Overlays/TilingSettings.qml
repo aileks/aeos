@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import waku.services as S
 import Aeos.Ui
 import Aeos.Services
 import Aeos.Settings
@@ -18,9 +17,8 @@ Column {
     /** Rule being edited: its index, or -1 for a new one. Null when no rule is open. */
     property var editing: null
     property var draft: ({})
-    /** Agent's Windows changes, as `aeosctl status` reports them. */
-    property var changes: []
-    property string agentError: ""
+    required property WindowsStatus agent
+    readonly property var changes: agent.changes
     /** The agent's edge-arrange change turns off Windows' Snap at screen edges. */
     readonly property bool snapDisabled: changes.some(change => change.change === "edge-arrange" && change.applied)
     readonly property var focusChanges: ["focus-follows-mouse", "focus-raise", "focus-delay"].map(name => changes.find(change => change.change === name)).filter(change => change && !change.unavailable)
@@ -61,45 +59,6 @@ Column {
         const parts = Settings.matchers.filter(key => rule[key]).map(key => key + " " + rule[key]);
         const action = rule.action === "workspace" ? "workspace " + rule.workspace : rule.action;
         return parts.join(", ") + ": " + action;
-    }
-
-    /** Asks the agent for its status, or makes a change and then asks again. */
-    function run(args: var): void {
-        if (agent.running)
-            return;
-        agentError = "";
-        agent.command = [Preferences.aeosctl].concat(args, ["--json"]);
-        agent.running = true;
-    }
-    Component.onCompleted: run(["status"])
-
-    S.Process {
-        id: agent
-        property var answer: null
-        stdout: S.SplitParser {
-            onRead: line => {
-                try {
-                    agent.answer = JSON.parse(line);
-                } catch (e) {
-                    agent.answer = null;
-                }
-            }
-        }
-        onExited: {
-            const result = answer;
-            answer = null;
-            const asked = command[1];
-            if (!result?.ok) {
-                // Without an agent, nothing can change, so only a failed change shows.
-                if (asked !== "status")
-                    root.agentError = result?.error ?? "Agent unavailable";
-                return;
-            }
-            if (result.changes)
-                root.changes = result.changes;
-            else
-                root.run(["status"]);
-        }
     }
 
     Caption {
@@ -193,11 +152,11 @@ Column {
         text: "Windows settings are read-only in development."
     }
     Caption {
-        visible: root.agentError !== ""
+        visible: root.agent.error !== "" && Preferences.installed
         width: parent.width
         wrapMode: Text.Wrap
         color: Colors.error
-        text: root.agentError
+        text: root.agent.error
     }
     Repeater {
         model: root.focusChanges
@@ -219,13 +178,13 @@ Column {
                 width: Tokens.popupWidth / 3
                 anchors.verticalCenter: parent.verticalCenter
                 text: String(focusRow.modelData.value ?? 0)
-                enabled: Preferences.installed && !agent.running
+                enabled: Preferences.installed && !root.agent.running
                 validator: IntValidator {
                     bottom: 0
                     top: WindowsTools.focusDelayMaxMs
                 }
                 onEditingFinished: if (acceptableInput && Number(text) !== focusRow.modelData.value)
-                    root.run(["focus-delay", text])
+                    root.agent.run(["focus-delay", text])
             }
             Caption {
                 visible: !focusRow.isDelay
@@ -237,8 +196,8 @@ Column {
                 visible: !focusRow.fromWindows && (!focusRow.isDelay || focusRow.modelData.recorded)
                 anchors.verticalCenter: parent.verticalCenter
                 text: WindowsTools.action(focusRow.modelData, true)
-                enabled: Preferences.installed && !agent.running
-                onClicked: root.run([focusRow.modelData.recorded ? "revert" : "apply", focusRow.modelData.change])
+                enabled: Preferences.installed && !root.agent.running
+                onClicked: root.agent.run([focusRow.modelData.recorded ? "revert" : "apply", focusRow.modelData.change])
             }
         }
     }

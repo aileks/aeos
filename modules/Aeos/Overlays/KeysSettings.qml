@@ -14,6 +14,7 @@ import "../Settings/settings.js" as Settings
  */
 Column {
     id: root
+    required property HotkeyStatus keyList
     spacing: Tokens.pillSpacing
     readonly property var keys: Preferences.current.keys
     readonly property var shellActions: Preferences.current.shellActions
@@ -125,27 +126,13 @@ Column {
         saveShellActions(next, id);
     }
 
-    HotkeyStatus {
-        id: keyList
-        Component.onCompleted: check()
-    }
-    /** The shell tells the agent about saved shortcuts. Ask for the result after. */
-    readonly property string saved: JSON.stringify([keys, shellActions])
-    onSavedChanged: {
-        if (confirming?.action.name && !Object.prototype.hasOwnProperty.call(shellActions, confirming.action.id))
-            confirming = null;
-        recheck.restart();
-    }
-    Timer {
-        id: recheck
-        interval: 700
-        onTriggered: keyList.check()
-    }
+    onShellActionsChanged: if (confirming?.action.name && !Object.prototype.hasOwnProperty.call(shellActions, confirming.action.id))
+        confirming = null
     Timer {
         interval: 15000
         running: root.visible && Preferences.installed && !recorder.running
         repeat: true
-        onTriggered: keyList.check()
+        onTriggered: root.keyList.check()
     }
     S.Process {
         id: recorder
@@ -196,26 +183,26 @@ Column {
         }
         Caption {
             height: parent.height
-            text: "● " + keyList.status
-            color: !keyList.checked ? Colors.textMuted : keyList.reachable ? Colors.success : Colors.error
+            text: "● " + root.keyList.status
+            color: !root.keyList.checked ? Colors.textMuted : root.keyList.reachable ? Colors.success : Colors.error
         }
         Segment {
             anchors.verticalCenter: parent.verticalCenter
             text: "Restart hotkeys"
-            enabled: Preferences.installed && keyList.canRestart && !keyList.running
-            onClicked: keyList.check("restart")
+            enabled: Preferences.installed && root.keyList.canRestart && !root.keyList.running
+            onClicked: root.keyList.check("restart")
         }
     }
     Caption {
         visible: text !== ""
-        text: keyList.detail
+        text: root.keyList.detail
         color: Colors.warning
         width: parent.width
         wrapMode: Text.Wrap
     }
     Caption {
         visible: text !== ""
-        text: keyList.bindingError
+        text: root.keyList.bindingError
         color: Colors.error
         width: parent.width
         wrapMode: Text.Wrap
@@ -326,7 +313,7 @@ Column {
         }
     }
     Caption {
-        visible: keyList.checked && root.actions.length === 0
+        visible: root.keyList.checked && root.actions.length === 0
         width: parent.width
         wrapMode: Text.Wrap
         color: Colors.textMuted
@@ -371,7 +358,7 @@ Column {
                 spacing: Tokens.pillSpacing
                 Segment {
                     text: "Change"
-                    enabled: keyList.reachable && !recorder.running
+                    enabled: root.keyList.reachable && !recorder.running
                     onClicked: root.record(actionRow.modelData)
                 }
                 Segment {
@@ -392,7 +379,7 @@ Column {
     }
     // Remaps, and Windows' keys that optional changes give to Aeos.
     Repeater {
-        model: root.query.trim() ? keyList.extras.filter(entry => Bindings.matches(entry, root.query)) : root.category === "panels" ? keyList.extras : []
+        model: root.query.trim() ? root.keyList.extras.filter(entry => Bindings.matches(entry, root.query)) : root.category === "panels" ? root.keyList.extras : []
         delegate: Row {
             id: extraRow
             required property var modelData
