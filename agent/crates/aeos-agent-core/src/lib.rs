@@ -273,21 +273,23 @@ impl Change {
             return Value::Absent;
         }
         match self {
-            Change::SnapFlyout | Change::SnapBar | Change::SnapAssist | Change::Animations => {
-                Value::Number(0)
-            }
-            Change::FocusFollowsMouse
-            | Change::FocusRaise
-            | Change::AeroShake
-            | Change::NotificationPopups => Value::Number(1),
-            Change::EdgeArrange => Value::Number(0),
+            Change::SnapFlyout
+            | Change::SnapBar
+            | Change::SnapAssist
+            | Change::Animations
+            | Change::EdgeArrange
+            | Change::SignInBackground => Value::Number(0),
             Change::AltTabTabs => Value::Number(3),
             Change::MouseAcceleration => Value::Numbers(vec![0, 0, 0]),
             Change::StickyKeysPrompt | Change::FilterKeysPrompt => match current {
                 Value::Number(flags) => Value::Number(flags & !HOTKEY_ACTIVE),
                 other => other.clone(),
             },
-            Change::CapsEscape
+            Change::FocusFollowsMouse
+            | Change::FocusRaise
+            | Change::AeroShake
+            | Change::NotificationPopups
+            | Change::CapsEscape
             | Change::CapsCtrl
             | Change::CopilotKey
             | Change::SuperDrag
@@ -299,7 +301,6 @@ impl Change {
             | Change::OverviewKey
             | Change::SquareCorners => Value::Number(1),
             Change::OneDriveStartup => debloat::startup_disabled(current),
-            Change::SignInBackground => Value::Number(0),
             _ => current.clone(),
         }
     }
@@ -903,7 +904,7 @@ mod tests {
         };
         assert_eq!(entry.applied, current);
         assert_eq!(
-            apply(Change::WindowsMode, current.clone(), Some(&entry)),
+            apply(Change::WindowsMode, current, Some(&entry)),
             Step::Done
         );
         let outside = Value::Dwords {

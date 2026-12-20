@@ -18,10 +18,10 @@ pub struct State {
     pub entries: Journal,
 }
 
-fn read(path: &Path) -> Result<Journal> {
+pub(crate) fn read<T: serde::de::DeserializeOwned + Default>(path: &Path) -> Result<T> {
     match fs::read(path) {
         Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(Journal::new()),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(T::default()),
         Err(e) => Err(e.into()),
     }
 }
@@ -66,7 +66,7 @@ impl State {
     }
 
     fn user_from(path: PathBuf) -> Result<Self> {
-        let mut entries =
+        let mut entries: Journal =
             read(&path).map_err(|e| format!("Current account Windows changes journal: {e}"))?;
         entries.retain(|change, _| !change.affects_all_accounts());
         Ok(Self {
@@ -77,7 +77,7 @@ impl State {
     }
 
     fn machine_from(path: PathBuf) -> Result<Self> {
-        let mut entries =
+        let mut entries: Journal =
             read(&path).map_err(|e| format!("All accounts Windows changes journal: {e}"))?;
         entries.retain(|change, _| change.affects_all_accounts());
         Ok(Self {
@@ -111,7 +111,7 @@ impl State {
             // The watchdog may have restored banners during a slow Windows change.
             let _lock = crate::notifications::session();
             user.remove(&Change::NotificationPopups);
-            if let Some(entry) = read(path)?.remove(&Change::NotificationPopups) {
+            if let Some(entry) = read::<Journal>(path)?.remove(&Change::NotificationPopups) {
                 user.insert(Change::NotificationPopups, entry);
             }
             write(path, &user)?;
@@ -130,7 +130,7 @@ impl State {
             .user_path
             .as_ref()
             .ok_or("Missing notification journal")?;
-        let mut entries = read(path)?;
+        let mut entries: Journal = read(path)?;
         if let Some(entry) = self.entries.get(&Change::NotificationPopups) {
             entries.insert(Change::NotificationPopups, entry.clone());
         } else {

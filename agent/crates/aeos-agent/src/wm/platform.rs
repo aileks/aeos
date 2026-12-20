@@ -72,7 +72,7 @@ pub fn frame(window: HWND) -> Option<Rect> {
     Some(rect(bounds))
 }
 
-fn outer(window: HWND) -> Option<Rect> {
+pub fn outer(window: HWND) -> Option<Rect> {
     let mut bounds = RECT::default();
     unsafe { GetWindowRect(window, &mut bounds) }.ok()?;
     Some(rect(bounds))
@@ -239,16 +239,16 @@ pub fn facts(window: HWND) -> Option<Facts> {
     let style = unsafe { GetWindowLongPtrW(window, GWL_STYLE) } as u32;
     let extended = unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) } as u32;
     let owned = unsafe { GetWindow(window, GW_OWNER) }
-        .is_ok_and(|owner| !owner.is_invalid() && unsafe { IsWindowVisible(owner) }.as_bool());
+        .is_ok_and(|owner| !owner.is_invalid() && is_visible(owner));
     Some(Facts {
         process,
         class: class(window),
         title: title(window),
         identity,
-        visible: unsafe { IsWindowVisible(window) }.as_bool(),
+        visible: is_visible(window),
         cloaked: is_cloaked(window),
-        minimized: unsafe { IsIconic(window) }.as_bool(),
-        maximized: unsafe { IsZoomed(window) }.as_bool(),
+        minimized: is_minimized(window),
+        maximized: is_maximized(window),
         owned,
         tool: extended & WS_EX_TOOLWINDOW.0 != 0,
         caption: style & WS_CAPTION.0 == WS_CAPTION.0,
@@ -397,14 +397,18 @@ pub fn activate(target: HWND) -> bool {
     }
 }
 
-/// Desktop, taskbar, and shell windows are never closed.
-pub fn is_shell_window(window: HWND) -> bool {
+pub fn is_desktop_or_taskbar(window: HWND) -> bool {
     window.is_invalid()
         || window == desktop()
         || matches!(
             class(window).as_str(),
             "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
         )
+}
+
+/// Desktop, taskbar, and shell windows are never closed.
+pub fn is_shell_window(window: HWND) -> bool {
+    is_desktop_or_taskbar(window)
         || identity(window)
             .and_then(|i| identity::image_path(i.pid).ok())
             .is_some_and(|path| path.to_ascii_lowercase().ends_with(r"\waku.exe"))

@@ -5,8 +5,6 @@ use crate::{Result, identity, journal};
 use aeos_agent_core::workspaces::{Identity, WindowId};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs,
-    io::ErrorKind,
     path::PathBuf,
     thread,
     time::{Duration, Instant},
@@ -27,11 +25,7 @@ impl Pins {
     }
 
     pub fn load_from(path: PathBuf) -> Result<Self> {
-        let saved = match fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice(&bytes)?,
-            Err(e) if e.kind() == ErrorKind::NotFound => BTreeMap::new(),
-            Err(e) => return Err(e.into()),
-        };
+        let saved = journal::read(&path)?;
         Ok(Self {
             path,
             saved,

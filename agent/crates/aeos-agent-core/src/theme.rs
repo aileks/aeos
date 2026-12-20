@@ -164,10 +164,9 @@ pub fn sync(change: Change, theme: &Theme, current: Value, recorded: Option<&Ent
     let Some(entry) = recorded else {
         return Step::Done;
     };
-    let nothing_applied = entry.applied == entry.original && current == entry.original;
     // `previous` is set only while a write is pending, so it matches after an interrupted write.
     let interrupted = entry.previous.as_ref() == Some(&current);
-    if current != entry.applied && !nothing_applied && !interrupted {
+    if current != entry.applied && !interrupted {
         return Step::Conflict;
     }
     let applied = target(change, theme, &current);

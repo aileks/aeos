@@ -342,24 +342,17 @@ pub fn start(journal: &aeos_agent_core::Journal) {
     }
     thread::spawn(|| unsafe {
         // Out of context, so both run on this thread's message loop.
-        let _focus = SetWinEventHook(
-            EVENT_SYSTEM_FOREGROUND,
-            EVENT_SYSTEM_FOREGROUND,
-            None,
-            Some(on_event),
-            0,
-            0,
-            WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
-        );
-        let _shown = SetWinEventHook(
-            EVENT_OBJECT_SHOW,
-            EVENT_OBJECT_SHOW,
-            None,
-            Some(on_event),
-            0,
-            0,
-            WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
-        );
+        let _hooks = [EVENT_SYSTEM_FOREGROUND, EVENT_OBJECT_SHOW].map(|event| {
+            SetWinEventHook(
+                event,
+                event,
+                None,
+                Some(on_event),
+                0,
+                0,
+                WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+            )
+        });
         // Central Command may already be open when the agent restarts.
         set_shell_icons();
         let mut message = MSG::default();

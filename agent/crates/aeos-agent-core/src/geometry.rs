@@ -32,7 +32,8 @@ impl Rect {
         }
     }
 
-    pub fn contains(self, point: Point) -> bool {
+    #[cfg(test)]
+    pub(crate) fn contains(self, point: Point) -> bool {
         (self.left..self.right).contains(&point.x) && (self.top..self.bottom).contains(&point.y)
     }
 

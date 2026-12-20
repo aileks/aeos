@@ -11,7 +11,7 @@ mod cloak;
 mod hidden;
 mod manager;
 mod pins;
-mod platform;
+pub(crate) mod platform;
 
 use crate::Result;
 use aeos_agent_core::{Request, keys::Action, workspaces::WindowId};

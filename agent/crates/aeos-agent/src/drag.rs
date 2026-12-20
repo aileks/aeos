@@ -2,16 +2,19 @@
 //! shell to focus it, and moves or resizes it, so a hung window can't stall the hook. A moved
 //! window floats. The window manager places it on the monitor it's dropped on.
 
-use crate::{frames, identity, wm};
+use crate::{
+    frames, identity,
+    wm::{self, platform},
+};
 use aeos_agent_core::{
     drag::{Corner, Drag, nearest_corner},
-    geometry::{Point, Rect},
+    geometry::Point,
 };
 use std::sync::mpsc::Receiver;
 use windows::Win32::{
-    Foundation::{HWND, LPARAM, POINT, RECT, WPARAM},
+    Foundation::{HWND, LPARAM, POINT, WPARAM},
     Graphics::Gdi::ScreenToClient,
-    UI::{HiDpi::*, WindowsAndMessaging::*},
+    UI::WindowsAndMessaging::*,
 };
 
 pub enum Message {
@@ -26,20 +29,6 @@ enum Active {
     Sizing(HWND),
 }
 
-/// Desktop, taskbar, and shell windows are never dragged.
-const SKIPPED_CLASSES: [&str; 4] = [
-    "Progman",
-    "WorkerW",
-    "Shell_TrayWnd",
-    "Shell_SecondaryTrayWnd",
-];
-
-fn class_name(window: HWND) -> String {
-    let mut buffer = [0u16; 64];
-    let length = unsafe { GetClassNameW(window, &mut buffer) };
-    String::from_utf16_lossy(&buffer[..length.max(0) as usize])
-}
-
 /// Top-level window under the pointer, if it's an ordinary app window or Central Command.
 fn window_at(point: Point) -> Option<HWND> {
     let window = unsafe {
@@ -51,24 +40,12 @@ fn window_at(point: Point) -> Option<HWND> {
             GA_ROOT,
         )
     };
-    let skipped = window.is_invalid()
-        || window == unsafe { GetShellWindow() }
+    let skipped = platform::is_desktop_or_taskbar(window)
         || window == unsafe { GetDesktopWindow() }
-        || unsafe { IsZoomed(window).as_bool() || IsIconic(window).as_bool() }
-        || SKIPPED_CLASSES.contains(&class_name(window).as_str())
+        || platform::is_maximized(window)
+        || platform::is_minimized(window)
         || (identity::is_waku(window) && !frames::is_central_command(window));
     (!skipped).then_some(window)
-}
-
-fn window_rect(window: HWND) -> Option<Rect> {
-    let mut rect = RECT::default();
-    unsafe { GetWindowRect(window, &mut rect) }.ok()?;
-    Some(Rect {
-        left: rect.left,
-        top: rect.top,
-        right: rect.right,
-        bottom: rect.bottom,
-    })
 }
 
 fn packed_position(x: i32, y: i32) -> LPARAM {
@@ -78,7 +55,7 @@ fn packed_position(x: i32, y: i32) -> LPARAM {
 /// Starts the sizing loop a border drag starts, so the window manager resizes a tiled window in its
 /// layout instead of floating it. `SC_SIZE` corner codes are the `WMSZ_` values.
 fn start_sizing(window: HWND, point: Point) -> Option<Active> {
-    let code = match nearest_corner(window_rect(window)?, point) {
+    let code = match nearest_corner(platform::outer(window)?, point) {
         Corner::TopLeft => 4,
         Corner::TopRight => 5,
         Corner::BottomLeft => 7,
@@ -120,12 +97,7 @@ impl Drop for Active {
 fn begin(point: Point, resize: bool) -> Option<Active> {
     let window = window_at(point)?;
     // The shell takes the focus more reliably than the agent.
-    let _ = crate::waku::send(&[
-        "call".into(),
-        "aeos".into(),
-        "focusWindow".into(),
-        (window.0 as isize).to_string(),
-    ]);
+    crate::waku::focus_window(platform::id(window));
     if resize {
         return start_sizing(window, point);
     }
@@ -133,7 +105,7 @@ fn begin(point: Point, resize: bool) -> Option<Active> {
     // Floating can move the window, so read its place after.
     Some(Active::Moving(
         window,
-        Drag::begin(window_rect(window)?, point),
+        Drag::begin(platform::outer(window)?, point),
     ))
 }
 
@@ -154,7 +126,7 @@ fn move_to(window: HWND, drag: &Drag, point: Point) {
 
 pub fn run(receiver: Receiver<Message>) {
     // Hook reports per-monitor physical coordinates. Window positions must match.
-    unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    platform::per_monitor_aware();
     let mut current: Option<Active> = None;
     for first in receiver.iter() {
         let mut batch = vec![first];

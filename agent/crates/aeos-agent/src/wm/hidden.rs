@@ -7,7 +7,7 @@ use super::{cloak, pins::Pins, platform};
 use crate::{Result, identity, journal};
 use aeos_agent_core::workspaces::{Identity, WindowId};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fs, io::ErrorKind, path::PathBuf, thread};
+use std::{collections::BTreeMap, path::PathBuf, thread};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,11 +56,7 @@ impl Hidden {
     }
 
     fn load_from(path: PathBuf) -> Result<Self> {
-        let windows = match fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice(&bytes)?,
-            Err(e) if e.kind() == ErrorKind::NotFound => BTreeMap::new(),
-            Err(e) => return Err(e.into()),
-        };
+        let windows = journal::read(&path)?;
         Ok(Self { path, windows })
     }
 
@@ -204,6 +200,7 @@ pub(super) fn test_journal(name: &str) -> (Hidden, PathBuf) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     use windows::{
         Win32::UI::WindowsAndMessaging::{
             CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WINDOW_STYLE,

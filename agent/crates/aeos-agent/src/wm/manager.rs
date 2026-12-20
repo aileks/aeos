@@ -951,14 +951,7 @@ impl Manager {
         }
         if let Focus::Window(id) = target {
             // The shell can take the focus when Windows refuses the agent.
-            thread::spawn(move || {
-                let _ = crate::waku::send(&[
-                    "call".into(),
-                    "aeos".into(),
-                    "focusWindow".into(),
-                    id.to_string(),
-                ]);
-            });
+            thread::spawn(move || crate::waku::focus_window(id));
         }
     }
 

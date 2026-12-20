@@ -270,7 +270,7 @@ pub fn status() -> Value {
             .iter()
             .map(|binding| {
                 json!({"id":binding.id, "category":binding.action.category(),
-                    "action":binding.describe(),
+                    "action":binding.action.describe(),
                     "keys":binding.keys.and_then(Chord::name),
                     "default":binding.default.and_then(Chord::name)})
             })
@@ -761,8 +761,7 @@ fn run_hook(
 }
 
 fn run_actions(receiver: Receiver<(Instant, Action)>) {
-    use windows::Win32::UI::HiDpi::*;
-    unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    wm::platform::per_monitor_aware();
     let mut discard_before = None;
     for (pressed, action) in receiver {
         if !is_active() || discard_before.is_some_and(|cutoff| pressed < cutoff) {

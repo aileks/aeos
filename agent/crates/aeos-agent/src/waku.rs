@@ -156,6 +156,15 @@ fn exchange(mut pipe: File, line: &str, deadline: Instant) -> Result<String> {
     Err("Invalid shell response.".into())
 }
 
+pub fn focus_window(id: aeos_agent_core::workspaces::WindowId) {
+    let _ = send(&[
+        "call".into(),
+        "aeos".into(),
+        "focusWindow".into(),
+        id.to_string(),
+    ]);
+}
+
 pub fn send(args: &[String]) -> Result<String> {
     let deadline = Instant::now() + TIMEOUT;
     let line = command(args)?;

@@ -144,7 +144,12 @@ fn execute_change(request: Request) -> Result<Value> {
             );
             state.change(change, step)?;
         }
-        Request::Apply(change) => apply(&mut state, change, false)?,
+        Request::Apply(change) | Request::ConfirmedApply(change) => {
+            let confirmed = matches!(request, Request::ConfirmedApply(_));
+            if let Some(reason) = apply(&mut state, change, confirmed)? {
+                return Err(reason.into());
+            }
+        }
         Request::Theme(theme) => {
             if !theme.valid() {
                 return Err("Colors must be 0xRRGGBB".into());
@@ -159,8 +164,6 @@ fn execute_change(request: Request) -> Result<Value> {
                 .collect();
             return Ok(results(recorded, |change| sync(&mut state, change, &theme)));
         }
-        Request::ConfirmedApply(change) => apply(&mut state, change, true)?,
-
         Request::ApplyGroup(group) => return Ok(apply_group(&mut state, group, &[])),
         Request::ConfirmedApplyGroup { group, removals } => {
             return Ok(apply_group(&mut state, group, &removals));
@@ -275,9 +278,13 @@ fn status(state: &journal::State) -> Result<Value> {
         "lockScreenRecorded":state.entries.contains_key(&Change::LockScreen)}))
 }
 
-fn apply(state: &mut journal::State, change: Change, confirmed: bool) -> Result<()> {
+fn apply(
+    state: &mut journal::State,
+    change: Change,
+    confirmed: bool,
+) -> Result<Option<&'static str>> {
     if change == Change::NotificationPopups {
-        return notifications::enable(state);
+        return notifications::enable(state).map(|()| None);
     }
     if change == Change::AutomaticSignIn {
         return Err("Use Settings > Windows to set up automatic sign-in".into());
@@ -289,7 +296,7 @@ fn apply(state: &mut journal::State, change: Change, confirmed: bool) -> Result<
         return Err("This change cannot be applied as a switch".into());
     }
     if let Some(reason) = skip_reason(state, change, confirmed)? {
-        return Err(reason.into());
+        return Ok(Some(reason));
     }
     if aeos_agent_core::HOOK_CHANGES.contains(&change) {
         keys::check_feature(change)?;
@@ -302,10 +309,12 @@ fn apply(state: &mut journal::State, change: Change, confirmed: bool) -> Result<
     let theme = *THEME
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    match theme {
-        Some(theme) if change.themed() => sync(state, change, &theme).map(|_| ()),
-        _ => Ok(()),
+    if let Some(theme) = theme
+        && change.themed()
+    {
+        sync(state, change, &theme)?;
     }
+    Ok(None)
 }
 
 /// Gives a recorded theme change the theme's colors. Skips a value changed in Windows.
@@ -332,9 +341,6 @@ fn skip_reason(
     change: Change,
     confirmed: bool,
 ) -> Result<Option<&'static str>> {
-    if change == Change::NotificationPopups {
-        return Ok(None);
-    }
     if change.needs_confirmation() && !confirmed {
         return Ok(Some("Confirm removal with --confirm-removal"));
     }
@@ -361,11 +367,7 @@ fn apply_group(state: &mut journal::State, group: Group, removals: &[Change]) ->
         .filter(|change| win || !aeos_agent_core::keys::is_windows_key(*change))
         .collect();
     results(defaults, |change| {
-        let confirmed = removals.contains(&change);
-        match skip_reason(state, change, confirmed)? {
-            Some(reason) => Ok(Some(reason)),
-            None => apply(state, change, confirmed).map(|()| None),
-        }
+        apply(state, change, removals.contains(&change))
     })
 }
 

@@ -54,17 +54,24 @@ impl Workspace {
         self.tiles.contains(&id) || self.floats.contains(&id)
     }
 
+    #[cfg(test)]
     fn is_empty(&self) -> bool {
         self.tiles.is_empty() && self.floats.is_empty()
+    }
+
+    fn remove_tile(&mut self, id: WindowId) {
+        self.tiles.retain(|&tile| tile != id);
+        self.sizes.remove(&id);
+        if self.tiles.is_empty() {
+            self.reset_sizes();
+        }
     }
 
     fn sizes(&self, tiles: &[WindowId], tiling: &Tiling) -> Sizes {
         let layout = self.layout.unwrap_or(tiling.layout);
         let compatible = self.sizes_layout == Some(layout);
         Sizes {
-            ratio: self
-                .ratio
-                .unwrap_or_else(|| tiling.ratio_for(self.layout.unwrap_or(tiling.layout))),
+            ratio: self.ratio.unwrap_or_else(|| tiling.ratio_for(layout)),
             tiles: tiles
                 .iter()
                 .map(|id| {
@@ -362,14 +369,10 @@ impl Workspaces {
         let place = self.locate(id)?;
         let space = self.space(place);
         let floating = space.floats.contains(&id);
-        space.tiles.retain(|&t| t != id);
+        space.remove_tile(id);
         space.floats.retain(|&f| f != id);
         if space.focused == Some(id) {
             space.focused = None;
-        }
-        space.sizes.remove(&id);
-        if space.tiles.is_empty() {
-            space.reset_sizes();
         }
         Some((place, floating))
     }
@@ -470,11 +473,7 @@ impl Workspaces {
             return false;
         }
         if floating {
-            space.tiles.retain(|&t| t != id);
-            space.sizes.remove(&id);
-            if space.tiles.is_empty() {
-                space.reset_sizes();
-            }
+            space.remove_tile(id);
             space.floats.push(id);
         } else {
             space.floats.retain(|&f| f != id);
@@ -794,16 +793,6 @@ impl Workspaces {
         self.recent.dedup();
     }
 
-    /// Whether a workspace other than the shown ones holds a window.
-    pub fn hides_windows(&self) -> bool {
-        self.monitors.iter().any(|m| {
-            m.workspaces
-                .iter()
-                .enumerate()
-                .any(|(index, space)| index != m.active && !space.is_empty())
-        })
-    }
-
     /// Where every window should be.
     pub fn plan(&self, tiling: &Tiling) -> Vec<Placement> {
         let mut list = Vec::with_capacity(self.windows.len());
@@ -936,7 +925,7 @@ mod tests {
         assert_eq!(shown(&state), [3]);
         assert_eq!(state.switch(0, 0), Some(Focus::Window(2)));
         assert_eq!(shown(&state), [1, 2]);
-        assert!(state.hides_windows());
+        assert_eq!(state.locate(3), Some((0, 3)));
     }
 
     #[test]
@@ -1251,7 +1240,7 @@ mod tests {
         state.switch(0, 0);
         state.gather();
         assert_eq!(shown(&state), [1, 2]);
-        assert!(!state.hides_windows());
+        assert_eq!(state.plan(&tiling()).len(), 2);
     }
 
     #[test]

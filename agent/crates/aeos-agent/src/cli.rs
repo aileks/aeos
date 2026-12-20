@@ -163,11 +163,10 @@ fn request(target: Target, one: fn(Change) -> Request, all: fn(Group) -> Request
 /// confirmed stays.
 fn apply_request(target: Target, confirmed: Option<Vec<Change>>) -> Result<Request, String> {
     Ok(match (target.change, target.group, confirmed) {
-        (Some(change), _, None) => Request::Apply(change),
         (Some(change), _, Some(list)) if list.is_empty() || list.contains(&change) => {
             Request::ConfirmedApply(change)
         }
-        (Some(change), _, Some(_)) => Request::Apply(change),
+        (Some(change), _, _) => Request::Apply(change),
         (None, Some(group), None) => Request::ApplyGroup(group),
         (None, Some(_), Some(list)) if list.is_empty() => {
             return Err("Name the removals to confirm, as in --confirm-removal=recall".into());

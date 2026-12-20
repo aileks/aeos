@@ -606,7 +606,7 @@ impl Action {
         }
     }
 
-    fn describe(self) -> String {
+    pub fn describe(self) -> String {
         match self {
             Action::Terminal => "Open Terminal".into(),
             Action::Central => "Toggle Central Command".into(),
@@ -781,12 +781,6 @@ pub fn describe_extras(modifier: Modifier, features: Features) -> Vec<(String, S
         list.push((keys, action.describe()));
     }
     list
-}
-
-impl Binding {
-    pub fn describe(&self) -> String {
-        self.action.describe()
-    }
 }
 
 #[cfg(test)]

@@ -81,9 +81,10 @@ pub struct Sizes {
     pub tiles: Vec<Option<f64>>,
 }
 
+#[cfg(test)]
 impl Sizes {
     /// Default sizes for `count` tiles.
-    pub fn new(count: usize, ratio: f64) -> Self {
+    fn new(count: usize, ratio: f64) -> Self {
         Self {
             ratio,
             tiles: vec![None; count],
