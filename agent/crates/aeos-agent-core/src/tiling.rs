@@ -78,12 +78,20 @@ impl Default for Tiling {
             retired: None,
             gap: DEFAULT_GAP,
             ratio: DEFAULT_RATIO,
-            rules: vec![Rule {
-                process: Some("waku.exe".into()),
-                class: None,
-                title: Some(pattern("^Central Command$").expect("valid default rule")),
-                action: RuleAction::Float,
-            }],
+            rules: vec![
+                Rule {
+                    process: Some("waku.exe".into()),
+                    class: None,
+                    title: Some(pattern("^Central Command$").expect("valid default rule")),
+                    action: RuleAction::Float,
+                },
+                Rule {
+                    process: None,
+                    class: Some("OperationStatusWindow".into()),
+                    title: None,
+                    action: RuleAction::Ignore,
+                },
+            ],
         }
     }
 }
@@ -298,6 +306,13 @@ mod tests {
             workspace: None,
         };
         assert_eq!(tiling.classify(&APP), tile);
+        let explorer = Facts {
+            process: "explorer.exe",
+            class: "CabinetWClass",
+            title: "Downloads",
+            ..APP
+        };
+        assert_eq!(tiling.classify(&explorer), tile);
         assert_eq!(
             tiling.classify(&Facts {
                 resizable: false,
@@ -330,6 +345,11 @@ mod tests {
             Facts {
                 class: "progman",
                 ..APP
+            },
+            Facts {
+                class: "OperationStatusWindow",
+                title: "42% complete",
+                ..explorer
             },
             Facts {
                 process: "waku.exe",
@@ -384,6 +404,7 @@ mod tests {
         assert_eq!(tiling.rules.len(), default.rules.len());
         for (read, built) in tiling.rules.iter().zip(&default.rules) {
             assert_eq!(read.process, built.process);
+            assert_eq!(read.class, built.class);
             assert_eq!(
                 read.title.as_ref().map(Regex::as_str),
                 built.title.as_ref().map(Regex::as_str)

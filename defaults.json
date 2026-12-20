@@ -20,7 +20,8 @@
         "gap": 8,
         "ratio": 0.5,
         "rules": [
-            { "process": "waku.exe", "title": "^Central Command$", "action": "float" }
+            { "process": "waku.exe", "title": "^Central Command$", "action": "float" },
+            { "class": "OperationStatusWindow", "action": "ignore" }
         ]
     },
     "shellActions": {}
