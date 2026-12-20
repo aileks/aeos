@@ -263,6 +263,7 @@ Column {
             readonly property bool allOn: offered.filter(change => change.inGroupDefault !== false).every(change => change.change === "caps-escape" ? windows.capsChoice !== "off" : change.applied)
             visible: members.length > 0
             spacing: Tokens.pillSpacing
+            bottomPadding: Tokens.spacing
 
             Row {
                 width: windows.width
