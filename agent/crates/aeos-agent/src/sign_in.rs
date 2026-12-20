@@ -8,7 +8,14 @@ use windows::{
             NetApiBufferFree, NetUserGetInfo, USER_INFO_23, USER_INFO_24,
         },
         Security::{Authentication::Identity::*, Credentials::*, *},
-        System::WindowsProgramming::{GetComputerNameW, GetUserNameW},
+        System::{
+            Threading::GetCurrentThreadId,
+            WindowsProgramming::{GetComputerNameW, GetUserNameW},
+        },
+        UI::WindowsAndMessaging::{
+            CallNextHookEx, HCBT_ACTIVATE, HHOOK, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE,
+            SWP_NOSIZE, SetWindowPos, SetWindowsHookExW, UnhookWindowsHookEx, WH_CBT,
+        },
     },
     core::{HSTRING, PCWSTR, PWSTR, w},
 };
@@ -240,6 +247,43 @@ impl Drop for Setup {
     }
 }
 
+/// Keeps the prompt above pinned floating windows such as Central Command. CredUI builds its
+/// dialog on the calling thread and returns no handle, so a hook on this thread catches it.
+struct TopmostPrompt(HHOOK);
+
+impl TopmostPrompt {
+    fn install() -> Option<Self> {
+        unsafe { SetWindowsHookExW(WH_CBT, Some(raise_prompt), None, GetCurrentThreadId()) }
+            .ok()
+            .map(Self)
+    }
+}
+
+impl Drop for TopmostPrompt {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = UnhookWindowsHookEx(self.0);
+        }
+    }
+}
+
+unsafe extern "system" fn raise_prompt(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code as u32 == HCBT_ACTIVATE {
+        unsafe {
+            let _ = SetWindowPos(
+                HWND(wparam.0 as _),
+                Some(HWND_TOPMOST),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+        }
+    }
+    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+}
+
 pub fn prompt() -> Result<Setup> {
     static PROMPT: Mutex<()> = Mutex::new(());
     let _guard = PROMPT
@@ -267,6 +311,7 @@ pub fn prompt() -> Result<Setup> {
         ..Default::default()
     };
     unsafe {
+        let topmost = TopmostPrompt::install();
         let result = CredUIPromptForCredentialsW(
             Some(&ui),
             w!("Aeos"),
@@ -280,6 +325,7 @@ pub fn prompt() -> Result<Setup> {
                 | CREDUI_FLAGS_GENERIC_CREDENTIALS
                 | CREDUI_FLAGS_KEEP_USERNAME,
         );
+        drop(topmost);
         if result == ERROR_CANCELLED {
             return Err("Sign-in setup canceled".into());
         }
