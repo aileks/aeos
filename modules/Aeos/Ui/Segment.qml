@@ -15,6 +15,7 @@ Rectangle {
     property bool scrollsText: false
     property int alignment: Qt.AlignHCenter
     property alias font: label.font
+    readonly property alias hovered: hover.hovered
     signal clicked
 
     implicitWidth: label.implicitWidth + 2 * Tokens.padding + (glyph || image.toString() ? Tokens.iconSize + (text ? Tokens.pillSpacing : 0) : 0)

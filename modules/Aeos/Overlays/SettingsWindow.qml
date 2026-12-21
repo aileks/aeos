@@ -356,6 +356,25 @@ FloatingWindow {
                     }
                 }
             }
+            SectionTitle {
+                text: "Media Scrolling"
+            }
+            Row {
+                spacing: Tokens.pillSpacing
+                Repeater {
+                    model: Settings.mediaScrollModes
+                    delegate: Choice {
+                        required property string modelData
+                        width: (Tokens.popupWidth - Tokens.pillSpacing) / 2
+                        text: modelData === "always" ? "Always" : "On hover"
+                        value: modelData
+                        chosen: bar.layout.mediaScroll
+                        onChosenClicked: mode => Preferences.change("bar", {
+                                mediaScroll: mode
+                            })
+                    }
+                }
+            }
         }
     }
 

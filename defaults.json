@@ -4,7 +4,8 @@
         "start": ["launcher", "central", "workspaces", "media"],
         "center": ["title"],
         "end": ["tray", "volume", "network", "bluetooth", "battery", "quick", "weather", "clock", "notifications", "power"],
-        "disabled": []
+        "disabled": [],
+        "mediaScroll": "always"
     },
     "dashboard": {
         "cards": ["profile", "clock", "agenda", "weather", "media", "levels", "usage", "system", "shortcuts"],

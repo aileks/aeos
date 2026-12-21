@@ -1,5 +1,6 @@
 import QtQuick
 import waku.services as S
+import Aeos.Settings
 import Aeos.Theme
 import Aeos.Ui
 
@@ -10,7 +11,7 @@ Segment {
     glyph: S.Media.playing ? "" : ""
     text: S.Media.title
     hint: S.Media.artist ? S.Media.artist + " - " + S.Media.title : S.Media.title
-    scrollsText: true
+    scrollsText: Preferences.current.bar.mediaScroll === "always" || hovered
     width: Math.min(implicitWidth, Tokens.barTextMaxWidth)
     onClicked: popup.toggle()
 

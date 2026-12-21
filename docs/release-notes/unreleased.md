@@ -1,6 +1,6 @@
 ## New Features
 
-- The bar's media widget is wider and scrolls titles that don't fit. The window title widget now shares its maximum width.
+- The bar's media widget is wider and scrolls titles that don't fit. The window title widget now shares its maximum width. Choose "Always" or "On hover" under "Media Scrolling" in the bar settings.
 
 ## Fixes
 

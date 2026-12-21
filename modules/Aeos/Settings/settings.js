@@ -75,6 +75,7 @@ function validShortcut(entry) {
 var dateFormats = ["auto", "yyyy-MM-dd", "MM/dd/yyyy", "dd/MM/yyyy", "dd.MM.yyyy", "d MMM yyyy", "MMM d, yyyy"];
 var timeFormats = ["auto", "h:mm AP", "HH:mm"];
 var sections = ["start", "center", "end"];
+var mediaScrollModes = ["always", "hover"];
 /**
  * Settings older versions wrote. Reading skips them. Writing their section drops them.
  * look.wallpapers held Phase 3's image per theme.
@@ -240,6 +241,8 @@ function resolve(defaults, overrides) {
     const settings = merge(defaults, overrides);
     if (!["win", "alt", "ctrl + alt"].includes(settings.keys.modifier))
         throw new Error("Invalid key modifier");
+    if (!mediaScrollModes.includes(settings.bar.mediaScroll))
+        throw new Error("Invalid media scrolling");
     const cards = settings.dashboard.cards;
     if (cards.some((id, i) => !defaults.dashboard.cards.includes(id) || cards.indexOf(id) !== i))
         throw new Error("Invalid dashboard cards");

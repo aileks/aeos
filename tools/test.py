@@ -333,6 +333,11 @@ class SettingsTests(unittest.TestCase):
             with self.subTest(look=look):
                 self.assertIn("Error", logic.resolve(defaults, json.dumps({"look": look})))
 
+    def test_media_scroll_setting(self):
+        hover = json.dumps({"bar": {"mediaScroll": "hover"}})
+        self.assertEqual(json.loads(logic.resolve(defaults, hover))["bar"]["mediaScroll"], "hover")
+        self.assertIn("Error", logic.resolve(defaults, json.dumps({"bar": {"mediaScroll": "never"}})))
+
     def test_bar_edits(self):
         bar = json.dumps({"start": ["clock", "tray"], "center": [], "end": ["power"], "disabled": ["tray"]})
 
