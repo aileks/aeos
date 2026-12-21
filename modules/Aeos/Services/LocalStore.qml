@@ -1,86 +1,82 @@
 import QtQuick
+import waku
 import waku.services as S
 import Aeos.Settings
 
-/**
- * A JSON file in the settings folder. A trial shell and the installed shell can share it, so
- * `update` rereads the file before each change and other shells' saves show up here.
- */
+/** Tasks, notes, or timer state. Trials keep their own copy in memory across QML reloads. */
 S.FileView {
     id: root
     required property string filename
     required property var initial
     required property var validate
-    property var contents: initial
-    property var pending: []
     property var stored: initial
-    signal committed
-    onProblemChanged: if (problem)
-        pending = []
+    property var contents: initial
     property string problem: ""
-    property bool ready: false
-    path: Preferences.folder + "/" + filename
+    property bool ready: !Preferences.installed
+    path: Preferences.installed ? Preferences.folder + "/" + filename : ""
     atomicWrites: true
-    // Keep the read and write together while SaveLock holds the mutex.
     blockAllReads: true
     blockLoading: true
     blockWrites: true
-    watchChanges: true
+    watchChanges: Preferences.installed
     printErrors: false
 
-    function save(next: var): bool {
-        if (!ready || !validate(next))
-            return false;
-        problem = "";
-        setText(JSON.stringify(next, null, 4));
-        if (problem)
-            return false;
-        contents = next;
-        return true;
+    readonly property PersistentProperties trialStorage: PersistentProperties {
+        id: trial
+        reloadableId: Preferences.installed ? "" : "aeos." + root.filename
+        property string json: ""
     }
-    /** Accepts a change for the next locked read and write. */
+    Component.onCompleted: {
+        if (!Preferences.installed && trial.json)
+            load(trial.json);
+        contents = stored;
+    }
     function update(change: var): bool {
         if (!ready)
             return false;
+        // Pick up edits or deletions before the file watcher fires, without resetting the editor.
+        if (Preferences.installed)
+            reload();
+        if (!ready)
+            return false;
+        const next = change(stored);
+        if (!validate(next)) {
+            problem = "Invalid " + filename + ".";
+            return false;
+        }
         problem = "";
-        pending = pending.concat([change]);
-        SaveLock.schedule(root);
+        if (Preferences.installed)
+            setText(JSON.stringify(next, null, 4));
+        else
+            trial.json = JSON.stringify(next);
+        if (problem)
+            return false;
+        stored = next;
+        contents = next;
         return true;
     }
-    function flush(): void {
-        reload();
-        if (!ready || problem)
-            return;
-        const next = pending.reduce((current, change) => change(current), stored);
-        if (!save(next)) {
-            if (!problem)
-                problem = "Invalid " + filename + ". Saving disabled.";
-            return;
-        }
-        pending = [];
-        committed();
-    }
-    onFileChanged: if (!pending.length)
-        reload()
-    onLoaded: {
+    function load(json: string): void {
         try {
-            const parsed = JSON.parse(text());
+            const parsed = JSON.parse(json);
             if (!validate(parsed))
                 throw new Error("Unexpected content");
             stored = parsed;
-            if (!pending.length)
-                contents = parsed;
             problem = "";
             ready = true;
         } catch (e) {
+            ready = false;
             problem = "Invalid " + filename + ". Saving disabled.";
         }
     }
+    onFileChanged: {
+        reload();
+        if (ready)
+            contents = stored;
+    }
+    onLoaded: load(text())
     onLoadFailed: reason => {
         if (reason === S.FileViewError.FileNotFound) {
             stored = initial;
-            if (!pending.length)
-                contents = initial;
             problem = "";
             ready = true;
         } else {

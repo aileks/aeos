@@ -11,7 +11,7 @@ Aeos is a desktop shell for **Windows 11 only**, written in QML on [waku](https:
 
 Windows 11 x64 is available for development. Run safe local checks first. Coordinate disruptive tests with the maintainer. Start installed testing with recovery on a restorable desktop. Record unavailable hardware and untested cases separately from passes.
 
-Use the [trial flags](INSTALL.md#first-run), reserve bar space to keep window titles accessible, and stop trial instances afterward. A clone shares the user's settings folder and can reach an installed agent.
+Use the [trial flags](INSTALL.md#first-run), reserve bar space to keep window titles accessible, and stop trial instances afterward. A trial has temporary storage but can still reach an installed agent.
 
 ## Project Layout
 
@@ -36,7 +36,7 @@ theme.qml                  ThemeSpec for what waku draws itself, filled from Col
 modules/Aeos/Theme/        Colors.qml (active theme by role), themes.js (built-in themes), Tokens.qml (type and sizes)
 modules/Aeos/Bar/          bar widgets
 modules/Aeos/Settings/     settings, widget selection, date and time formats, Keys page logic (bindings.js), and aeosctl requests (AgentProcess)
-modules/Aeos/Services/     tasks, notes, timer, weather, wallpaper, hotkey and Windows status, the agent's workspaces (WorkspaceState), Steam games and Start Menu apps waku misses for the launcher, the Aeos version, and local storage (SaveLock serializes shared JSON updates across shells)
+modules/Aeos/Services/     tasks, notes, timer, weather, wallpaper, hotkey and Windows status, the agent's workspaces (WorkspaceState), Steam games and Start Menu apps waku misses for the launcher, the Aeos version, and local storage (LocalStore)
 modules/Aeos/Ui/           shared controls, current weather, the month grid, and transitions
 modules/Aeos/Overlays/     launcher, power menus, notification center, toasts, Central Command and its settings pages, window switcher, and workspace overview
 defaults.json              shipped settings
@@ -147,7 +147,8 @@ Check these before proposing a change to them. Reasons for narrower choices are 
 - **The agent's keyboard hook owns every binding**, and waku runs with `--no-keys`. `RegisterHotKey` can't take Windows' own Win shortcuts. Aeos writes its own hook because win-hotkeys lacks remaps, Super+drag, and the recovery hotkey, and two hooks in one process compete.
 - **One agent thread owns every window operation**, and layout and workspace logic lives in `aeos-agent-core`. Windows' window calls are not safe to mix across threads, and the logic stays testable without Windows.
 - **Floating windows use native Always on Top** while sharing a workspace with visible tiles. Keep pins through focus changes, yield to fullscreen on that monitor, and leave the Float layout alone. Record only pins Aeos sets in `pins-<sid>.json` beside the agent. Recover them alongside hidden windows.
-- **Settings are defaults plus overrides.** `defaults.json` ships in the repo, and user changes live in `%LOCALAPPDATA%\aeos\settings.json`. Reset deletes the overrides. Import on reinstall keeps the existing file unless an obsolete setting needs to be removed. Starting with new settings replaces the overrides.
+- **Settings are defaults plus overrides.** `defaults.json` ships in the repo. The installed shell saves changes in `%LOCALAPPDATA%\aeos\settings.json`. Reset deletes the overrides. Import on reinstall keeps the existing file unless an obsolete setting needs to be removed. Starting with new settings replaces the overrides.
+- **Trials use memory only.** Keep trial settings, tasks, notes, and timer state in waku's `PersistentProperties` across QML reloads. Start fresh on each run. Never read, write, or delete the installed shell's copies.
 - **Open-Meteo is the only outside service.** No IP lookup and no outside calendar feed.
 - **No duplicate system panels.** Startup apps, Windows Update, power, and default apps open Windows Settings.
 - **No scratchpad**, including after 1.0.

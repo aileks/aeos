@@ -13,7 +13,7 @@ import "../Theme/themes.js" as Themes
 FloatingWindow {
     id: root
     name: "settings"
-    title: "Central Command"
+    title: Preferences.installed ? "Central Command" : "Central Command - Trial data clears on exit"
     visible: false
     implicitWidth: Tokens.overlayWidth + Tokens.popupWidth / 2
     implicitHeight: Tokens.overlayHeight + Tokens.popupWidth / 2
@@ -204,7 +204,7 @@ FloatingWindow {
                             height: Tokens.rowHeight
                             alignment: Qt.AlignLeft
                             text: "Reset all"
-                            hint: "Delete your settings and use the defaults"
+                            hint: Preferences.installed ? "Delete your settings and use the defaults" : "Reset trial settings to defaults"
                             onClicked: Preferences.reset()
                         }
                         Caption {

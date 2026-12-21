@@ -15,14 +15,6 @@ LocalStore {
     readonly property string countdown: settings ? Periods.display(Math.ceil(Periods.remaining(contents, settings, now) / 1000)) : ""
     readonly property string stopwatch: Periods.display(Math.floor(Periods.elapsed(contents, now) / 1000))
     signal finished(string period)
-    property string completed: ""
-    onProblemChanged: if (problem)
-        completed = ""
-    onCommitted: {
-        if (completed)
-            finished(completed);
-        completed = "";
-    }
 
     function change(changes: var): void {
         now = Date.now();
@@ -63,16 +55,18 @@ LocalStore {
     }
     function check(): void {
         now = Date.now();
-        if (pending.length || !Periods.expired(contents, now))
+        if (!Periods.expired(contents, now))
             return;
         const deadline = contents.deadline;
-        // Another shell may have finished this period already.
-        update(current => {
+        let completed = "";
+        const saved = update(current => {
             if (current.deadline !== deadline || !Periods.expired(current, now))
                 return current;
             completed = Periods.names[current.period];
             return Periods.advance(current, settings.sessions);
         });
+        if (saved && completed)
+            finished(completed);
     }
     readonly property Timer tick: Timer {
         interval: 1000

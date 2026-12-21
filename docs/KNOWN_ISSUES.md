@@ -30,15 +30,9 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
   Needs installed testing. waku 0.13.4's `PopupWindowBase` already closes a popup that became active and then lost focus. Check whether it ever became active. Also try dismissing a native menu first. `BarTray` clears `wasActive` on right-click, and waku sets it again on activation.
 
-## Tasks, Notes, and Settings
+## Settings
 
-- **Erased note text can return.** Type a letter in an empty day note and erase it before the first save. `CalendarPage` compares the empty text with the last saved note and skips the second edit. Replaying the queued changes locally saved the letter.
-
-- **Trial runs can change installed data.** A clone uses the installed settings, tasks, notes, and timer files. "Reset all" deletes the installed settings. Keep trial data only for the lifetime of the trial.
-
-- **A bad file can leave editing enabled.** Load a valid notes file, then replace it with invalid JSON. `LocalStore.onLoaded` reports that saving is disabled but leaves `ready` true. The editor still accepts changes that the next failed read discards.
-
-- **Consecutive saves can overwrite unrelated settings.** Change the theme and then the bar before the first reload finishes. A Qt replay of `Preferences.change` wrote only the bar change on the second call. Writes block, but waku 0.13.4 reloads the cached overrides asynchronously.
+- **Consecutive saves can overwrite unrelated settings.** Call `Preferences.change` for the theme and then the bar before the first reload finishes. In one waku 0.13.4 instance using a temporary installation folder, the file kept the new bar layout but reverted to the previous theme. Writes block, but the cached overrides reload asynchronously.
 
 - **A failed settings save can discard a draft without warning.** Deny writes to a test settings folder and save a tiling rule or a custom command. `Preferences` only logs the write failure. `TilingSettings.saveRule` closes the editor, and `KeysSettings.addShellAction` clears the draft without checking the result.
 

@@ -90,7 +90,9 @@ Use PowerShell to try the shell without installing the agent. References: [waku 
 4. Compare `Get-FileHash .\waku-x64.msix -Algorithm SHA256` with `checksums.txt`, then install it: `Add-AppxPackage -Path .\waku-x64.msix`.
 5. Check the installed version matches [`installer/WAKU_VERSION`](installer/WAKU_VERSION): `(Get-AppxPackage JanDeDobbeleer.Waku).Version`. The package can update itself.
 6. Clone aeos, for example to `$HOME\src\aeos`.
-7. Start a trial with the Windows taskbar visible and waku's tray, keys, and tiler disabled. The bar reserves space so you can reach window titles. A clone shares `%LOCALAPPDATA%\aeos` with the installed shell and can reach a running Aeos agent.
+7. Start a trial with the Windows taskbar visible and waku's tray, keys, and tiler disabled. The bar reserves space so you can reach window titles.
+
+   Each trial starts with default settings, no tasks or notes, and a fresh timer. Changes stay in memory across reloads and disappear when you quit. "Reset all" only resets trial settings. A trial can still reach a running Aeos agent.
 
    ```powershell
    waku --config-home $HOME\src\aeos --watch --keep-taskbar --no-tray --no-keys --no-tiling --log-file $env:TEMP\waku.log
@@ -103,7 +105,7 @@ Use PowerShell to try the shell without installing the agent. References: [waku 
    - Each configured monitor has a bar in the theme's colors and the selected font.
    - The clock shows the right time and changes on the minute.
    - The launcher opens from the bar and closes with Esc. Workspace pills and the layout control stay hidden without an active window manager. With an installed agent, these controls affect its workspaces.
-   - Saving a `.qml` file reloads the bar.
+   - Change the theme and add a day note. Saving a `.qml` file reloads the bar and keeps both changes.
    - A deliberate mistake in a `.qml` file shows a themed error pill and appears in `wakuc ... status`. Undo the mistake and check that the bar reloads.
 10. Stop it with `wakuc --config-home $HOME\src\aeos quit`. If waku won't start your config, `waku --safe` runs the built-in bar. The log format is in [waku's logging docs](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/docs/logging.md).
 

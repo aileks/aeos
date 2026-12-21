@@ -1,5 +1,6 @@
 pragma Singleton
 import QtQuick
+import waku
 import waku.services as S
 import "settings.js" as Settings
 import "formats.js" as Formats
@@ -7,11 +8,11 @@ import "formats.js" as Formats
 QtObject {
     id: root
 
-    readonly property string folder: S.Shell.env("LOCALAPPDATA") + "/aeos"
     // waku 0.13.4's Shell.configHome ignores --config-home.
     readonly property string configHome: decodeURIComponent(Qt.resolvedUrl("../../../").toString().replace(/^file:\/\/\//, "").replace(/\/$/, ""))
     readonly property string aeosctl: S.Shell.env("ProgramFiles") + "/aeos/aeosctl.exe"
     readonly property bool installed: configHome.toLowerCase() === (S.Shell.env("LOCALAPPDATA") + "/Programs/aeos").replace(/\\/g, "/").toLowerCase()
+    readonly property string folder: installed ? S.Shell.env("LOCALAPPDATA") + "/aeos" : ""
     property var defaults: null
     property var current: defaults
     property var overrides: ({})
@@ -61,13 +62,33 @@ QtObject {
     function save(changes: var): void {
         if (error || !ready)
             return;
-        Settings.resolve(defaults, changes);
-        user.setText(JSON.stringify(changes, null, 4));
+        const next = Settings.resolve(defaults, changes);
+        if (installed)
+            user.setText(JSON.stringify(changes, null, 4));
+        else {
+            trial.settings = JSON.stringify(changes);
+            overrides = changes;
+            current = next;
+        }
     }
 
     function reset(): void {
+        if (!installed) {
+            trial.settings = "{}";
+            accept(trial.settings);
+            return;
+        }
         removeFile.running = true;
     }
+
+    // waku keeps these values across reloads of this engine, until the trial exits.
+    readonly property PersistentProperties trialStorage: PersistentProperties {
+        id: trial
+        reloadableId: root.installed ? "" : "aeos.settings"
+        property string settings: "{}"
+    }
+    Component.onCompleted: if (!installed && defaults)
+        accept(trial.settings)
 
     readonly property S.Process removeFile: S.Process {
         command: ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "Remove-Item -LiteralPath (Join-Path $env:LOCALAPPDATA 'aeos/settings.json') -ErrorAction Stop"]
@@ -85,9 +106,9 @@ QtObject {
         onLoaded: root.defaults = JSON.parse(text())
     }
     readonly property S.FileView user: S.FileView {
-        path: root.defaults ? root.folder + "/settings.json" : ""
+        path: root.installed && root.defaults ? root.folder + "/settings.json" : ""
         blockWrites: true
-        watchChanges: true
+        watchChanges: root.installed
         printErrors: false
         atomicWrites: true
         onFileChanged: reload()

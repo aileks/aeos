@@ -35,26 +35,13 @@ Column {
         dueTime.text = Preferences.displayWallTime(task?.time ?? "");
         titleField.forceActiveFocus();
     }
-    property string submitted: ""
-    Connections {
-        target: Agenda.tasks
-        function onCommitted(): void {
-            if (root.submitted === JSON.stringify(root.draft))
-                root.edit(null);
-            root.submitted = "";
-        }
-        function onProblemChanged(): void {
-            if (Agenda.tasks.problem)
-                root.submitted = "";
-        }
-    }
     function submit(): void {
-        if (submitted || !Logic.validTask(draft))
+        if (!Logic.validTask(draft))
             return;
         if (Agenda.put(Object.assign({}, draft, {
             id: editing || String(Date.now()) + "-" + S.QuickshellSingleton.processId
         })))
-            submitted = JSON.stringify(draft);
+            edit(null);
     }
     Caption {
         visible: !!text
@@ -163,7 +150,7 @@ Column {
             width: options.buttonWidth
             selected: enabled
             text: root.editing ? "Save" : "Add task"
-            enabled: !root.submitted && Agenda.tasks.ready && Logic.validTask(root.draft)
+            enabled: Agenda.tasks.ready && Logic.validTask(root.draft)
             onClicked: root.submit()
         }
         Segment {
