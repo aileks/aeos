@@ -11,7 +11,6 @@ Rectangle {
     property url image
     property bool selected: false
     property bool flat: false
-    /** Slides text that doesn't fit back and forth instead of cutting it off. Off with motion off. */
     property bool scrollsText: false
     property int alignment: Qt.AlignHCenter
     property alias font: label.font

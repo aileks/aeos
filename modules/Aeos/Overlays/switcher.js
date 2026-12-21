@@ -1,16 +1,12 @@
 .pragma library
 
-/**
- * Window order for the Alt+Tab switcher. History holds window handles, most recently focused first.
- */
-
 const historyLimit = 64;
 
 function remember(history, hwnd) {
     return [hwnd].concat(history.filter(seen => seen !== hwnd)).slice(0, historyLimit);
 }
 
-/** Windows never seen focused keep the model's order, after the ones that were. */
+/** Windows outside the focus history come last in their original order. */
 function order(history, windows) {
     const rank = hwnd => {
         const position = history.indexOf(hwnd);
@@ -26,10 +22,7 @@ function step(index, count, delta) {
     return count > 0 ? ((index + delta) % count + count) % count : -1;
 }
 
-/**
- * The taskbar list may leave out windows on hidden workspaces, so missing agent windows are added
- * after it, without an icon.
- */
+/** The taskbar can omit windows on hidden workspaces. */
 function merge(listed, managed) {
     const extra = managed.filter(window => !listed.some(entry => entry.hwnd === window.hwnd)).map(window => ({
                 hwnd: window.hwnd,

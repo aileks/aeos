@@ -1,10 +1,6 @@
-//! Pauses Windows' focus follows mouse (active window tracking) while Aeos moves windows under a
-//! still pointer. Windows sends a mouse move when the window under the pointer changes, and focus
-//! follows mouse acts on it like a real one. A new tile then lost the focus to the window under a
-//! hidden pointer (seen on build 26300).
-//!
-//! A pause changes only the in-memory value, never the saved one. The next real mouse move ends
-//! it, and so do a catalog write, the window manager stopping, and the next sign-in.
+//! On build 26300, moving windows under a stationary pointer triggers a mouse move
+//! that can steal focus from a new tile. Pause active window tracking in memory
+//! until the mouse hook sees a real move.
 
 use std::{
     ffi::c_void,
@@ -22,7 +18,6 @@ use windows::{
 use windows_registry::CURRENT_USER;
 
 static PAUSED: AtomicBool = AtomicBool::new(false);
-/// Held while the value changes, so a resume can't land inside a pause or a catalog write.
 static CHANGING: Mutex<()> = Mutex::new(());
 
 fn lock() -> MutexGuard<'static, ()> {
@@ -59,8 +54,6 @@ pub fn is_paused() -> bool {
     PAUSED.load(Ordering::SeqCst)
 }
 
-/// Turns focus follows mouse off until the next real mouse move, if it's on. Needs the mouse hook
-/// to end the pause.
 pub fn pause() {
     if is_paused() || !crate::keys::is_active() {
         return;
@@ -71,8 +64,7 @@ pub fn pause() {
     }
 }
 
-/// Called by the mouse hook for each real move, so it never waits. A move while the lock is held
-/// leaves the pause for the next move.
+/// Never block the mouse hook. If the lock is busy, retry on the next move.
 pub fn resume() {
     if !is_paused() {
         return;
@@ -87,8 +79,7 @@ pub fn resume() {
     }
 }
 
-/// Ends any pause, then runs `change` with no pause able to start, so it reads and writes the
-/// real value.
+/// Keep tracking unpaused while the catalog reads or writes the setting.
 pub fn unpaused<T>(change: impl FnOnce() -> T) -> T {
     let _changing = lock();
     if is_paused() && set(true) {

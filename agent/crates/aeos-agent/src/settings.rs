@@ -1,6 +1,4 @@
-//! Reads what the agent needs from the user's settings: keys modifier, custom shortcuts, shell
-//! action ids, and tiling. The file is untrusted. Each part is parsed strictly. A failed part keeps
-//! the defaults and reports why.
+//! Parse untrusted settings independently so an invalid section falls back to its own defaults.
 
 use aeos_agent_core::{
     keys::{Modifier, Overrides},
@@ -9,7 +7,7 @@ use aeos_agent_core::{
 use serde_json::Value;
 use std::{fs, path::PathBuf};
 
-/// Longer ids are refused, so a broken file can't make the agent hold much.
+/// Bound memory use for IDs from untrusted settings.
 const MAX_ID_LENGTH: usize = 64;
 
 fn read_file() -> Value {
@@ -52,7 +50,6 @@ fn shell_ids(settings: &Value) -> Result<Vec<String>, String> {
         .collect()
 }
 
-/// Whether a shell action starts an app rather than running a command.
 pub fn is_app(id: &str) -> bool {
     read_file()["shellActions"][id]["type"] == "app"
 }
@@ -60,7 +57,6 @@ pub fn is_app(id: &str) -> bool {
 pub fn keys() -> Keys {
     let settings = read_file();
     let section = &settings["keys"];
-    // Unknown modifier means the default, as before custom shortcuts.
     let modifier = serde_json::from_value(section["modifier"].clone()).unwrap_or_default();
     let mut error = None;
     let overrides = match section.get("bindings") {

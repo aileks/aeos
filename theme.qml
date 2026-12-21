@@ -1,7 +1,4 @@
-/**
- * Look of what waku draws itself (the error pill of a failed reload, tooltips, waku's PopupWindow),
- * from Aeos's Colors and Tokens. Aeos components never read waku's Theme.
- */
+/** Maps Aeos colors and sizes to waku's own controls. */
 import waku
 import Aeos.Theme
 

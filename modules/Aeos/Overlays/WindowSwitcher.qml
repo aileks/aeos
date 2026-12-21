@@ -7,10 +7,7 @@ import Aeos.Ui
 import Aeos.Services
 import "switcher.js" as Switcher
 
-/**
- * Alt+Tab. The agent's keyboard hook sends next and previous while Alt is held, commit on Alt
- * release, and cancel on Esc, so the switcher never takes keyboard focus.
- */
+/** The agent handles Alt+Tab so the switcher can leave keyboard focus with the app. */
 ShellOverlay {
     id: root
     name: "switcher"
@@ -47,9 +44,7 @@ ShellOverlay {
         show();
     }
 
-    /**
-     * A window on a hidden workspace brings its workspace along. The agent shows and focuses it.
-     */
+    /** The agent also switches workspaces if the selected window is hidden. */
     function commit(): void {
         const target = visible ? windows[selected] : undefined;
         hide();

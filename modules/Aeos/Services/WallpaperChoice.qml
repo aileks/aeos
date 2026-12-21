@@ -4,10 +4,6 @@ import waku.services as S
 import Aeos.Settings
 import "../Settings/settings.js" as Settings
 
-/**
- * Sets a wallpaper on every virtual desktop, plus the lock screen with lock-screen sync on. The
- * agent records the originals first. The shell sets the image through waku.
- */
 QtObject {
     id: root
     readonly property var look: Preferences.current?.look ?? null
@@ -62,7 +58,7 @@ QtObject {
     function restore(): void {
         message = "";
         restoreFailed = false;
-        // A Phase 3 record covers one desktop. A newer one covers them all.
+        // Older records cover only one desktop.
         run(["revert", "all-desktops-wallpaper"]);
         run(["revert", "wallpaper"]);
     }
@@ -85,7 +81,6 @@ QtObject {
                 root.lockScreenHelp = args[1] === "lock-screen";
                 root.restoreFailed = args[0] === "revert" && args[1] !== "lock-screen";
             } else if (reply.current !== undefined) {
-                // Set the image only if Windows still shows what the agent recorded.
                 if (root.shows(reply.current)) {
                     S.Wallpapers.setLockScreen = args.includes("--lock-screen");
                     if (!S.Wallpapers.setWallpaperAllDesktops(args[1]))

@@ -10,7 +10,6 @@ pub enum Corner {
     BottomRight,
 }
 
-/// Window corner nearest the pointer. A resize drags it.
 pub fn nearest_corner(window: Rect, pointer: Point) -> Corner {
     let left = pointer.x < (window.left + window.right) / 2;
     let top = pointer.y < (window.top + window.bottom) / 2;
@@ -22,7 +21,6 @@ pub fn nearest_corner(window: Rect, pointer: Point) -> Corner {
     }
 }
 
-/// A window being moved: where it and the pointer were when the drag began.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Drag {
     start: Rect,
@@ -34,7 +32,6 @@ impl Drag {
         Self { start, pointer }
     }
 
-    /// Window rectangle with the pointer at `pointer`.
     pub fn rect_at(&self, pointer: Point) -> Rect {
         let dx = pointer.x - self.pointer.x;
         let dy = pointer.y - self.pointer.y;

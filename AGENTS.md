@@ -132,7 +132,8 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 - Headings use Title Case and are short titles, not sentences ("Optional Tweaks", not "What changes only if you turn it on").
 - In the README, don't bold words. Use italics only for the few points that really matter.
 - Link waku docs and sources at the pinned tag (`v<WAKU_VERSION>`), not `main`.
-- Put the reason for a non-obvious choice in a comment beside the code. Put project-wide decisions in [Settled Decisions](#settled-decisions). When one changes, update every doc it affects, so no two docs disagree.
+- **Comments are only for non-obvious code, hacky workarounds, and docblocks.** Put the reason for a non-obvious choice or workaround in a comment beside the code.
+- Put project-wide decisions in [Settled Decisions](#settled-decisions). When one changes, update every doc it affects, so no two docs disagree.
 - Only change the README when the task needs it.
 - Update AGENTS.md (and CLAUDE.md if needed) whenever the layout, docs or rules it describes change.
 - After 1.0, a single planned-features doc tracks what comes next.

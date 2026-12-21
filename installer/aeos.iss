@@ -3,7 +3,6 @@
 [Setup]
 AppId=Aeos
 AppName=Aeos
-; build.ps1 sets the version, label, and file name. Development builds use DEV.
 AppVersion={#Version}
 AppVerName=Aeos {#Label}
 VersionInfoVersion={#FileVersion}
@@ -30,8 +29,7 @@ CloseApplications=no
 ; Upgrades keep the live configuration, including edits made after install.
 UsePreviousTasks=no
 
-; Keep each task's name, agent change, and label together. The index sets the order
-; in which setup applies the changes, even when the wizard lists them in another order.
+; Setup applies changes in index order even when the wizard displays them differently.
 #define OptionCount 49
 #dim TaskNames[OptionCount]
 #dim ChangeNames[OptionCount]
@@ -165,7 +163,6 @@ begin
   Result := Upgrade and not WizardSilent and (UpgradePage.SelectedValueIndex = 1);
 end;
 
-// A new install over settings an earlier install left, where the user chose to import them.
 function ImportSettings(): Boolean;
 begin
   Result := FoundSettings and (ImportPage.SelectedValueIndex = 0);
@@ -183,7 +180,7 @@ begin
        (PageID = wpSelectTasks));
 end;
 
-// Built-in themes in themes.js, in its order. tools/test.py checks the ids.
+// Match the theme order in themes.js.
 function ThemeId(Index: Integer): String;
 begin
   case Index of
@@ -216,7 +213,7 @@ begin
   end;
 end;
 
-// Layouts in layouts.js, in its order. tools/test.py checks the ids and names.
+// Match the layout order in layouts.js.
 function LayoutId(Index: Integer): String;
 begin
   case Index of
@@ -247,7 +244,6 @@ begin
   if CompareText(ExpandConstant('{app}'), ExpandConstant('{commonpf64}\aeos')) <> 0 then
     Result := 'The agent must be installed in Program Files.'
   else begin
-    // Checks the account and waku. On an upgrade, shows hidden windows and stops the agent.
     if not FileExists(ExpandConstant('{tmp}\receipt.ps1')) then
       ExtractTemporaryFile('receipt.ps1');
     if not FileExists(ExpandConstant('{tmp}\prepare.ps1')) then
@@ -512,7 +508,7 @@ begin
   end;
 end;
 
-// Removals listed for confirmation. Silent installs never remove anything.
+// Silent installs skip removals.
 function SelectedRemovals(): String;
 var
   I: Integer;
@@ -593,8 +589,7 @@ begin
   end;
 end;
 
-// Changes the agent reports as applied that uninstall undoes unless they are kept, one per line.
-// False if the agent did not answer.
+// False means the agent did not answer. An empty list can still be a valid reply.
 function AppliedChanges(var List: String; var Removals: Boolean): Boolean;
 var
   Output: TExecOutput;
@@ -627,7 +622,6 @@ begin
     Message := Message + #13#10 + Lines[I];
 end;
 
-// What setup.ps1 and user.ps1 logged about the failure.
 function SetupErrors(): String;
 begin
   Result := '';

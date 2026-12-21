@@ -1,9 +1,5 @@
 #!/bin/bash
-# Lints Aeos's QML and JavaScript against the waku release in installer/WAKU_VERSION.
-#
-# Needs Qt 6's qmlformat and qmllint, on PATH or in the QT_BIN folder. waku's type files
-# (waku-qml-types.zip from the release) are cached outside the repo, since waku scans every qmldir
-# under its config home.
+# Cache type files outside the repo because waku scans every qmldir under its config home.
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

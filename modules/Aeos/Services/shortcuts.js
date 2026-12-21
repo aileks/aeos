@@ -1,10 +1,6 @@
 .pragma library
 
-/**
- * Launcher entries for Start Menu shortcuts waku's app list drops only because "uninstall" is in
- * the name, such as BCUninstaller. Names starting with "uninstall" stay hidden. A name in both
- * Start Menu folders counts once, with the first path.
- */
+/** Keep names like BCUninstaller. For duplicates, the first Start Menu path wins. */
 function missedApps(paths) {
     const entries = [];
     for (const path of paths) {

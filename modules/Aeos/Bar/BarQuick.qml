@@ -13,7 +13,6 @@ Segment {
     property bool preferred: false
     onClicked: popup.toggle()
 
-    // Win+A opens quick settings on the preferred bar only.
     Connections {
         target: Surfaces
         function onToggle(name: string): void {

@@ -8,10 +8,6 @@ import Aeos.Theme
 import "../Settings/bindings.js" as Bindings
 import "../Settings/settings.js" as Settings
 
-/**
- * Settings > Keys: agent status, the modifier, and one shortcut per action. The agent records and
- * checks a new shortcut. Settings saves it.
- */
 Column {
     id: root
     required property HotkeyStatus keyList
@@ -22,12 +18,10 @@ Column {
     property string category: "windows"
     property string query: ""
     readonly property var shown: Bindings.rows(actions, category, query)
-    /** Action waiting for a new shortcut. */
     property var recording: null
     /** Recorded shortcut that replaces one of Windows' own, waiting for the user to confirm. */
     property var confirming: null
     property string failure: ""
-    /** New app or command: name, type, and target. */
     property var adding: null
 
     function setShortcut(action: var, shortcut: var): void {
@@ -138,8 +132,7 @@ Column {
         id: modifierCheck
         property string choice: ""
         onExited: {
-            // Without the agent, nothing can be checked. The agent checks again when it reads the
-            // settings.
+            // If the agent is offline, it will check the modifier when it loads settings.
             if (reply && !reply.ok) {
                 root.failure = "Can't use " + choice + ": " + reply.error;
                 return;
@@ -321,7 +314,6 @@ Column {
             }
         }
     }
-    // Remaps, and Windows' keys that optional changes give to Aeos.
     Repeater {
         model: root.query.trim() ? root.keyList.extras.filter(entry => Bindings.matches(entry, root.query)) : root.category === "panels" ? root.keyList.extras : []
         delegate: Row {

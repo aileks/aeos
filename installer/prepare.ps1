@@ -1,6 +1,4 @@
-# Runs elevated before setup changes any file. Checks the install can finish. On an upgrade, it then
-# shows every window the agent hid and stops the agent. Stop-ScheduledTask ends the agent without
-# its own shutdown, so hidden windows would stay hidden until setup starts the new agent.
+# Recover windows first. Stop-ScheduledTask skips the agent's shutdown.
 # Exit codes for aeos.iss: 2 another account, 3 a waku version Aeos can't use, 4 window recovery
 # failed, 5 invalid receipt, 1 anything else.
 param([Parameter(Mandatory)][ValidatePattern('^[0-9]+(\.[0-9]+){2}$')][string]$WakuVersion)
@@ -21,17 +19,15 @@ try {
         if (!$installed.shell) { exit 5 }
     }
 
-    # Setup installs waku when it's missing. On an upgrade, user.ps1 updates only a waku the
-    # receipt shows Aeos installed.
+    # Only upgrade waku if Aeos installed it.
     $package = Get-AppxPackage JanDeDobbeleer.Waku
     if ($package.Version -ne "$WakuVersion.0" -and ($package -or $upgrade)) {
         if (!$upgrade -or !$installed.package) { exit 3 }
     }
     if (!$upgrade) { exit 0 }
 
-    # If the agent stopped, the next agent recovers hidden windows and pins from the journals.
-    # Recovery moves every window onto the shown workspace and the agent saves that a second later,
-    # so the saved assignments are put back once it stops.
+    # Recovery gathers all windows on the active workspace. Restore the saved assignments
+    # after the agent stops so it can't overwrite them.
     $layout = "$folder\workspaces-$owner.json"
     $assignments = $null
     if (Get-Process aeos-agent -ErrorAction SilentlyContinue) {

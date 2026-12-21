@@ -31,8 +31,7 @@ FloatingWindow {
         onClicked: chosenClicked(value)
     }
 
-    // The title bar's close button hides the native window but leaves `visible` set, so show()
-    // would do nothing until something hid the window again.
+    // Closing the native window leaves `visible` true, blocking the next show().
     onBackingWindowVisibleChanged: if (!backingWindowVisible && visible)
         hide()
 

@@ -8,7 +8,6 @@ import Aeos.Ui
 import "../Settings/settings.js" as Settings
 import "windowsTools.js" as WindowsTools
 
-/** Settings > Windows: changes Aeos makes to Windows, by category, with a search across them. */
 Column {
     id: windows
     spacing: Tokens.pillSpacing
@@ -70,7 +69,6 @@ Column {
     readonly property var changes: agent.changes
     /** Windows turns diagnostic data fully off only on Enterprise and Education. */
     readonly property bool diagnosticDataOff: agent.diagnosticDataOff
-    /** A removal request waiting for the user to confirm. */
     property var confirming: null
     /** A removed app the agent couldn't register again, so the Store must bring it back. */
     readonly property string storePage: agent.command[1] === "revert" ? WindowsTools.storePages[agent.command[2]] ?? "" : ""
@@ -97,10 +95,7 @@ Column {
         return Settings.matchesSearch(query, [WindowsTools.label(change.change, diagnosticDataOff), scope(change)]);
     }
 
-    /**
-     * Removals run only after the user confirms them here. The agent removes only the changes named,
-     * so one that became available while the prompt was open stays.
-     */
+    /** Only confirm named removals. More may become available while the prompt is open. */
     function confirmFirst(args: var, removals: var): void {
         if (removals.length === 0) {
             agent.run(args);
@@ -175,7 +170,6 @@ Column {
             id: section
             required property var modelData
             readonly property var inGroup: windows.changes.filter(change => change.group === section.modelData.group && change.change !== "caps-ctrl" && (!change.windowsKey || windows.winModifier))
-            /** A search shows matches from every category, under their category's title. */
             readonly property var members: windows.searching ? inGroup.filter(change => windows.matches(change)) : windows.category === (section.modelData.group ?? "required") ? inGroup : []
             readonly property var offered: inGroup.filter(change => !change.unavailable)
             /** Apply all leaves out changes the group doesn't turn on, such as raising on focus. */
@@ -219,10 +213,7 @@ Column {
                     Row {
                         id: changeRow
                         readonly property var modelData: changeEntry.modelData
-                        /**
-                         * Windows can already match Aeos's value without a recorded change. Aeos
-                         * only reverts what it recorded, so that row has nothing to turn off.
-                         */
+                        /** Aeos can only revert values it recorded, even if Windows already matches. */
                         readonly property bool fromWindows: modelData.applied && !modelData.recorded
                         readonly property bool isCaps: modelData.change === "caps-escape"
                         readonly property bool isDelay: modelData.change === "focus-delay"

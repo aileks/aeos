@@ -1,9 +1,4 @@
-/**
- * Bar's three widget groups: start at the left edge, center in the middle, end at the right edge.
- * waku sizes a window's content to the window, so this item sets no size of its own.
- *
- *     BarSections { start: [ BarWorkspaces {} ]; end: [ BarClock {} ] }
- */
+/** waku sizes the bar content to its window. */
 pragma ComponentBehavior: Bound
 import QtQuick
 import Aeos.Theme

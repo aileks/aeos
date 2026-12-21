@@ -182,8 +182,7 @@ fn undo_changes(changes: Vec<Change>) -> Value {
     })
 }
 
-/// Lists each failed Windows change in `failed` and a window recovery failure in `windowError`, so
-/// the shell can name them. `error` holds both as text for the CLI.
+/// The shell uses separate failure fields. The CLI uses the combined `error`.
 fn revert_all(
     restore_windows: impl FnOnce() -> Result<()>,
     revert_changes: impl FnOnce() -> Result<Value>,
@@ -217,8 +216,7 @@ fn revert_all(
     reply
 }
 
-/// WinRT and WMI need COM. Joining the process-wide multithreaded apartment once covers every
-/// request thread that hasn't chosen its own.
+/// Joining the multithreaded apartment once covers request threads without their own apartment.
 fn join_multithreaded_apartment() -> Result<()> {
     static COOKIE: OnceLock<std::result::Result<isize, String>> = OnceLock::new();
     COOKIE
@@ -263,7 +261,6 @@ fn status(state: &journal::State) -> Result<Value> {
             "inGroupDefault":change.in_group_default(),
             "unavailable":unavailable,
             "recorded":recorded.is_some(),
-            // A theme change is on while recorded. Its target comes from the theme.
             "applied":recorded.map_or(!change.themed() && !picked && change.target(&value) == value,
                 |entry| entry.applied == value)});
         if let (Change::FocusDelay, aeos_agent_core::Value::Number(ms)) = (change, &value) {
@@ -335,7 +332,6 @@ fn sync(
     state.change(change, step).map(|()| None)
 }
 
-/// Why a change in a request is left alone: missing here, or a removal the user didn't confirm.
 fn skip_reason(
     state: &journal::State,
     change: Change,
@@ -356,7 +352,6 @@ fn skip_reason(
     ))
 }
 
-/// Applies a group's default changes. Only the listed removals count as confirmed.
 fn apply_group(state: &mut journal::State, group: Group, removals: &[Change]) -> Value {
     let win = keys::modifier() == aeos_agent_core::keys::Modifier::Win;
     let keep_ctrl = state.entries.contains_key(&Change::CapsCtrl);
@@ -379,8 +374,7 @@ fn group_changes(group: Group) -> Vec<Change> {
         .collect()
 }
 
-/// Runs every step, so one failure doesn't stop the rest. Reports each change as done, skipped with
-/// a reason, or failed.
+/// Attempt every change, even after a failure.
 fn results(
     changes: Vec<Change>,
     mut step: impl FnMut(Change) -> Result<Option<&'static str>>,

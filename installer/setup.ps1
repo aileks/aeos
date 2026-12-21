@@ -6,8 +6,7 @@ param(
     [ValidatePattern('^[a-z-]{1,40}$')][string]$Theme = 'dustveil',
     [ValidatePattern('^[A-Za-z]{1,40}$')][string]$Layout = 'mainStack',
     [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepWallpaper, [switch]$DeleteSettings,
-    # Comma-separated optional changes and groups, as the agent names them. user.ps1 checks change
-    # names against the agent's list.
+    # user.ps1 checks names against the agent's catalog.
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Changes = '',
     [switch]$Clean, [switch]$Rollback, [switch]$ImportSettings,
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Restore = '',
@@ -22,7 +21,6 @@ $owner = Join-Path $PSScriptRoot 'owner.txt'
 $agent = 'Aeos agent'
 $setup = 'Aeos user setup'
 $log = Join-Path $PSScriptRoot 'setup.log'
-# user.ps1 writes its exit code here.
 $userResult = "$env:LOCALAPPDATA\aeos\setup-result.txt"
 
 function Confirm-Owner($Controller = "$PSScriptRoot\aeosctl.exe") {
@@ -53,8 +51,7 @@ function Read-UserResult {
 }
 
 function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(4), [string]$Step = $Mode) {
-    # conhost --headless runs PowerShell without a console window, which Windows Terminal would
-    # otherwise open on the desktop. Undocumented flag. Ran with no window on build 26300.
+    # The undocumented conhost --headless flag prevents Windows Terminal opening on build 26300.
     $argsList = "--headless ""$PSHOME\powershell.exe"" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ""$PSScriptRoot\user.ps1"" -Mode $Step -Modifier $Modifier -Font ""$Font"" -Theme $Theme -Layout $Layout"
     foreach ($option in 'KeepSnap','KeepAnimations','KeepWallpaper','DeleteSettings','Clean','Rollback','ImportSettings') {
         if (Get-Variable -Name $option -ValueOnly) { $argsList += " -$option" }

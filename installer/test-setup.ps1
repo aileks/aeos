@@ -191,7 +191,6 @@ $failedCommands['revert automatic-sign-in'] = $failure
 $operations.Clear()
 $errorMessage = try { Remove-Shell } catch { $_.Exception.Message }
 if ($errorMessage -notmatch 'automatic-sign-in') { throw 'Ignored failed automatic sign-in reversal' }
-# Every revert still runs, but startup and the receipt stay for a retry.
 Assert-Operations "$mandatory,revert shortcuts,revert --group ai"
 
 $failedCommands['windows restore'] = $failure
@@ -274,7 +273,6 @@ Update-Waku
 Assert-Operations ''
 'Installer waku checks passed.'
 
-# prepare.ps1 stops an upgrade from another account before anything else.
 Microsoft.PowerShell.Management\Remove-Item -Path function:Test-Path, function:Get-Content
 $programs = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
 New-Item -ItemType Directory -Path "$programs\aeos" | Out-Null
@@ -307,7 +305,6 @@ try {
 }
 'Installer preflight checks passed.'
 
-# The settings checks read and write a real file.
 $folder = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
 New-Item -ItemType Directory -Path $folder | Out-Null
 $settings = "$folder\settings.json"

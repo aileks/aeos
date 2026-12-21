@@ -1,7 +1,5 @@
-//! Windows Aeos hid. Each is saved beside the protected binaries before it's cloaked, so a crash,
-//! kill, or lost session never leaves a window hidden: the next start, revert-all, recovery, and
-//! uninstall show it again. A handle is trusted only while it belongs to the same process and
-//! class, so a reused handle is never touched.
+//! Persist each window before cloaking it so recovery can show it after a crash.
+//! Check both process and class before trusting a saved handle.
 
 use super::{cloak, pins::Pins, platform};
 use crate::{Result, identity, journal};
@@ -89,7 +87,6 @@ impl Hidden {
         self.windows.keys().copied().collect()
     }
 
-    /// Saves a window before it is hidden.
     pub fn add(&mut self, id: WindowId, saved: Saved) -> Result<()> {
         self.windows.insert(id, saved);
         self.save()
@@ -169,8 +166,7 @@ impl Hidden {
     }
 }
 
-/// Releases pins and shows windows left hidden by a stopped or disabled manager. Runs on its own thread,
-/// since the shell's COM objects need a single-threaded apartment.
+/// Recovery runs on a separate thread because shell COM objects need a single-threaded apartment.
 pub fn recover() -> Result<()> {
     thread::spawn(|| -> std::result::Result<(), String> {
         let initialized = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();

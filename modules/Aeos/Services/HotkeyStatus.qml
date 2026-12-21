@@ -10,7 +10,6 @@ AgentProcess {
     property var actions: []
     /** Keys that remaps and optional changes take, with keys and action. */
     property var extras: []
-    /** Why custom shortcuts are off, so the defaults are in use. */
     property string bindingError: ""
     property bool canRestart: false
     property bool reachable: false
@@ -18,7 +17,6 @@ AgentProcess {
     property bool reloadPending: false
     signal finished
 
-    /** Reload returns the same shortcut list as a status check. */
     function reload(): void {
         if (!Preferences.installed)
             return;

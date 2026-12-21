@@ -21,7 +21,6 @@ const ADVANCED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Adva
 const SAVE: SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS =
     SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(SPIF_UPDATEINIFILE.0 | SPIF_SENDCHANGE.0);
 
-/// Explorer Advanced value behind a registry change.
 fn advanced_name(change: Change) -> Option<&'static str> {
     match change {
         Change::SnapFlyout => Some("EnableSnapAssistFlyout"),
@@ -34,7 +33,6 @@ fn advanced_name(change: Change) -> Option<&'static str> {
     }
 }
 
-/// Reads a setting SystemParametersInfo returns through a pointer.
 fn get<T>(action: SYSTEM_PARAMETERS_INFO_ACTION, size: u32, mut value: T) -> Result<T> {
     unsafe {
         SystemParametersInfoW(
@@ -47,7 +45,6 @@ fn get<T>(action: SYSTEM_PARAMETERS_INFO_ACTION, size: u32, mut value: T) -> Res
     Ok(value)
 }
 
-/// Writes a setting SystemParametersInfo takes through a pointer.
 fn set<T>(action: SYSTEM_PARAMETERS_INFO_ACTION, size: u32, mut value: T) -> Result<()> {
     unsafe { SystemParametersInfoW(action, size, Some((&raw mut value).cast()), SAVE)? };
     Ok(())
@@ -209,7 +206,6 @@ fn read_dwords(values: &[RegistryValue]) -> Result<Value> {
     Ok(Value::Dwords { dwords })
 }
 
-/// Creates missing keys, since most policy keys don't exist until a policy is set.
 fn write_dwords(values: &[RegistryValue], value: &Value) -> Result<()> {
     let Value::Dwords { dwords } = value else {
         return Err("Invalid value for a policy".into());
@@ -284,8 +280,7 @@ fn write_accent(value: &Value) -> Result<()> {
     )
 }
 
-/// Tells open windows Windows' colors changed, as Windows Settings does. Undocumented. On build
-/// 26300, Explorer and apps redraw after it.
+/// Undocumented broadcast that makes Explorer and apps redraw on build 26300.
 fn broadcast_colors() {
     unsafe {
         let _ = SendMessageTimeoutW(

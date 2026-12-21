@@ -11,10 +11,8 @@ Column {
 
     property string title
     property var ids: []
-    /** Label for each id. */
     property var names: ({})
     property string dragKey
-    /** Shows the labels dimmed, for groups of hidden things. */
     property bool muted: false
     signal moved(string id, string beforeId)
 
@@ -72,8 +70,7 @@ Column {
                             anchors.verticalCenter: parent.verticalCenter
                             x: Tokens.padding
                             spacing: Tokens.pillSpacing
-                            // Six-dot grip, Material's drag_indicator scaled to the icon size.
-                            // Segoe Fluent Icons has no dot grip.
+                            // Segoe Fluent Icons lacks a grip, so draw Material's drag_indicator.
                             Grid {
                                 width: Tokens.iconSize
                                 columns: 2
@@ -102,7 +99,6 @@ Column {
                         }
                         DragHandler {
                             id: dragger
-                            // Takes the drag from the settings page's Flickable.
                             grabPermissions: PointerHandler.CanTakeOverFromAnything
                             onActiveChanged: {
                                 root.dragging = active;

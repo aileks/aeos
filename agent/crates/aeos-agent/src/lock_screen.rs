@@ -1,7 +1,6 @@
-//! Lock screen picture that wallpaper sync replaces. waku sets the new picture. The agent records
-//! the original and puts it back. Windows doesn't report the shown picture in a form comparable
-//! with what Aeos set, so revert restores the original without comparing. Spotlight isn't a file:
-//! its `RotatingLockScreenEnabled` value is recorded and written back, which is undocumented.
+//! waku sets the picture. Windows can't reliably identify it afterward, so the agent
+//! restores the original unconditionally. Spotlight also needs the undocumented
+//! `RotatingLockScreenEnabled` value restored.
 
 use crate::Result;
 use aeos_agent_core::Value;
@@ -38,7 +37,6 @@ pub fn current() -> Result<Value> {
     })
 }
 
-/// Puts the original picture back, then Spotlight's value.
 pub fn restore(value: &Value) -> Result<()> {
     let Value::LockScreen {
         lock_image,

@@ -1,11 +1,6 @@
 .pragma library
 .import "settings.js" as Settings
 
-/**
- * Settings > Keys: categories, search, and shortcut overrides. The agent lists every action with
- * its id, category, action, keys, and default.
- */
-
 var categories = [
     {
         id: "windows",
@@ -29,7 +24,6 @@ function categoryName(id) {
     return categories.find(category => category.id === id)?.name ?? id;
 }
 
-/** Whether every search word appears in the action or its shortcut, ignoring case. */
 function matches(action, query) {
     return Settings.matchesSearch(query, [action.action, action.name, action.keys, action.default, categoryName(action.category)]);
 }
@@ -41,10 +35,7 @@ function rows(actions, category, query) {
     return actions.filter(action => action.category === category);
 }
 
-/**
- * Overrides with one action's shortcut set. Null turns the action off. A shortcut equal to the
- * default drops the override, so the action follows the modifier again.
- */
+/** Null disables a shortcut. Restoring the default lets it follow modifier changes. */
 function withShortcut(bindings, action, keys) {
     const next = Object.assign({}, bindings);
     if (keys && keys === action.default)

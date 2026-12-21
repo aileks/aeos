@@ -2,10 +2,6 @@ pragma Singleton
 import QtQuick
 import Aeos.Settings
 
-/**
- * Workspaces as the agent reports them. After each change, the agent calls workspacesChanged
- * through the installed shell's control pipe, and this asks for the new state.
- */
 QtObject {
     id: root
     /**
@@ -15,7 +11,6 @@ QtObject {
     property var monitors: []
     /** Handle of the monitor with the focused window, else the pointer. */
     property real current: 0
-    /** Why workspaces aren't running or switching is off. */
     readonly property string error: commandProcess.failure || statusError
     property string statusError: ""
     property bool refreshPending: false
@@ -44,7 +39,6 @@ QtObject {
         action.request(["windows"].concat(args));
     }
 
-    /** Every managed window, with hwnd and title. */
     function windows(): var {
         return monitors.reduce((all, monitor) => monitor.workspaces.reduce((list, workspace) => list.concat(workspace.windows), all), []);
     }
@@ -59,7 +53,7 @@ QtObject {
 
     function read(reply: var): void {
         const connected = reply?.ok === true && reply.active === true;
-        // Before monitors, so handlers of monitorsChanged read the matching current monitor.
+        // monitorsChanged handlers need the new current monitor.
         current = connected ? reply.current ?? 0 : 0;
         monitors = connected ? reply.monitors : [];
         statusError = reply?.ok === true ? reply.suspended ?? reply.settingsError ?? reply.reason ?? "" : "";

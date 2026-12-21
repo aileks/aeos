@@ -247,8 +247,8 @@ impl Drop for Setup {
     }
 }
 
-/// Keeps the prompt above pinned floating windows such as Central Command. CredUI builds its
-/// dialog on the calling thread and returns no handle, so a hook on this thread catches it.
+/// CredUI returns no window handle. A hook on the calling thread keeps the prompt
+/// above pinned windows.
 struct TopmostPrompt(HHOOK);
 
 impl TopmostPrompt {
@@ -392,8 +392,7 @@ fn write_string(key: &Key, name: &str, value: &Option<String>) -> Result<()> {
 }
 
 fn can_restore(current: &SignIn, before: &SignIn, applied: &SignIn) -> bool {
-    // Enabling automatic sign-in is the last write, so a different active account can't come from
-    // an interrupted setup.
+    // Enable sign-in last so an interrupted setup can't sign in the wrong account.
     if current.enabled.as_deref() == Some("1") {
         return current == applied;
     }

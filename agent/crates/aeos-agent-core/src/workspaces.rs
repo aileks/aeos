@@ -1,6 +1,4 @@
-//! Workspaces and tiling without Windows calls. Each monitor owns nine workspaces and shows one.
-//! The agent reports windows, focus, and monitors, then applies what `plan` returns: which windows
-//! show and where tiles go.
+//! Each monitor shows one of its nine workspaces. The agent applies the placements from `plan`.
 
 use crate::{
     geometry::{Point, Rect},
@@ -17,7 +15,6 @@ pub const RATIO_MAX: f64 = 0.9;
 /// How far one resize step moves the main area's edge, as waku's tiler did.
 const RATIO_STEP: f64 = 0.05;
 
-/// A window handle as a number.
 pub type WindowId = i64;
 
 /// What tells a window from a later one reusing its handle.
@@ -36,7 +33,7 @@ pub struct Workspace {
     pub layout: Option<Layout>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ratio: Option<f64>,
-    /// Each tile's size, as `layout::Sizes` reads it. Tiles without one have the default.
+    /// Missing sizes use the layout default.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub sizes: BTreeMap<WindowId, f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -44,7 +41,6 @@ pub struct Workspace {
     /// Tiled windows in layout order: main first, BSP tree order, columns left to right.
     pub tiles: Vec<WindowId>,
     pub floats: Vec<WindowId>,
-    /// Window that gets the focus when the workspace is shown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub focused: Option<WindowId>,
 }
@@ -98,7 +94,6 @@ impl Workspace {
     }
 }
 
-/// A display as Windows reports it now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Display {
     /// Device name, such as `\\.\DISPLAY1`, which outlives the monitor handle.
@@ -216,8 +211,7 @@ fn step(index: usize, count: usize, order: Order) -> usize {
     }
 }
 
-/// How far `to` lies in `direction` from `from`, sideways offset counted double, as waku's tiler
-/// measured. None when it lies the other way.
+/// Like waku, count lateral distance twice and ignore candidates in the wrong direction.
 fn distance(from: Point, to: Point, direction: Direction) -> Option<i64> {
     let dx = i64::from(to.x) - i64::from(from.x);
     let dy = i64::from(to.y) - i64::from(from.y);
@@ -231,9 +225,8 @@ fn distance(from: Point, to: Point, direction: Direction) -> Option<i64> {
 }
 
 impl Workspaces {
-    /// Call after removing stale assignments. A new sign-in shows the first workspaces and resets
-    /// every ratio. Older saves have no sign-in time, so a surviving window shows this is a restart
-    /// in the same session.
+    /// Remove stale assignments first. A new sign-in resets active workspaces and ratios.
+    /// For older saves without a sign-in time, a surviving window identifies the same session.
     pub fn resume(&mut self, logon_time: Option<i64>) {
         let same_session = match (self.logon_time, logon_time) {
             (Some(saved), Some(current)) => saved == current,
@@ -277,8 +270,7 @@ impl Workspaces {
         })
     }
 
-    /// Fullscreen takes precedence over floats on its monitor. An app can also enter
-    /// fullscreen on its own, without changing the workspace's saved window state.
+    /// Fullscreen takes priority over floats even when the app entered fullscreen itself.
     pub fn topmost_windows(
         &self,
         tiling: &Tiling,
@@ -314,7 +306,6 @@ impl Workspaces {
         pins
     }
 
-    /// Whether the window is on a shown workspace.
     pub fn is_shown(&self, id: WindowId) -> bool {
         self.locate(id)
             .is_some_and(|(m, w)| self.monitors[m].active == w)
@@ -331,8 +322,7 @@ impl Workspaces {
             .unwrap_or(tiling.layout)
     }
 
-    /// Adds a window to a monitor's shown workspace, or to `workspace` there. Returns true when
-    /// that workspace was hidden and is now shown, so the new window is usable at once.
+    /// Returns true if adding the window revealed a hidden workspace.
     pub fn add(
         &mut self,
         id: WindowId,
@@ -363,8 +353,7 @@ impl Workspaces {
         target != shown
     }
 
-    /// Takes a window off its workspace. A workspace left without tiles goes back to the default
-    /// ratio.
+    /// Removing the last tile resets the workspace ratio.
     fn detach(&mut self, id: WindowId) -> Option<((usize, usize), bool)> {
         let place = self.locate(id)?;
         let space = self.space(place);
@@ -377,7 +366,7 @@ impl Workspaces {
         Some((place, floating))
     }
 
-    /// Forgets a window. Returns what to focus if it had the focus on a shown workspace.
+    /// Returns the next focus target if the removed window had focus.
     pub fn remove(&mut self, id: WindowId) -> Option<Focus> {
         let had_focus = self.recent.first() == Some(&id);
         let (place, _) = self.detach(id)?;
@@ -392,8 +381,7 @@ impl Workspaces {
         }
     }
 
-    /// What should have the focus on a monitor: the workspace's last focused window, else its most
-    /// recent, else its first tile or float.
+    /// Prefer the workspace's last focus, then recent windows, then the first tile or float.
     pub fn focus_on(&self, monitor: usize) -> Focus {
         let space = self.monitors[monitor].shown();
         let candidate = |id: &WindowId| space.holds(*id) && self.focusable(*id);
@@ -412,8 +400,7 @@ impl Workspaces {
             .map_or(Focus::Desktop(monitor), Focus::Window)
     }
 
-    /// Records the focused window. A window on a hidden workspace shows its workspace. Returns true
-    /// if so.
+    /// Returns true if focusing this window revealed its workspace.
     pub fn focused(&mut self, id: WindowId) -> bool {
         let Some(place) = self.locate(id) else {
             return false;
@@ -427,7 +414,6 @@ impl Workspaces {
         switched
     }
 
-    /// Shows a workspace on a monitor. Returns what to focus there.
     pub fn switch(&mut self, monitor: usize, workspace: usize) -> Option<Focus> {
         if workspace >= COUNT {
             return None;
@@ -436,8 +422,7 @@ impl Workspaces {
         Some(self.focus_on(monitor))
     }
 
-    /// Moves a window to a workspace on its own or another monitor. Shown workspaces stay. Returns
-    /// what to focus if the window left a shown workspace with the focus.
+    /// Keeps shown workspaces unchanged. Returns the focus target left behind, if any.
     pub fn send(
         &mut self,
         id: WindowId,
@@ -463,7 +448,7 @@ impl Workspaces {
         (had_focus && left_view).then(|| self.focus_on(from.0))
     }
 
-    /// Floats or tiles a window. Returns false when nothing changed.
+    /// Returns whether the window changed between tiled and floating.
     pub fn set_floating(&mut self, id: WindowId, floating: bool) -> bool {
         let Some(place) = self.locate(id) else {
             return false;
@@ -541,9 +526,7 @@ impl Workspaces {
         space.sizes.clear();
     }
 
-    /// Grows or shrinks the main area of the window's workspace, or the monitor's shown one. A
-    /// growing stack window takes width from the main window. In Columns, which have no main area,
-    /// the window's own column grows or shrinks.
+    /// Growing a stack tile shrinks the main tile. In Columns, the other columns scale together.
     pub fn resize(&mut self, monitor: usize, id: Option<WindowId>, size: Size, tiling: &Tiling) {
         let place = id
             .and_then(|id| self.locate(id))
@@ -587,8 +570,7 @@ impl Workspaces {
         space.ratio = Some(ratio.clamp(RATIO_MIN, RATIO_MAX));
     }
 
-    /// Takes new sizes from a tile the user resized with the mouse from `from` to `to`. Returns
-    /// false if no edge between tiles moved.
+    /// Returns false if the resize moved no shared edge.
     pub fn resized(&mut self, id: WindowId, from: Rect, to: Rect, tiling: &Tiling) -> bool {
         let Some((m, w)) = self.locate(id) else {
             return false;
@@ -646,7 +628,6 @@ impl Workspaces {
         Some((false, restore.filter(|_| !tiled)))
     }
 
-    /// Tiles of a monitor's shown workspace, with their slots.
     fn slots(&self, monitor: usize, tiling: &Tiling) -> Vec<(WindowId, Rect)> {
         let m = &self.monitors[monitor];
         let space = m.shown();
@@ -688,9 +669,8 @@ impl Workspaces {
             .map(|(_, index)| Neighbor::Monitor(index))
     }
 
-    /// Swaps a tile with the nearest tile in a direction, or moves the window to the next monitor's
-    /// shown workspace that way. Returns what it moved to and, for a float that changed monitor,
-    /// its new bounds, since only tiles get a slot.
+    /// Swap tiles on the same monitor or move to the next monitor's shown workspace.
+    /// Only floats need explicit bounds on the destination monitor.
     pub fn move_direction(
         &mut self,
         id: WindowId,
@@ -721,8 +701,7 @@ impl Workspaces {
         Some((neighbor, bounds))
     }
 
-    /// Follows the connected displays, primary first. Windows of a removed display move to the same
-    /// workspace numbers on the primary. A returning display starts empty.
+    /// Disconnected displays leave their windows on the same workspace numbers on the primary.
     pub fn set_displays(&mut self, displays: &[Display]) {
         if displays.is_empty() {
             return;
@@ -762,8 +741,7 @@ impl Workspaces {
         }
     }
 
-    /// Keeps only windows `keep` accepts, and repairs a state read from disk: nine workspaces per
-    /// monitor, each window listed once and only with a record.
+    /// Repair saved state by keeping each valid window once across nine workspaces per monitor.
     pub fn retain(&mut self, mut keep: impl FnMut(WindowId, &Window) -> bool) {
         self.windows.retain(|&id, window| keep(id, window));
         let mut devices = BTreeSet::new();
@@ -793,7 +771,6 @@ impl Workspaces {
         self.recent.dedup();
     }
 
-    /// Where every window should be.
     pub fn plan(&self, tiling: &Tiling) -> Vec<Placement> {
         let mut list = Vec::with_capacity(self.windows.len());
         for (index, monitor) in self.monitors.iter().enumerate() {
@@ -1130,7 +1107,6 @@ mod tests {
             Some((false, None))
         );
 
-        // A tile that floats while fullscreen returns to its tile's bounds.
         let tile = state.plan(&tiling())[0].rect.unwrap();
         state.toggle_fullscreen(1, tile, &tiling());
         state.set_floating(1, true);
@@ -1200,7 +1176,6 @@ mod tests {
         );
         assert_eq!(state.monitors[1].workspaces[0].tiles, [4, 3]);
 
-        // A float has no slot, so it gets bounds on the new monitor.
         state.add(5, ID, 0, None, true);
         let work = state.monitors[0].work;
         let float = Rect {

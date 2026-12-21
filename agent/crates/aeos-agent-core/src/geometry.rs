@@ -37,7 +37,6 @@ impl Rect {
         (self.left..self.right).contains(&point.x) && (self.top..self.bottom).contains(&point.y)
     }
 
-    /// Rectangle shrunk by `by` on every side.
     pub fn inset(self, by: i32) -> Rect {
         Rect {
             left: self.left + by,
@@ -47,7 +46,6 @@ impl Rect {
         }
     }
 
-    /// Same size, top-left corner at `left`, `top`.
     pub fn at(self, left: i32, top: i32) -> Rect {
         Rect {
             left,
@@ -57,8 +55,7 @@ impl Rect {
         }
     }
 
-    /// Same size, moved from work area `from` to `to`. Keeps its offset from the top-left corner
-    /// but stays inside `to` where it fits.
+    /// Preserves the offset from the work area's origin where it fits.
     pub fn moved_between(self, from: Rect, to: Rect) -> Rect {
         let left = to.left + self.left - from.left;
         let top = to.top + self.top - from.top;

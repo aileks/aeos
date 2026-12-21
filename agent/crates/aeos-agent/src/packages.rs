@@ -1,6 +1,3 @@
-//! Store apps removed and registered again for the current account, through the WinRT
-//! PackageManager.
-
 use crate::Result;
 use windows::{
     Foundation::Collections::IIterable,
@@ -30,8 +27,7 @@ pub fn remove(family: &str) -> Result<()> {
     check(&result)
 }
 
-/// Works only while Windows still holds the package, for example for another account. Otherwise the
-/// shell sends the user to the Microsoft Store.
+/// Registration needs a local copy of the package, possibly from another account.
 pub fn register(family: &str) -> Result<()> {
     let result = PackageManager::new()?
         .RegisterPackageByFamilyNameAndOptionalPackagesAsync(

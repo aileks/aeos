@@ -6,12 +6,6 @@ import Aeos.Ui
 import "overview.js" as Overview
 import "switcher.js" as Switcher
 
-/**
- * Win+Tab: the focused monitor's nine workspaces with their windows. A click or Enter focuses a
- * window and goes to its workspace. A click on a workspace's empty part goes there. Dragging a
- * window onto another workspace moves it there. Left and Right step through windows, Up and Down
- * through workspace rows.
- */
 ShellOverlay {
     id: root
     name: "overview"
@@ -22,7 +16,6 @@ ShellOverlay {
     property int selected: -1
     property double lastFocused: 0
     property var dragged: null
-    /** Monitor the overview shows, read when it opens. */
     property var monitor: null
     readonly property var workspaces: monitor?.workspaces ?? []
     readonly property int columns: 3

@@ -1,6 +1,3 @@
-//! Phase 5 registry values, packages, and rules for when a change is offered. Phase 6's fixed
-//! transparency change shares the registry table.
-
 use crate::{Change, Value};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,9 +41,8 @@ const CONTENT: &str = r"Software\Microsoft\Windows\CurrentVersion\ContentDeliver
 const ADVANCED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
 const ACTIVITY: &str = r"SOFTWARE\Policies\Microsoft\Windows\System";
 
-/// Values behind each registry change. Policies follow Microsoft's policy docs. Per-user values are
-/// what the Windows Settings toggles write, undocumented. Recall uses its policy instead of DISM:
-/// the policy is documented, removes Recall's files, and avoids long servicing in the agent.
+/// Per-user values follow undocumented Windows Settings toggles.
+/// The Recall policy removes its files without a long DISM operation.
 pub fn registry_values(change: Change) -> &'static [RegistryValue] {
     match change {
         Change::Recall => const { &[machine(WINDOWS_AI, "AllowRecallEnablement", 0)] },
@@ -211,7 +207,6 @@ pub fn registry_values(change: Change) -> &'static [RegistryValue] {
     }
 }
 
-/// Store package a removal change takes away for the current user.
 pub fn package_family(change: Change) -> Option<&'static str> {
     match change {
         Change::CopilotApp => Some("Microsoft.Copilot_8wekyb3d8bbwe"),
@@ -236,7 +231,6 @@ pub fn startup_disabled(current: &Value) -> Value {
     Value::Bytes { bytes }
 }
 
-/// What the agent found on this PC that decides which changes it offers.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Found {
     pub edge: bool,

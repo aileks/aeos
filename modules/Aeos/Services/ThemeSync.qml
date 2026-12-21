@@ -4,15 +4,10 @@ import Aeos.Settings
 import Aeos.Theme
 import "../Theme/themes.js" as Themes
 
-/**
- * Sends the theme to the agent, which gives it to every Theme Sync change that's on. With wallpaper
- * sync on, a theme switch also sets the theme's bundled wallpaper.
- */
 QtObject {
     id: root
     readonly property var look: Preferences.current?.look ?? null
     readonly property var builtIn: look ? Themes.builtIn(look.theme, look.customThemes) : null
-    /** Theme's bundled image. Development runs have only Dustveil's. */
     readonly property string wallpaper: builtIn ? Preferences.configHome + "/wallpapers/" + builtIn.wallpaper : ""
     /** Changes the last theme request skipped because they were changed in Windows. */
     property string message: ""
@@ -34,10 +29,7 @@ QtObject {
             WallpaperChoice.restoreLockScreen();
     }
 
-    /**
-     * Revert all restores the wallpaper and lock screen. Sync stops too, or the next start would
-     * set the theme's wallpaper again.
-     */
+    /** Prevent startup from replacing the wallpaper restored by Revert all. */
     function stopWallpaperSync(): void {
         if (wallpaperSync || lockScreenSync)
             Preferences.change("look", {
@@ -55,8 +47,7 @@ QtObject {
         const starting = sentTheme === "";
         const switched = !starting && sentTheme !== look.theme;
         sentTheme = look.theme;
-        // The installer can turn sync on before the shell's first run, so startup sets the theme's
-        // wallpaper if Windows shows another.
+        // Setup can enable wallpaper sync before the first run.
         if (wallpaperSync && (switched || starting && !WallpaperChoice.shows(wallpaper)))
             WallpaperChoice.apply(wallpaper);
     }

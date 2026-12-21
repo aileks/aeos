@@ -1,6 +1,4 @@
-//! Tiling layouts as geometry: work area in, one rectangle per tile out. The gap surrounds every
-//! tile, so tiles keep it from each other and from the work area's edges. Float places nothing, so
-//! windows stay where the user puts them.
+//! The same gap separates adjacent tiles and borders the work area.
 
 use crate::{
     geometry::Rect,
@@ -29,7 +27,6 @@ pub enum Layout {
 pub const RETIRED: [&str; 4] = ["mainStackTop", "centerMain", "rows", "grid"];
 
 impl Layout {
-    /// Order Mod+[ and Mod+] step through.
     const CYCLE: [Layout; 5] = [
         Layout::MainStack,
         Layout::Bsp,
@@ -63,7 +60,6 @@ impl Layout {
         Some((layout, false))
     }
 
-    /// Whether the user can resize this layout's tiles.
     pub fn resizes(self) -> bool {
         matches!(self, Layout::MainStack | Layout::Bsp | Layout::Columns)
     }
@@ -72,9 +68,8 @@ impl Layout {
 /// Share every BSP split starts with, the first one included.
 pub const BSP_SHARE: f64 = 0.5;
 
-/// Sizes the user set. `ratio` is the main tile's share of the width in Main + Stack and BSP. Each
-/// tile has one size, None for the default: its weight in Columns and in the Main + Stack stack,
-/// and its share of the BSP split it takes the first part of. The first BSP split uses `ratio`.
+/// `ratio` controls the main tile or the first BSP split. Other sizes are weights
+/// for columns and stacked tiles, or split fractions for BSP. None uses the default.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sizes {
     pub ratio: f64,
@@ -83,7 +78,6 @@ pub struct Sizes {
 
 #[cfg(test)]
 impl Sizes {
-    /// Default sizes for `count` tiles.
     fn new(count: usize, ratio: f64) -> Self {
         Self {
             ratio,
@@ -117,7 +111,6 @@ impl Axis {
         self.end(rect) - self.start(rect)
     }
 
-    /// `rect` running from `start` to `end` along this axis.
     fn span(self, rect: Rect, start: i32, end: i32) -> Rect {
         match self {
             Axis::Width => Rect {
@@ -134,7 +127,6 @@ impl Axis {
     }
 }
 
-/// Splits `rect` in two with `gap` between. The first part takes `share` of the space.
 fn split(rect: Rect, axis: Axis, share: f64, gap: i32) -> (Rect, Rect) {
     let start = axis.start(rect);
     let first = (f64::from(axis.length(rect) - gap) * share).round() as i32;
@@ -154,8 +146,7 @@ fn weights(tiles: &[Option<f64>]) -> Vec<f64> {
     tiles.iter().map(|size| size.unwrap_or(1.0)).collect()
 }
 
-/// Divides `rect` into parts sized by `weights`, with `gap` between. Leftover pixels go to the
-/// parts, so the last one ends exactly at the edge.
+/// Distribute leftover pixels so the last tile ends at the edge.
 fn divide(rect: Rect, weights: &[f64], axis: Axis, gap: i32) -> Vec<Rect> {
     let start = axis.start(rect);
     let parts = weights.len() as i32;
@@ -177,7 +168,6 @@ fn divide(rect: Rect, weights: &[f64], axis: Axis, gap: i32) -> Vec<Rect> {
         .collect()
 }
 
-/// One BSP split: the area it divides, its direction, and the tile that takes the first part.
 struct BspSplit {
     area: Rect,
     axis: Axis,
@@ -209,8 +199,7 @@ fn bsp(inner: Rect, gap: i32, sizes: &Sizes) -> (Vec<BspSplit>, Rect) {
     (splits, rest)
 }
 
-/// One rectangle per tile in `sizes`, in tile order. Float returns none. A gap too large for the
-/// area shrinks until every tile has room.
+/// Returns tiles in layout order, shrinking the gap as needed. Float has no tiles.
 pub fn arrange(layout: Layout, area: Rect, gap: i32, sizes: &Sizes) -> Vec<Rect> {
     fitted(layout, area, gap, sizes).1
 }
@@ -252,9 +241,7 @@ fn arrange_with_gap(layout: Layout, area: Rect, gap: i32, sizes: &Sizes) -> Vec<
     }
 }
 
-/// Sizes after the user dragged tile `index` from `from` to `to`. A dragged edge between two tiles
-/// moves that boundary. Edges on the work area's border change nothing. None when no boundary
-/// moved.
+/// Only shared edges move. Returns None if the drag moved no boundary.
 pub fn resize(
     layout: Layout,
     area: Rect,
@@ -268,7 +255,6 @@ pub fn resize(
     if !layout.resizes() || count < 2 || index >= count {
         return None;
     }
-    // The gap the tiles were placed with.
     let gap = fitted(layout, area, gap, sizes).0;
     let inner = area.inset(gap);
     let start_moved = |axis: Axis| axis.start(from) != axis.start(to);
@@ -333,8 +319,7 @@ pub fn resize(
     changed.then_some(new)
 }
 
-/// Moves the boundaries beside tile `index` in a row or column of weighted tiles to the dragged
-/// edges. Returns whether any moved.
+/// Adjusts neighboring weights and reports whether a shared edge moved.
 fn move_between(
     rects: &[Rect],
     tiles: &mut [Option<f64>],
@@ -383,8 +368,7 @@ fn trade(rects: &[Rect], weights: &mut [f64], axis: Axis, second: usize, boundar
     weights[second] = total * (1.0 - share);
 }
 
-/// Column weights after the column at `index` grows or shrinks by `delta` of the width. The
-/// others keep their proportions.
+/// Resizes one column by a fraction of the width, preserving the others' proportions.
 pub fn grow_column(tiles: &[Option<f64>], index: usize, delta: f64) -> Vec<Option<f64>> {
     let weights = weights(tiles);
     if weights.len() < 2 || index >= weights.len() {
@@ -449,7 +433,6 @@ mod tests {
                 }
             }
         }
-        // A gap that fits stays as set.
         assert_eq!(
             arrange(Layout::MainStack, area, 200, &Sizes::new(2, 0.5))[0],
             rect(200, 200, 500, 600)
@@ -494,7 +477,6 @@ mod tests {
         );
     }
 
-    /// Drags tile `index` so `edge` moves to `to`, then arranges with the new sizes.
     fn drag(
         layout: Layout,
         count: usize,

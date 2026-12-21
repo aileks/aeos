@@ -103,7 +103,6 @@ fn desktops_agree(path: &str) -> Result<()> {
     Ok(())
 }
 
-/// The one image every virtual desktop shows.
 pub fn current_synced() -> Result<Value> {
     let Value::Wallpaper { path, .. } = current()? else {
         unreachable!()

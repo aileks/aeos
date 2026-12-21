@@ -1,10 +1,6 @@
 .pragma library
 
-/**
- * Win+Tab overview entries for one monitor: every window of every workspace in workspace order,
- * plus one windowless entry per empty workspace so the arrow keys can reach it. Windows take their
- * icon from the taskbar list when it has them.
- */
+/** Empty workspaces need a placeholder so the arrow keys can reach them. */
 function entries(workspaces, listed) {
     const result = [];
     for (const workspace of workspaces) {

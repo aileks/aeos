@@ -1,13 +1,6 @@
-//! Window frames that follow the theme: focus border, square corners, and title bar colors. Windows
-//! draws them through DWM attributes, which work on other processes' windows (checked on build
-//! 26300). A thread with its own message loop watches focus changes and newly shown windows. As for
-//! hook changes, the journal is the only source of what's on.
-//!
-//! Some apps, such as Electron apps, set their own border color right after gaining or losing focus
-//! (seen on build 26300). So after a focus change, the agent sets both windows again a few times.
-//!
-//! The same thread gives Central Command the Aeos icon, because waku's windows have no icon
-//! property. This is always on and changes nothing in Windows.
+//! DWM accepts frame attributes for other processes' windows on build 26300.
+//! Some apps reset their borders on focus changes, so retry on both affected windows.
+//! This thread also sets Central Command's icon because waku lacks a window icon property.
 
 use crate::identity;
 use aeos_agent_core::{Change, Value};
@@ -54,8 +47,7 @@ fn set_attribute(window: HWND, attribute: DWMWINDOWATTRIBUTE, value: u32) {
     }
 }
 
-/// Which attributes to set: only changes that are on, plus one just turned off, so an app's own
-/// frame colors stay while Aeos doesn't change them.
+/// Only touch enabled attributes and those just disabled to preserve app colors.
 #[derive(Clone, Copy)]
 struct Touch {
     border: bool,
@@ -124,7 +116,6 @@ fn is_on(frames: Frames) -> bool {
     frames.border.is_some() || frames.title.is_some() || frames.square
 }
 
-/// Frames every shown top-level window. Turning a change off resets its attribute this way too.
 fn frame_all(frames: Frames, touch: Touch) {
     unsafe extern "system" fn each(window: HWND, both: LPARAM) -> BOOL {
         let (frames, touch) = unsafe { *(both.0 as *const (Frames, Touch)) };
@@ -155,7 +146,6 @@ pub fn is_central_command(window: HWND) -> bool {
         && identity::is_waku(window)
 }
 
-/// Gives Central Command the Aeos icon. Other windows are left alone.
 fn set_shell_icon(window: HWND) {
     if !is_central_command(window) {
         return;
@@ -171,7 +161,7 @@ fn set_shell_icon(window: HWND) {
         (ICON_SMALL, SM_CXSMICON, SM_CYSMICON),
         (ICON_BIG, SM_CXICON, SM_CYICON),
     ] {
-        // Shared icons stay loaded for the agent's life, so showing the window again leaks nothing.
+        // Shared icons stay loaded across repeated window openings.
         let icon = unsafe {
             LoadImageW(
                 Some(module.into()),
@@ -251,7 +241,6 @@ pub fn write(change: Change, value: &Value) -> crate::Result<()> {
 }
 
 static FOCUSED: Mutex<isize> = Mutex::new(0);
-/// Window that lost focus last, set again with the focused one.
 static UNFOCUSED: Mutex<isize> = Mutex::new(0);
 
 const REPEAT_MS: u32 = 150;
@@ -268,7 +257,6 @@ fn stored(window: &Mutex<isize>) -> Option<HWND> {
     unsafe { IsWindow(Some(window)).as_bool() }.then_some(window)
 }
 
-/// Sets the last focus change's windows again, for apps that reset their own border.
 fn repeat_focus() {
     let frames = current();
     if is_on(frames) {
@@ -329,7 +317,6 @@ unsafe extern "system" fn on_event(
     }
 }
 
-/// Loads what the journal turned on and starts watching windows.
 pub fn start(journal: &aeos_agent_core::Journal) {
     for change in [
         Change::FocusBorder,

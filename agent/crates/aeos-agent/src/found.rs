@@ -1,5 +1,3 @@
-//! What's on this PC, which decides the Phase 5 changes Aeos offers.
-
 use crate::Result;
 use aeos_agent_core::debloat::Found;
 use std::{env, path::Path, sync::OnceLock};
@@ -33,8 +31,7 @@ fn installed(places: &[(&str, &str)]) -> bool {
     })
 }
 
-/// Windows lists Recall as an optional feature only on PCs that can run it. Asked once per agent
-/// run, since the query is slow.
+/// Cache the slow Recall feature query for the agent's lifetime.
 fn has_recall() -> bool {
     static RECALL: OnceLock<bool> = OnceLock::new();
     *RECALL.get_or_init(|| query_recall().unwrap_or(false))

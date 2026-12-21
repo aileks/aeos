@@ -14,15 +14,13 @@ ShellRoot {
     maximizedAutoHideEnabled: true
     // Created here, so the theme reaches the agent from startup.
     readonly property string themeSyncMessage: ThemeSync.message
-    // waku copies theme.qml into Theme once at load, before the agent reports Square window
-    // corners, so bar pop-ups take their corners from here.
+    // waku copies theme.qml before the agent reports the corner setting.
     Binding {
         target: Theme
         property: "popupRadius"
         value: Tokens.radius
     }
 
-    /** The agent reads shortcuts and tiling from settings. Tells it when they change. */
     readonly property string agentSettings: Preferences.current ? JSON.stringify([Preferences.current.keys, Preferences.current.tiling, Preferences.current.shellActions]) : ""
     onAgentSettingsChanged: if (agentSettings && Preferences.installed)
         Qt.callLater(reloadAgent.reload)
@@ -41,21 +39,16 @@ ShellRoot {
         function toggle(name: string): void {
             Surfaces.toggle(name);
         }
-        /** The agent's keyboard hook drives Alt+Tab: next, previous, commit, or cancel. */
         function switcher(step: string): void {
             switcherWindow.step(step);
         }
         function stopWallpaperSync(): void {
             ThemeSync.stopWallpaperSync();
         }
-        /** The agent calls this after workspaces change. */
         function workspacesChanged(): void {
             WorkspaceState.refresh();
         }
-        /**
-         * Custom shortcut for an app or command. The agent runs elevated, so it asks the shell to
-         * start them as the user.
-         */
+        /** Launch as the user because the agent runs elevated. */
         function runBinding(id: string): void {
             const action = Preferences.current?.shellActions[id];
             if (!action)
@@ -65,19 +58,13 @@ ShellRoot {
             else
                 S.Shell.command(action.target);
         }
-        /**
-         * Super+drag and the window manager focus windows through the shell when Windows refuses
-         * the agent.
-         */
+        /** Windows can deny focus to the agent while allowing the shell to set it. */
         function focusWindow(hwnd: string): void {
             const handle = Number(hwnd);
             if (Number.isInteger(handle) && handle > 0)
                 S.WindowControl.activate(handle);
         }
-        /**
-         * The agent restores a recorded wallpaper on every desktop through waku. It checks the
-         * result itself.
-         */
+        /** The agent checks the result after waku sets the wallpaper. */
         function restoreWallpaper(path: string): string {
             if (!Settings.localImage(path))
                 return "invalid";
@@ -144,7 +131,6 @@ ShellRoot {
         background: Colors.bar
         content: ConfiguredBar {
             id: panelBar
-            // Keys open bar popups on the primary bar, or the first one.
             preferred: QsWindow.window?.screen === (bars.model.find(screen => screen.primary) ?? bars.model[0])
             onBellClicked: notifications.toggle()
             Item {

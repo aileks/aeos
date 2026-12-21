@@ -2,7 +2,6 @@ import QtQuick
 import Aeos.Settings
 import Aeos.Theme
 
-/** Windows and Tiling share the last status and any change still in progress. */
 AgentProcess {
     timeoutMode: AgentProcess.Start
     property var changes: []
@@ -46,7 +45,6 @@ AgentProcess {
             diagnosticDataOff = result.diagnosticDataOff;
             WindowCorners.update(changes);
         } else {
-            // A Theme Sync change just turned on takes the theme's colors.
             if (command[1] === "apply")
                 ThemeSync.send();
             run(["status"]);

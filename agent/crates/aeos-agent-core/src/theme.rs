@@ -1,5 +1,4 @@
-//! Phase 6: Windows follows the Aeos theme. Only the shell can resolve a theme, custom ones
-//! included, so it sends the colors. Each theme request gives these changes a new target.
+//! The shell resolves custom themes and sends their colors to the agent.
 
 use crate::{
     Change, Entry, Step, Value,
@@ -56,8 +55,7 @@ pub const ACCENT_VALUES: [RegistryValue; 5] = [
 /// ColorizationAfterglow's place in `ACCENT_VALUES`.
 const AFTERGLOW: usize = 4;
 
-/// Whether Windows kept a written accent. Windows sets ColorizationAfterglow to ColorizationColor
-/// when colors change, so the afterglow may differ from what was written.
+/// Windows can replace ColorizationAfterglow with ColorizationColor on a color change.
 pub fn same_accent(read: &Value, written: &Value) -> bool {
     let (
         Value::Accent {
@@ -144,7 +142,6 @@ fn accent(rgb: u32, current: &Value) -> Value {
     }
 }
 
-/// What a theme change writes for this theme.
 pub fn target(change: Change, theme: &Theme, current: &Value) -> Value {
     match change {
         Change::WindowsMode => Value::Dwords {
@@ -157,9 +154,8 @@ pub fn target(change: Change, theme: &Theme, current: &Value) -> Value {
     }
 }
 
-/// Plans a theme request for one change. A change that is off stays off. One that is on keeps its
-/// original and takes the new target, unless Windows' value changed outside Aeos. Returning to the
-/// original in Windows counts as such a change once Aeos has applied a theme.
+/// Only sync recorded changes. Preserve external edits, even a return to the original
+/// value after Aeos has applied a theme.
 pub fn sync(change: Change, theme: &Theme, current: Value, recorded: Option<&Entry>) -> Step {
     let Some(entry) = recorded else {
         return Step::Done;

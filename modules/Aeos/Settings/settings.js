@@ -76,10 +76,7 @@ var dateFormats = ["auto", "yyyy-MM-dd", "MM/dd/yyyy", "dd/MM/yyyy", "dd.MM.yyyy
 var timeFormats = ["auto", "h:mm AP", "HH:mm"];
 var sections = ["start", "center", "end"];
 var mediaScrollModes = ["always", "hover"];
-/**
- * Settings older versions wrote. Reading skips them. Writing their section drops them.
- * look.wallpapers held Phase 3's image per theme.
- */
+/** Ignore old settings until their section is saved, then drop them. */
 var retired = ["wallpapers"];
 
 function merge(defaults, overrides) {
@@ -138,7 +135,6 @@ function isObject(value) {
 var matchers = ["process", "class", "title"];
 var ruleActions = ["float", "ignore", "workspace"];
 
-/** A rule matches on at least one of process, class, and title. A workspace rule names 1 to 9. */
 function validRule(rule) {
     if (!isObject(rule) || !ruleActions.includes(rule.action))
         return false;
@@ -151,10 +147,7 @@ function validRule(rule) {
     return rule.workspace === undefined;
 }
 
-/**
- * Why a title pattern can't be used, or an empty string. The agent's regex library has no
- * lookaround or backreferences, which JavaScript accepts.
- */
+/** The agent's regex engine rejects lookaround and backreferences that JavaScript accepts. */
 function titlePatternError(pattern) {
     try {
         new RegExp(pattern);
@@ -166,15 +159,11 @@ function titlePatternError(pattern) {
     return "";
 }
 
-/** Ids of actions, apps, and commands. */
 function validId(id) {
     return /^[a-z0-9-]{1,64}$/.test(id);
 }
 
-/**
- * Shortcut overrides by action id. The agent checks the shortcuts itself and reports problems, so
- * one bad shortcut doesn't reset every other setting.
- */
+/** Let the agent validate shortcuts so one bad binding doesn't reset all settings. */
 function validBindings(bindings) {
     return isObject(bindings) && Object.keys(bindings).every(id => validId(id) && (bindings[id] === null || typeof bindings[id] === "string"));
 }
@@ -199,10 +188,7 @@ function shellActionId(name, taken) {
 }
 
 var layouts = Layouts.layouts.map(layout => layout.id);
-/**
- * Layouts Aeos no longer has. A saved one is kept until the user picks another. Main and stack is
- * used meanwhile.
- */
+/** Keep the saved layout name but use Main and Stack until the user picks another. */
 var retiredLayouts = ["mainStackTop", "centerMain", "rows", "grid"];
 
 function retiredLayout(tiling) {
@@ -221,7 +207,6 @@ function withRule(rules, index, rule) {
     return next;
 }
 
-/** Whether every search word appears in one of the texts, ignoring case. */
 function matchesSearch(query, texts) {
     const words = String(query).toLowerCase().split(/\s+/).filter(Boolean);
     const haystack = texts.filter(Boolean).join(" ").toLowerCase();
@@ -283,10 +268,7 @@ function withSection(overrides, section, changes) {
     return result;
 }
 
-/**
- * Widget ids by settings group: each section, then "hidden" for widgets that are disabled or on no
- * section. Older settings disabled a widget but kept it in its section.
- */
+/** Older settings kept disabled widgets in their sections. Group them under "hidden". */
 function widgetGroups(bar) {
     const groups = {};
     for (const section of sections)

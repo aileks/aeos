@@ -72,7 +72,6 @@ pub fn check_client(pid: u32) -> Result<()> {
     Ok(())
 }
 
-/// Full path of a process's executable.
 pub fn image_path(pid: u32) -> Result<String> {
     let process = Owned(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)? });
     executable(process.0)
@@ -92,7 +91,6 @@ pub(crate) fn executable(process: HANDLE) -> Result<String> {
     Ok(String::from_utf16_lossy(&buffer[..length as usize]))
 }
 
-/// Whether waku, the shell's runtime, owns the window.
 pub fn is_waku(window: HWND) -> bool {
     let mut pid = 0;
     unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };

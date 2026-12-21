@@ -25,12 +25,10 @@ var layouts = [
     }
 ];
 
-/** Unknown IDs show as is. */
 function layoutName(id) {
     return layouts.find(layout => layout.id === id)?.name ?? id;
 }
 
-/** Name for the bar, where space is tight. */
 function layoutShortName(id) {
     const layout = layouts.find(layout => layout.id === id);
     return layout?.shortName ?? layout?.name ?? id;

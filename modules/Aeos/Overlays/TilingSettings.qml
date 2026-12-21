@@ -8,7 +8,6 @@ import "../Settings/settings.js" as Settings
 import "../Bar/layouts.js" as Layouts
 import "windowsTools.js" as WindowsTools
 
-/** Settings > Tiling: default layout, gap, main area, focus follows mouse, and window rules. */
 Column {
     id: root
     spacing: Tokens.pillSpacing
@@ -19,7 +18,6 @@ Column {
     property var draft: ({})
     required property WindowsStatus agent
     readonly property var changes: agent.changes
-    /** The agent's edge-arrange change turns off Windows' Snap at screen edges. */
     readonly property bool snapDisabled: changes.some(change => change.change === "edge-arrange" && change.applied)
     readonly property var focusChanges: ["focus-follows-mouse", "focus-raise", "focus-delay"].map(name => changes.find(change => change.change === name)).filter(change => change && !change.unavailable)
     readonly property bool usesFloat: tiling.layout === "float" || WorkspaceState.monitors.some(monitor => monitor.workspaces.some(workspace => workspace.layout === "float"))
@@ -223,7 +221,6 @@ Column {
         text: "Add rule"
         onClicked: root.edit(-1)
     }
-    // Rebuilt for each rule, so the fields start from that rule.
     Loader {
         active: root.editing !== null
         sourceComponent: Column {

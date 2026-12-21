@@ -1,7 +1,3 @@
-/**
- * Workspaces of this bar's monitor as pills: ones with windows, plus the shown one. A click shows a
- * workspace. The wheel steps through the pills.
- */
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -13,7 +9,6 @@ import "workspaces.js" as Workspaces
 Row {
     id: root
 
-    /** HMONITOR of the bar window this widget sits in. */
     readonly property real monitorHandle: QsWindow.window ? QsWindow.window.monitorHandle : 0
     readonly property var monitor: WorkspaceState.monitorFor(monitorHandle)
 

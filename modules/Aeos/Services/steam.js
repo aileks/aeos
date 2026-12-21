@@ -1,9 +1,6 @@
 .pragma library
 
-/**
- * Launcher entry for a Steam game shortcut (a .url file in the Start Menu's Steam folder), or null
- * when the file doesn't start a Steam game.
- */
+/** Returns null for shortcuts that don't launch a Steam game. */
 function game(fileName, text) {
     const url = (text.match(/^URL=(steam:\/\/rungameid\/\d+)\s*$/m) ?? [])[1];
     if (!url)

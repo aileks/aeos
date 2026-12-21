@@ -1,11 +1,5 @@
-//! Window manager: workspaces and tiling on its own thread. Follows window events through
-//! `SetWinEventHook`, hides hidden workspaces' windows by cloaking, and places tiles with
-//! `SetWindowPos`. Layout and workspace logic live in `aeos-agent-core`. This module applies it to
-//! live windows.
-//!
-//! `DeferWindowPos` isn't used: it moves windows as one batch that fails when one window does, and
-//! waits on each window's thread. Each window gets an asynchronous `SetWindowPos`, as in waku's
-//! tiler, so a hung window can't stall the others.
+//! Use asynchronous `SetWindowPos` per window. `DeferWindowPos` waits on each
+//! window's thread and a single failure can cancel the whole batch.
 
 mod cloak;
 mod hidden;
@@ -29,7 +23,6 @@ use windows::Win32::{
     UI::WindowsAndMessaging::{PostThreadMessageW, WM_APP},
 };
 
-/// Wakes the window manager thread to read its commands and events.
 const WAKE: u32 = WM_APP + 1;
 const ANSWER_WAIT: Duration = Duration::from_secs(5);
 
@@ -52,22 +45,17 @@ enum Ask {
 enum Command {
     Ask(Ask, Sender<std::result::Result<Value, String>>),
     Key(Action),
-    /// Super+drag floats a window before moving it.
     Float(WindowId, Sender<()>),
-    /// Super+drag released a window.
     Dropped(WindowId),
     Reload,
     /// A shortcut is starting an app, or the shell refused to start it.
     Launching(bool),
-    /// Recovery: show every window and stop managing them.
     Stop(Sender<()>),
 }
 
-/// Running window manager's thread and command queue.
 static MANAGER: Mutex<Option<(u32, Sender<Command>)>> = Mutex::new(None);
 /// Serializes startup and fallback recovery, when the journal has no running manager.
 static LIFECYCLE: Mutex<()> = Mutex::new(());
-/// Why the window manager isn't running.
 static OFF_REASON: Mutex<Option<String>> = Mutex::new(None);
 
 fn post(command: Command) -> Result<bool> {
@@ -86,8 +74,7 @@ fn set_off(reason: &str) {
     *OFF_REASON.lock().unwrap_or_else(|e| e.into_inner()) = Some(reason.to_owned());
 }
 
-/// Starts the window manager, unless recovery or the crash guard turned Aeos's keys off for this
-/// sign-in. Then it only releases pins and shows windows an earlier run left hidden.
+/// If recovery or the crash guard disabled shortcuts, only restore pins and hidden windows.
 pub fn start() {
     let (sender, commands) = channel();
     let (started, starting) = channel();
@@ -95,7 +82,6 @@ pub fn start() {
     let _ = starting.recv();
 }
 
-/// Answers the shell's window requests.
 pub fn request(request: &Request) -> Result<Value> {
     let ask = match *request {
         Request::Windows => Ask::Snapshot,
@@ -156,8 +142,7 @@ pub fn dropped(window: HWND) {
     let _ = post(Command::Dropped(platform::id(window)));
 }
 
-/// Gives the next new window the focus. The shell starts apps from the background, so Windows
-/// refuses them the foreground.
+/// The shell launches apps in the background, so the agent focuses the next new window.
 pub fn launching() {
     let _ = post(Command::Launching(true));
 }
@@ -167,7 +152,6 @@ pub fn launch_failed() {
     let _ = post(Command::Launching(false));
 }
 
-/// Rereads the tiling settings.
 pub fn reload() {
     let _ = post(Command::Reload);
 }

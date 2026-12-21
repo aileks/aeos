@@ -117,7 +117,6 @@ function revertFailure(output, exitCode, normalExit) {
     return "Revert all failed. Check the Aeos agent and try again.";
 }
 
-/** Windows Settings pages Aeos links to instead of duplicating. */
 var settingsPages = [
     {
         label: "Startup apps",
@@ -137,7 +136,6 @@ var settingsPages = [
     }
 ];
 
-/** Apps without an AI policy, opened so the user can turn AI off in their own settings. */
 var appsWithoutAiPolicy = [
     {
         label: "Photos",
@@ -155,10 +153,7 @@ var storePages = {
     "widgets-app": "ms-windows-store://pdp/?ProductId=9MSSGKG348SP"
 };
 
-/**
- * Windows admin tools in the power-user menu. Management consoles and Task Manager raise their own
- * elevation prompt. Terminal starts elevated on purpose.
- */
+/** Management consoles and Task Manager request elevation themselves. */
 var adminTools = [
     {
         label: "Admin Terminal",

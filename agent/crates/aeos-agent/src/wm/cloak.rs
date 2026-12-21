@@ -1,9 +1,6 @@
-//! Hides and shows windows the way Windows hides other virtual desktops' windows: the shell cloaks
-//! them, so they keep their place, size, and taskbar entry but aren't drawn. Uses the undocumented
-//! `IApplicationViewCollection`, checked on Windows 11 build 26300. If Windows changes it, creating
-//! the collection or cloaking fails, and the agent stops switching workspaces and shows every
-//! window again. The COM objects belong to their creating thread, which must be a single-threaded
-//! apartment.
+//! Cloaking hides windows without losing their bounds or taskbar entries.
+//! The undocumented `IApplicationViewCollection` works on Windows 11 build 26300.
+//! If it fails, restore all windows and suspend workspace switching.
 
 use crate::Result;
 use windows::Win32::{
@@ -124,8 +121,7 @@ mod tests {
         }
     }
 
-    /// Cloaks and shows a window of this test. Needs a desktop session with Explorer, so it runs
-    /// only when asked: `cargo test -p aeos-agent -- --ignored cloak`.
+    /// Requires Explorer and a desktop session. Run with `cargo test -p aeos-agent -- --ignored cloak`.
     #[test]
     #[ignore = "shows a window on the desktop"]
     fn cloak_and_show_a_test_window() {

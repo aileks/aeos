@@ -2,10 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import waku.services as S
 
-/** Every open window on every workspace, one row each. */
 Instantiator {
     id: root
-    /** Any shell window, for the taskbar service. */
     required property var window
     signal focused(hwnd: double)
 

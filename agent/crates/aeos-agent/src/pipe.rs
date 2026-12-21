@@ -18,13 +18,11 @@ fn name() -> Result<String> {
     Ok(format!("aeos-{}", identity::sid()?))
 }
 
-/// Largest request the agent reads. Requests are short commands.
 const MAX_REQUEST_BYTES: usize = 64 * 1024;
-/// Largest answer a client reads, such as a workspace snapshot with hundreds of long titles.
+/// Allow for workspace snapshots with hundreds of window titles.
 pub(crate) const MAX_ANSWER_BYTES: usize = 8 * 1024 * 1024;
-/// How long the agent waits for a client's request.
 const REQUEST_WAIT: Duration = Duration::from_secs(5);
-/// How long a client waits for the answer. A restore point or app removal can take minutes.
+/// Restore points and app removals can take minutes.
 const ANSWER_WAIT: Duration = Duration::from_secs(300);
 
 fn read(stream: &mut Stream, wait: Duration, limit: usize) -> Result<Vec<u8>> {

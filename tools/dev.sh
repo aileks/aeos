@@ -1,5 +1,4 @@
 #!/bin/bash
-# Common Aeos development tasks. Run from an MSYS2 or Git Bash shell on Windows.
 set -euo pipefail
 
 usage() {
@@ -36,8 +35,7 @@ step() {
 
 case ${1:-} in
 run)
-    # Ctrl+C in an MSYS terminal never reaches waku, a native program, and its app alias can return
-    # while the bar keeps running. So follow the bar through wakuc and quit it on Ctrl+C.
+    # Ctrl+C misses native waku and its alias can exit early. Track the bar through wakuc.
     trap 'wakuc --config-home "$home" quit >/dev/null 2>&1 || true' INT TERM
     waku --config-home "$home" --watch --keep-taskbar --no-tray --no-keys --no-tiling --log-file "$LOCALAPPDATA\\Temp\\waku.log" &
     for _ in {1..30}; do

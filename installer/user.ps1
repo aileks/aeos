@@ -38,7 +38,6 @@ function Save-Receipt {
     [IO.File]::WriteAllText($receipt, ($state | ConvertTo-Json), $utf8)
 }
 
-# Optional groups the agent knows, in installer order.
 $optionalGroups = 'remaps','pointer','window-behavior','panels','ai','ads','web-and-cloud','privacy','theme-sync','sign-in'
 
 function Get-AgentStatus {
@@ -229,7 +228,6 @@ function Install-Shell {
     Save-Receipt
 }
 
-# Only a waku package that Aeos installed is updated. prepare.ps1 stops an upgrade before any change otherwise.
 function Update-Waku {
     if ((Get-AppxPackage JanDeDobbeleer.Waku).Version -eq $version) { return }
     if (!$state.package) { throw "Aeos needs waku $version. Existing package kept." }
@@ -240,8 +238,7 @@ function Update-Waku {
 }
 
 function Enable-Startup {
-    # The agent's keyboard hook owns every binding, so waku never starts wakukeys. The agent tiles
-    # windows, so waku's tiler stays off. The log shows why the shell stopped after a crash.
+    # The agent handles shortcuts and tiling, so disable both in waku.
     & $client --config-home $config startup enable -- --no-keys --no-tiling --log-file "$folder\waku.log"
     if ($LASTEXITCODE) { throw 'Could not enable startup' }
 }
@@ -300,8 +297,7 @@ function Update-Shell {
 }
 
 function Remove-Shell {
-    # Every revert runs even if another failed, and the error lists every failure. Aeos stays
-    # installed until all succeed, so the uninstaller can retry.
+    # Try every revert and keep Aeos installed until all succeed so uninstall can retry.
     $failures = [Collections.Generic.List[string]]::new()
     $revert = {
         try { Invoke-Agent @args } catch { $failures.Add($_.Exception.Message) }

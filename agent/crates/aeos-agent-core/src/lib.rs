@@ -27,8 +27,7 @@ pub enum Change {
     FocusFollowsMouse,
     /// Focus follows mouse brings the focused window to the front.
     FocusRaise,
-    /// Pointer rest time before a window takes the focus, in milliseconds. The user picks it with
-    /// `Request::FocusDelay`, so it's not a switch.
+    /// Pointer rest time in milliseconds, set separately from the focus switch.
     FocusDelay,
     MouseAcceleration,
     StickyKeysPrompt,
@@ -78,14 +77,11 @@ pub enum Change {
     SkipLockScreen,
     SignInBackground,
     AutomaticSignIn,
-    /// A wallpaper on every virtual desktop. `Wallpaper` is Phase 3's one-desktop record, which
-    /// older versions made and which still reverts.
+    /// Older journals use `Wallpaper` for a single desktop.
     AllDesktopsWallpaper,
-    /// Lock screen picture that wallpaper sync replaces.
     LockScreen,
 }
 
-/// Optional groups. In the installer, each is a checkbox over one checkbox per change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Group {
@@ -101,8 +97,7 @@ pub enum Group {
     SignIn,
 }
 
-/// Changes to what the agent's hook does. No Windows setting changes: the journal entry itself
-/// turns them on, so the agent reads nothing else to know them.
+/// The journal alone determines which hook changes are enabled.
 pub const HOOK_CHANGES: [Change; 9] = [
     Change::CapsEscape,
     Change::CapsCtrl,
@@ -138,7 +133,7 @@ impl Features {
     }
 }
 
-/// Switches that turn on and off. A wallpaper needs an explicit choice from the shell.
+/// Wallpaper needs an explicit choice, so it stays out of the switch list.
 pub const CATALOG: &[Change] = &[
     Change::SnapFlyout,
     Change::SnapBar,
@@ -261,7 +256,6 @@ impl Change {
         }
     }
 
-    /// Value a switch writes, given the current one.
     pub fn target(self, current: &Value) -> Value {
         let values = registry_values(self);
         if !values.is_empty() {
@@ -316,7 +310,6 @@ impl Change {
         )
     }
 
-    /// Whether the change reaches every account on the PC, not just the current one.
     pub fn affects_all_accounts(self) -> bool {
         self == Change::AutomaticSignIn
             || registry_values(self)
@@ -332,12 +325,10 @@ impl Change {
         )
     }
 
-    /// Changes Windows applies only after a restart.
     pub fn needs_restart(self) -> bool {
         self == Change::Recall
     }
 
-    /// A change that must be off while this one is on.
     pub fn excludes(self) -> Option<Change> {
         match self {
             Change::CapsEscape => Some(Change::CapsCtrl),
@@ -386,7 +377,6 @@ pub enum Value {
         desktop: [u8; 16],
         path: String,
     },
-    /// One image on every virtual desktop.
     AllDesktops {
         all_desktops: String,
     },
@@ -416,7 +406,7 @@ pub enum Value {
 pub struct Entry {
     pub original: Value,
     pub applied: Value,
-    /// Keeps the prior wallpaper recoverable until waku finishes applying the new one.
+    /// Last applied value, kept for recovery until the pending write succeeds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous: Option<Value>,
 }
@@ -440,7 +430,6 @@ pub enum Request {
     StopKeyDiagnostics,
     /// Wait for the next shortcut and check it for an action, without running anything.
     RecordKey(String),
-    /// Check the custom shortcuts still work with another modifier.
     CheckModifier(keys::Modifier),
     /// Monitors, workspaces, and their windows.
     Windows,
@@ -449,7 +438,6 @@ pub enum Request {
         monitor: i64,
         number: u8,
     },
-    /// Move a window to a workspace, on another monitor if given.
     SendWindow {
         window: i64,
         number: u8,
@@ -457,23 +445,18 @@ pub enum Request {
     },
     /// Show the workspace that holds a window.
     ShowWindow(i64),
-    /// Switch a monitor's shown workspace to the next layout.
     CycleLayout(i64),
-    /// Show every window Aeos hid.
     RestoreWindows,
     ConfigureSignIn,
-    /// Record a wallpaper for every virtual desktop, plus the lock screen if asked.
     PrepareWallpaper {
         path: String,
         lock_screen: bool,
     },
     ConfirmWallpaper,
-    /// Set the focus follows mouse delay, in milliseconds, up to `FOCUS_DELAY_MAX_MS`.
+    /// Milliseconds, up to `FOCUS_DELAY_MAX_MS`.
     FocusDelay(u32),
     Apply(Change),
-    /// Shell's theme, for every recorded theme change.
     Theme(theme::Theme),
-    /// Apply a removal change after the user confirmed it.
     ConfirmedApply(Change),
     Revert(Change),
     ApplyGroup(Group),
@@ -495,8 +478,7 @@ pub enum Step {
     Done,
 }
 
-/// Plans turning a switch on. Wallpaper is chosen separately. A theme change starts with nothing
-/// changed. The next theme request gives it a target.
+/// Theme changes wait for the next theme request to supply a target.
 pub fn apply(change: Change, current: Value, recorded: Option<&Entry>) -> Step {
     if change.themed() {
         return match recorded {
@@ -535,11 +517,10 @@ pub fn apply(change: Change, current: Value, recorded: Option<&Entry>) -> Step {
     })
 }
 
-/// Longest focus follows mouse delay Aeos sets.
 pub const FOCUS_DELAY_MAX_MS: u32 = 5000;
 
-/// Plans setting a change to a value the user picked. Picking the original value reverts it. A
-/// changed value keeps the one it replaces in `previous`, which the journal checks before writing.
+/// Choosing the original value reverts the change. Otherwise the journal checks
+/// `previous` before writing the new value.
 pub fn set_value(current: Value, target: Value, recorded: Option<&Entry>) -> Step {
     if recorded.is_some_and(|entry| current != entry.applied && current != entry.original) {
         return Step::Conflict;
@@ -570,8 +551,7 @@ pub fn prepare_wallpaper(current: Value, target: Value, recorded: Option<&Entry>
     })
 }
 
-/// Plans turning a change off. A theme change set to another value in Windows is forgotten and
-/// keeps that value, so it can be turned on again. A value only partly written is restored.
+/// Preserve theme values changed outside Aeos, but restore partial writes.
 pub fn revert_change(change: Change, current: Value, recorded: Option<&Entry>) -> Step {
     match revert(current, recorded) {
         Step::Conflict if change.themed() => Step::Forget,
@@ -594,8 +574,7 @@ pub fn revert(current: Value, recorded: Option<&Entry>) -> Step {
     }
 }
 
-/// Whether a write of several registry values stopped partway: each value matches the same value
-/// in the original, the applied, or the previous record.
+/// Each value must match its original, applied, or previous entry.
 fn partly_written(current: &Value, entry: &Entry) -> bool {
     let values = [
         Some(&entry.original),

@@ -1,6 +1,5 @@
-//! Window manager thread. Window events, display changes, and commands all arrive here, so the
-//! state has one owner. Callbacks only queue what happened and wake the loop: calls into the
-//! shell's COM objects pump messages, so a callback must never touch the state itself.
+//! Shell COM calls pump messages and can reenter the window manager.
+//! Callbacks must queue events and leave state changes to the main loop.
 
 use super::{Ask, Command, LIFECYCLE, MANAGER, WAKE, cloak, hidden, pins::Pins, platform, set_off};
 use crate::{Result, active_tracking, identity, journal, settings};
@@ -37,11 +36,9 @@ use windows::{
     core::w,
 };
 
-/// After a shown window closes, hides, or minimizes, or after Aeos hides windows, Windows may focus
-/// a hidden window. For this long, that doesn't switch workspaces.
+/// Ignore transient focus on hidden windows after another window disappears.
 const QUIET: Duration = Duration::from_millis(300);
-/// How long after a shortcut starts an app its window still takes the focus. Long enough for a
-/// slow app's first window, short enough that a later, unrelated window doesn't.
+/// Limit how long a shortcut launch can claim focus for a new window.
 const LAUNCH_WAIT: Duration = Duration::from_secs(5);
 /// Windows reports a display change before the work areas settle.
 const DISPLAY_WAIT_MS: u32 = 400;
@@ -51,7 +48,6 @@ const RETRY_MS: u32 = 250;
 /// Checks for a window without a title before it's left alone.
 const RETRIES: u8 = 20;
 const SAVE_MS: u32 = 1000;
-/// Shortest interval between change notices to the shell.
 const NOTIFY_WAIT: Duration = Duration::from_millis(100);
 
 const SETTLE_TIMER: usize = 1;
@@ -69,7 +65,6 @@ const WTS_CONSOLE_CONNECT: usize = 0x1;
 const WTS_REMOTE_CONNECT: usize = 0x3;
 const WTS_SESSION_UNLOCK: usize = 0x8;
 
-/// Events the window manager follows, as ranges so each hook stays narrow.
 const EVENTS: [(u32, u32); 6] = [
     (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
     (EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND),
@@ -149,8 +144,7 @@ unsafe extern "system" fn procedure(
     unsafe { DefWindowProcW(window, message, wparam, lparam) }
 }
 
-/// Hidden top-level window. Display, power, and session changes are broadcast only to top-level
-/// windows.
+/// Display, power, and session broadcasts require a top-level window.
 struct MessageWindow(HWND);
 
 impl MessageWindow {
@@ -239,8 +233,7 @@ impl Drop for Hooks {
     }
 }
 
-/// Tells the shell workspaces changed, at most once per `NOTIFY_WAIT`. Runs on its own thread,
-/// since the shell can take seconds to answer.
+/// Notify on a separate thread because the shell can take seconds to reply.
 fn notifier() -> Sender<()> {
     let (sender, changes) = channel::<()>();
     thread::spawn(move || {
@@ -318,7 +311,6 @@ struct Manager {
     fullscreen_apps: BTreeMap<usize, WindowId>,
     /// Windows placed despite covering their monitor, after leaving fullscreen.
     force: BTreeSet<WindowId>,
-    /// Window being moved or resized with the mouse, and its starting bounds.
     moving: Option<(WindowId, Rect)>,
     /// Until when the next new window takes the focus, after a shortcut started an app.
     launch_until: Option<Instant>,
@@ -360,7 +352,6 @@ impl Manager {
         }
     }
 
-    /// Shows every window an earlier run left hidden before applying the saved workspaces.
     fn start(window: MessageWindow) -> Result<Self> {
         let mut manager = Self::load(
             window,
@@ -600,8 +591,7 @@ impl Manager {
                 }
             }
             Input::EndSession => {
-                // Apps may ask to save their work. Show everything. If the sign-out is canceled,
-                // the next change hides the windows again.
+                // Reveal hidden windows so users can answer save prompts during sign-out.
                 self.save();
                 if let Err(error) = self.recover_windows() {
                     self.suspend(&error.to_string());
@@ -685,8 +675,7 @@ impl Manager {
         }
     }
 
-    /// New windows follow workspace rules at once. Startup places all windows together.
-    /// The first window after a shortcut started an app takes the focus.
+    /// Apply rules immediately to new windows, but place startup windows together.
     fn add(&mut self, window: HWND) {
         if self.track(window).is_none() {
             return;
@@ -776,8 +765,7 @@ impl Manager {
         }
     }
 
-    /// Stops managing a window that closed or hid itself. A window Aeos cloaked is shown first, so
-    /// it isn't invisible when the app shows it again.
+    /// Uncloak before forgetting a window so the app can show it again.
     fn forget(&mut self, id: WindowId) {
         let was_shown = self.state.is_shown(id);
         let monitor = self.state.locate(id).map(|(m, _)| m);
@@ -803,8 +791,7 @@ impl Manager {
         self.state.remove(id)
     }
 
-    /// Minimized windows, and windows another virtual desktop cloaked, keep their workspace but
-    /// give up their tile.
+    /// Minimized windows and those cloaked by another desktop keep their workspace but lose their slot.
     fn refresh(&mut self, id: WindowId) {
         let window = platform::hwnd(id);
         let away = platform::is_minimized(window)
@@ -845,7 +832,6 @@ impl Manager {
             self.add(window);
             return;
         }
-        // Stale event: something else took the focus since.
         if platform::foreground() != window {
             return;
         }
@@ -908,9 +894,8 @@ impl Manager {
         }
     }
 
-    /// User moved or resized a window with the mouse. A resized tile moves the edges it shares with other tiles. A moved
-    /// tile floats, except in the float layout. A window dropped on another monitor joins the
-    /// workspace shown there.
+    /// Resizing a tile moves shared edges. Dragging it makes it float outside the Float layout.
+    /// A drop on another monitor uses that monitor's active workspace.
     fn moved(&mut self, id: WindowId) {
         let started = self.moving.take().filter(|&(moving, _)| moving == id);
         let window = platform::hwnd(id);
@@ -1019,7 +1004,6 @@ impl Manager {
         Ok(())
     }
 
-    /// Hides every window of a hidden workspace and places the shown ones.
     fn apply(&mut self) {
         // A disconnected display can move windows onto an inactive workspace.
         if self.suspended.is_some() {
@@ -1054,7 +1038,6 @@ impl Manager {
         self.changed();
     }
 
-    /// Saves a window, then cloaks it, so no hidden window is ever missing from the journal.
     fn hide(&mut self, id: WindowId) -> Result<()> {
         if self.hidden.contains(id) {
             return Ok(());
@@ -1075,8 +1058,7 @@ impl Manager {
         cloak::set(&mut self.cloaker, window, true)
     }
 
-    /// Windows refused to hide or show a window: show everything, keep tiling, and stop switching
-    /// until the agent restarts.
+    /// After a visibility failure, keep tiling but disable switching until restart.
     fn suspend(&mut self, reason: &str) {
         self.suspended = Some(format!("Workspace switching disabled: {reason}"));
         self.apply();
@@ -1288,8 +1270,7 @@ impl Manager {
                 // Uninstall and revert-all stop the agent or expect every window to stay shown.
                 self.suspended =
                     Some("Workspace switching is disabled until the agent restarts.".into());
-                // The agent may stop next without its own shutdown, which would leave a fullscreen
-                // window above everything.
+                // A forced stop would leave fullscreen windows above other apps.
                 self.forget_fullscreen();
                 self.apply();
                 self.recover_windows().map_err(|e| e.to_string())?;
@@ -1491,7 +1472,6 @@ mod tests {
         assert!(!manager.hidden.contains(id));
         assert!(manager.switch(0, 2).is_err());
 
-        // A pending entry must not even be processed for recloaking while suspended.
         manager.hidden.add(0, saved)?;
         manager.input(Input::ExplorerRestarted);
         assert!(manager.hidden.contains(0));

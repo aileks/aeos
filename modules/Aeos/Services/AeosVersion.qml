@@ -3,10 +3,7 @@ import QtQuick
 import waku.services as S
 import Aeos.Settings
 
-/**
- * The Aeos version. The installer writes it to version.txt: the release version, or DEV with the
- * short commit hash. A clone has no version.txt, so it asks git for the hash.
- */
+/** Clones lack the installer's version.txt, so they read the commit hash from Git. */
 QtObject {
     id: root
     property string text: ""

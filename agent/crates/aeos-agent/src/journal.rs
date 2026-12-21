@@ -10,8 +10,7 @@ use windows::{
     core::HSTRING,
 };
 
-/// Changes Aeos recorded. Current-account changes are kept per account, all-account changes in one
-/// shared file, so accounts never hold two originals.
+/// Machine-wide changes share one journal so accounts cannot save different originals.
 pub struct State {
     user_path: Option<PathBuf>,
     machine_path: Option<PathBuf>,
@@ -139,8 +138,7 @@ impl State {
         write(path, &entries)
     }
 
-    /// Records the image every desktop shows, plus the lock screen if asked, before the shell sets
-    /// the new image.
+    /// Save the originals before waku changes the wallpaper and optional lock screen.
     pub fn prepare_wallpaper(&mut self, path: &str, lock_screen: bool) -> Result<String> {
         if self.entries.contains_key(&Change::Wallpaper) {
             return Err("Restore the original wallpaper in Settings > Wallpaper first".into());
@@ -185,7 +183,6 @@ impl State {
         Ok(all_desktops)
     }
 
-    /// Confirms whichever wallpaper change is waiting on the shell.
     pub fn confirm_wallpaper(&mut self) -> Result<()> {
         let change = [Change::AllDesktopsWallpaper, Change::Wallpaper]
             .into_iter()
@@ -286,7 +283,6 @@ impl State {
                 // A theme switch starts from the previous theme's values, not the original.
                 let expected = entry.previous.as_ref().unwrap_or(&entry.original);
                 if catalog::read(change)? != *expected {
-                    // Nothing was written, so keep the record as it was.
                     match replaced {
                         Some(old) => self.entries.insert(change, old),
                         None => self.entries.remove(&change),

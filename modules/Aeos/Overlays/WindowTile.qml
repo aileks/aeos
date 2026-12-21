@@ -3,7 +3,6 @@ import waku
 import Aeos.Theme
 import Aeos.Ui
 
-/** A window's live thumbnail, with its icon and title. */
 Rectangle {
     id: root
     /** A row of WindowList.snapshot(). */
@@ -24,7 +23,6 @@ Rectangle {
         hwnd: root.openWindow.hwnd
         active: root.live
     }
-    // Windows without a thumbnail, such as minimized ones, show their icon.
     Image {
         visible: !thumbnail.available
         anchors.centerIn: thumbnail

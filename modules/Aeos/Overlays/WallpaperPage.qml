@@ -14,7 +14,6 @@ Column {
     spacing: Tokens.padding
     readonly property var look: Preferences.current?.look ?? null
     readonly property string path: WallpaperChoice.selected.replace(/\\/g, "/")
-    /** Bundled image of every built-in theme, one entry per file. */
     readonly property var bundled: Object.keys(Themes.themes).map(id => Preferences.configHome + "/wallpapers/" + Themes.themes[id].wallpaper).filter((file, i, all) => all.indexOf(file) === i)
     function localUrl(file: string): string {
         if (!Settings.localImage(file))
@@ -42,7 +41,6 @@ Column {
         delegate: Image {
             required property var modelData
             readonly property string file: typeof modelData === "string" ? modelData : modelData.path
-            // A bundled image missing from a development run takes no room.
             width: status === Image.Error ? 0 : Tokens.popupWidth / 2
             visible: status !== Image.Error
             height: strip.height - Tokens.padding

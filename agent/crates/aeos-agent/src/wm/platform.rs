@@ -1,5 +1,4 @@
-//! Thin wrappers over the window manager's Win32 calls. Coordinates are physical pixels, since the
-//! window manager thread is per-monitor DPI aware.
+//! Coordinates are physical pixels because the window manager thread is per-monitor DPI aware.
 
 use crate::identity;
 use aeos_agent_core::{
@@ -93,7 +92,6 @@ fn set_position(
     bounds: Rect,
     flags: SET_WINDOW_POS_FLAGS,
 ) -> windows::core::Result<()> {
-    // Asynchronous, so a hung window can't stall the window manager.
     unsafe {
         SetWindowPos(
             window,
@@ -133,8 +131,7 @@ pub fn pin(window: HWND) -> windows::core::Result<()> {
     )
 }
 
-/// HWND_NOTOPMOST puts the float ahead of ordinary apps. Drop it behind a fullscreen
-/// app on its monitor instead, without depending on the app's own topmost flag.
+/// HWND_NOTOPMOST would put the float ahead of a fullscreen app on the same monitor.
 pub fn unpin(window: HWND, fullscreen: Option<HWND>) -> windows::core::Result<()> {
     let after =
         if fullscreen.is_some_and(|app| app != window && monitor_of(app) == monitor_of(window)) {
@@ -213,7 +210,6 @@ pub fn identity(window: HWND) -> Option<Identity> {
     })
 }
 
-/// What the tiler needs to decide whether to manage a window.
 pub struct Facts {
     pub process: String,
     pub class: String,
@@ -367,9 +363,8 @@ pub fn desktop() -> HWND {
     unsafe { GetShellWindow() }
 }
 
-/// Focuses a window. Windows only lets the foreground thread do that, so the agent joins the
-/// foreground and target threads' input for the call. Terminal windows share a UI thread, so
-/// joining only the foreground thread can trap the focus there.
+/// Join both input queues to transfer focus. Joining only the foreground queue
+/// can trap focus in Terminal, whose windows share a UI thread.
 pub fn activate(target: HWND) -> bool {
     unsafe {
         let source = GetForegroundWindow();
@@ -406,7 +401,6 @@ pub fn is_desktop_or_taskbar(window: HWND) -> bool {
         )
 }
 
-/// Desktop, taskbar, and shell windows are never closed.
 pub fn is_shell_window(window: HWND) -> bool {
     is_desktop_or_taskbar(window)
         || identity(window)

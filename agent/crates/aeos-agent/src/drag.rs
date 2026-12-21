@@ -1,6 +1,4 @@
-//! Super+drag. The mouse hook only queues pointer positions. This thread finds the window, asks the
-//! shell to focus it, and moves or resizes it, so a hung window can't stall the hook. A moved
-//! window floats. The window manager places it on the monitor it's dropped on.
+//! Queue Super+drag events on a separate thread so a hung window can't stall the hook.
 
 use crate::{
     frames, identity,
@@ -29,7 +27,6 @@ enum Active {
     Sizing(HWND),
 }
 
-/// Top-level window under the pointer, if it's an ordinary app window or Central Command.
 fn window_at(point: Point) -> Option<HWND> {
     let window = unsafe {
         GetAncestor(
@@ -52,8 +49,7 @@ fn packed_position(x: i32, y: i32) -> LPARAM {
     LPARAM((x as u16 as isize) | ((y as u16 as isize) << 16))
 }
 
-/// Starts the sizing loop a border drag starts, so the window manager resizes a tiled window in its
-/// layout instead of floating it. `SC_SIZE` corner codes are the `WMSZ_` values.
+/// A native border drag resizes a tile in place. `SC_SIZE` uses `WMSZ_` corner codes.
 fn start_sizing(window: HWND, point: Point) -> Option<Active> {
     let code = match nearest_corner(platform::outer(window)?, point) {
         Corner::TopLeft => 4,
@@ -133,7 +129,6 @@ pub fn run(receiver: Receiver<Message>) {
         batch.extend(receiver.try_iter());
         for (index, message) in batch.iter().enumerate() {
             match message {
-                // Only the latest of several queued moves matters.
                 Message::Move(_) if matches!(batch.get(index + 1), Some(Message::Move(_))) => {}
                 Message::Move(point) => {
                     if let Some(Active::Moving(window, drag)) = &current {
