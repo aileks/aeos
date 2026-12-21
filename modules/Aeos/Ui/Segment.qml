@@ -11,6 +11,8 @@ Rectangle {
     property url image
     property bool selected: false
     property bool flat: false
+    /** Slides text that doesn't fit back and forth instead of cutting it off. Off with motion off. */
+    property bool scrollsText: false
     property int alignment: Qt.AlignHCenter
     property alias font: label.font
     signal clicked
@@ -62,13 +64,54 @@ Rectangle {
             color: root.selected ? Colors.accent : Colors.text
             anchors.verticalCenter: parent.verticalCenter
         }
-        Caption {
-            id: label
-            color: root.selected ? Colors.accent : Colors.text
-            text: root.text
-            visible: text !== ""
-            width: Math.min(implicitWidth, Math.max(0, root.width - 2 * Tokens.padding - (root.glyph || root.image.toString() ? Tokens.iconSize + Tokens.pillSpacing : 0)))
+        Item {
+            id: labelClip
+            visible: root.text !== ""
+            width: Math.min(label.implicitWidth, Math.max(0, root.width - 2 * Tokens.padding - (root.glyph || root.image.toString() ? Tokens.iconSize + Tokens.pillSpacing : 0)))
+            height: label.implicitHeight
+            clip: label.scrolls
             anchors.verticalCenter: parent.verticalCenter
+            Caption {
+                id: label
+                readonly property bool scrolls: root.scrollsText && visible && Tokens.motionDuration > 0 && implicitWidth > labelClip.width
+                // The HTML <marquee> default speed: 6 px every 85 ms.
+                readonly property real scrollSpeed: 6 / 0.085
+                function restartScroll(): void {
+                    scroll.stop();
+                    x = 0;
+                    if (scrolls)
+                        scroll.start();
+                }
+                color: root.selected ? Colors.accent : Colors.text
+                text: root.text
+                width: scrolls ? implicitWidth : labelClip.width
+                elide: scrolls ? Text.ElideNone : Text.ElideRight
+                onScrollsChanged: restartScroll()
+                onTextChanged: restartScroll()
+                Component.onCompleted: restartScroll()
+
+                SequentialAnimation {
+                    id: scroll
+                    loops: Animation.Infinite
+                    PauseAnimation {
+                        duration: 2000
+                    }
+                    NumberAnimation {
+                        target: label
+                        property: "x"
+                        to: labelClip.width - label.implicitWidth
+                        duration: Math.round((label.implicitWidth - labelClip.width) / label.scrollSpeed * 1000)
+                    }
+                    PauseAnimation {
+                        duration: 2000
+                    }
+                    PropertyAction {
+                        target: label
+                        property: "x"
+                        value: 0
+                    }
+                }
+            }
         }
     }
     HoverHandler {

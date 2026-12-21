@@ -22,7 +22,7 @@ Caption {
     }
 
     visible: focusedTitle !== ""
-    width: Math.min(implicitWidth, Tokens.popupWidth)
+    width: Math.min(implicitWidth, Tokens.barTextMaxWidth)
     height: Tokens.pillHeight
     text: focusedTitle
 

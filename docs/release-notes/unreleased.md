@@ -1,3 +1,7 @@
+## New Features
+
+- The bar's media widget is wider and scrolls titles that don't fit. The window title widget now shares its maximum width.
+
 ## Fixes
 
 - Aeos now ignores File Explorer progress windows by default when you copy, move, delete, or recycle files.

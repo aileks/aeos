@@ -22,6 +22,8 @@ QtObject {
     readonly property int overlayWidth: 640
     readonly property int overlayHeight: 420
     readonly property int popupWidth: 360
+    /** Widest the bar's media and window title widgets get: two thirds of the popup width. */
+    readonly property int barTextMaxWidth: popupWidth * 2 / 3
     readonly property int rowHeight: 36
     /** Chosen in Settings > Look. Small and title text follow it, keeping their gaps at the default of 13. */
     readonly property int fontPixelSize: Preferences.current?.look.fontSize ?? 13
