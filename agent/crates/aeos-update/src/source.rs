@@ -177,7 +177,8 @@ pub(crate) fn release_notes(source: &dyn Source, version: &Version) -> Result<St
     Ok(notes.and_then(|notes| notes.body).unwrap_or_default())
 }
 
-/// The first lines of the commits between two builds, oldest first. Leaves out merge commits.
+/// The first lines of the commits between two builds, oldest first. Leaves out merge commits. Fails if
+/// GitHub doesn't have both builds.
 pub(crate) fn changes(source: &dyn Source, from: &str, to: &str) -> Result<Vec<String>, Error> {
     #[derive(Deserialize)]
     struct Page {
@@ -195,7 +196,9 @@ pub(crate) fn changes(source: &dyn Source, from: &str, to: &str) -> Result<Vec<S
     let mut changes = vec![];
     for page in 1.. {
         let url = format!("{API}/compare/{from}...{to}?per_page={PAGE}&page={page}");
-        let commits = json::<Page>(source, &url)?.map_or_else(Vec::new, |page| page.commits);
+        let commits = json::<Page>(source, &url)?
+            .ok_or(Error::Refused(404))?
+            .commits;
         let is_last = commits.len() < PAGE;
         let own = commits.into_iter().filter(|entry| entry.parents.len() < 2);
         changes

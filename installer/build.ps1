@@ -5,6 +5,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Drawing the progress bar makes downloads many times slower in Windows PowerShell.
+$ProgressPreference = 'SilentlyContinue'
 . "$PSScriptRoot\release.ps1"
 . "$PSScriptRoot\assets.ps1"
 $root = Split-Path $PSScriptRoot
