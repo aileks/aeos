@@ -50,7 +50,7 @@ Column {
                 }
             }
         }
-        Tooltip {
+        HoverHint {
             text: Preferences.displayDay(cell.modelData.date) + "\n" + cell.modelData.summary + "   High " + cell.modelData.high + "°   Low " + cell.modelData.low + "°"
         }
     }

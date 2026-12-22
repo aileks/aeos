@@ -122,7 +122,7 @@ Rectangle {
         id: tap
         onTapped: root.clicked()
     }
-    Tooltip {
+    HoverHint {
         text: root.hint
     }
 }

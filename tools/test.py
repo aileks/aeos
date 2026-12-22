@@ -6,7 +6,7 @@ import re
 import unittest
 from pathlib import Path
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QPoint, QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtTest import QTest
@@ -604,6 +604,33 @@ class SavedSettingsTests(InstalledShellTests):
         add.clicked.emit()
         self.assertEqual([name.property("text"), address.property("text")], ["", ""])
         self.assertEqual(self.saved()["dashboard"]["shortcuts"][-1]["name"], "Aeos")
+
+
+class HoverHintTests(InstalledShellTests):
+    def test_hints_follow_the_window_corner_setting(self):
+        self.shell.window.show()
+        QTest.qWaitForWindowExposed(self.shell.window)
+        page = self.shell.create("""
+            import QtQuick
+            import Aeos.Settings
+            import Aeos.Theme
+            import Aeos.Ui
+            Item {
+                width: 50; height: 50
+                readonly property int expected: Tokens.controlRadius
+                readonly property real radius: hint.tip?.contentItem.children[0].radius ?? -1
+                function setSquare(applied: bool): void {
+                    WindowCorners.update([{ change: "square-corners", applied: applied }]);
+                }
+                HoverHint { id: hint; text: "Volume"; delay: 0 }
+            }
+        """)
+        page.setSquare(True)
+        QTest.mouseMove(self.shell.window, QPoint(10, 10))
+        QTest.qWait(50)
+        self.assertEqual(page.property("radius"), 0)
+        page.setSquare(False)
+        self.assertEqual([page.property("radius"), page.property("expected")], [4, 4])
 
 
 class WallpaperTests(InstalledShellTests):

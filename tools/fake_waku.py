@@ -10,9 +10,10 @@ from pathlib import Path
 
 from PySide6.QtCore import Property, QCoreApplication, QEvent, QObject, Slot
 from PySide6.QtQml import QmlAnonymous, QmlAttached, QmlElement, QQmlComponent, QQmlEngine
-from PySide6.QtQuick import QQuickItem, QQuickWindow
+from PySide6.QtQuick import QQuickItem
 
 ROOT = Path(__file__).resolve().parents[1]
+VERSION = (ROOT / "installer" / "WAKU_VERSION").read_text(encoding="utf-8").strip()
 SUCCESS, UNKNOWN, FILE_NOT_FOUND, PERMISSION_DENIED = range(4)
 
 WAKU = {
@@ -67,7 +68,28 @@ QtObject {
     "ScreenList": "pragma Singleton\nimport QtQml\nQtObject { property var screens: [] }",
     "WlrKeyboardFocus": "import QtQml\nQtObject { enum Mode { None, OnDemand } }",
     "WlrLayer": "import QtQml\nQtObject { enum Layer { Top, Overlay } }",
-    "Tooltip": "import QtQml\nQtObject { property string text }",
+    # The real one, because HoverHint changes a part of it that waku doesn't document.
+    "Tooltip": (Path.home() / ".cache" / "aeos" / f"waku-{VERSION}" / "waku" / "Tooltip.qml").read_text(encoding="utf-8"),
+    "DockEdge": "import QtQml\nQtObject { enum Edge { None } }",
+    "PopupPlacement": """
+pragma Singleton
+import QtQuick
+QtObject {
+    function edgeForDock(edge: int): int { return edge; }
+    function anchorRect(item: rect, window: rect, vertical: bool): rect { return item; }
+    function position(anchor: rect, size: size, screen: rect, edge: int, gap: real, margin: real): point { return Qt.point(0, 0); }
+}
+""",
+    "Theme": """
+pragma Singleton
+import QtQuick
+QtObject {
+    property color popupSurface
+    property color popupBorder
+    property color text
+    property string fontFamily
+}
+""",
 }
 SERVICES = {
     "FileViewError": """
@@ -287,9 +309,9 @@ class Installation:
         self.engine.addImportPath(str(home / "imports"))
         self.engine.addImportPath(str(shell / "modules"))
         self.components = []
-        self.window = QQuickWindow()
         self.warnings = []
         self.engine.warnings.connect(lambda errors: self.warnings.extend(e.toString() for e in errors))
+        self.window = self.create("import QtQuick\nWindow { width: 640; height: 480 }")
 
     def create(self, source):
         component = QQmlComponent(self.engine)

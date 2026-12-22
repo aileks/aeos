@@ -17,7 +17,7 @@ Caption {
         return (bytes / 1073741824).toFixed(1);
     }
     text: "RAM " + (source.ready ? Math.round(source.percent) + "%" : "-")
-    Tooltip {
+    HoverHint {
         text: root.source.ready ? root.gigabytes(root.source.used) + " of " + root.gigabytes(root.source.total) + " GB in use" : "Memory"
     }
 }

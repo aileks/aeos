@@ -47,7 +47,7 @@ Segment {
                         id: hover
                         cursorShape: Qt.PointingHandCursor
                     }
-                    Tooltip {
+                    HoverHint {
                         text: icon.model.tooltip
                     }
                     TapHandler {

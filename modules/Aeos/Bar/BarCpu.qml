@@ -14,7 +14,7 @@ Caption {
         interval: 2000
     }
     text: "CPU " + (source.ready ? Math.round(source.percent) + "%" : "-")
-    Tooltip {
+    HoverHint {
         text: root.source.ready ? root.source.cores + " cores" + (root.source.frequency > 0 ? " at " + (root.source.frequency / 1000).toFixed(1) + " GHz" : "") : "CPU"
     }
 }
