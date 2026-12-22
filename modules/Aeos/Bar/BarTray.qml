@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import waku
 import waku.services as S
 import Aeos.Theme
 import Aeos.Ui

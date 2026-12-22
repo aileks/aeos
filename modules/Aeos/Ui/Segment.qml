@@ -1,5 +1,4 @@
 import QtQuick
-import waku
 import Aeos.Theme
 
 Rectangle {

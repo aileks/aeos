@@ -1,6 +1,5 @@
 // 2000 ms is waku's Memory widget default.
 import QtQuick
-import waku
 import waku.services as S
 import Aeos.Theme
 import Aeos.Ui

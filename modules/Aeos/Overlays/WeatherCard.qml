@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import waku
 import waku.services as S
 import Aeos.Services
 import Aeos.Settings
