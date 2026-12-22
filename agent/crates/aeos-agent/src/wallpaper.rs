@@ -1,4 +1,4 @@
-use crate::Result;
+use crate::{Result, catalog::is_not_found};
 use aeos_agent_core::Value;
 use std::path::Path;
 use windows::{
@@ -80,19 +80,22 @@ pub fn current() -> Result<Value> {
 const DESKTOPS: &str =
     r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops\Desktops";
 
-/// Checks no virtual desktop has its own image other than `path`. A desktop with its own image has
-/// an undocumented `Wallpaper` value under its key (build 26300).
-fn desktops_agree(path: &str) -> Result<()> {
-    let desktops = match CURRENT_USER.open(DESKTOPS) {
+/// Checks no virtual desktop under `key` has its own image other than `path`. A desktop with its own
+/// image has an undocumented `Wallpaper` value under its key (build 26300).
+fn desktops_agree(key: &str, path: &str) -> Result<()> {
+    let desktops = match CURRENT_USER.open(key) {
         Ok(key) => key,
-        Err(_) => return Ok(()),
+        Err(e) if is_not_found(&e) => return Ok(()),
+        Err(e) => return Err(e.into()),
     };
     for name in desktops.keys()? {
-        let Ok(image) = desktops
+        let image = match desktops
             .open(&name)
             .and_then(|key| key.get_string("Wallpaper"))
-        else {
-            continue;
+        {
+            Ok(image) => image,
+            Err(e) if is_not_found(&e) => continue,
+            Err(e) => return Err(format!("Cannot read a virtual desktop's wallpaper: {e}").into()),
         };
         if !image.is_empty() && !image.replace('/', "\\").eq_ignore_ascii_case(path) {
             return Err(
@@ -107,7 +110,7 @@ pub fn current_synced() -> Result<Value> {
     let Value::Wallpaper { path, .. } = current()? else {
         unreachable!()
     };
-    desktops_agree(&path)?;
+    desktops_agree(DESKTOPS, &path)?;
     Ok(Value::AllDesktops { all_desktops: path })
 }
 
@@ -182,5 +185,25 @@ mod tests {
         ] {
             assert!(local_image(invalid).is_err());
         }
+    }
+
+    #[test]
+    fn an_unreadable_desktop_wallpaper_is_an_error() -> Result<()> {
+        let root = format!(r"Software\aeos-test-desktops-{}", std::process::id());
+        let path = r"C:\wallpaper.png";
+        assert!(desktops_agree(&root, path).is_ok());
+        CURRENT_USER.create(format!(r"{root}\default"))?;
+        let same = CURRENT_USER.create(format!(r"{root}\same"))?;
+        same.set_string("Wallpaper", "c:/Wallpaper.png")?;
+        let agreed = desktops_agree(&root, path);
+        same.set_string("Wallpaper", r"C:\other.png")?;
+        let other = desktops_agree(&root, path);
+        same.set_u32("Wallpaper", 1)?;
+        let unreadable = desktops_agree(&root, path);
+        CURRENT_USER.remove_tree(&root)?;
+        assert!(agreed.is_ok());
+        assert!(other.is_err());
+        assert!(unreadable.is_err());
+        Ok(())
     }
 }
