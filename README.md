@@ -12,11 +12,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/aileks/aeos/releases"><img src="https://img.shields.io/github/v/release/aileks/aeos?include_prereleases&label=latest" alt="Latest release"></a>
+  <a href="https://github.com/aileks/aeos/releases"><img src="https://img.shields.io/github/v/release/aileks/aeos?include_prereleases&filter=v*&label=latest" alt="Latest release"></a>
 </p>
 
 > [!WARNING]
-> Aeos is in beta and under active development. Expect bugs and changes between releases. Check the [known issues](docs/KNOWN_ISSUES.md) before installing. See [unreleased changes](docs/release-notes/unreleased.md) for differences between the latest release and this branch.
+> Aeos is in beta and under active development. Expect bugs and changes between releases. Check the [known issues](docs/KNOWN_ISSUES.md) before installing. See the [changelog](CHANGELOG.md) for what changed in each release.
 
 > [!CAUTION]
 > Aeos hides the Windows taskbar, tiles windows, and handles keyboard shortcuts. An agent runs with administrator rights at sign-in. Optional changes start disabled and can include removing built-in apps. Review [INSTALL.md](INSTALL.md) before installing.

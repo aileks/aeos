@@ -1,0 +1,106 @@
+# Backs up the installed package before an upgrade and puts it back if the upgrade fails. prepare.ps1
+# and setup.ps1 load this. $app is the installation folder. $upgradeFolder is a folder inside it, so only
+# administrators can change the backup.
+
+$recoveryTask = 'Aeos recovery'
+$uninstallKey = 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Aeos_is1'
+
+# Files the agent or setup writes. An upgrade and its rollback both keep the current ones.
+function Test-InstallationRecord([string]$Name) {
+    $Name -match '^(changes|guard|recovery|hidden|pins|workspaces)-' -or $Name -in 'owner.txt', 'removed.txt', 'setup.log', 'upgrade'
+}
+
+function Get-PackageItems {
+    Get-ChildItem -LiteralPath $app -Force | Where-Object { !(Test-InstallationRecord $_.Name) }
+}
+
+# The updater runs from $app too, and setup can't replace or delete a running program. Stopping it only
+# loses an unfinished download.
+function Stop-Updater {
+    Stop-Process -Name aeos-update -Force -ErrorAction SilentlyContinue
+    Wait-Process -Name aeos-update -Timeout 5 -ErrorAction SilentlyContinue
+}
+
+function Test-FreeSpace {
+    foreach ($drive in @($app, $env:LOCALAPPDATA | ForEach-Object { [IO.Path]::GetPathRoot($_) } | Select-Object -Unique)) {
+        if ([IO.DriveInfo]::new($drive).AvailableFreeSpace -lt 500MB) { return $false }
+    }
+    $true
+}
+
+function Copy-Registry([ValidateSet('export', 'import')][string]$Verb) {
+    $file = "$upgradeFolder\uninstall.reg"
+    if ($Verb -eq 'export') { & reg.exe export $uninstallKey $file /y | Out-Null } else { & reg.exe import $file | Out-Null }
+    if ($LASTEXITCODE) { throw "Could not $Verb the uninstall entry" }
+}
+
+<#
+.SYNOPSIS
+Copies the installed package. Nothing uses the copy until Start-Upgrade.
+#>
+function New-UpgradeBackup {
+    if (Test-Path -LiteralPath $upgradeFolder) { Remove-Item -LiteralPath $upgradeFolder -Recurse -Force }
+    New-Item -ItemType Directory -Path "$upgradeFolder\files", "$upgradeFolder\scripts" | Out-Null
+    foreach ($item in Get-PackageItems) { Copy-Item -LiteralPath $item.FullName -Destination "$upgradeFolder\files" -Recurse -Force }
+    # The new version's scripts, because earlier versions can't undo an upgrade.
+    foreach ($script in 'setup.ps1', 'user.ps1', 'receipt.ps1', 'upgrade.ps1') {
+        Copy-Item -LiteralPath "$PSScriptRoot\$script" -Destination "$upgradeFolder\scripts"
+    }
+    Copy-Registry export
+    Export-ScheduledTask -TaskName 'Aeos agent' | Set-Content -LiteralPath "$upgradeFolder\agent.xml" -Encoding Unicode
+}
+
+function Get-UpgradeState {
+    if (Test-Path -LiteralPath "$upgradeFolder\state.txt") { (Get-Content -LiteralPath "$upgradeFolder\state.txt" -Raw).Trim() }
+}
+
+function Set-UpgradeState([ValidateSet('started', 'complete')][string]$State) {
+    [IO.File]::WriteAllText("$upgradeFolder\state.tmp", $State)
+    Move-Item -LiteralPath "$upgradeFolder\state.tmp" -Destination "$upgradeFolder\state.txt" -Force
+}
+
+<#
+.SYNOPSIS
+Marks the point after which an unfinished upgrade gets undone, at the next sign-in if setup can't do it.
+#>
+function Start-Upgrade {
+    $arguments = "--headless ""$PSHOME\powershell.exe"" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ""$upgradeFolder\scripts\setup.ps1"" -Mode UndoUpgrade"
+    $account = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $task = @{
+        TaskName = $recoveryTask
+        Action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\conhost.exe" -Argument $arguments
+        Principal = New-ScheduledTaskPrincipal -UserId $account.User.Value -LogonType Interactive -RunLevel Highest
+        Trigger = New-ScheduledTaskTrigger -AtLogOn -User $account.Name
+        Settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
+    }
+    Register-ScheduledTask @task -Force | Out-Null
+    Set-Content -LiteralPath "$app\setup.log" -Value 'The upgrade was interrupted.'
+    Set-UpgradeState started
+}
+
+<#
+.SYNOPSIS
+Puts the earlier package back. It can run again after an interruption.
+#>
+function Restore-Package {
+    $kept = @(Get-ChildItem -LiteralPath "$upgradeFolder\files" -Force)
+    if ('aeos-agent.exe' -notin $kept.Name) { throw 'The backup of the previous version is incomplete' }
+    foreach ($item in Get-PackageItems) {
+        if ($item.PSIsContainer -or $item.Name -notin $kept.Name) { Remove-Item -LiteralPath $item.FullName -Recurse -Force }
+    }
+    foreach ($item in $kept) { Copy-Item -LiteralPath $item.FullName -Destination $app -Recurse -Force }
+    if (Test-Path -LiteralPath "$upgradeFolder\workspaces.json") {
+        Copy-Item -LiteralPath "$upgradeFolder\workspaces.json" -Destination "$app\workspaces-$sid.json" -Force
+    }
+    Copy-Registry import
+    Register-ScheduledTask -TaskName 'Aeos agent' -Xml (Get-Content -LiteralPath "$upgradeFolder\agent.xml" -Raw) -Force | Out-Null
+}
+
+function Remove-UpgradeBackup {
+    # The recovery task can be running this, so it goes only once nothing is left to undo.
+    if (Test-Path -LiteralPath "$upgradeFolder\state.txt") { Remove-Item -LiteralPath "$upgradeFolder\state.txt" }
+    if (Get-ScheduledTask -TaskName $recoveryTask -ErrorAction SilentlyContinue) {
+        Unregister-ScheduledTask -TaskName $recoveryTask -Confirm:$false
+    }
+    if (Test-Path -LiteralPath $upgradeFolder) { Remove-Item -LiteralPath $upgradeFolder -Recurse -Force }
+}

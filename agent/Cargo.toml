@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/aeos-agent-core", "crates/aeos-agent"]
+members = ["crates/aeos-agent-core", "crates/aeos-agent", "crates/aeos-update"]
 
 [workspace.package]
 version = "1.0.0-beta.7"

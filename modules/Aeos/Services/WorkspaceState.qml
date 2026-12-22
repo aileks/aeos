@@ -5,10 +5,11 @@ import Aeos.Settings
 QtObject {
     id: root
     /**
-     * One entry per monitor: handle, device, active (1 to 9), layout, and nine workspaces, each
+     * One entry per monitor: handle, device, active (1 to 9), fullscreen, layout, and nine workspaces, each
      * with number, layout, and windows (hwnd, title, floating, minimized).
      */
     property var monitors: []
+    readonly property bool isFullscreen: monitors.some(monitor => monitor.fullscreen)
     /** Handle of the monitor with the focused window, else the pointer. */
     property real current: 0
     readonly property string error: commandProcess.failure || statusError

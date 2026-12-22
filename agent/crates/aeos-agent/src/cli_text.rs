@@ -46,6 +46,7 @@ pub fn answer(command: &Command, reply: &Value) -> String {
         Command::Revert(target) => changes("Restored", "Nothing to restore.", target, reply),
         Command::Theme { .. } => results("Synced", "No theme settings to sync.", reply),
         Command::RevertAll { .. } => "Restored every recorded change.".into(),
+        Command::Update { .. } => String::new(),
     }
 }
 
@@ -469,7 +470,7 @@ optional
 
     #[test]
     fn status_reports_the_agent_and_the_shell() {
-        let reply = json!({"ok":true, "version":"DEV 2612ed5",
+        let reply = json!({"ok":true, "version":"Development 2612ed5",
             "agent":{"running":true, "pid":12132, "uptimeSeconds":11530},
             "shell":{"running":true, "pid":8724, "uptimeSeconds":42, "error":null},
             "shortcuts":{"active":true, "modifier":"win", "bindingError":"Unknown shortcut: Win+Foo"},
@@ -477,7 +478,7 @@ optional
         assert_eq!(
             text("status", reply),
             "\
-Aeos DEV 2612ed5
+Aeos Development 2612ed5
   Agent       Running for 3 h 12 min, PID 12132
   Shell       Running for 42 s, PID 8724
   Shortcuts   Enabled, modifier win

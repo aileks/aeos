@@ -1,4 +1,5 @@
-//! BSP divides the work area in two, and either part can be divided again.
+//! BSP divides the work area in two, and either part can be divided again. Splits turn the way
+//! bspwm's `alternate` scheme turns them, so sizes never decide the direction of a new split.
 
 use crate::{
     geometry::Rect,
@@ -118,8 +119,22 @@ impl Tree {
         end
     }
 
+    fn axis(&self, node: usize) -> Option<Axis> {
+        match self.0[node] {
+            Node::Split { axis, .. } => Some(axis),
+            Node::Window(_) => None,
+        }
+    }
+
     fn splits(&self, node: usize, along: Axis) -> bool {
-        matches!(self.0[node], Node::Split { axis, .. } if axis == along)
+        self.axis(node) == Some(along)
+    }
+
+    /// The way a split inside `parent` divides its area. The outermost one follows the work area.
+    fn axis_inside(&self, parent: Option<usize>, area: Rect) -> Axis {
+        parent
+            .and_then(|node| self.axis(node))
+            .map_or_else(|| Axis::longer(area), Axis::other)
     }
 
     fn place(&self, live: &[usize], id: WindowId) -> Option<usize> {
@@ -127,8 +142,8 @@ impl Tree {
             .position(|&node| self.0[node] == Node::Window(id))
     }
 
-    /// Splits the tile of `beside`, or the last one, along its longer side. The new window takes
-    /// the right or bottom part.
+    /// Splits the tile of `beside`, or the last one, across the split around it. The new window
+    /// takes the right or bottom part.
     pub fn insert(
         &mut self,
         id: WindowId,
@@ -144,19 +159,38 @@ impl Tree {
         let Some(place) = self.place(&live, beside) else {
             return;
         };
-        let tile = self.areas(&live, area, 0)[place];
-        let axis = if tile.width() >= tile.height() {
-            Axis::Width
-        } else {
-            Axis::Height
-        };
+        let parent = self.parents(&live, place).pop();
+        let axis = self.axis_inside(parent.map(|split| live[split.place]), area);
         let node = live[place];
         self.0.insert(node, Node::Split { axis, share: EVEN });
         self.0.insert(node + 2, Node::Window(id));
     }
 
-    /// The other part of a removed window's split takes its space.
-    pub fn retain(&mut self, keep: impl Fn(WindowId) -> bool) {
+    /// Closes a tile. The other part of its split takes its space and turns if it would divide that
+    /// space the same way as the split around it.
+    pub fn remove(&mut self, id: WindowId, area: Rect) {
+        let all: Vec<usize> = (0..self.0.len()).collect();
+        let Some(place) = self.place(&all, id) else {
+            return;
+        };
+        let mut parents = self.parents(&all, place);
+        let shared = parents.pop();
+        let axis = self.axis_inside(parents.pop().map(|split| split.place), area);
+        self.retain(|other| other != id);
+        let Some(shared) = shared else {
+            return;
+        };
+        if self.splits(shared.place, axis.other()) {
+            let part = self.part(shared.place);
+            for node in &mut self.0[part] {
+                if let Node::Split { axis, .. } = node {
+                    *axis = axis.other();
+                }
+            }
+        }
+    }
+
+    fn retain(&mut self, keep: impl Fn(WindowId) -> bool) {
         self.0 = self
             .live(keep)
             .into_iter()
@@ -441,7 +475,7 @@ mod tests {
     }
 
     #[test]
-    fn a_new_window_splits_the_longer_side_of_the_tile_it_opens_beside() {
+    fn a_new_window_splits_across_the_split_it_opens_in() {
         assert_eq!(
             grid().arrange(AREA, 8, all),
             [
@@ -459,13 +493,44 @@ mod tests {
     #[test]
     fn a_closed_window_gives_its_space_to_the_other_part_of_its_split() {
         let mut tree = grid();
-        tree.retain(|id| id != 1);
+        tree.remove(1, AREA);
         assert_eq!(tile(&tree, 3), rect(8, 38, 496, 822));
         assert_eq!(tile(&tree, 2), rect(504, 38, 992, 426));
-        tree.retain(|id| id != 3);
-        assert_eq!(tile(&tree, 2), rect(8, 38, 992, 426));
-        tree.retain(|_| false);
+        tree.remove(3, AREA);
+        assert_eq!(tile(&tree, 2), rect(8, 38, 496, 822));
+        assert_eq!(tile(&tree, 4), rect(504, 38, 992, 822));
+        tree.remove(2, AREA);
+        tree.remove(4, AREA);
         assert!(tree.is_empty());
+    }
+
+    #[test]
+    fn resized_tiles_still_split_across_the_split_around_them() {
+        for share in [RATIO_MIN, 0.3, 0.7, RATIO_MAX] {
+            let mut tree = tree(&[(1, 0), (2, 1)]);
+            tree.set_share(0, share);
+            for id in 3..=8 {
+                tree.insert(id, Some(id - 1), AREA, all);
+                tree.set_share(tree.0.len() - 3, share);
+            }
+            let axes: Vec<_> = (0..tree.0.len())
+                .filter_map(|node| tree.axis(node))
+                .collect();
+            assert!(
+                axes.windows(2).all(|pair| pair[0] != pair[1]),
+                "{share}: {axes:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn closing_a_window_never_leaves_columns() {
+        // 1 | (2 / (3 | (4 / 5)))
+        let mut tree = tree(&[(1, 0), (2, 1), (3, 2), (4, 3), (5, 4)]);
+        tree.remove(2, AREA);
+        assert_eq!(tile(&tree, 3), rect(504, 38, 992, 426));
+        assert_eq!(tile(&tree, 4), rect(504, 434, 744, 822));
+        assert_eq!(tile(&tree, 5), rect(752, 434, 992, 822));
     }
 
     #[test]

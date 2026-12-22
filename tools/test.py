@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import time
 import unittest
 from pathlib import Path
 
@@ -875,6 +876,225 @@ class LauncherListTests(InstalledShellTests):
         self.assertEqual(len(scans), 3)
         finish_scan()
         self.assertEqual(len(scans), 4)
+
+
+class UpdateTests(InstalledShellTests):
+    COMMIT = "0123456789abcdef0123456789abcdef01234567"
+
+    def setUp(self):
+        super().setUp()
+        self.updates = self.shell.create("""
+            import QtQml
+            import waku.services as S
+            import Aeos.Services
+            QtObject {
+                id: root
+                readonly property string prompt: Updates.prompt
+                readonly property string problem: Updates.problem
+                property var announcements: []
+                function advance(): void { Updates.advance(); }
+                function call(name: string, value: var): void {
+                    if (value === undefined || value === null)
+                        Updates[name]();
+                    else
+                        Updates[name](value);
+                }
+                function quiet(enabled: bool): void { S.ControlCenter.dndActive = enabled; }
+                function fullscreen(enabled: bool): void {
+                    WorkspaceState.monitors = [{ fullscreen: enabled, workspaces: [] }];
+                }
+                readonly property Connections connections: Connections {
+                    target: Updates
+                    function onAnnounced(title: string, body: string): void {
+                        root.announcements = root.announcements.concat(title);
+                    }
+                }
+            }
+        """)
+        app.processEvents()
+        self.now = time.time()
+
+    def announcements(self):
+        return self.updates.property("announcements").toVariant()
+
+    def running(self):
+        """Returns the updater's current command, without waiting for other programs."""
+        app.processEvents()
+        for process in reversed(self.shell.host.processes):
+            command = process.property("command")
+            command = command.toVariant() if hasattr(command, "toVariant") else command
+            if process.property("running") and command[0].endswith("aeos-update.exe"):
+                self.process = process
+                return command[1]
+        return None
+
+    def answer(self, expected, **reply):
+        self.assertEqual(self.running(), expected)
+        self.process.finish(json.dumps({"ok": "error" not in reply, **reply}), 1 if "error" in reply else 0)
+        app.processEvents()
+
+    def status(self, downloaded=None, checked=0, commit=COMMIT, channel="beta", **update):
+        found = None if downloaded is None else {
+            "display": "Beta 10", "commit": commit, "size": 4000000, "isDownloaded": downloaded,
+            "failure": None, "needsWaku": None, **update}
+        return {"installed": {"display": "Beta 9"}, "channel": channel, "update": found, "hasStable": False,
+                "signedIn": 5, "checked": None if checked is None else int(self.now) - checked}
+
+    def set_mode(self, mode, **others):
+        self.settings.change("updates", json.dumps({"mode": mode, **others}))
+
+    def prompts(self):
+        return json.loads((self.shell.settings.parent / "update" / "prompts.json").read_text(encoding="utf-8"))
+
+    def test_disabled_never_contacts_github_by_itself(self):
+        self.updates.advance()
+        self.answer("status", **self.status(checked=None))
+        self.updates.advance()
+        self.assertIsNone(self.running())
+        self.assertEqual(self.updates.property("prompt"), "")
+
+    def test_automatic_install_checks_downloads_and_then_asks(self):
+        self.set_mode("install")
+        self.updates.advance()
+        self.answer("status", **self.status(checked=86400))
+        self.answer("check", **self.status(False))
+        self.answer("download", **self.status(True))
+        self.assertEqual(self.updates.property("prompt"), "install")
+        self.assertIsNone(self.running())
+        self.updates.call("remind", "hour")
+        self.updates.advance()
+        self.assertEqual(self.updates.property("prompt"), "")
+        self.assertAlmostEqual(self.prompts()["remindAt"] / 1000, self.now + 3600, delta=60)
+        self.updates.call("remind", "signIn")
+        self.updates.advance()
+        self.assertEqual((self.updates.property("prompt"), self.prompts()["remindAfterSignIn"]), ("", 5))
+
+    def test_download_only_tells_once_and_never_asks(self):
+        self.set_mode("download")
+        self.updates.advance()
+        self.answer("status", **self.status(checked=60))
+        self.assertIsNone(self.running())
+        self.updates.call("run", "status")
+        self.answer("status", **self.status(False))
+        self.answer("download", **self.status(True))
+        self.updates.advance()
+        self.assertEqual(self.announcements(), ["Beta 10 is ready to install"])
+        self.assertEqual(self.updates.property("prompt"), "")
+
+    def test_pop_ups_wait_for_do_not_disturb_and_fullscreen_apps(self):
+        self.set_mode("install")
+        self.updates.quiet(True)
+        self.updates.fullscreen(True)
+        self.updates.advance()
+        self.answer("status", **self.status(False))
+        self.answer("download", **self.status(True))
+        self.updates.quiet(False)
+        self.assertIsNone(self.running())
+        self.assertEqual(self.updates.property("prompt"), "")
+        self.updates.fullscreen(False)
+        app.processEvents()
+        self.assertEqual(self.updates.property("prompt"), "install")
+
+    def test_skipped_and_failed_builds_are_left_alone_until_a_newer_one(self):
+        self.set_mode("install")
+        self.updates.advance()
+        self.answer("status", **self.status(True))
+        self.assertEqual(self.updates.property("prompt"), "install")
+        self.updates.call("skip", True)
+        self.updates.advance()
+        self.assertEqual(self.updates.property("prompt"), "")
+        self.updates.call("run", "status")
+        self.answer("status", **self.status(False, commit="b" * 40, failure="The agent did not stop"))
+        self.assertIsNone(self.running())
+        self.updates.advance()
+        self.assertEqual(self.announcements(), ["Beta 10 wasn't installed"])
+        self.updates.call("run", "status")
+        self.answer("status", **self.status(True, commit="c" * 40))
+        self.assertEqual(self.updates.property("prompt"), "install")
+
+    def test_a_failed_check_waits_before_the_next_one(self):
+        self.set_mode("download")
+        self.updates.advance()
+        self.answer("status", **self.status(checked=None))
+        self.answer("check", error="Couldn't reach GitHub", temporary=True)
+        self.updates.advance()
+        self.assertIsNone(self.running())
+        self.assertEqual(self.announcements(), [])
+        self.assertEqual(self.updates.property("problem"), "Couldn't reach GitHub")
+
+    def test_a_rejected_update_is_reported(self):
+        self.set_mode("download")
+        self.updates.advance()
+        self.answer("status", **self.status(checked=None))
+        self.answer("check", error="The update isn't signed by Aeos.", temporary=False)
+        self.updates.advance()
+        self.assertEqual(self.announcements(), ["Update rejected"])
+
+    def test_a_canceled_administrator_prompt_asks_again_later(self):
+        self.set_mode("install")
+        self.updates.advance()
+        self.answer("status", **self.status(True))
+        self.updates.call("install", None)
+        self.answer("install", error="Canceled", canceled=True)
+        self.updates.advance()
+        self.assertEqual((self.updates.property("prompt"), self.updates.property("problem")), ("", ""))
+        self.assertGreater(self.prompts()["remindAt"], self.now * 1000)
+
+    def test_stable_is_offered_once(self):
+        self.updates.advance()
+        self.answer("status", **{**self.status(), "hasStable": True})
+        self.assertEqual(self.updates.property("prompt"), "invitation")
+        self.updates.call("answerInvitation", True)
+        self.assertEqual(self.saved()["updates"]["channel"], "stable")
+        self.settings.change("updates", '{"channel": "beta"}')
+        app.processEvents()
+        self.answer("status", **{**self.status(), "hasStable": True})
+        while self.running():
+            self.answer("status", **{**self.status(), "hasStable": True})
+        self.assertEqual(self.updates.property("prompt"), "")
+
+    def test_nightly_checks_daily_whatever_was_chosen(self):
+        self.set_mode("download", frequency="monthly")
+        self.updates.advance()
+        self.answer("status", **self.status(checked=90000))
+        self.assertIsNone(self.running())
+        self.updates.call("run", "status")
+        self.answer("status", **self.status(checked=90000, channel="nightly"))
+        self.assertEqual(self.running(), "check")
+
+    def test_the_page_offers_what_the_update_needs(self):
+        window = self.shell.create("import Aeos.Services\nimport Aeos.Overlays\nSettingsWindow { hotkeys: HotkeyStatus {} section: \"settings\"; page: \"updates\" }")
+        window.show()
+        window.setProperty("section", "settings")
+        window.setProperty("page", "updates")
+        self.answer("status", **self.status(False))
+
+        def shown(text):
+            return any(item.isVisible() for item in find_items(window, "text", text))
+
+        self.assertTrue(shown("Download") and shown("Beta 10  4.0 MB") and not shown("Install"))
+        self.assertFalse(shown("Stable"))
+        self.updates.call("run", "download")
+        self.assertEqual(self.running(), "download")
+        self.process.property("stdout").read.emit('{"received": 1000000, "size": 4000000}')
+        app.processEvents()
+        self.assertTrue(shown("Downloading 1.0 of 4.0 MB"))
+        self.answer("download", **self.status(True))
+        self.assertTrue(shown("Install") and not shown("Download"))
+        self.updates.call("run", "status")
+        self.answer("status", error="Only installed official builds can update.", temporary=False)
+        self.assertFalse(shown("Check now"))
+
+    def test_notes_are_plain_text(self):
+        lines = self.shell.create("""
+            import QtQml
+            import "Programs/aeos/modules/Aeos/Services/updates.js" as Schedule
+            QtObject {
+                readonly property string text: JSON.stringify(Schedule.noteLines("One line.\\n\\n### Fixes\\n\\n- Press <kbd>Mod</kbd> in `BSP`, see [Keys](https://x.y).\\n- ![a](https://x.y/a.png)"))
+            }
+        """, self.shell.settings.parents[1]).property("text")
+        self.assertEqual([(line["heading"], line["text"]) for line in json.loads(lines)], [
+            (False, "One line."), (True, "Fixes"), (False, "\u2022 Press Mod in BSP, see Keys."), (False, "\u2022 a")])
 
 
 class HoverHintTests(InstalledShellTests):

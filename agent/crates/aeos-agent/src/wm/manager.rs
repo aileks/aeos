@@ -588,6 +588,9 @@ impl Manager {
     }
 
     fn monitor_by_number(&self, number: i64) -> Option<usize> {
+        if self.state.monitors.is_empty() {
+            return None;
+        }
         if number < 0 {
             return Some(self.current_monitor());
         }
@@ -932,6 +935,7 @@ impl Manager {
         }
         let foreground = platform::foreground();
         let active = self.index_of(platform::monitor_of(foreground));
+        let before = self.fullscreen_apps.clone();
         for (monitor, id) in std::mem::take(&mut self.fullscreen_apps) {
             if monitor != active && self.fullscreen_monitor(platform::hwnd(id)) == Some(monitor) {
                 self.fullscreen_apps.insert(monitor, id);
@@ -941,6 +945,9 @@ impl Manager {
         if let Some(monitor) = fullscreen {
             self.fullscreen_apps
                 .insert(monitor, platform::id(foreground));
+        }
+        if before != self.fullscreen_apps {
+            let _ = self.notify.send(());
         }
         let wanted = self
             .state
@@ -1222,6 +1229,8 @@ impl Manager {
         self.apply();
         if self.paused.is_none() {
             self.resume_wait = RESUME_MS;
+        }
+        if self.paused.is_none() && !self.state.monitors.is_empty() {
             self.refocus(self.state.focus_on(self.current_monitor()));
         }
     }
@@ -1305,6 +1314,10 @@ impl Manager {
     }
 
     fn key(&mut self, action: Action) {
+        // Windows can report no displays at startup.
+        if self.state.monitors.is_empty() {
+            return;
+        }
         let foreground = platform::foreground();
         let id = platform::id(foreground);
         let managed = self.is_managed(id).then_some(id);
@@ -1474,7 +1487,11 @@ impl Manager {
             .monitors
             .iter()
             .zip(&self.handles)
-            .map(|(monitor, &handle)| {
+            .enumerate()
+            .map(|(index, (monitor, &handle))| {
+                let fullscreen = self.fullscreen_apps.get(&index).is_some_and(|&app| {
+                    self.fullscreen_monitor(platform::hwnd(app)) == Some(index)
+                });
                 let workspaces: Vec<Value> = monitor
                     .workspaces
                     .iter()
@@ -1496,7 +1513,7 @@ impl Manager {
                     })
                     .collect();
                 json!({"handle":platform::monitor_number(handle), "device":monitor.device,
-                    "active":monitor.active + 1,
+                    "active":monitor.active + 1, "fullscreen":fullscreen,
                     "layout":layout_name(monitor.workspaces[monitor.active].layout.unwrap_or(self.tiling.layout)),
                     "workspaces":workspaces})
             })
@@ -1515,6 +1532,7 @@ impl Manager {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use aeos_agent_core::keys::{Direction, Size};
     use cloak::fake::Explorer;
 
     #[test]
@@ -1747,6 +1765,30 @@ mod tests {
                 let _ = fs::remove_file(path);
             }
         }
+    }
+
+    #[test]
+    fn commands_do_nothing_while_windows_reports_no_displays() -> Result<()> {
+        let mut scene = Scene::new("no-displays")?;
+        scene.manager.state = Workspaces::default();
+        for action in [
+            Action::Goto(1),
+            Action::MoveTo(1),
+            Action::Focus(Direction::Left),
+            Action::Move(Direction::Left),
+            Action::Float,
+            Action::CycleLayout(Order::Next),
+            Action::Resize(Size::Grow),
+            Action::FocusCycle(Order::Next),
+            Action::Swap(Order::Next),
+        ] {
+            scene.manager.key(action);
+        }
+        assert!(scene.manager.ask(Ask::CycleLayout(-1)).is_err());
+        scene.manager.suspend("test");
+        scene.manager.resume();
+        assert!(scene.manager.paused.is_none());
+        Ok(())
     }
 
     /// An empty tool window that Windows counts as visible but can't cloak.

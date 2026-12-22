@@ -59,9 +59,9 @@ impl Workspace {
         self.tiles.is_empty() && self.floats.is_empty()
     }
 
-    fn remove_tile(&mut self, id: WindowId) {
+    fn remove_tile(&mut self, id: WindowId, area: Rect) {
         self.tiles.retain(|&tile| tile != id);
-        self.tree.retain(|tile| tile != id);
+        self.tree.remove(id, area);
         self.sizes.remove(&id);
         if self.tiles.is_empty() {
             self.reset_sizes();
@@ -394,9 +394,10 @@ impl Workspaces {
     /// Removing the last tile resets the workspace ratio.
     fn detach(&mut self, id: WindowId) -> Option<((usize, usize), bool)> {
         let place = self.locate(id)?;
+        let area = self.monitors[place.0].work;
         let space = self.space(place);
         let floating = space.floats.contains(&id);
-        space.remove_tile(id);
+        space.remove_tile(id, area);
         space.floats.retain(|&f| f != id);
         if space.focused == Some(id) {
             space.focused = None;
@@ -491,12 +492,13 @@ impl Workspaces {
         let Some(place) = self.locate(id) else {
             return false;
         };
+        let area = self.monitors[place.0].work;
         let space = self.space(place);
         if space.floats.contains(&id) == floating {
             return false;
         }
         if floating {
-            space.remove_tile(id);
+            space.remove_tile(id, area);
             space.floats.push(id);
         } else {
             space.floats.retain(|&f| f != id);
@@ -905,7 +907,14 @@ impl Workspaces {
                     .sizes
                     .retain(|id, size| tiles.contains(id) && size.is_finite() && *size > 0.0);
                 space.tree.repair();
-                space.tree.retain(|id| tiles.contains(&id));
+                let gone: Vec<_> = space
+                    .tree
+                    .windows()
+                    .filter(|id| !tiles.contains(id))
+                    .collect();
+                for id in gone {
+                    space.tree.remove(id, monitor.work);
+                }
                 for id in tiles.clone() {
                     if !space.tree.windows().any(|tile| tile == id) {
                         space.split_for(id, monitor.work, &self.recent, windows);
@@ -1318,9 +1327,8 @@ mod tests {
 
     #[test]
     fn moving_a_stacked_bsp_window_sideways_puts_it_beside_the_other() {
-        let mut state = windows_on_one_monitor(&[(1, 0), (2, 1), (3, 1)]);
-        state.remove(2);
-        let stacked = state.slots(0, &bsp());
+        let mut state = windows_on_one_monitor(&[(1, 0), (3, 1)]);
+        let stacked = moved(&mut state, 1, Direction::Up);
         assert!(stacked[0].1.bottom < stacked[1].1.top);
         let beside = moved(&mut state, 1, Direction::Right);
         assert_eq!(beside.iter().map(|t| t.0).collect::<Vec<_>>(), [3, 1]);

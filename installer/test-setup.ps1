@@ -1,7 +1,9 @@
 $ErrorActionPreference = 'Stop'
+# Without the type, a missing error is an empty list, and -notmatch on that is false.
+[string]$errorMessage = ''
 
 # Loads functions without running setup.
-$installer = $PSScriptRoot
+$app = $installer = $PSScriptRoot
 $loadFunctions = {
     param([string[]]$Files)
     foreach ($file in $Files) {
@@ -22,6 +24,7 @@ $loadFunctions = {
 
 $Mode = 'Upgrade'
 $Modifier = 'Win'
+$UpdateMode = $UpdateChannel = $UpdateFrequency = ''
 $Font = 'Iosevka NF'
 $KeepSnap = $KeepAnimations = $KeepWallpaper = $DeleteSettings = $Clean = $Rollback = $ImportSettings = $false
 $Changes = $Restore = $KeepGroups = ''
@@ -40,7 +43,9 @@ function New-ScheduledTaskPrincipal($UserId, $LogonType, $RunLevel) { 'test' }
 function Register-ScheduledTask($TaskName, $Action, $Principal, $Settings) { }
 function Start-ScheduledTask($TaskName) {
     $script:operations.Add('start')
-    if ($null -ne $script:exitCode) { Set-Content -LiteralPath $userResult -Value $script:exitCode }
+    $id = [regex]::Match($script:setupArguments, ' -ResultId (\S+)').Groups[1].Value
+    if ($script:staleId) { $id = $script:staleId }
+    if ($null -ne $script:exitCode) { Set-Content -LiteralPath $userResult -Value "$id $($script:exitCode)" }
 }
 function Stop-ScheduledTask($TaskName) { $script:operations.Add('stop') }
 function Unregister-ScheduledTask($TaskName, [switch]$Confirm) {
@@ -71,7 +76,7 @@ function Reset-Fixture($Samples, $States, $ExitCode = 0) {
     $script:samples = [Collections.Queue]::new($Samples)
     $script:states = [Collections.Queue]::new($States)
     $script:operations = [Collections.Generic.List[string]]::new()
-    $script:failCleanup = $script:timeOut = $script:waited = $false
+    $script:failCleanup = $script:timeOut = $script:waited = $script:staleId = $false
 }
 
 function Assert-Operations([string]$Expected) {
@@ -85,17 +90,21 @@ Assert-Operations 'start,unregister'
 
 $Mode = 'Install'
 [switch]$ImportSettings = $true
+$UpdateMode = 'download'
 Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready')
 if ((Invoke-UserSetup) -ne 0 -or $setupArguments -notmatch ' -ImportSettings\b') { throw 'ImportSettings flag missing' }
+if ($setupArguments -notmatch ' -UpdateMode download\b' -or $setupArguments -match '-UpdateChannel') { throw 'Expected only the chosen update preferences' }
+$UpdateMode = ''
 $ImportSettings = $false
 $Mode = 'Upgrade'
 
-$Clean = $true
 Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready') 2
-if ((Invoke-UserSetup) -ne 2) { throw 'Expected the clean installation warning' }
+if ((Invoke-UserSetup -Step FinishUpgrade) -ne 2) { throw 'Expected the warning from a finished upgrade' }
 Assert-Operations 'start,unregister'
+Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready') 2
+$errorMessage = try { Invoke-UserSetup } catch { $_.Exception.Message }
+if ($errorMessage -notmatch 'User setup failed') { throw 'Expected a warning to fail any other step' }
 
-$Clean = $false
 Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready') 1
 $script:failCleanup = $true
 $errorMessage = try { Invoke-UserSetup } catch { $_.Exception.Message }
@@ -108,6 +117,12 @@ Assert-Operations 'start,unregister'
 Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready') $null
 $errorMessage = try { Invoke-UserSetup } catch { $_.Exception.Message }
 if ($errorMessage -notmatch 'ended without a result') { throw "Expected a missing result to fail. Got $errorMessage." }
+
+# A success left by an earlier step says nothing about this one.
+Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready')
+$script:staleId = [guid]::NewGuid().ToString('N')
+$errorMessage = try { Invoke-UserSetup } catch { $_.Exception.Message }
+if ($errorMessage -notmatch 'ended without a result') { throw "Expected another step's result to fail. Got $errorMessage." }
 
 Reset-Fixture @(@($before, 0), @($run, 0), @($run, 1)) @('Ready')
 $errorMessage = try { Invoke-UserSetup } catch { $_.Exception.Message }
@@ -154,6 +169,7 @@ $aeosctl = {
     }
     $script:LASTEXITCODE = 0
     if ($command -eq 'config' -and $configReply) { return $configReply }
+    if ($command -eq 'status') { return '{"agent":{"running":true}}' }
     '{"ok":true}'
 }
 $client = {
@@ -255,6 +271,13 @@ foreach ($receiptText in $validReceipt, $validReceipt.Replace('"test"','{"value"
     Finish-Removal
     Assert-Operations "$mandatory,revert shortcuts,revert --group ai,--config-home shell startup disable,config,remove installation.json"
 }
+foreach ($other in 'shell-other', '"shell other"', 'C:\shell', '') {
+    function Get-ScheduledTask($TaskName) { @{Actions=@{Arguments="--config-home $other --no-keys --log-file shell\waku.log"}} }
+    $errorMessage = try { Remove-Shell } catch { $_.Exception.Message }
+    if ($errorMessage -notmatch 'Another waku configuration owns startup') { throw "Expected the startup task for '$other' to stay" }
+}
+function Get-ScheduledTask($TaskName) { @{Actions=@{Arguments="--config-home `"$config`" --no-keys"}} }
+Remove-Shell
 'Installer recovery checks passed.'
 
 $version = '0.13.4.0'
@@ -311,14 +334,25 @@ try {
         $agentChecks = 0
         function Get-Process($Name) { if (++$script:agentChecks -eq 1) { 'aeos-agent' } }
         function Wait-Process($Name, $Timeout) { }
+        $recordRemoval = ${function:Remove-Item}
+        Microsoft.PowerShell.Management\Remove-Item -Path function:Remove-Item
+        function Export-ScheduledTask($TaskName) { 'agent task' }
+        function New-ScheduledTaskTrigger { 'test' }
+        function New-ScheduledTaskSettingsSet { 'test' }
+        function Register-ScheduledTask($TaskName, $Action, $Principal, $Trigger, $Settings, [switch]$Force) { }
+        function reg.exe { $script:LASTEXITCODE = 0 }
         # Agents through Beta 6 can save the gathered windows after recovery.
         function Stop-ScheduledTask($TaskName) { Set-Content -LiteralPath $workspaces -Value 'gathered' -NoNewline }
         New-Item -ItemType Directory -Path "$programs\aeos\shell\modules" | Out-Null
         Set-Content -LiteralPath "$programs\aeos\shell\modules\a b.qml" -Value 'old' -NoNewline
         Set-Content -LiteralPath "$programs\aeos\shell-files.txt" -Value 'EARLIER shell.qml'
         $installedWaku = '0.13.4.0'
-        Copy-Item -LiteralPath "$PSScriptRoot\receipt.ps1" -Destination $programs
+        foreach ($name in 'receipt.ps1', 'upgrade.ps1', 'assets.ps1', 'setup.ps1', 'user.ps1') { Copy-Item -LiteralPath "$PSScriptRoot\$name" -Destination $programs }
         Set-Content -LiteralPath "$programs\prepare.ps1" -Value ([IO.File]::ReadAllText("$PSScriptRoot\prepare.ps1").Replace('aeosctl.exe', 'aeosctl.cmd'))
+        # An update installer leaves out the large files, so it refuses an installation without them.
+        Set-Content -LiteralPath "$programs\build.json" -Value '{"wakuPackage":"","font":"","wallpapers":""}'
+        & "$programs\prepare.ps1" -WakuVersion 0.13.4 -Update
+        if ($LASTEXITCODE -ne 9 -or $agentChecks -or (Test-Path -LiteralPath "$programs\aeos\upgrade")) { throw "Expected the update to need the full installer. Got $LASTEXITCODE." }
         & "$programs\prepare.ps1" -WakuVersion 0.13.4
         if ($LASTEXITCODE) { throw "Expected the upgrade to continue. Got $LASTEXITCODE." }
         $kept = [IO.File]::ReadAllText($workspaces)
@@ -326,10 +360,61 @@ try {
         $shippedFiles = [IO.File]::ReadAllLines("$programs\aeos\shell-files.txt") -join ','
         if ($shippedFiles -ne "EARLIER shell.qml,$($shippedFile.Hash) modules\a b.qml") { throw "Expected the replaced package's files. Got $shippedFiles." }
         if ($kept -ne 'after the last move') { throw "Expected the agent's last workspace save to survive an upgrade. Got $kept." }
+        $backup = "$programs\aeos\upgrade"
+        if ([IO.File]::ReadAllText("$backup\state.txt") -ne 'started' -or [IO.File]::ReadAllText("$backup\workspaces.json") -ne $kept -or
+            [IO.File]::ReadAllText("$backup\files\shell\modules\a b.qml") -ne 'old' -or !(Test-Path -LiteralPath "$backup\scripts\user.ps1")) {
+            throw 'Expected a backup of the installed package before the upgrade'
+        }
+
+        # The next installer undoes that upgrade first, and stops if it can't.
+        Set-Content -LiteralPath "$backup\scripts\setup.ps1" -Value 'exit 1'
+        & "$programs\prepare.ps1" -WakuVersion 0.13.4
+        if ($LASTEXITCODE -ne 8) { throw "Expected a failed rollback to stop the installer. Got $LASTEXITCODE." }
+        Set-Content -LiteralPath "$backup\scripts\setup.ps1" -Value "Remove-Item '$backup\state.txt'; Set-Content '$programs\aeos\undone.txt' `$args[1]"
+        $agentChecks = 0
+        . "$PSScriptRoot\assets.ps1"
+        $pictures = "$programs\aeos\shell\wallpapers"
+        New-Item -ItemType Directory -Path "$pictures\b\c" | Out-Null
+        foreach ($file in @('b\c\one.png', 'one'), @('b\two.png', 'two'), @('a.png', '')) { [IO.File]::WriteAllText("$pictures\$($file[0])", $file[1]) }
+        foreach ($name in 'waku.msix', 'IosevkaNerdFont-Regular.ttf') { [IO.File]::WriteAllText("$programs\aeos\$name", $name) }
+        # The hash in agent/crates/aeos-update/src/assets.rs has to match this one.
+        $expected = @{
+            wakuPackage = (Get-FileHash -LiteralPath "$programs\aeos\waku.msix").Hash
+            font = (Get-FileHash -LiteralPath "$programs\aeos\IosevkaNerdFont-Regular.ttf").Hash
+            wallpapers = '1768F055C45382B3DC0219827388AC0AC949C547BBBEC17ACCA532EA3C0103C4'
+        }
+        if (!(Test-InstalledAssets "$programs\aeos" $expected)) { throw "Expected the installed files to match. Got $(Get-FolderHash $pictures)." }
+        foreach ($name in @($expected.Keys)) {
+            $changed = $expected.Clone()
+            $changed[$name] = '0'
+            if (Test-InstalledAssets "$programs\aeos" $changed) { throw "Expected a different $name to need the full installer" }
+        }
+        [IO.Directory]::CreateDirectory("$programs\aeos\shell\extra") | Out-Null
+        if (Test-InstalledAssets "$programs\aeos" $expected) { throw 'Expected a folder the update would leave behind to need the full installer' }
+        [IO.Directory]::Delete("$programs\aeos\shell\extra")
+        $installedWaku = '0.13.3.0'
+        Set-Content -LiteralPath "$programs\build.json" -Value ($expected | ConvertTo-Json)
+        & "$programs\prepare.ps1" -WakuVersion 0.13.4 -Update
+        if ($LASTEXITCODE -ne 9 -and $LASTEXITCODE -ne 3) { throw "Expected an update to refuse an older waku. Got $LASTEXITCODE." }
+        $installedWaku = '0.13.4.0'
+        Set-Content -LiteralPath "$backup\state.txt" -Value 'started'
+        & "$programs\prepare.ps1" -WakuVersion 0.13.4 -Update
+        if ($LASTEXITCODE -or "$(Get-Content -LiteralPath "$programs\aeos\undone.txt")" -ne 'UndoUpgrade') { throw 'Expected the installer to undo the earlier upgrade' }
+
+        # An agent that won't stop keeps running, and nothing is left to undo.
+        [IO.File]::Delete("$backup\state.txt")
+        function Get-Process($Name) { 'aeos-agent' }
+        function Start-ScheduledTask($TaskName) { $operations.Add("start $TaskName") }
+        function Unregister-ScheduledTask($TaskName, [switch]$Confirm) { $operations.Add("unregister $TaskName") }
+        $operations.Clear()
+        & "$programs\prepare.ps1" -WakuVersion 0.13.4
+        if ($LASTEXITCODE -ne 1 -or (Test-Path -LiteralPath $backup)) { throw 'Expected a running agent to stop the upgrade' }
+        Assert-Operations 'start Aeos agent,unregister Aeos recovery'
     } finally {
         $env:LOCALAPPDATA = $savedLocal
-        Microsoft.PowerShell.Management\Remove-Item -Path function:Get-Process, function:Wait-Process -ErrorAction SilentlyContinue
+        Microsoft.PowerShell.Management\Remove-Item -Path function:Get-Process, function:Wait-Process, function:Export-ScheduledTask, function:New-ScheduledTaskTrigger, function:New-ScheduledTaskSettingsSet, function:reg.exe -ErrorAction SilentlyContinue
         function Stop-ScheduledTask($TaskName) { $script:operations.Add('stop') }
+        ${function:Remove-Item} = $recordRemoval
     }
     # Versions through Beta 6 list the Windows settings in status. Later ones list them in config.
     Set-Content -LiteralPath "$programs\options.ps1" -Value ([IO.File]::ReadAllText("$PSScriptRoot\options.ps1").Replace('aeosctl.exe', 'aeosctl.cmd'))
@@ -410,6 +495,35 @@ try {
         throw 'Expected only the obsolete key setting to be removed on import'
     }
 
+    # Update choices join the kept settings without changing the others.
+    [IO.File]::WriteAllText($settings, $earlier, $utf8)
+    $UpdateMode = 'install'
+    $UpdateChannel = 'beta'
+    $UpdateFrequency = 'weekly'
+    Update-Settings
+    $saved = [IO.File]::ReadAllText($settings) | ConvertFrom-Json
+    if ($saved.updates.mode -ne 'install' -or $saved.updates.channel -ne 'beta' -or $saved.updates.frequency -ne 'weekly') { throw 'Expected the chosen update preferences' }
+    $saved.PSObject.Properties.Remove('updates')
+    if (($saved | ConvertTo-Json -Depth 9 -Compress) -cne $earlier) { throw 'Expected the other settings to stay unchanged' }
+    # A Nightly installer sets only the channel and frequency.
+    $UpdateMode = ''
+    $UpdateChannel = 'nightly'
+    $UpdateFrequency = 'daily'
+    Update-Settings
+    $saved = [IO.File]::ReadAllText($settings) | ConvertFrom-Json
+    if ($saved.updates.mode -ne 'install' -or $saved.updates.channel -ne 'nightly') { throw 'Expected Nightly to keep the update mode' }
+    $ImportSettings = $false
+    Update-Settings
+    $saved = [IO.File]::ReadAllText($settings) | ConvertFrom-Json
+    if ($saved.updates.channel -ne 'nightly' -or $saved.updates.PSObject.Properties['mode']) { throw 'Expected new settings to include the update channel' }
+    $Mode = 'Upgrade'
+    [IO.File]::Delete($settings)
+    Update-Settings
+    if ([IO.File]::ReadAllText($settings) -cne '{"updates":{"channel":"nightly","frequency":"daily"}}') { throw 'Expected an upgrade to create settings for the update preferences' }
+    $Mode = 'Install'
+    $ImportSettings = $true
+    $UpdateChannel = $UpdateFrequency = ''
+
     $keptChanges = "$folder\kept-changes.json"
     $configReply = '{"ok":true,"changes":[' +
         '{"change":"copilot-app","group":"ai","recorded":true,"applied":true},' +
@@ -451,11 +565,13 @@ Microsoft.PowerShell.Management\Remove-Item -Path function:Remove-Item
 . $loadFunctions 'user.ps1','receipt.ps1'
 $root = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
 $testKey = "HKCU:\Software\aeos-test-$([IO.Path]::GetRandomFileName())"
-$installer = "$root\app"
+$app = $installer = "$root\app"
 $folder = "$root\local\aeos"
 $config = "$root\local\Programs\aeos"
-$staged = "$config.new"
-$previous = "$config.old"
+$staged = "$config-test.new"
+$previous = "$config-test.old"
+$userBackup = "$folder\upgrade-test"
+$startupTasks = 'waku', 'waku keys'
 $receipt = "$folder\installation.json"
 $settings = "$folder\settings.json"
 $keptChanges = "$folder\kept-changes.json"
@@ -475,7 +591,7 @@ $client = {
 function Start-Process { $script:shellRuns = $true; @{HasExited = $false} }
 function Get-ScheduledTask { }
 function Get-Process { }
-function Start-ScheduledTask { }
+function Start-ScheduledTask { $script:shellRuns = $true }
 $failedCommands.Clear()
 
 function Write-File([string]$Path, [string]$Text) {
@@ -579,9 +695,35 @@ try {
     # Setup can stop between moving the old shell away and the new one in.
     [IO.Directory]::Move($config, $previous)
     Update-Shell
+    Complete-Shell
     Assert-Folder $config 'shell.qml=2, wallpapers\a.png=a2, wallpapers\c.png=c, wallpapers\mine.png=mine' 'Expected the new shell with the added picture'
     Assert-Folder "$folder\shell-backup" 'shell.qml=edited, wallpapers\c.png=my c' 'Expected backups of the edited files'
     if ((Test-Path $staged) -or (Test-Path $previous)) { throw 'Expected no leftover shell folders' }
+
+    # A second upgrade keeps the first backup.
+    foreach ($text in 'edited again', 'edited') {
+        Write-File "$config\shell.qml" $text
+        Update-Shell
+        Complete-Shell
+    }
+    Assert-Folder "$folder\shell-backup" 'shell.qml.2=edited again, shell.qml=edited, wallpapers\c.png=my c' 'Expected one backup for each edit'
+
+    # Only this installation's copies, or a shell an earlier version moved away, can be replaced.
+    foreach ($name in 'aeos.new', 'aeos.old') { Write-File "$root\local\Programs\$name\mine.txt" 'mine' }
+    Update-Shell
+    Complete-Shell
+    [IO.Directory]::Move($config, "$root\moved")
+    $errorMessage = try { Restore-Shell; if (Test-Path $config) { 'moved an unrelated folder' } } catch { $_.Exception.Message }
+    if ($errorMessage) { throw $errorMessage }
+    [IO.Directory]::Move("$root\moved", $config)
+    $Mode = 'Remove'
+    Remove-Shell
+    Assert-Folder "$root\local\Programs" 'aeos.new\mine.txt=mine, aeos.old\mine.txt=mine, aeos\wallpapers\mine.png=mine' 'Expected unrelated folders to stay'
+    Reset-Installation
+    Write-File "$config.old\shell.qml" 'old'
+    Write-File "$config.old\modules\Aeos\Bar\qmldir" 'module'
+    Restore-Shell
+    Assert-Folder $config 'modules\Aeos\Bar\qmldir=module, shell.qml=old' 'Expected the shell an interrupted Beta 7 upgrade moved away'
     'Installer shell checks passed.'
 
     # Uninstall keeps the picture Windows still shows.
@@ -631,13 +773,15 @@ try {
     Assert-Folder $folder "settings.json=$json" 'Expected no settings copy after a failed write'
     Reset-Installation
     Install-Shell
-    foreach ($name in 'settings.json', 'settings-test.bak', 'settings-old.bak.tmp', 'settings-old.bak.absent', 'settings-old.tmp', 'settings-notes.txt') { Write-File "$folder\$name" '' }
+    $earlier = "settings-$([guid]::NewGuid())"
+    foreach ($name in 'settings.json', "$earlier.bak", "$earlier.bak.tmp", "$earlier.bak.absent", "$earlier.tmp") { Write-File "$folder\$name" '' }
+    foreach ($name in 'settings-personal.bak', 'settings-local.tmp', 'settings-notes.txt') { Write-File "$folder\$name" '' }
     $Mode = 'Remove'
     $DeleteSettings = $true
     Remove-Shell
     Finish-Removal
     $DeleteSettings = $false
-    Assert-Folder $folder 'settings-notes.txt=' 'Expected every settings copy to go'
+    Assert-Folder $folder 'settings-local.tmp=, settings-notes.txt=, settings-personal.bak=' 'Expected only settings copies to go'
 
     # One list decides which groups exist.
     $optionalGroups = 'ai', 'panels'

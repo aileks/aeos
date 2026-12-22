@@ -1,27 +1,30 @@
 param(
-    [Parameter(Mandatory)][ValidateSet('Prepare','Install','Upgrade','Remove','Recover','Finish')][string]$Mode,
+    [Parameter(Mandatory)][ValidateSet('Prepare','Install','Upgrade','FinishUpgrade','UndoUpgrade','Remove','Recover','Finish')][string]$Mode,
     [ValidateSet('Win','Alt','CtrlAlt')][string]$Modifier = 'Win',
     [ValidatePattern('^[^"\\\x00-\x1f]{1,100}$')][string]$Font = 'Iosevka NF',
     [ValidatePattern('^[a-z-]{1,40}$')][string]$Theme = 'dustveil',
     [ValidatePattern('^[A-Za-z]{1,40}$')][string]$Layout = 'mainStack',
     [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepWallpaper, [switch]$DeleteSettings,
+    # Update preferences to save, even when an upgrade keeps the other settings.
+    [ValidateSet('','disabled','download','install')][string]$UpdateMode = '',
+    [ValidateSet('','stable','beta','nightly')][string]$UpdateChannel = '',
+    [ValidateSet('','daily','weekly','monthly')][string]$UpdateFrequency = '',
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Changes = '',
     [switch]$Clean, [switch]$Rollback, [switch]$ImportSettings,
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Restore = '',
-    [ValidatePattern('^([a-z-]+(,|$))*$')][string]$KeepGroups = ''
+    [ValidatePattern('^([a-z-]+(,|$))*$')][string]$KeepGroups = '',
+    [ValidatePattern('^[0-9a-f]{32}$')][string]$ResultId
 )
 
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\receipt.ps1"
+$app = "$env:ProgramFiles\aeos"
 $account = [Security.Principal.WindowsIdentity]::GetCurrent()
 if ([Security.Principal.WindowsPrincipal]::new($account).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     throw 'The user setup must run without elevation'
 }
 $folder = "$env:LOCALAPPDATA\aeos"
 $config = "$env:LOCALAPPDATA\Programs\aeos"
-# New and replaced copies of the installed shell.
-$staged = "$config.new"
-$previous = "$config.old"
 $settings = "$folder\settings.json"
 $receipt = "$folder\installation.json"
 # Names of the Windows changes the user kept at uninstall. Importing settings applies them again.
@@ -33,11 +36,17 @@ $desktopKey = 'HKCU:\Control Panel\Desktop'
 $virtualDesktops = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops\Desktops'
 $aliases = "$env:LOCALAPPDATA\Microsoft\WindowsApps"
 $client = "$aliases\wakuc.exe"
-$aeosctl = "$PSScriptRoot\aeosctl.exe"
-$version = (Get-Content -LiteralPath "$PSScriptRoot\WAKU_VERSION" -Raw).Trim() + '.0'
+$aeosctl = "$app\aeosctl.exe"
+$version = (Get-Content -LiteralPath "$app\WAKU_VERSION" -Raw).Trim() + '.0'
 $utf8 = [Text.UTF8Encoding]::new($false)
 # Plain string: Get-Content adds file properties that ConvertTo-Json would save in the receipt.
-$installId = [string](Get-Content -LiteralPath "$PSScriptRoot\owner.txt" -Tail 1)
+$installId = [string](Get-Content -LiteralPath "$app\owner.txt" -Tail 1)
+# New and replaced copies of the installed shell. The id keeps them apart from folders Aeos didn't make.
+$staged = "$config-$installId.new"
+$previous = "$config-$installId.old"
+# The user's files and tasks from before an upgrade.
+$userBackup = "$folder\upgrade-$installId"
+$startupTasks = 'waku', 'waku keys'
 
 function Save-Receipt {
     [IO.File]::WriteAllText("$receipt.tmp", ($state | ConvertTo-Json), $utf8)
@@ -146,21 +155,31 @@ function Restore-Choices {
 # keys.unavailable is obsolete since the agent's keyboard hook took over the bindings.
 function Update-Settings {
     $overrides = [pscustomobject]@{}
+    $updates = [ordered]@{}
+    if ($UpdateMode) { $updates.mode = $UpdateMode }
+    if ($UpdateChannel) { $updates.channel = $UpdateChannel }
+    if ($UpdateFrequency) { $updates.frequency = $UpdateFrequency }
     $keep = if ($Mode -in 'Prepare','Install') { $ImportSettings } else { !$Clean }
     if ($keep) {
-        if (!(Test-Path -LiteralPath $settings)) {
-            if ($ImportSettings) { throw 'Cannot find the settings to import' }
-            return
-        }
+        $hasFile = Test-Path -LiteralPath $settings
+        if (!$hasFile -and $ImportSettings) { throw 'Cannot find the settings to import' }
+        if (!$hasFile -and !$updates.Count) { return }
         # ConvertFrom-Json rejects names that differ only in case.
         Add-Type -AssemblyName System.Web.Extensions
         $json = [Web.Script.Serialization.JavaScriptSerializer]::new()
         $json.MaxJsonLength = [int]::MaxValue
-        $overrides = $json.DeserializeObject([IO.File]::ReadAllText($settings))
+        $overrides = $json.DeserializeObject($(if ($hasFile) { [IO.File]::ReadAllText($settings) } else { '{}' }))
         if ($overrides -isnot [Collections.IDictionary]) { throw 'Invalid settings.json' }
-        if (!$overrides.ContainsKey('keys')) { return }
-        if ($overrides['keys'] -isnot [Collections.IDictionary]) { throw 'Invalid key settings' }
-        if (!$overrides['keys'].Remove('unavailable')) { return }
+        $removed = $false
+        if ($overrides.ContainsKey('keys')) {
+            if ($overrides['keys'] -isnot [Collections.IDictionary]) { throw 'Invalid key settings' }
+            $removed = $overrides['keys'].Remove('unavailable')
+        }
+        if (!$removed -and !$updates.Count) { return }
+        if ($updates.Count -and $overrides['updates'] -isnot [Collections.IDictionary]) {
+            $overrides['updates'] = [Collections.Generic.Dictionary[string,object]]::new()
+        }
+        foreach ($name in $updates.Keys) { $overrides['updates'][$name] = $updates[$name] }
         $text = $json.Serialize($overrides)
     } else {
         $chosen = Split-Choices $Changes
@@ -175,6 +194,7 @@ function Update-Settings {
         if ($Layout -ne 'mainStack') {
             $overrides | Add-Member tiling ([pscustomobject]@{layout = $Layout})
         }
+        if ($updates.Count) { $overrides | Add-Member updates ([pscustomobject]$updates) }
         $text = $overrides | ConvertTo-Json -Depth 64
     }
     $temp = "$folder\settings-$installId.tmp"
@@ -213,12 +233,12 @@ files the user edited go to shell-backup.
 #>
 function New-Shell {
     if (Test-Path -LiteralPath $staged) { Remove-Item -LiteralPath $staged -Recurse -Force }
-    Copy-Item -LiteralPath "$PSScriptRoot\shell" -Destination $staged -Recurse
+    Copy-Item -LiteralPath "$app\shell" -Destination $staged -Recurse
     if (!(Test-Path -LiteralPath $config)) { return }
     $shipped = @{}
     # prepare.ps1 lists the files of the replaced package as "hash path".
-    if (Test-Path -LiteralPath "$PSScriptRoot\shell-files.txt") {
-        foreach ($line in [IO.File]::ReadAllLines("$PSScriptRoot\shell-files.txt")) {
+    if (Test-Path -LiteralPath "$app\shell-files.txt") {
+        foreach ($line in [IO.File]::ReadAllLines("$app\shell-files.txt")) {
             $hash, $name = $line -split ' ', 2
             $shipped[$name] = @($shipped[$name]) + $hash
         }
@@ -231,7 +251,11 @@ function New-Shell {
         $hasReplacement = Test-Path -LiteralPath $replacement
         if ($hasReplacement -and $hash -eq (Get-FileHash -LiteralPath $replacement).Hash) { continue }
         if ($hasReplacement -or $shipped[$name]) {
-            $destination = "$folder\shell-backup\$name"
+            $destination = $backup = "$folder\shell-backup\$name"
+            # Keep the backups from earlier upgrades.
+            for ($copy = 2; (Test-Path -LiteralPath $destination) -and (Get-FileHash -LiteralPath $destination).Hash -ne $hash; $copy++) {
+                $destination = "$backup.$copy"
+            }
         } else {
             $destination = $replacement
         }
@@ -242,7 +266,7 @@ function New-Shell {
 
 <#
 .SYNOPSIS
-Puts the shell from New-Shell in place. Keeps the installed one if Windows refuses.
+Puts the shell from New-Shell in place and keeps the earlier one beside it. Moves it back if Windows refuses.
 #>
 function Switch-Shell {
     if (Test-Path -LiteralPath $config) {
@@ -255,14 +279,20 @@ function Switch-Shell {
         Restore-Shell
         throw
     }
-    Remove-Item -LiteralPath $previous -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 <#
 .SYNOPSIS
-Finishes or undoes a Switch-Shell that was interrupted.
+Cleans up after an earlier installation. Undo-Upgrade in setup.ps1 has already undone an unfinished upgrade.
 #>
 function Restore-Shell {
+    # Versions through Beta 7 moved the shell to a folder anything could have made.
+    $earlier = "$config.old"
+    if (!(Test-Path -LiteralPath $previous) -and !(Test-Path -LiteralPath $config) -and
+        (Test-Path -LiteralPath "$earlier\shell.qml") -and (Test-Path -LiteralPath "$earlier\modules\Aeos")) {
+        [IO.Directory]::Move($earlier, $config)
+        return
+    }
     if (!(Test-Path -LiteralPath $previous)) { return }
     if (Test-Path -LiteralPath $config) {
         Remove-Item -LiteralPath $previous -Recurse -Force
@@ -299,7 +329,7 @@ function Install-Shell {
     Add-Type -AssemblyName System.Drawing
     if ('Iosevka NF' -notin [Drawing.Text.InstalledFontCollection]::new().Families.Name -and !(Test-Path -LiteralPath $fontFile)) {
         New-Item -ItemType Directory -Force -Path (Split-Path $fontFile) | Out-Null
-        Copy-Item -LiteralPath "$PSScriptRoot\IosevkaNerdFont-Regular.ttf" -Destination $fontFile
+        Copy-Item -LiteralPath "$app\IosevkaNerdFont-Regular.ttf" -Destination $fontFile
         if (!(Test-Path $fontKey)) { New-Item -Path $fontKey | Out-Null }
         New-ItemProperty -Path $fontKey -Name $fontName -PropertyType String -Value $fontFile | Out-Null
         $state.font = $true
@@ -329,7 +359,7 @@ function Install-Shell {
 }
 
 function Install-Waku {
-    Add-AppxPackage -Path "$PSScriptRoot\waku.msix" @args
+    Add-AppxPackage -Path "$app\waku.msix" @args
     $state.package = (Get-AppxPackage JanDeDobbeleer.Waku).PackageFullName
     Save-Receipt
 }
@@ -358,7 +388,7 @@ function Stop-Shell {
     throw 'The shell did not quit'
 }
 
-function Remove-Keys {
+function Stop-Keys {
     $daemon = "$aliases\wakukeys.exe"
     if (Test-Path -LiteralPath $daemon) {
         $status = & $daemon status | Out-String
@@ -366,6 +396,9 @@ function Remove-Keys {
             & $daemon stop | Out-Null
         }
     }
+}
+
+function Remove-Keys {
     $keys = "$config\keys.conf"
     if ((Test-Path -LiteralPath $keys) -and (Get-Content -LiteralPath $keys -First 1) -eq '# Generated by Aeos') {
         Remove-Item -LiteralPath $keys
@@ -376,16 +409,16 @@ function Update-Shell {
     $installed = Get-Receipt
     if (!$installed.shell) { throw 'No Aeos shell to upgrade' }
     foreach ($key in 'package','font','shell','startup') { $state[$key] = $installed.$key }
+    Restore-UserState
+    Save-UserState
     Save-Receipt
     Restore-Shell
-    Remove-Keys
     New-Shell
-    Invoke-Agent revert shortcuts
-    # Restoring the wallpaper on every desktop needs the running shell.
-    if ($Clean) { $script:restoreWarnings = @(Restore-Choices) }
     Stop-Shell
+    Stop-Keys
     Update-Waku
     Switch-Shell
+    Remove-Keys
     Update-Settings
     if ($Clean) { Invoke-Agent reload }
     if ($installed.startup) {
@@ -394,7 +427,157 @@ function Update-Shell {
         Enable-Startup
         Start-ScheduledTask -TaskName 'waku'
     }
-    if ($Clean -and $Changes) { Set-Changes (Split-Choices $Changes) }
+    Wait-Healthy
+}
+
+<#
+.SYNOPSIS
+Copies what an upgrade changes in the user's profile. Restore-UserState ignores a copy without its ready file.
+#>
+function Save-UserState {
+    if (Test-Path -LiteralPath $userBackup) { Remove-Item -LiteralPath $userBackup -Recurse -Force }
+    New-Item -ItemType Directory -Path $userBackup | Out-Null
+    foreach ($file in $settings, $receipt) {
+        if (Test-Path -LiteralPath $file) { Copy-Item -LiteralPath $file -Destination $userBackup }
+    }
+    foreach ($name in $startupTasks) {
+        if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) {
+            Export-ScheduledTask -TaskName $name | Set-Content -LiteralPath "$userBackup\$name.xml" -Encoding Unicode
+        }
+    }
+    [IO.File]::WriteAllText("$userBackup\ready", '')
+}
+
+<#
+.SYNOPSIS
+Stops the shell, even one that no longer answers.
+#>
+function Stop-AnyShell {
+    try { Stop-Shell; return } catch { }
+    foreach ($process in Get-CimInstance Win32_Process -Filter "Name = 'waku.exe'") {
+        if (Test-StartupOwner $process.CommandLine) { Stop-Process -Id $process.ProcessId -Force }
+    }
+}
+
+<#
+.SYNOPSIS
+Undoes Update-Shell from any point. setup.ps1 has already restored the earlier package, so $app holds that
+version's waku. The backup goes last, so an interrupted undo can run again.
+#>
+function Restore-UserState {
+    if (!(Test-Path -LiteralPath "$userBackup\ready")) {
+        if (Test-Path -LiteralPath $userBackup) { Remove-Item -LiteralPath $userBackup -Recurse -Force }
+        return
+    }
+    Stop-AnyShell
+    if (Test-Path -LiteralPath $previous) {
+        # Windows can keep a file open briefly after the shell exits.
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                if (Test-Path -LiteralPath $config) { Remove-Item -LiteralPath $config -Recurse -Force }
+                [IO.Directory]::Move($previous, $config)
+                break
+            } catch {
+                if ($attempt -eq 20) { throw }
+                Start-Sleep -Milliseconds 500
+            }
+        }
+    }
+    if (Test-Path -LiteralPath $staged) { Remove-Item -LiteralPath $staged -Recurse -Force }
+    foreach ($file in $settings, $receipt) {
+        $saved = "$userBackup\$(Split-Path $file -Leaf)"
+        if (Test-Path -LiteralPath $saved) {
+            Copy-Item -LiteralPath $saved -Destination "$file.undo" -Force
+            Move-Item -LiteralPath "$file.undo" -Destination $file -Force
+        } elseif (Test-Path -LiteralPath $file) {
+            Remove-Item -LiteralPath $file
+        }
+    }
+    if ((Get-AppxPackage JanDeDobbeleer.Waku).Version -ne $version) {
+        if (!(Get-Receipt).package) { throw "Aeos needs waku $version" }
+        Add-AppxPackage -Path "$app\waku.msix" -ForceUpdateFromAnyVersion -ForceApplicationShutdown
+    }
+    foreach ($name in $startupTasks) {
+        if (Test-Path -LiteralPath "$userBackup\$name.xml") {
+            Register-ScheduledTask -TaskName $name -Xml (Get-Content -LiteralPath "$userBackup\$name.xml" -Raw) -Force | Out-Null
+        } else {
+            $task = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
+            if ($task -and (Test-StartupOwner $task.Actions.Arguments)) { Unregister-ScheduledTask -TaskName $name -Confirm:$false }
+        }
+    }
+    Remove-Item -LiteralPath "$userBackup\ready"
+    Remove-Item -LiteralPath $userBackup -Recurse -Force
+}
+
+<#
+.SYNOPSIS
+Returns why this version isn't running correctly, or nothing if it is.
+#>
+function Get-StartProblem {
+    $status = $null
+    try { $status = & $aeosctl status --json | ConvertFrom-Json } catch { }
+    # Versions through Beta 6 list the Windows settings in status.
+    if (!$status.agent.running -and !$status.changes) { return 'The agent did not start.' }
+    $build = "$app\build.json"
+    if ((Test-Path -LiteralPath $build) -and $status.agent -and $status.agent.PSObject.Properties['build']) {
+        $commit = (Get-Content -LiteralPath $build -Raw | ConvertFrom-Json).commit
+        if ($status.agent.build -ne $commit) { return 'The previous agent is still running.' }
+    }
+    if (!(Get-Receipt).startup) { return }
+    $shell = & $client --config-home $config status | Out-String
+    if ($LASTEXITCODE) { return 'The shell did not start.' }
+    if ($shell -notmatch 'error=none') { return "The shell reported an error: $(($shell -split 'error=', 2)[-1].Trim())" }
+    $shipped = "$app\shell\version.txt"
+    if ((Test-Path -LiteralPath $shipped) -and
+        (Get-FileHash -LiteralPath $shipped).Hash -ne (Get-FileHash -LiteralPath "$config\version.txt").Hash) { return 'The previous shell is still installed.' }
+}
+
+<#
+.SYNOPSIS
+Waits for the agent and shell, then checks that they stay up. Gives up after 15 seconds, or
+once the shell repeats an error, because waku doesn't load the shell again by itself.
+#>
+function Wait-Healthy {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $problem = $null
+    for ($attempt = 1; $attempt -le 15 -and $clock.Elapsed.TotalSeconds -lt 15; $attempt++) {
+        $last = $problem
+        $problem = Get-StartProblem
+        if ($problem -like 'The shell reported an error*' -and $problem -eq $last) { break }
+        if (!$problem) {
+            Start-Sleep -Milliseconds 3000
+            $problem = Get-StartProblem
+            if (!$problem) { return }
+        }
+        Start-Sleep -Milliseconds 1000
+    }
+    throw $problem
+}
+
+<#
+.SYNOPSIS
+Removes the earlier shell and makes the changes to Windows that a rollback can't take back.
+#>
+function Complete-Shell {
+    foreach ($copy in $previous, $userBackup) {
+        if (Test-Path -LiteralPath $copy) { Remove-Item -LiteralPath $copy -Recurse -Force }
+    }
+    try { Invoke-Agent revert shortcuts } catch { $_.Exception.Message }
+    if (!$Clean) { return }
+    Restore-Choices
+    if ($Changes) {
+        try { Set-Changes (Split-Choices $Changes) } catch { $_.Exception.Message }
+    }
+}
+
+function Undo-Shell {
+    Restore-UserState
+    if ((Get-Receipt).startup) {
+        foreach ($name in $startupTasks) {
+            if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) { Start-ScheduledTask -TaskName $name }
+        }
+    }
+    try { Wait-Healthy } catch { $_.Exception.Message }
 }
 
 <#
@@ -412,6 +595,11 @@ function Get-ShownWallpapers {
         if ($path -isnot [string]) { throw 'Unexpected wallpaper value' }
         [IO.Path]::GetFullPath($path)
     }
+}
+
+# waku v0.13.4 src/features/startup/startup_service.cpp quotes a path only if it needs to.
+function Test-StartupOwner([string]$Arguments) {
+    $Arguments -match '--config-home\s+(?:"([^"]+)"|(\S+))' -and "$($Matches[1])$($Matches[2])" -eq $config
 }
 
 function Remove-Shell {
@@ -451,39 +639,43 @@ function Remove-Shell {
     if ($failures.Count) { throw ($failures -join "`n") }
     if ($installed.startup) {
         foreach ($task in Get-ScheduledTask -TaskName 'waku','waku keys' -ErrorAction SilentlyContinue) {
-            if ($task.Actions.Arguments -notlike "*$config*") { throw 'Another waku configuration owns startup' }
+            if (!(Test-StartupOwner $task.Actions.Arguments)) { throw 'Another waku configuration owns startup' }
         }
         & $client --config-home $config startup disable
         if ($LASTEXITCODE) { throw 'Could not disable startup' }
     }
-    foreach ($copy in $staged, $previous) {
+    # An update check can be using its folder.
+    Stop-Process -Name aeos-update -Force -ErrorAction SilentlyContinue
+    Wait-Process -Name aeos-update -Timeout 5 -ErrorAction SilentlyContinue
+    foreach ($copy in $staged, $previous, $userBackup, "$folder\update") {
         if (Test-Path -LiteralPath $copy) { Remove-Item -LiteralPath $copy -Recurse -Force }
     }
     if ($installed.shell -and (Test-Path -LiteralPath $config)) {
         Stop-Shell
         foreach ($log in Get-ChildItem -LiteralPath $folder -File | Where-Object Name -Match '^waku\.log(\.[1-3])?$') { Remove-Item -LiteralPath $log.FullName }
+        Stop-Keys
         Remove-Keys
         $shown = @()
         if ($KeepWallpaper -or $Rollback) {
             try { $shown = @(Get-ShownWallpapers) }
             catch { $shown = @(Get-ChildItem -LiteralPath "$config\wallpapers" -Recurse -File | ForEach-Object { $_.FullName }) }
         }
-        foreach ($source in Get-ChildItem -LiteralPath "$PSScriptRoot\shell" -Recurse -File) {
-            $path = Join-Path $config $source.FullName.Substring("$PSScriptRoot\shell\".Length)
+        foreach ($source in Get-ChildItem -LiteralPath "$app\shell" -Recurse -File) {
+            $path = Join-Path $config $source.FullName.Substring("$app\shell\".Length)
             if ($path -notin $shown -and (Test-Path -LiteralPath $path) -and (Get-FileHash -LiteralPath $source.FullName).Hash -eq (Get-FileHash -LiteralPath $path).Hash) {
                 Remove-Item -LiteralPath $path
             }
         }
-        $dirs = @(Get-ChildItem -LiteralPath "$PSScriptRoot\shell" -Recurse -Directory | Sort-Object FullName -Descending)
-        foreach ($dir in $dirs + @(Get-Item -LiteralPath "$PSScriptRoot\shell")) {
-            $destination = $config + $dir.FullName.Substring("$PSScriptRoot\shell".Length)
+        $dirs = @(Get-ChildItem -LiteralPath "$app\shell" -Recurse -Directory | Sort-Object FullName -Descending)
+        foreach ($dir in $dirs + @(Get-Item -LiteralPath "$app\shell")) {
+            $destination = $config + $dir.FullName.Substring("$app\shell".Length)
             if ((Test-Path -LiteralPath $destination) -and !(Get-ChildItem -LiteralPath $destination -Force)) {
                 [IO.Directory]::Delete($destination)
             }
         }
     }
     if ($installed.font -and (Test-Path -LiteralPath $fontFile) -and
-        (Get-FileHash -LiteralPath $fontFile).Hash -eq (Get-FileHash -LiteralPath "$PSScriptRoot\IosevkaNerdFont-Regular.ttf").Hash) {
+        (Get-FileHash -LiteralPath $fontFile).Hash -eq (Get-FileHash -LiteralPath "$app\IosevkaNerdFont-Regular.ttf").Hash) {
         if ((Get-ItemPropertyValue -Path $fontKey -Name $fontName -ErrorAction SilentlyContinue) -eq $fontFile) {
             Remove-ItemProperty -Path $fontKey -Name $fontName
         }
@@ -496,7 +688,7 @@ function Remove-Shell {
         Restore-Preferences
     } elseif ($DeleteSettings) {
         foreach ($file in Get-ChildItem -LiteralPath $folder -File) {
-            if ($file.FullName -in $settings, $keptChanges -or $file.Name -match '^settings-.+\.(bak|bak\.tmp|bak\.absent|tmp)$') {
+            if ($file.FullName -in $settings, $keptChanges -or $file.Name -match '^settings-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(bak|bak\.tmp|bak\.absent|tmp)$') {
                 Remove-Item -LiteralPath $file.FullName
             }
         }
@@ -541,7 +733,7 @@ function Get-KeptChanges {
     @($names) | Where-Object { $_ -is [string] -and $_ -in $offered }
 }
 
-$restoreWarnings = @()
+$warnings = @()
 $exitCode = 0
 try {
     New-Item -ItemType Directory -Path $folder -Force | Out-Null
@@ -558,18 +750,20 @@ try {
             }
         }
         'Upgrade' { Update-Shell }
+        'FinishUpgrade' { $warnings = @(Complete-Shell) }
+        'UndoUpgrade' { $warnings = @(Undo-Shell) }
         'Remove' { Remove-Shell }
         'Recover' { Remove-Shell }
         'Finish' { Finish-Removal }
     }
-    if ($restoreWarnings) {
-        Set-Content -LiteralPath "$folder\setup.log" -Value $restoreWarnings
+    if ($warnings) {
+        Set-Content -LiteralPath "$folder\setup.log" -Value $warnings
         $exitCode = 2
     }
 } catch {
-    Set-Content -LiteralPath "$folder\setup.log" -Value ($restoreWarnings + $_.Exception.Message)
+    Set-Content -LiteralPath "$folder\setup.log" -Value $_.Exception.Message
     $exitCode = 1
 }
 # The task runs through conhost, which drops the exit code, so setup.ps1 reads this file.
-Set-Content -LiteralPath "$folder\setup-result.txt" -Value $exitCode
+Set-Content -LiteralPath "$folder\setup-result.txt" -Value "$ResultId $exitCode"
 exit $exitCode

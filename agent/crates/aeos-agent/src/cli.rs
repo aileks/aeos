@@ -4,7 +4,10 @@ use aeos_agent_core::{Change, Group, Request, keys::Modifier, theme::Theme};
 use clap::{Parser, Subcommand};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use std::process::ExitCode;
+use std::{
+    env, io,
+    process::{self, ExitCode},
+};
 
 #[derive(Parser)]
 struct Cli {
@@ -87,6 +90,26 @@ enum Command {
         /// Run as administrator while the agent is stopped.
         #[arg(long)]
         offline: bool,
+    },
+    /// Check for, download, or install an Aeos update.
+    Update {
+        #[command(subcommand)]
+        verb: UpdateVerb,
+    },
+}
+
+/// aeos-update.exe does the work, so neither aeosctl nor the agent needs network access.
+#[derive(Clone, Copy, Subcommand)]
+enum UpdateVerb {
+    /// Check for an update without downloading it.
+    Check,
+    /// Download the newest update.
+    Download,
+    /// Install the downloaded update. Aeos restarts during setup.
+    Install {
+        /// Install without asking first. Windows still asks for administrator rights.
+        #[arg(long)]
+        confirm: bool,
     },
 }
 
@@ -239,14 +262,39 @@ fn run(command: Command) -> aeos_agent::Result<Value> {
         }),
         Command::RevertAll { offline: false } => Request::RevertAll,
         Command::RevertAll { offline: true } => return aeos_agent::offline_revert(),
+        Command::Update { .. } => unreachable!("main runs the updater"),
     };
     aeos_agent::send(request)
 }
 
+/// Lets the updater write its own answer. It shows progress and asks for confirmation.
+fn update(verb: UpdateVerb, json: bool) -> io::Result<ExitCode> {
+    let mut updater = process::Command::new(env::current_exe()?.with_file_name("aeos-update.exe"));
+    match verb {
+        UpdateVerb::Check => updater.arg("check"),
+        UpdateVerb::Download => updater.arg("download"),
+        UpdateVerb::Install { confirm } => {
+            updater.arg("install").args(confirm.then_some("--confirm"))
+        }
+    };
+    let status = updater.args(json.then_some("--json")).status()?;
+    Ok(if status.success() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    let reply =
-        run(cli.command.clone()).unwrap_or_else(|e| json!({"ok":false,"error":e.to_string()}));
+    let result = match cli.command {
+        Command::Update { verb } => match update(verb, cli.json) {
+            Ok(code) => return code,
+            Err(e) => Err(format!("Couldn't start the updater: {e}").into()),
+        },
+        ref command => run(command.clone()),
+    };
+    let reply = result.unwrap_or_else(|e| json!({"ok":false,"error":e.to_string()}));
     let ok = reply["ok"] == true;
     if cli.json {
         println!("{reply}");

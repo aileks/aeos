@@ -1,0 +1,208 @@
+use crate::{Channel, Error};
+use semver::Version;
+use serde::{
+    Deserialize,
+    de::{DeserializeOwned, IgnoredAny},
+};
+use std::{io::Read, thread, time::Duration};
+use ureq::{
+    Agent,
+    tls::{RootCerts, TlsConfig, TlsProvider},
+};
+
+pub(crate) const DOWNLOADS: &str = "https://github.com/aileks/aeos/releases/download";
+const API: &str = "https://api.github.com/repos/aileks/aeos";
+/// Far above what a manifest, its signature, or GitHub's list of releases needs.
+const TEXT_LIMIT: u64 = 10_000_000;
+/// The most commits GitHub lists at once.
+const PAGE: usize = 100;
+const RETRY_DELAYS: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(4)];
+
+/// Where releases come from. Tests use their own.
+pub trait Source {
+    /// `None` means the address doesn't exist.
+    fn open(&self, url: &str) -> Result<Option<Box<dyn Read>>, Error>;
+
+    fn wait(&self, delay: Duration) {
+        thread::sleep(delay);
+    }
+}
+
+pub struct GitHub(Agent);
+
+impl GitHub {
+    pub fn new() -> Self {
+        let tls = TlsConfig::builder()
+            .provider(TlsProvider::NativeTls)
+            .root_certs(RootCerts::PlatformVerifier)
+            .build();
+        let config = Agent::config_builder()
+            .tls_config(tls)
+            .https_only(true)
+            .user_agent("aeos")
+            .http_status_as_error(false)
+            .timeout_connect(Some(Duration::from_secs(15)))
+            .timeout_recv_response(Some(Duration::from_secs(30)))
+            .timeout_per_read(Some(Duration::from_secs(30)))
+            .build();
+        Self(config.new_agent())
+    }
+}
+
+impl Source for GitHub {
+    fn open(&self, url: &str) -> Result<Option<Box<dyn Read>>, Error> {
+        let response = self
+            .0
+            .get(url)
+            .call()
+            .map_err(|error| Error::Network(error.to_string()))?;
+        match response.status().as_u16() {
+            200 => Ok(Some(Box::new(response.into_body().into_reader()))),
+            404 => Ok(None),
+            status @ 500.. => Err(Error::Network(format!("error {status}"))),
+            status => Err(Error::Refused(status)),
+        }
+    }
+}
+
+/// Runs a request again after a network error, waiting longer each time.
+pub(crate) fn retry<T>(
+    source: &dyn Source,
+    mut request: impl FnMut() -> Result<T, Error>,
+) -> Result<T, Error> {
+    for delay in RETRY_DELAYS {
+        match request() {
+            Err(Error::Network(_)) => source.wait(delay),
+            result => return result,
+        }
+    }
+    request()
+}
+
+pub(crate) fn read(source: &dyn Source, url: &str) -> Result<Option<Vec<u8>>, Error> {
+    retry(source, || {
+        let Some(body) = source.open(url)? else {
+            return Ok(None);
+        };
+        let mut bytes = vec![];
+        body.take(TEXT_LIMIT)
+            .read_to_end(&mut bytes)
+            .map_err(|error| Error::Network(error.to_string()))?;
+        Ok(Some(bytes))
+    })
+}
+
+#[derive(Deserialize)]
+struct Release {
+    tag_name: String,
+    draft: bool,
+    assets: Vec<Asset>,
+}
+
+#[derive(Deserialize)]
+struct Asset {
+    name: String,
+    state: String,
+}
+
+impl Release {
+    /// The version of a published release, if the channel offers it.
+    fn version(&self, channel: Channel) -> Option<Version> {
+        let version = Version::parse(self.tag_name.strip_prefix('v')?).ok()?;
+        let is_offered = version.pre.is_empty() == (channel == Channel::Stable);
+        (!self.draft && is_offered).then_some(version)
+    }
+
+    fn manifests(&self) -> Vec<String> {
+        let is_uploaded = |name: &str| {
+            let mut assets = self.assets.iter();
+            assets.any(|asset| asset.name == name && asset.state == "uploaded")
+        };
+        self.assets
+            .iter()
+            .map(|asset| &asset.name)
+            .filter(|name| name.starts_with("update") && name.ends_with(".json"))
+            .filter(|name| is_uploaded(name) && is_uploaded(&format!("{name}.sig")))
+            .map(|name| format!("{DOWNLOADS}/{}/{name}", self.tag_name))
+            .collect()
+    }
+}
+
+/// What GitHub offers in one channel.
+pub(crate) struct Offer {
+    /// Addresses of the signed manifests in the channel's newest release. While a Nightly is replaced,
+    /// its release can hold two.
+    pub manifests: Vec<String>,
+    /// Whether any final release is out.
+    pub has_stable: bool,
+}
+
+fn json<T: DeserializeOwned>(source: &dyn Source, url: &str) -> Result<Option<T>, Error> {
+    let unreadable = |_| Error::Network("GitHub's answer can't be read".to_owned());
+    read(source, url)?
+        .map(|json| serde_json::from_slice(&json).map_err(unreadable))
+        .transpose()
+}
+
+pub(crate) fn offer(source: &dyn Source, channel: Channel) -> Result<Offer, Error> {
+    let url = format!("{API}/releases?per_page=100");
+    let releases: Vec<Release> = json(source, &url)?.unwrap_or_default();
+    let newest = |channel| {
+        releases
+            .iter()
+            .filter_map(|release| Some((release.version(channel)?, release)))
+            .max_by(|a, b| a.0.cmp(&b.0))
+            .map(|(_, release)| release)
+    };
+    let manifests = if channel == Channel::Nightly {
+        // Newer releases can push it off the first page of the list.
+        let url = format!("{API}/releases/tags/nightly");
+        json::<Release>(source, &url)?.map(|release| release.manifests())
+    } else {
+        newest(channel).map(Release::manifests)
+    };
+    Ok(Offer {
+        manifests: manifests.unwrap_or_default(),
+        has_stable: newest(Channel::Stable).is_some(),
+    })
+}
+
+/// The release notes in Markdown, or nothing if GitHub has none.
+pub(crate) fn release_notes(source: &dyn Source, version: &Version) -> Result<String, Error> {
+    #[derive(Deserialize)]
+    struct Notes {
+        body: Option<String>,
+    }
+    let notes: Option<Notes> = json(source, &format!("{API}/releases/tags/v{version}"))?;
+    Ok(notes.and_then(|notes| notes.body).unwrap_or_default())
+}
+
+/// The first lines of the commits between two builds, oldest first. Leaves out merge commits.
+pub(crate) fn changes(source: &dyn Source, from: &str, to: &str) -> Result<Vec<String>, Error> {
+    #[derive(Deserialize)]
+    struct Page {
+        commits: Vec<Entry>,
+    }
+    #[derive(Deserialize)]
+    struct Entry {
+        commit: Commit,
+        parents: Vec<IgnoredAny>,
+    }
+    #[derive(Deserialize)]
+    struct Commit {
+        message: String,
+    }
+    let mut changes = vec![];
+    for page in 1.. {
+        let url = format!("{API}/compare/{from}...{to}?per_page={PAGE}&page={page}");
+        let commits = json::<Page>(source, &url)?.map_or_else(Vec::new, |page| page.commits);
+        let is_last = commits.len() < PAGE;
+        let own = commits.into_iter().filter(|entry| entry.parents.len() < 2);
+        changes
+            .extend(own.filter_map(|entry| Some(entry.commit.message.lines().next()?.to_owned())));
+        if is_last {
+            break;
+        }
+    }
+    Ok(changes)
+}

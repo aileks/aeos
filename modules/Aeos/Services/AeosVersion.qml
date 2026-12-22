@@ -24,10 +24,10 @@ QtObject {
         stdout: S.SplitParser {
             onRead: line => {
                 if (line.trim())
-                    root.text = "DEV " + line.trim();
+                    root.text = "Development " + line.trim();
             }
         }
         onExited: if (!root.text)
-            root.text = "DEV"
+            root.text = "Development"
     }
 }

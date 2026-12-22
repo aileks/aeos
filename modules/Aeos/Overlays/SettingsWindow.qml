@@ -179,6 +179,11 @@ FloatingWindow {
                                     page: "windows",
                                     label: "Windows",
                                     glyph: "\ue7f8"
+                                },
+                                {
+                                    page: "updates",
+                                    label: "Updates",
+                                    glyph: "\ue895"
                                 }
                             ]
                             delegate: Segment {
@@ -244,7 +249,8 @@ FloatingWindow {
                                     look: lookPage,
                                     tiling: tilingPage,
                                     keys: keysPage,
-                                    windows: windowsPage
+                                    windows: windowsPage,
+                                    updates: updatesPage
                                 })[root.page]
                         }
                     }
@@ -673,6 +679,10 @@ FloatingWindow {
         KeysSettings {
             keyList: root.hotkeys
         }
+    }
+    Component {
+        id: updatesPage
+        UpdatesSettings {}
     }
     Component {
         id: windowsPage

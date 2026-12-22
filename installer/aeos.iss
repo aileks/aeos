@@ -1,13 +1,16 @@
 #define Payload "build\" + Arch + "\"
 #define WakuPage "https://github.com/JanDeDobbeleer/waku/releases/tag/v" + Waku
+#define ReleasesPage "https://github.com/aileks/aeos/releases"
+; Every version before the first stable release starts with 1.0.0-. Nightlies hide the channels.
+#define HasStable Copy(Version, 1, 6) != "1.0.0-"
 [Setup]
 AppId=Aeos
 AppName=Aeos
 AppVersion={#Version}
 AppVerName=Aeos {#Label}
 VersionInfoVersion={#FileVersion}
-#if Version == "DEV"
-VersionInfoTextVersion=DEV
+#if Version == "Development"
+VersionInfoTextVersion=Development
 #endif
 VersionInfoProductTextVersion={#Version}
 DefaultDirName={commonpf64}\aeos
@@ -28,6 +31,7 @@ UninstallDisplayIcon={app}\aeos-agent.exe
 CloseApplications=no
 ; Upgrades keep the live configuration, including edits made after install.
 UsePreviousTasks=no
+SetupMutex=AeosSetup
 
 ; Setup applies changes in index order even when the wizard displays them differently.
 #define OptionCount 49
@@ -101,29 +105,48 @@ Name: "signin"; Description: "Sign-in"; GroupDescription: "Optional Windows sett
 
 [InstallDelete]
 ; Files removed from the shell must not survive an upgrade.
+#if Package == "full"
 Type: filesandordirs; Name: "{app}\shell"
+#else
+; prepare.ps1 checked that the installed wallpapers match and that no other folder is here.
+Type: files; Name: "{app}\shell\*"
+Type: filesandordirs; Name: "{app}\shell\modules"
+#endif
 
 [Files]
 Source: "options.ps1"; Flags: dontcopy
 Source: "options.ps1"; DestDir: "{app}"
 Source: "prepare.ps1"; Flags: dontcopy
+#if Package == "update"
+Source: "assets.ps1"; Flags: dontcopy
+Source: "{#Payload}build.json"; Flags: dontcopy
+#endif
 Source: "receipt.ps1"; Flags: dontcopy
 Source: "receipt.ps1"; DestDir: "{app}"
-Source: "..\agent\target\{#Target}\release\aeos*.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "upgrade.ps1"; Flags: dontcopy
+Source: "upgrade.ps1"; DestDir: "{app}"
+Source: "..\agent\target\{#Target}\release\aeos-agent.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\agent\target\{#Target}\release\aeosctl.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\agent\target\{#Target}\release\aeos-update.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Payload}build.json"; DestDir: "{app}"
+#if Package == "full"
 Source: "{#Payload}waku-{#Waku}.msix"; DestDir: "{app}"; DestName: "waku.msix"
 Source: "{#Payload}IosevkaNerdFont-Regular.ttf"; DestDir: "{app}"
+Source: "..\wallpapers\*"; DestDir: "{app}\shell\wallpapers"; Flags: recursesubdirs
+Source: "build\wallpapers\*"; DestDir: "{app}\shell\wallpapers"; Flags: recursesubdirs
+#endif
 Source: "{#Payload}*LICENSE*"; DestDir: "{app}"
 Source: "{#Payload}Iosevka-README.md"; DestDir: "{app}"
 Source: "..\LICENSE"; DestDir: "{app}"
+Source: "setup.ps1"; Flags: dontcopy
 Source: "setup.ps1"; DestDir: "{app}"
+Source: "user.ps1"; Flags: dontcopy
 Source: "user.ps1"; DestDir: "{app}"
 Source: "WAKU_VERSION"; DestDir: "{app}"
 Source: "..\shell.qml"; DestDir: "{app}\shell"
 Source: "..\theme.qml"; DestDir: "{app}\shell"
 Source: "..\defaults.json"; DestDir: "{app}\shell"
 Source: "{#Payload}version.txt"; DestDir: "{app}\shell"
-Source: "..\wallpapers\*"; DestDir: "{app}\shell\wallpapers"; Flags: recursesubdirs
-Source: "build\wallpapers\*"; DestDir: "{app}\shell\wallpapers"; Flags: recursesubdirs
 Source: "..\modules\Aeos\*.qml"; DestDir: "{app}\shell\modules\Aeos"; Flags: recursesubdirs
 Source: "..\modules\Aeos\*.js"; DestDir: "{app}\shell\modules\Aeos"; Flags: recursesubdirs
 Source: "..\modules\Aeos\qmldir"; DestDir: "{app}\shell\modules\Aeos"; Flags: recursesubdirs
@@ -143,7 +166,14 @@ var
   LayoutPage: TInputOptionWizardPage;
   FontPage: TWizardPage;
   FontList: TNewComboBox;
+  UpdatesPage: TWizardPage;
+  UpdateMode, UpdateChannel, UpdateFrequency: TNewComboBox;
+  // Whether the settings on this PC already say how to update.
+  FoundUpdateChoices: Boolean;
   Upgrade: Boolean;
+  // Set while an upgrade has changed files that setup has to restore if it stops.
+  UpgradeStarted: Boolean;
+  FailureHeading, FailureMessage: String;
   OptionsLoaded, TasksInitialized: Boolean;
   WasOn: array [0..TaskCount - 1] of Boolean;
 
@@ -153,6 +183,13 @@ var
 begin
   Folder := ExpandConstant('{commonpf64}\aeos');
   Upgrade := FileExists(Folder + '\owner.txt');
+#if Package == "update"
+  if not Upgrade then begin
+    SuppressibleMsgBox('This installer only updates Aeos. Use the full installer from {#ReleasesPage} instead.', mbError, MB_OK, IDOK);
+    Result := False;
+    exit;
+  end;
+#endif
   Result := Upgrade or not DirExists(Folder);
   if not Result then
     MsgBox('An Aeos folder without an installation already exists. Remove it before installing.', mbError, MB_OK);
@@ -168,14 +205,22 @@ begin
   Result := FoundSettings and (ImportPage.SelectedValueIndex = 0);
 end;
 
+function KeepsSettings(): Boolean;
+begin
+  Result := (Upgrade and not CleanInstall()) or ImportSettings();
+end;
+
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   if PageID = UpgradePage.ID then
     Result := not Upgrade
+  // Development builds never update.
+  else if PageID = UpdatesPage.ID then
+    Result := {#Channel == "dev" ? "True" : "FoundUpdateChoices and KeepsSettings()"}
   else if PageID = ImportPage.ID then
     Result := not FoundSettings
   else
-    Result := ((Upgrade and not CleanInstall()) or ImportSettings()) and
+    Result := KeepsSettings() and
       ((PageID = Modifier.ID) or (PageID = LayoutPage.ID) or (PageID = FontPage.ID) or (PageID = ThemePage.ID) or
        (PageID = wpSelectTasks));
 end;
@@ -244,17 +289,22 @@ begin
   if CompareText(ExpandConstant('{app}'), ExpandConstant('{commonpf64}\aeos')) <> 0 then
     Result := 'The agent must be installed in Program Files.'
   else begin
-    if not FileExists(ExpandConstant('{tmp}\receipt.ps1')) then
-      ExtractTemporaryFile('receipt.ps1');
-    if not FileExists(ExpandConstant('{tmp}\prepare.ps1')) then
-      ExtractTemporaryFile('prepare.ps1');
+    ExtractTemporaryFile('prepare.ps1');
+    ExtractTemporaryFile('receipt.ps1');
+    ExtractTemporaryFile('upgrade.ps1');
+    ExtractTemporaryFile('setup.ps1');
+    ExtractTemporaryFile('user.ps1');
+#if Package == "update"
+    ExtractTemporaryFile('assets.ps1');
+    ExtractTemporaryFile('build.json');
+#endif
     if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
       '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' +
-      ExpandConstant('{tmp}\prepare.ps1') + '" -WakuVersion {#Waku}',
+      ExpandConstant('{tmp}\prepare.ps1') + '" -WakuVersion {#Waku}{#Package == "update" ? " -Update" : ""}',
       '', SW_HIDE, ewWaitUntilTerminated, Code) then
       Code := 1;
     case Code of
-      0: ;
+      0: UpgradeStarted := Upgrade;
       2: Result := 'Upgrade from the account that installed Aeos.';
       3: begin
         if SuppressibleMsgBox('Aeos needs waku {#Waku}. Open its download page?', mbConfirmation, MB_YESNO, IDNO) = IDYES then
@@ -263,6 +313,10 @@ begin
       end;
       5: Result := 'Restore %LOCALAPPDATA%\aeos\installation.json from a backup of this installation and retry.';
       4: Result := 'Aeos could not show the windows it hid. Run aeosctl windows restore, then try again.';
+      6: Result := 'Free up at least 500 MB so setup can back up Aeos before upgrading.';
+      7: Result := 'Aeos is restoring the version from before an unfinished upgrade. Try again in a few minutes.';
+      8: Result := 'Setup could not undo an earlier unfinished upgrade. Sign out and back in, then try again.';
+      9: Result := 'This update needs files your installation does not have. Use the full installer from {#ReleasesPage} instead.';
     else
       if Upgrade then
         Result := 'Stop the Aeos agent before upgrading.'
@@ -291,6 +345,107 @@ begin
   if FontList.Items.IndexOf('Iosevka NF') < 0 then
     FontList.Items.Add('Iosevka NF');
   FontList.ItemIndex := FontList.Items.IndexOf('Iosevka NF');
+end;
+
+// Finds the line the shell writes, or the same text as setup writes it.
+function HasUpdateChoices(): Boolean;
+var
+  Lines: TArrayOfString;
+  I: Integer;
+begin
+  Result := False;
+  if not LoadStringsFromFile(ExpandConstant('{localappdata}\aeos\settings.json'), Lines) then exit;
+  for I := 0 to GetArrayLength(Lines) - 1 do
+    if (Pos('"updates": {', Lines[I]) > 0) or (Pos('"updates":{', Lines[I]) > 0) or (Pos('"updates":  {', Lines[I]) > 0) then
+      Result := True;
+end;
+
+function AddUpdateList(Text: String; var Top: Integer): TNewComboBox;
+var
+  Name: TNewStaticText;
+begin
+  Name := TNewStaticText.Create(UpdatesPage);
+  Name.Parent := UpdatesPage.Surface;
+  Name.Caption := Text;
+  Name.Top := Top;
+  Result := TNewComboBox.Create(UpdatesPage);
+  Result.Parent := UpdatesPage.Surface;
+  Result.Style := csDropDownList;
+  Result.Top := Name.Top + Name.Height + ScaleY(4);
+  Result.Width := UpdatesPage.SurfaceWidth;
+  Name.FocusControl := Result;
+  Top := Result.Top + Result.Height + ScaleY(12);
+end;
+
+// Nightlies are always checked daily.
+procedure UpdateChannelChanged(Sender: TObject);
+begin
+  UpdateFrequency.Enabled := UpdateChannel.Text <> 'Nightly';
+  if not UpdateFrequency.Enabled then UpdateFrequency.ItemIndex := 0;
+end;
+
+procedure CreateUpdatesPage;
+var
+  Top: Integer;
+  Note: TNewStaticText;
+begin
+  UpdatesPage := CreateCustomPage(ThemePage.ID, 'Automatic Updates', 'Choose how to update Aeos.');
+  Top := 0;
+  UpdateMode := AddUpdateList('Updates', Top);
+  UpdateMode.Items.Add('Disabled');
+  UpdateMode.Items.Add('Download only');
+  UpdateMode.Items.Add('Automatic install');
+  UpdateMode.ItemIndex := 0;
+#if Channel != "nightly"
+  UpdateChannel := AddUpdateList('Channel', Top);
+#if HasStable
+  UpdateChannel.Items.Add('Stable');
+#endif
+  UpdateChannel.Items.Add('Beta');
+  UpdateChannel.Items.Add('Nightly');
+  UpdateChannel.ItemIndex := UpdateChannel.Items.IndexOf('{#Channel == "stable" ? "Stable" : "Beta"}');
+  UpdateFrequency := AddUpdateList('Check frequency', Top);
+  UpdateFrequency.Items.Add('Daily');
+  UpdateFrequency.Items.Add('Weekly');
+  UpdateFrequency.Items.Add('Monthly');
+  UpdateFrequency.ItemIndex := 0;
+  UpdateChannel.OnChange := @UpdateChannelChanged;
+#endif
+  Note := TNewStaticText.Create(UpdatesPage);
+  Note.Parent := UpdatesPage.Surface;
+  Note.Top := Top;
+  Note.AutoSize := False;
+  Note.WordWrap := True;
+  Note.Width := UpdatesPage.SurfaceWidth;
+  Note.Height := ScaleY(56);
+  Note.Caption := 'Automatic install asks before it installs an update. Aeos contacts GitHub to check for and download updates. ' +
+    'You can change this later in Settings > Updates.';
+end;
+
+// Without the page, only a Nightly installer changes these preferences. It keeps the mode.
+function UpdateChoices(): String;
+begin
+  Result := '';
+#if Channel == "nightly"
+  Result := ' -UpdateChannel nightly -UpdateFrequency daily';
+#endif
+  if WizardSilent or ShouldSkipPage(UpdatesPage.ID) then exit;
+  case UpdateMode.ItemIndex of
+    0: Result := Result + ' -UpdateMode disabled';
+    1: Result := Result + ' -UpdateMode download';
+    2: Result := Result + ' -UpdateMode install';
+  end;
+#if Channel != "nightly"
+  Result := Result + ' -UpdateChannel ' + Lowercase(UpdateChannel.Text) + ' -UpdateFrequency ' + Lowercase(UpdateFrequency.Text);
+#endif
+end;
+
+procedure SelectUpdateChoice(List: TNewComboBox; Value: String);
+var
+  I: Integer;
+begin
+  for I := 0 to List.Items.Count - 1 do
+    if Lowercase(List.Items[I]) = Value then List.ItemIndex := I;
 end;
 
 procedure InitializeWizard;
@@ -342,16 +497,59 @@ begin
   for I := 0 to ThemeCount - 1 do
     ThemePage.Add(ThemeName(I));
   ThemePage.SelectedValueIndex := 0;
+  FoundUpdateChoices := HasUpdateChoices();
+  CreateUpdatesPage;
 end;
 
 // Exit code of setup.ps1, or -1 if it could not start.
-function RunSetup(Args: String): Integer;
+function RunScript(Script, Args: String): Integer;
 begin
   if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' +
-    ExpandConstant('{app}\setup.ps1') + '" ' + Args,
-    ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Result) then
+    '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + Script + '" ' + Args,
+    '', SW_HIDE, ewWaitUntilTerminated, Result) then
     Result := -1;
+end;
+
+function RunSetup(Args: String): Integer;
+begin
+  Result := RunScript(ExpandConstant('{app}\setup.ps1'), Args);
+end;
+
+procedure ReadSetupLog(Path: String; var Message: String);
+var
+  Lines: TArrayOfString;
+  I: Integer;
+begin
+  if not LoadStringsFromFile(Path, Lines) then exit;
+  Message := '';
+  for I := 0 to GetArrayLength(Lines) - 1 do
+    Message := Message + #13#10 + Lines[I];
+end;
+
+function SetupErrors(): String;
+begin
+  Result := '';
+  ReadSetupLog(ExpandConstant('{commonpf64}\aeos\setup.log'), Result);
+  if Pos('User setup failed', Result) > 0 then
+    ReadSetupLog(ExpandConstant('{localappdata}\aeos\setup.log'), Result);
+end;
+
+// Returns what to tell the user. The scripts beside the backup belong to this version.
+function UndoUpgrade(): String;
+var
+  Reason: String;
+begin
+  UpgradeStarted := False;
+  Reason := SetupErrors();
+  case RunScript(ExpandConstant('{commonpf64}\aeos\upgrade\scripts\setup.ps1'), '-Mode UndoUpgrade') of
+    0: Result := 'Setup restored your previous version and settings. You can run this installer again.';
+    2: Result := 'Setup restored your previous version and settings, but Aeos did not start. Sign out and back in.';
+  else
+    Result := 'Setup could not restore your previous version. Sign out and back in to try again, or run this installer again. ' +
+      'Your settings and recovery records are still there.' + #13#10#13#10 +
+      'If windows are missing, press Win+Ctrl+Alt+Backspace.';
+  end;
+  Result := Result + #13#10 + Reason;
 end;
 
 function Configure(Args: String): Boolean;
@@ -359,14 +557,9 @@ var
   Code: Integer;
 begin
   Code := RunSetup(Args);
-  Result := Code >= 0;
-  if Result and (Code = 2) and CleanInstall() then begin
-    MsgBox('Some Windows settings could not be restored. Check setup.log in the Aeos settings folder.', mbInformation, MB_OK);
-    exit;
-  end;
-  Result := Result and (Code = 0);
-  if not Result then
-    MsgBox('Setup failed. Check setup.log in the Aeos installation folder.', mbError, MB_OK);
+  Result := (Code = 0) or (Upgrade and (Code = 2));
+  if Result and (Code = 2) then
+    SuppressibleMsgBox('Aeos was upgraded, but setup could not finish some changes. Check setup.log in %LOCALAPPDATA%\aeos.', mbInformation, MB_OK, IDOK);
 end;
 
 #define I
@@ -469,7 +662,16 @@ begin
     end else if Pos('layout=', Line) = 1 then begin
       for J := 0 to LayoutCount - 1 do
         if Copy(Line, 8, Length(Line)) = LayoutId(J) then LayoutPage.SelectedValueIndex := J;
-    end else
+    end else if Line = 'update-mode=download' then UpdateMode.ItemIndex := 1
+    else if Line = 'update-mode=install' then UpdateMode.ItemIndex := 2
+#if Channel != "nightly"
+    else if Pos('update-channel=', Line) = 1 then begin
+      SelectUpdateChoice(UpdateChannel, Copy(Line, 16, Length(Line)));
+      UpdateChannelChanged(nil);
+    end else if (Pos('update-frequency=', Line) = 1) and UpdateFrequency.Enabled then
+      SelectUpdateChoice(UpdateFrequency, Copy(Line, 18, Length(Line)))
+#endif
+    else
       for J := 0 to TaskCount - 1 do
         if Line = ChangeName(J) then WasOn[J] := True;
   end;
@@ -481,6 +683,11 @@ procedure CurPageChanged(CurPageID: Integer);
 var
   I: Integer;
 begin
+  if (CurPageID = wpFinished) and (FailureMessage <> '') then begin
+    WizardForm.FinishedHeadingLabel.Caption := FailureHeading;
+    WizardForm.FinishedLabel.Caption := FailureMessage;
+    WizardForm.FinishedLabel.Height := WizardForm.FinishedPage.ClientHeight - WizardForm.FinishedLabel.Top;
+  end;
   if (CurPageID <> wpSelectTasks) or not CleanInstall() or TasksInitialized then exit;
   WizardForm.SelectTasksLabel.Caption :=
     'Your current options are checked. Uncheck an option to undo it where possible.';
@@ -556,15 +763,22 @@ begin
   if RestoreList <> '' then Result := Result + ' -Restore ' + Copy(RestoreList, 2, Length(RestoreList));
 end;
 
+// The scripts can't report progress, so keep the bar moving while they run.
+procedure ShowProgress(Text: String);
+begin
+  WizardForm.StatusLabel.Caption := Text;
+  WizardForm.FilenameLabel.Caption := '';
+  WizardForm.ProgressGauge.Style := npbstMarquee;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Key, Choices: String;
 begin
   if CurStep <> ssPostInstall then exit;
-  if Upgrade and not CleanInstall() then begin
-    if not Configure('-Mode Upgrade') then
-      RaiseException('The Aeos upgrade did not finish. Run the installer again, or use the uninstaller.');
-  end else begin
+  Choices := '';
+  ShowProgress('Starting Aeos...');
+  if not Upgrade or CleanInstall() then begin
     if ImportSettings() then
       Choices := ' -ImportSettings'
     else begin
@@ -576,17 +790,39 @@ begin
       Choices := ' -Modifier ' + Key + ' -Font "' + FontList.Text + '" -Theme ' +
         ThemeId(ThemePage.SelectedValueIndex) + ' -Layout ' + LayoutId(LayoutPage.SelectedValueIndex) + SelectedChanges();
     end;
-    if CleanInstall() then begin
-      if not Configure('-Mode Upgrade -Clean' + Choices) then
-        RaiseException('The clean installation did not finish. Run the installer again.');
-    end else begin
-      if not Configure('-Mode Install' + Choices) then begin
-        if not Configure('-Mode Remove -Rollback') then
-          RaiseException('Recovery did not finish. Use the Aeos uninstaller to retry.');
-        RaiseException('Aeos setup failed. Windows changes have been reverted.');
-      end;
-    end;
+    if CleanInstall() then Choices := ' -Clean' + Choices;
   end;
+  Choices := Choices + UpdateChoices();
+  if Upgrade then begin
+    if Configure('-Mode Upgrade' + Choices) then
+      UpgradeStarted := False
+    else begin
+      ShowProgress('The new version did not start. Restoring your previous version...');
+      FailureHeading := 'Aeos was not upgraded';
+      FailureMessage := UndoUpgrade();
+    end;
+  end else if not Configure('-Mode Install' + Choices) then begin
+    FailureHeading := 'Aeos was not installed';
+    FailureMessage := SetupErrors();
+    if Configure('-Mode Remove -Rollback') then
+      FailureMessage := 'Setup reverted its changes to Windows.' + #13#10 + FailureMessage
+    else
+      FailureMessage := 'Setup could not revert every change to Windows. Uninstall Aeos to try again.' + #13#10 + FailureMessage;
+  end;
+end;
+
+// An updater running setup silently has no other way to tell.
+function GetCustomSetupExitCode(): Integer;
+begin
+  Result := 0;
+  if FailureMessage <> '' then Result := 1;
+end;
+
+// Setup can also stop while it copies files, before CurStepChanged can restore anything.
+procedure DeinitializeSetup();
+begin
+  if UpgradeStarted then
+    SuppressibleMsgBox('Aeos was not upgraded.' + #13#10#13#10 + UndoUpgrade(), mbError, MB_OK, IDOK);
 end;
 
 // False means the agent did not answer. An empty list can still be a valid reply.
@@ -609,25 +845,6 @@ begin
     List := List + #13#10 + '- ' + ChangeLabel(Line);
     if IsRemoval(Line) then Removals := True;
   end;
-end;
-
-procedure ReadSetupLog(Path: String; var Message: String);
-var
-  Lines: TArrayOfString;
-  I: Integer;
-begin
-  if not LoadStringsFromFile(Path, Lines) then exit;
-  Message := '';
-  for I := 0 to GetArrayLength(Lines) - 1 do
-    Message := Message + #13#10 + Lines[I];
-end;
-
-function SetupErrors(): String;
-begin
-  Result := '';
-  ReadSetupLog(ExpandConstant('{app}\setup.log'), Result);
-  if Pos('User setup failed', Result) > 0 then
-    ReadSetupLog(ExpandConstant('{localappdata}\aeos\setup.log'), Result);
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

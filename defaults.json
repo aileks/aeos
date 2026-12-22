@@ -25,5 +25,6 @@
             { "class": "OperationStatusWindow", "action": "ignore" }
         ]
     },
-    "shellActions": {}
+    "shellActions": {},
+    "updates": { "mode": "disabled", "channel": "auto", "frequency": "daily" }
 }

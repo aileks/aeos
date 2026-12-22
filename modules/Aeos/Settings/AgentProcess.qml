@@ -1,7 +1,7 @@
 import QtQuick
 import waku.services as S
 
-/** One aeosctl request at a time. Long Windows changes can limit just the startup wait. */
+/** One request to aeosctl, or another Aeos program, at a time. Long Windows changes can limit just the startup wait. */
 S.Process {
     id: root
     enum Timeout {
@@ -9,6 +9,7 @@ S.Process {
         Start,
         Reply
     }
+    property string program: Preferences.aeosctl
     property int timeoutMode: AgentProcess.NoTimeout
     property var reply: null
     signal startFailed(string message)
@@ -37,7 +38,7 @@ S.Process {
 
     function request(args: var): void {
         reply = null;
-        command = [Preferences.aeosctl].concat(args, ["--json"]);
+        command = [program].concat(args, ["--json"]);
         if (timeoutMode !== AgentProcess.NoTimeout)
             requestTimeout.restart();
         running = true;

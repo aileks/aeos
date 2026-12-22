@@ -82,6 +82,21 @@ pub(crate) enum Axis {
 }
 
 impl Axis {
+    pub(crate) fn longer(rect: Rect) -> Self {
+        if rect.width() >= rect.height() {
+            Axis::Width
+        } else {
+            Axis::Height
+        }
+    }
+
+    pub(crate) fn other(self) -> Self {
+        match self {
+            Axis::Width => Axis::Height,
+            Axis::Height => Axis::Width,
+        }
+    }
+
     pub(crate) fn start(self, rect: Rect) -> i32 {
         match self {
             Axis::Width => rect.left,

@@ -1,4 +1,5 @@
 /agent/target/
 /docs/CHECKS.md
+/docs/unreleased.md
 /installer/build/
 __pycache__/
