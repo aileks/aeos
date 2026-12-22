@@ -71,7 +71,7 @@ The agent restores the previous banner settings when you disable the option, uni
 
 ### Undoing Changes
 
-- Since Beta 7, Aeos tries to show hidden windows and resume switching automatically after a workspace failure. Run `& "$env:ProgramFiles\aeos\aeosctl.exe" status` in PowerShell to check the agent and shell. Use `config` for Windows settings. Beta 6 and earlier list Windows settings under `status`.
+- Aeos tries to show hidden windows and resume switching automatically after a workspace failure. Run `& "$env:ProgramFiles\aeos\aeosctl.exe" status` in PowerShell to check the agent and shell. Use `config` for Windows settings.
 - For immediate recovery while the agent is running, press Win+Ctrl+Alt+Backspace. The agent turns off Aeos shortcuts, tiling, and workspace switching for this sign-in. It tries to show hidden windows and the Windows taskbar.
 - To bring windows back without undoing other Windows settings, run `& "$env:ProgramFiles\aeos\aeosctl.exe" windows restore` in PowerShell. This gathers windows on the visible workspaces and pauses switching until the agent restarts.
 - To undo recorded changes as well, run `& "$env:ProgramFiles\aeos\aeosctl.exe" revert-all`. With the agent stopped, open PowerShell as administrator under the installing account and append `--offline`. Safe Mode recovery is untested.
@@ -166,6 +166,7 @@ Choose how to update in the installer or in Settings > Updates.
 
 - The Beta channel offers betas and RCs. Nightly offers the newest build of `main` and is always checked daily. A Nightly installer switches you to the Nightly channel.
 - After you change the channel, Aeos waits until that channel is newer than your build. It never offers an older build.
+- "What's new" in Settings > Updates shows the changes in the available update, or in your installed version if there is none.
 - You can delay an update, or skip one version. Skipped versions stay available in Settings > Updates.
 - Pop-ups wait while Do Not Disturb or a fullscreen app is active.
 - If setup restores your previous version, Aeos tells you and leaves that build alone. Settings > Updates shows the reason and lets you try again.
@@ -173,7 +174,7 @@ Choose how to update in the installer or in Settings > Updates.
 
 ### Updating With aeosctl
 
-These commands work even when the shell and agent aren't running. Beta 7 and earlier don't have them, so upgrade those with an installer first.
+These commands work even when the shell and agent aren't running.
 
 | Command | What it does |
 | --- | --- |
