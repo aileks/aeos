@@ -6,10 +6,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Installation and Builds
 
-- **Upgrades delete files added to the installed shell.** Add a picture under `%LOCALAPPDATA%\Programs\aeos\wallpapers` and upgrade with settings kept. In a simulated upgrade, `Update-Shell` requested recursive removal of the whole folder before copying its replacement. It also replaces `modules\Aeos` without checking for local edits. A failed copy can leave the shell incomplete.
-
-- **A failed first install can block the next attempt.** In a simulated install, the shell copy failed after creating its first file. `Install-Shell` still had `shell: false` in the receipt, so rollback skipped the partial folder. `Prepare-Install` rejects that folder on retry.
-
 - **Uninstall deletes unrelated files whose names start with `waku.log`.** In a temporary settings folder, `Remove-Shell` selected `waku.log.notes` for deletion even with settings kept. It removes every file matching `waku.log*` without checking which logs waku created.
 
 - **Keeping the wallpaper on uninstall can delete its source image.** Select a bundled wallpaper and keep Windows changes on uninstall. In a simulated uninstall, `Remove-Shell` skipped restoration but still requested deletion of the image because it matched the package. Check the source path even if Windows still shows a cached copy.

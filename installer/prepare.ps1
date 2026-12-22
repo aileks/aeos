@@ -26,6 +26,15 @@ try {
     }
     if (!$upgrade) { exit 0 }
 
+    # Setup replaces the package next, and user.ps1 needs this to tell the user's files from shipped
+    # ones. A failed upgrade can leave either package installed, so a retry adds to the list.
+    if (Test-Path -LiteralPath "$folder\shell") {
+        $shipped = @(Get-ChildItem -LiteralPath "$folder\shell" -Recurse -File | ForEach-Object {
+            "$((Get-FileHash -LiteralPath $_.FullName).Hash) $($_.FullName.Substring("$folder\shell\".Length))"
+        })
+        [IO.File]::AppendAllLines("$folder\shell-files.txt", [string[]]$shipped)
+    }
+
     # The agent saves its workspaces before it gathers the windows. Versions through Beta 6 can
     # save the gathered windows afterward, so write the assignments back once the agent stops.
     $layout = "$folder\workspaces-$owner.json"

@@ -19,6 +19,9 @@ if ([Security.Principal.WindowsPrincipal]::new($account).IsInRole([Security.Prin
 }
 $folder = "$env:LOCALAPPDATA\aeos"
 $config = "$env:LOCALAPPDATA\Programs\aeos"
+# New and replaced copies of the installed shell.
+$staged = "$config.new"
+$previous = "$config.old"
 $settings = "$folder\settings.json"
 $receipt = "$folder\installation.json"
 # Names of the Windows changes the user kept at uninstall. Importing settings applies them again.
@@ -182,8 +185,78 @@ function Restore-Preferences {
     }
 }
 
+<#
+.SYNOPSIS
+Copies the package next to the installed shell, along with any files the user added to it. Shipped
+files the user edited go to shell-backup.
+#>
+function New-Shell {
+    if (Test-Path -LiteralPath $staged) { Remove-Item -LiteralPath $staged -Recurse -Force }
+    Copy-Item -LiteralPath "$PSScriptRoot\shell" -Destination $staged -Recurse
+    if (!(Test-Path -LiteralPath $config)) { return }
+    $shipped = @{}
+    # prepare.ps1 lists the files of the replaced package as "hash path".
+    if (Test-Path -LiteralPath "$PSScriptRoot\shell-files.txt") {
+        foreach ($line in [IO.File]::ReadAllLines("$PSScriptRoot\shell-files.txt")) {
+            $hash, $name = $line -split ' ', 2
+            $shipped[$name] = @($shipped[$name]) + $hash
+        }
+    }
+    foreach ($file in Get-ChildItem -LiteralPath $config -Recurse -File -Force) {
+        $name = $file.FullName.Substring("$config\".Length)
+        $hash = (Get-FileHash -LiteralPath $file.FullName).Hash
+        $replacement = "$staged\$name"
+        if ($hash -in $shipped[$name]) { continue }
+        if (Test-Path -LiteralPath $replacement) {
+            if ($hash -eq (Get-FileHash -LiteralPath $replacement).Hash) { continue }
+            $destination = "$folder\shell-backup\$name"
+        } elseif ($shipped[$name]) {
+            $destination = "$folder\shell-backup\$name"
+        } else {
+            $destination = $replacement
+        }
+        New-Item -ItemType Directory -Path (Split-Path $destination) -Force | Out-Null
+        Copy-Item -LiteralPath $file.FullName -Destination $destination -Force
+    }
+}
+
+<#
+.SYNOPSIS
+Puts the shell from New-Shell in place. Keeps the installed one if Windows refuses.
+#>
+function Switch-Shell {
+    if (Test-Path -LiteralPath $config) {
+        try { [IO.Directory]::Move($config, $previous) }
+        catch { throw 'Could not replace the shell. Close programs that use files in %LOCALAPPDATA%\Programs\aeos and try again.' }
+    }
+    try {
+        [IO.Directory]::Move($staged, $config)
+    } catch {
+        Restore-Shell
+        throw
+    }
+    Remove-Item -LiteralPath $previous -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+<#
+.SYNOPSIS
+Finishes or undoes a Switch-Shell that was interrupted.
+#>
+function Restore-Shell {
+    if (!(Test-Path -LiteralPath $previous)) { return }
+    if (Test-Path -LiteralPath $config) {
+        Remove-Item -LiteralPath $previous -Recurse -Force
+    } else {
+        [IO.Directory]::Move($previous, $config)
+    }
+}
+
 function Prepare-Install {
-    if (Test-Path -LiteralPath $config) { throw 'Config directory already exists' }
+    # Uninstall can leave the wallpaper in use and pictures the user added.
+    if (Get-ChildItem -LiteralPath $config -Recurse -File -Force -ErrorAction SilentlyContinue |
+        Where-Object { !$_.FullName.StartsWith("$config\wallpapers\", [StringComparison]::OrdinalIgnoreCase) }) {
+        throw 'Config directory already exists'
+    }
     if (Test-Path -LiteralPath $receipt) { throw 'An install receipt already exists' }
     if (Get-ScheduledTask -TaskName 'waku','waku keys' -ErrorAction SilentlyContinue) { throw 'Existing waku startup tasks found' }
     if (Get-Process waku,wakukeys -ErrorAction SilentlyContinue) { throw 'Close waku and wakukeys before installing' }
@@ -212,9 +285,11 @@ function Install-Shell {
         $state.font = $true
         Save-Receipt
     }
-    Copy-Item -LiteralPath "$PSScriptRoot\shell" -Destination $config -Recurse
+    New-Shell
+    # Saved first, so rollback removes the shell even if the next step is interrupted.
     $state.shell = $true
     Save-Receipt
+    Switch-Shell
     $trial = Start-Process -FilePath "$aliases\waku.exe" -ArgumentList "--config-home ""$config"" --keep-taskbar --no-tiling --no-keys --no-hotkeys --no-tray" -PassThru -WindowStyle Hidden
     try {
         for ($i = 0; $i -lt 30; $i++) {
@@ -278,18 +353,15 @@ function Update-Shell {
     if (!$installed.shell) { throw 'No Aeos shell to upgrade' }
     foreach ($key in 'package','font','shell','startup') { $state[$key] = $installed.$key }
     Save-Receipt
+    Restore-Shell
+    Remove-Keys
+    New-Shell
     Invoke-Agent revert shortcuts
     # Restoring the wallpaper on every desktop needs the running shell.
     if ($Clean) { $script:restoreWarnings = @(Restore-Choices) }
     Stop-Shell
-    Remove-Keys
     Update-Waku
-    # Config home holds only Aeos's own files. Settings live in %LOCALAPPDATA%\aeos.
-    foreach ($item in 'modules\Aeos','shell.qml','theme.qml','defaults.json','version.txt','wallpapers') {
-        $path = Join-Path $config $item
-        if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse }
-    }
-    Copy-Item -Path "$PSScriptRoot\shell\*" -Destination $config -Recurse -Force
+    Switch-Shell
     Update-Settings
     if ($Clean) { Invoke-Agent reload }
     if ($installed.startup) {
@@ -342,6 +414,9 @@ function Remove-Shell {
         }
         & $client --config-home $config startup disable
         if ($LASTEXITCODE) { throw 'Could not disable startup' }
+    }
+    foreach ($copy in $staged, $previous) {
+        if (Test-Path -LiteralPath $copy) { Remove-Item -LiteralPath $copy -Recurse -Force }
     }
     if ($installed.shell -and (Test-Path -LiteralPath $config)) {
         Stop-Shell

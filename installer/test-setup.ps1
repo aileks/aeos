@@ -313,12 +313,18 @@ try {
         function Wait-Process($Name, $Timeout) { }
         # Agents through Beta 6 can save the gathered windows after recovery.
         function Stop-ScheduledTask($TaskName) { Set-Content -LiteralPath $workspaces -Value 'gathered' -NoNewline }
+        New-Item -ItemType Directory -Path "$programs\aeos\shell\modules" | Out-Null
+        Set-Content -LiteralPath "$programs\aeos\shell\modules\a b.qml" -Value 'old' -NoNewline
+        Set-Content -LiteralPath "$programs\aeos\shell-files.txt" -Value 'EARLIER shell.qml'
         $installedWaku = '0.13.4.0'
         Copy-Item -LiteralPath "$PSScriptRoot\receipt.ps1" -Destination $programs
         Set-Content -LiteralPath "$programs\prepare.ps1" -Value ([IO.File]::ReadAllText("$PSScriptRoot\prepare.ps1").Replace('aeosctl.exe', 'aeosctl.cmd'))
         & "$programs\prepare.ps1" -WakuVersion 0.13.4
         if ($LASTEXITCODE) { throw "Expected the upgrade to continue. Got $LASTEXITCODE." }
         $kept = [IO.File]::ReadAllText($workspaces)
+        $shippedFile = Get-FileHash -LiteralPath "$programs\aeos\shell\modules\a b.qml"
+        $shippedFiles = [IO.File]::ReadAllLines("$programs\aeos\shell-files.txt") -join ','
+        if ($shippedFiles -ne "EARLIER shell.qml,$($shippedFile.Hash) modules\a b.qml") { throw "Expected the replaced package's files. Got $shippedFiles." }
         if ($kept -ne 'after the last move') { throw "Expected the agent's last workspace save to survive an upgrade. Got $kept." }
     } finally {
         $env:LOCALAPPDATA = $savedLocal
@@ -521,6 +527,60 @@ try {
     $errorMessage = try { Finish-Removal } catch { $_.Exception.Message }
     if ($errorMessage -notmatch 'mismatched') { throw 'Expected another installation''s receipt to stay' }
     'Installer receipt checks passed.'
+
+    # A failed first install leaves nothing that blocks the next one.
+    foreach ($failure in 'Copy-Item', 'move') {
+        Reset-Installation
+        Prepare-Install
+        if ($failure -eq 'Copy-Item') {
+            function Copy-Item($Destination) { Write-File "$Destination\shell.qml" '1'; throw 'disk full' }
+        } else {
+            function Switch-Shell { throw 'denied' }
+        }
+        $errorMessage = try { Install-Shell } catch { $_.Exception.Message }
+        if ($failure -eq 'Copy-Item') { Microsoft.PowerShell.Management\Remove-Item function:Copy-Item }
+        . $loadFunctions 'user.ps1'
+        if ($errorMessage -notmatch 'disk full|denied') { throw "Expected the install to fail. Got $errorMessage." }
+        $Mode = 'Remove'
+        $Rollback = $true
+        Remove-Shell
+        Finish-Removal
+        $Rollback = $false
+        $Mode = 'Install'
+        Prepare-Install
+        Assert-Folder "$root\local\Programs" '' "Expected rollback after $failure to clean up"
+    }
+
+    # Upgrades keep added files and back up edited ones.
+    Reset-Installation
+    Install-Shell
+    Write-File "$config\wallpapers\mine.png" 'mine'
+    Write-File "$config\shell.qml" 'edited'
+    Write-File "$config\wallpapers\c.png" 'my c'
+    $list = foreach ($file in Get-ChildItem "$installer\shell" -Recurse -File) {
+        "$((Get-FileHash -LiteralPath $file.FullName).Hash) $($file.FullName.Substring("$installer\shell\".Length))"
+    }
+    [IO.File]::WriteAllLines("$installer\shell-files.txt", [string[]]$list)
+    Set-Package @{'shell.qml'='2'; 'wallpapers\a.png'='a2'; 'wallpapers\c.png'='c'}
+    $Mode = 'Upgrade'
+    $shellRuns = $true
+    function Copy-Item { throw 'disk full' }
+    $errorMessage = try { Update-Shell } catch { $_.Exception.Message }
+    Microsoft.PowerShell.Management\Remove-Item function:Copy-Item
+    if ($errorMessage -notmatch 'disk full') { throw "Expected the upgrade to fail. Got $errorMessage." }
+    Assert-Folder $config 'shell.qml=edited, wallpapers\a.png=a, wallpapers\b.png=b, wallpapers\c.png=my c, wallpapers\mine.png=mine' 'Expected a failed upgrade to keep the old shell'
+    if (!$shellRuns) { throw 'Expected a failed copy to leave the shell running' }
+    $lock = [IO.File]::Open("$config\wallpapers\a.png", 'Open', 'Read', 'Read')
+    try { $errorMessage = try { Update-Shell } catch { $_.Exception.Message } } finally { $lock.Dispose() }
+    if ($errorMessage -notmatch 'Close programs') { throw "Expected a file in use to stop the upgrade. Got $errorMessage." }
+    Assert-Folder $config 'shell.qml=edited, wallpapers\a.png=a, wallpapers\b.png=b, wallpapers\c.png=my c, wallpapers\mine.png=mine' 'Expected a blocked upgrade to keep the old shell'
+    # Setup can stop between moving the old shell away and the new one in.
+    [IO.Directory]::Move($config, $previous)
+    Update-Shell
+    Assert-Folder $config 'shell.qml=2, wallpapers\a.png=a2, wallpapers\c.png=c, wallpapers\mine.png=mine' 'Expected the new shell with the added picture'
+    Assert-Folder "$folder\shell-backup" 'shell.qml=edited, wallpapers\c.png=my c' 'Expected backups of the edited files'
+    if ((Test-Path $staged) -or (Test-Path $previous)) { throw 'Expected no leftover shell folders' }
+    'Installer shell checks passed.'
 
 } finally {
     if (Test-Path $testKey) { Remove-Item $testKey -Recurse -Force }

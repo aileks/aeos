@@ -167,7 +167,11 @@ try {
         # A restart between attempts can hide windows again.
         if ($resume) {
             Invoke-UserSetup -Step Recover | Out-Null
-        } elseif ((Invoke-UserSetup) -eq 2) { exit 2 }
+        } else {
+            $result = Invoke-UserSetup
+            if ($Mode -eq 'Upgrade') { [IO.File]::Delete("$PSScriptRoot\shell-files.txt") }
+            if ($result -eq 2) { exit 2 }
+        }
         if ($Mode -eq 'Remove' -and !$resume) {
             Set-Content -LiteralPath $removed -Value (Get-Content -LiteralPath $owner -Tail 1)
         }
@@ -180,7 +184,7 @@ try {
         if (Get-Process aeos-agent -ErrorAction SilentlyContinue) { throw 'The agent did not stop' }
         if ($task) { Unregister-ScheduledTask -TaskName $agent -Confirm:$false }
         Invoke-UserSetup -Step Finish | Out-Null
-        foreach ($file in "changes-$sid.json","changes-$sid.tmp",'changes-machine.json','changes-machine.tmp',"guard-$sid.txt","recovery-$sid.txt","hidden-$sid.json","hidden-$sid.tmp","pins-$sid.json","pins-$sid.tmp","workspaces-$sid.json","workspaces-$sid.tmp","workspaces-$sid.bad.json",'setup.log','removed.txt','owner.txt') {
+        foreach ($file in "changes-$sid.json","changes-$sid.tmp",'changes-machine.json','changes-machine.tmp',"guard-$sid.txt","recovery-$sid.txt","hidden-$sid.json","hidden-$sid.tmp","pins-$sid.json","pins-$sid.tmp","workspaces-$sid.json","workspaces-$sid.tmp","workspaces-$sid.bad.json",'shell-files.txt','setup.log','removed.txt','owner.txt') {
             $path = Join-Path $PSScriptRoot $file
             if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
         }
