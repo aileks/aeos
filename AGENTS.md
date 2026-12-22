@@ -140,7 +140,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 | Manual run | Full | x64 and ARM64 | Development artifacts |
 
 - The shell, installer, and agent checks run in parallel. Both builds wait for them, then run in parallel. Nothing is signed or published unless they all succeed. The repo is public, so extra jobs on GitHub's standard runners are free.
-- A tag reuses only the three Checks jobs of this workflow for the same commit on `main`. It waits for running jobs. If one failed, rerun it on `main` first. If a result is missing or cancelled, the tag runs the checks itself. `Get-ChecksResult` looks for the jobs by name, so change both together.
+- A tag reuses only `Check shell`, `Check installer`, and `Check agent` from this workflow for the same commit on `main`. It waits for running jobs. If one failed, rerun it on `main` first. If a result is missing or cancelled, the tag runs the checks itself. `Get-ChecksResult` looks for the jobs by name, so change both together.
 - The `NIGHTLY_PUBLISHING` repository variable is `enabled`. With any other value, a push to `main` only builds artifacts.
 - Only the sign job can read the signing key, and it can't change the repository. The publish job can change releases, but it can't read the key.
 - The Nightly release's description is only a full changelog link from the latest version tag to `nightly`. GitHub lists versions first among releases from the same day, so a Nightly can appear below a version released that day.

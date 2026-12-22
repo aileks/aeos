@@ -180,7 +180,7 @@ function Invoke-GitHub {
 
 <#
 .SYNOPSIS
-Finds the Checks job this workflow ran for the same commit on main. Waits while it runs. Returns success,
+Finds the three checks this workflow ran for the same commit on main. Waits while they run. Returns success,
 failure, or none when the result says nothing about the commit.
 #>
 function Get-ChecksResult([string]$Repository, [string]$Commit, [TimeSpan]$Timeout = [TimeSpan]::FromMinutes(15)) {
@@ -196,7 +196,7 @@ function Get-ChecksResult([string]$Repository, [string]$Commit, [TimeSpan]$Timeo
         } catch {
             return 'none'
         }
-        $checks = @($jobs.jobs | Where-Object name -CIn 'Checks shell', 'Checks installer', 'Checks agent')
+        $checks = @($jobs.jobs | Where-Object name -CIn 'Check shell', 'Check installer', 'Check agent')
         if ($checks.conclusion -ccontains 'failure') { return 'failure' }
         if ($checks.Count -eq 3 -and !($checks | Where-Object status -NE 'completed')) {
             if ($checks | Where-Object conclusion -NE 'success') { return 'none' }
