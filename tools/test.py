@@ -1111,6 +1111,7 @@ class SteamTests(unittest.TestCase):
         games = ["Dota 2", "Path of Exile 2"]
         self.assertEqual(logic.extraMatches(games, [], ""), "Dota 2,Path of Exile 2")
         self.assertEqual(logic.extraMatches(games, [], "  exile PATH"), "Path of Exile 2")
+        self.assertEqual(logic.extraMatches(games, ["dota 2", "PATH of exile 2"], ""), "")
         self.assertEqual(logic.extraMatches(games, ["dota 2"], "2"), "Path of Exile 2")
 
 

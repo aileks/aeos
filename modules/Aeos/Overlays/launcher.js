@@ -89,6 +89,6 @@ function parseRun(text) {
 /** Skip extra results that waku already lists by name. */
 function extras(found, apps, query) {
     const words = query.trim().toLowerCase().split(/\s+/).filter(word => word);
-    const listed = apps.map(app => app.name.toLowerCase());
-    return found.filter(entry => !listed.includes(entry.name.toLowerCase()) && words.every(word => entry.name.toLowerCase().includes(word)));
+    const listed = new Set(apps.map(app => app.name.toLowerCase()));
+    return found.filter(entry => !listed.has(entry.name.toLowerCase()) && words.every(word => entry.name.toLowerCase().includes(word)));
 }
