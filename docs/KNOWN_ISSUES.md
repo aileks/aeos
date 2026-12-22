@@ -10,7 +10,9 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Workspaces and Tiling
 
-- **The bar can highlight the previous workspace after an app shortcut switches workspaces.** Open an app, switch workspaces, and use its shortcut to focus the existing window. Compare the highlight with `aeosctl windows` before switching again. `Manager::foreground` does call `apply` on a switch. The notifier ignores delivery failures, and the bar uses the last snapshot. Needs installed testing to identify where the update is lost.
+- **The bar can briefly highlight the previous workspace after a switch.** Switch workspaces, or use an app shortcut that switches to a window on another workspace. The maintainer reports that the highlight catches up after a short delay. The agent waits for `NOTIFY_WAIT` before telling the shell, and the shell then runs `aeosctl windows` to read the new state. Measure each step before changing it.
+
+- **A fullscreen app can keep the focus after a workspace switch.** Switch away from a workspace with a fullscreen app. The maintainer reports that the app sometimes keeps the focus until another window is clicked. This may be related to the highlight delay, since both follow a switch. Check whether `Manager::focus` runs and whether Windows refuses `platform::activate`.
 
 ## Shortcuts
 
