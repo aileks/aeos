@@ -86,8 +86,6 @@ Timings are medians of nine local runs of the JavaScript functions in Qt with sy
 
 ## Security and Privacy
 
-- **Settings copies can survive a request to delete preferences.** Simulate a failed move in `Update-Settings` or a failed backup cleanup after install. The temporary file or `settings-<id>.bak` can retain custom commands, links, and location settings. `Remove-Shell` deletes only `settings.json` and `kept-changes.json` for that choice. Preserve any backup still needed for rollback.
-
 - **Local builds can package unverified wallpapers.** `Get-VerifiedFile` in `build.ps1` checks the listed downloads. The recursive `build\wallpapers\*` rule in `aeos.iss` also includes leftover files in a reused build folder. Published installers were not inspected.
 
 ## Optional Agent Elevation

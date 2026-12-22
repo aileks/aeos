@@ -168,9 +168,13 @@ function Update-Settings {
         }
         $text = $overrides | ConvertTo-Json -Depth 64
     }
-    $temp = Join-Path $folder ([IO.Path]::GetRandomFileName())
-    [IO.File]::WriteAllText($temp, $text, $utf8)
-    Move-Item -LiteralPath $temp -Destination $settings -Force
+    $temp = "$folder\settings-$installId.tmp"
+    try {
+        [IO.File]::WriteAllText($temp, $text, $utf8)
+        Move-Item -LiteralPath $temp -Destination $settings -Force
+    } finally {
+        [IO.File]::Delete($temp)
+    }
 }
 
 function Save-Preferences {
@@ -479,8 +483,10 @@ function Remove-Shell {
     if ($Rollback) {
         Restore-Preferences
     } elseif ($DeleteSettings) {
-        foreach ($path in $settings, $keptChanges) {
-            if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
+        foreach ($file in Get-ChildItem -LiteralPath $folder -File) {
+            if ($file.FullName -in $settings, $keptChanges -or $file.Name -match '^settings-.+\.(bak|bak\.tmp|bak\.absent|tmp)$') {
+                Remove-Item -LiteralPath $file.FullName
+            }
         }
     } else {
         Save-KeptChanges

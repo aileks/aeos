@@ -621,6 +621,23 @@ try {
         throw 'Expected only the obsolete key setting to go'
     }
 
+    # Only a setting copy still needed for rollback can remain.
+    [IO.File]::WriteAllText($settings, $json, $utf8)
+    function Move-Item { throw 'denied' }
+    $errorMessage = try { Update-Settings } catch { $_.Exception.Message }
+    Microsoft.PowerShell.Management\Remove-Item function:Move-Item
+    if ($errorMessage -ne 'denied') { throw "Expected the settings write to fail. Got $errorMessage." }
+    Assert-Folder $folder "settings.json=$json" 'Expected no settings copy after a failed write'
+    Reset-Installation
+    Install-Shell
+    foreach ($name in 'settings.json', 'settings-test.bak', 'settings-old.bak.tmp', 'settings-old.bak.absent', 'settings-old.tmp', 'settings-notes.txt') { Write-File "$folder\$name" '' }
+    $Mode = 'Remove'
+    $DeleteSettings = $true
+    Remove-Shell
+    Finish-Removal
+    $DeleteSettings = $false
+    Assert-Folder $folder 'settings-notes.txt=' 'Expected every settings copy to go'
+
     'Installer cleanup checks passed.'
 } finally {
     if (Test-Path $testKey) { Remove-Item $testKey -Recurse -Force }
