@@ -94,8 +94,6 @@ Timings are medians of nine local runs of the JavaScript functions in Qt with sy
 
 - **Startup builds the shortcut table ten times with a readable journal.** `keys::start` calls `reload`, then calls `set_feature` for all nine hook changes, including disabled ones. Each of those nine calls copies the overrides and shell action IDs and rebuilds the table. Loading the flags first would also avoid losing the initial settings error.
 
-- **Switching workspaces rewrites the hidden window journal for each window.** Hide 20 windows on one workspace. `Hidden::add` writes 20 snapshots containing 210 entries in total if the journal starts empty. Each write flushes to disk. Any batching must still save the records before hiding windows and retain failed recoveries.
-
 ## Repeated and Unused Code
 
 - **Two settings pages decide when to restore a mouse setting.** Compare the focus rows in `TilingSettings` and `WindowsSettings`. Both check whether Windows already had the value, whether the delay was recorded, and whether to apply or revert. They share the delay field and labels, but either page can change the button behavior independently.

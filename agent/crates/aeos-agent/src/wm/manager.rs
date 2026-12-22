@@ -1048,11 +1048,9 @@ impl Manager {
             self.state.gather();
         }
         let plan = self.state.plan(&self.tiling);
-        for placement in plan.iter().filter(|p| !p.shown) {
-            if let Err(e) = self.hide(placement.window) {
-                self.suspend(&e.to_string());
-                return;
-            }
+        if let Err(e) = self.hide(plan.iter().filter(|p| !p.shown).map(|p| p.window)) {
+            self.suspend(&e.to_string());
+            return;
         }
         for placement in plan.iter().filter(|p| p.shown) {
             if self.hidden.contains(placement.window) {
@@ -1076,31 +1074,41 @@ impl Manager {
         self.changed();
     }
 
-    fn hide(&mut self, id: WindowId) -> Result<()> {
-        if self.hidden.contains(id) {
+    /// Records every window in one write before hiding the first.
+    fn hide(&mut self, ids: impl Iterator<Item = WindowId>) -> Result<()> {
+        let mut hiding = BTreeMap::new();
+        for id in ids {
+            if self.hidden.contains(id) {
+                continue;
+            }
+            let Some(record) = self.state.windows.get(&id) else {
+                continue;
+            };
+            if let Some(saved) = hidden::Saved::read(id)?
+                && saved.identity == record.identity
+            {
+                hiding.insert(id, saved);
+            }
+        }
+        if hiding.is_empty() {
             return Ok(());
         }
-        let window = platform::hwnd(id);
-        let Some(record) = self.state.windows.get(&id) else {
-            return Ok(());
-        };
-        let Some(saved) = hidden::Saved::read(id)? else {
-            return Ok(());
-        };
-        if saved.identity != record.identity {
-            return Ok(());
-        }
-        self.hidden.add(id, saved)?;
+        let ids: Vec<_> = hiding.keys().copied().collect();
+        self.hidden.add(hiding)?;
         self.quiet();
         active_tracking::pause();
-        let result = cloak::set(&mut self.cloaker, window, true);
-        if result.is_err() && !platform::is_visible(window) {
-            // Windows drops its record of a window as soon as the app closes or hides it.
-            self.hidden.show(id, &mut self.cloaker)?;
-            self.untrack(id);
-            return Ok(());
+        for id in ids {
+            let window = platform::hwnd(id);
+            let result = cloak::set(&mut self.cloaker, window, true);
+            if result.is_err() && !platform::is_visible(window) {
+                // Windows drops its record of a window as soon as the app closes or hides it.
+                self.hidden.show(id, &mut self.cloaker)?;
+                self.untrack(id);
+                continue;
+            }
+            result?;
         }
-        result
+        Ok(())
     }
 
     /// After a visibility failure, keep tiling but disable switching until restart.
@@ -1521,7 +1529,7 @@ mod tests {
         assert!(!manager.hidden.contains(id));
         assert!(manager.switch(0, 2).is_err());
 
-        manager.hidden.add(0, saved)?;
+        manager.hidden.add([(0, saved)])?;
         manager.input(Input::ExplorerRestarted);
         assert!(manager.hidden.contains(0));
         manager.ask(Ask::Restore)?;
@@ -1612,6 +1620,16 @@ mod tests {
         }
     }
 
+    /// An empty tool window that Windows counts as visible but can't cloak.
+    fn visible_window() -> Result<MessageWindow> {
+        let window = MessageWindow::new()?;
+        unsafe {
+            let _ = ShowWindow(window.0, SW_SHOWNOACTIVATE);
+        }
+        assert!(platform::is_visible(window.0));
+        Ok(window)
+    }
+
     fn is_above(window: &MessageWindow, other: &MessageWindow) -> bool {
         let order = platform::top_level_windows();
         let position = |w: &MessageWindow| order.iter().position(|&o| o == w.0).unwrap();
@@ -1656,7 +1674,7 @@ mod tests {
         let closing = MessageWindow::new()?;
         let id = scene.assign(&closing, 8);
         let saved = hidden::Saved::read(id)?.unwrap();
-        scene.manager.hidden.add(id, saved)?;
+        scene.manager.hidden.add([(id, saved)])?;
         scene.manager.state.switch(0, 1);
         scene.manager.event(EVENT_OBJECT_HIDE, closing.0);
         assert_eq!(scene.manager.check_switching(), Ok(()));
@@ -1670,11 +1688,26 @@ mod tests {
         let window = MessageWindow::new()?;
         let id = platform::id(window.0);
         let saved = hidden::Saved::read(id)?.unwrap();
-        scene.manager.hidden.add(id, saved)?;
+        scene.manager.hidden.add([(id, saved)])?;
         let handle = window.0;
         drop(window);
         scene.manager.event(EVENT_OBJECT_DESTROY, handle);
         assert!(scene.journaled().is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn a_visible_window_that_cannot_be_hidden_stops_switching_with_every_window_recorded()
+    -> Result<()> {
+        let mut scene = Scene::new("refused")?;
+        let windows = (0..20)
+            .map(|_| visible_window())
+            .collect::<Result<Vec<_>>>()?;
+        let mut ids: Vec<_> = windows.iter().map(|w| scene.assign(w, 0)).collect();
+        ids.sort_unstable();
+        scene.show_workspace(1);
+        assert!(scene.manager.check_switching().is_err());
+        assert_eq!(scene.journaled().into_keys().collect::<Vec<_>>(), ids);
         Ok(())
     }
 
@@ -1699,7 +1732,7 @@ mod tests {
             let game = MessageWindow::new()?;
             let id = scene.assign(&game, 2);
             let saved = hidden::Saved::read(id)?.unwrap();
-            scene.manager.hidden.add(id, saved)?;
+            scene.manager.hidden.add([(id, saved)])?;
             scene.manager.state.switch(0, 0);
             raise(&game)?;
             assert!(is_above(&game, &shown));

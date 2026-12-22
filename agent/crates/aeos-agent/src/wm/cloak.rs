@@ -164,7 +164,7 @@ mod tests {
             let id = platform::id(window);
             let saved = Saved::read(id).unwrap().unwrap();
             for wait in [0, 200] {
-                hidden.add(id, saved.clone()).unwrap();
+                hidden.add([(id, saved.clone())]).unwrap();
                 set(&mut cloaker, window, true).unwrap();
                 pump(Duration::from_millis(200));
                 let _ = ShowWindow(window, SW_HIDE);
@@ -199,7 +199,7 @@ mod tests {
                 class: platform::class(window),
             };
             for _ in 0..2 {
-                hidden.add(id, saved.clone()).unwrap();
+                hidden.add([(id, saved.clone())]).unwrap();
                 set(&mut cloaker, window, true).unwrap();
                 pump(Duration::from_millis(200));
                 assert!(platform::is_cloaked(window));

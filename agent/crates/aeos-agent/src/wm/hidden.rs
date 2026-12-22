@@ -109,8 +109,8 @@ impl Hidden {
         self.windows.keys().copied().collect()
     }
 
-    pub fn add(&mut self, id: WindowId, saved: Saved) -> Result<()> {
-        self.windows.insert(id, saved);
+    pub fn add(&mut self, windows: impl IntoIterator<Item = (WindowId, Saved)>) -> Result<()> {
+        self.windows.extend(windows);
         self.save()
     }
 
@@ -235,9 +235,7 @@ mod tests {
             },
             class: "Button".into(),
         };
-        for id in 1..=6 {
-            hidden.add(id, saved.clone())?;
-        }
+        hidden.add((1..=6).map(|id| (id, saved.clone())))?;
         let mut shown = Vec::new();
         let error = hidden
             .restore_all(
@@ -290,8 +288,7 @@ mod tests {
             },
             class: "Button".into(),
         };
-        hidden.add(1, saved.clone())?;
-        hidden.add(2, saved.clone())?;
+        hidden.add([(1, saved.clone()), (2, saved.clone())])?;
         hidden.restore_all(
             |_| Ok(Some(saved.clone())),
             |id| {
@@ -328,13 +325,13 @@ mod tests {
         let (mut hidden, path) = test_journal("reused-handle");
         let id = platform::id(window);
         let identity = platform::identity(window).unwrap();
-        hidden.add(
+        hidden.add([(
             id,
             Saved {
                 identity,
                 class: "Button".into(),
             },
-        )?;
+        )])?;
         let recovered = hidden.restore_at_start(&mut None)?;
         assert!(!hidden.contains(id));
         assert_eq!(recovered[&id].identity, identity);
