@@ -178,6 +178,30 @@ var
   WasOn: array [0..TaskCount - 1] of Boolean;
   EnableSystemProtection: Boolean;
 
+// A failed installation can leave setup's files behind, without an owner or records of changes to undo.
+function IsLeftover(Folder: String): Boolean;
+var
+  Found: TFindRec;
+begin
+  Result := FileExists(Folder + '\unins000.exe') and not DirExists(Folder + '\upgrade');
+  if not Result or not FindFirst(Folder + '\*.json', Found) then exit;
+  try
+    repeat
+      if Found.Name <> 'build.json' then Result := False;
+    until not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
+// Everything setup installs is in this folder, apart from its entry in the list of installed apps.
+procedure RemoveFailedInstall();
+begin
+  if FileExists(ExpandConstant('{app}\owner.txt')) then exit;
+  DelTree(ExpandConstant('{app}'), True, True, True);
+  RegDeleteKeyIncludingSubkeys(HKLM64, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Aeos_is1');
+end;
+
 function InitializeSetup(): Boolean;
 var
   Folder: String;
@@ -191,7 +215,7 @@ begin
     exit;
   end;
 #endif
-  Result := Upgrade or not DirExists(Folder);
+  Result := Upgrade or not DirExists(Folder) or IsLeftover(Folder);
   if not Result then
     MsgBox('An Aeos folder without an installation already exists. Remove it before installing.', mbError, MB_OK);
 end;
@@ -845,9 +869,10 @@ begin
   end else if not Configure('-Mode Install' + Choices) then begin
     FailureHeading := 'Aeos was not installed';
     FailureMessage := SetupErrors();
-    if Configure('-Mode Remove -Rollback') then
-      FailureMessage := 'Setup reverted its changes to Windows.' + #13#10 + FailureMessage
-    else
+    if Configure('-Mode Remove -Rollback') then begin
+      RemoveFailedInstall();
+      FailureMessage := 'Setup reverted its changes to Windows.' + #13#10 + FailureMessage;
+    end else
       FailureMessage := 'Setup could not revert every change to Windows. Uninstall Aeos to try again.' + #13#10 + FailureMessage;
   end;
 end;

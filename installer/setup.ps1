@@ -221,6 +221,7 @@ try {
     $settings = @{ AllowStartIfOnBatteries = $true; DontStopIfGoingOnBatteries = $true; ExecutionTimeLimit = [TimeSpan]::Zero }
     $policy = New-ScheduledTaskSettingsSet @settings
     if ($Mode -eq 'Install') {
+        Remove-Item -LiteralPath $log -ErrorAction SilentlyContinue
         if (Get-ScheduledTask -TaskName $agent -ErrorAction SilentlyContinue) { throw 'Agent task name already in use' }
     } elseif (!(Confirm-Owner)) {
         return

@@ -57,6 +57,7 @@ In addition to the above, the following changes were also made:
 - Fixed a bug where Aeos could say your virtual desktops had different wallpapers when only one was open.
 - If Aeos can't sync the lock screen, it now still sets the wallpaper. Settings > Wallpaper explains why the lock screen didn't change.
 - Fixed a bug where one failed Windows setting could undo a new installation. Setup now finishes and tells you what failed and why.
+- Fixed a bug where setup refused to run again after a failed installation.
 
 ## 1.0.0-beta.7
 
