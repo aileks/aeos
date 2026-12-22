@@ -10,7 +10,7 @@ Segment {
     visible: S.Media.available && S.Media.title !== ""
     glyph: S.Media.playing ? "" : ""
     text: S.Media.title
-    hint: S.Media.artist ? S.Media.artist + " - " + S.Media.title : S.Media.title
+    Accessible.name: S.Media.artist ? S.Media.artist + " - " + S.Media.title : S.Media.title
     scrollsText: Preferences.current.bar.mediaScroll === "always" || hovered
     width: Math.min(implicitWidth, Tokens.barTextMaxWidth)
     onClicked: popup.toggle()
