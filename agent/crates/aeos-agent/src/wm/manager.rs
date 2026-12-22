@@ -1499,15 +1499,12 @@ impl Manager {
                     "workspaces":workspaces})
             })
             .collect();
-        let notice = self.tiling.retired.as_ref().map(|name| {
-            format!("The {name} layout was removed. The Default layout is used instead.")
-        });
         let current = self
             .handles
             .get(self.current_monitor())
             .map(|&handle| platform::monitor_number(handle));
         json!({"ok":true, "active":true, "current":current, "suspended":self.paused.as_ref().map(|pause| &pause.reason),
-            "settingsError":self.tiling_error, "layoutNotice":notice,
+            "settingsError":self.tiling_error,
             "stateError":self.save_error.as_ref().or(self.load_error.as_ref()),
             "recent":self.state.recent, "monitors":monitors})
     }

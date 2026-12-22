@@ -57,8 +57,6 @@ pub struct Rule {
 #[derive(Clone, Debug)]
 pub struct Tiling {
     pub layout: Layout,
-    /// A saved layout Aeos no longer offers, shown as main and stack.
-    pub retired: Option<String>,
     /// Pixels at 100% display scale.
     pub gap: i32,
     /// Main area's share of the width that Main + Stack starts with.
@@ -70,7 +68,6 @@ impl Default for Tiling {
     fn default() -> Self {
         Self {
             layout: Layout::MainStack,
-            retired: None,
             gap: DEFAULT_GAP,
             ratio: DEFAULT_RATIO,
             rules: vec![
@@ -145,10 +142,8 @@ impl Tiling {
     pub fn read(settings: TilingSettings) -> Result<(Tiling, Vec<String>), String> {
         let mut tiling = Tiling::default();
         if let Some(name) = settings.layout {
-            let (layout, retired) =
+            tiling.layout =
                 Layout::from_setting(&name).ok_or(format!("Unknown layout {name:?}"))?;
-            tiling.layout = layout;
-            tiling.retired = retired.then_some(name);
         }
         if let Some(gap) = settings.gap {
             if !(0..=MAX_GAP).contains(&gap) {
@@ -422,15 +417,6 @@ mod tests {
             Tiling::default().rule("waku.exe", "Qt", "Central Command"),
             Some(RuleAction::Float)
         );
-    }
-
-    #[test]
-    fn retired_layouts_keep_their_name() {
-        let tiling = read(r#"{"layout":"grid","gap":4}"#).unwrap();
-        assert_eq!(tiling.layout, Layout::MainStack);
-        assert_eq!(tiling.retired.as_deref(), Some("grid"));
-        assert_eq!(tiling.gap, 4);
-        assert_eq!(read(r#"{"layout":"monocle"}"#).unwrap().retired, None);
     }
 
     #[test]

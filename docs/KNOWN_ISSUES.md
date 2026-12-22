@@ -22,8 +22,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Repeated and Unused Code
 
-- **The shell duplicates the retired layout warning.** Load `grid` as the saved layout. The agent returns `layoutNotice`, but `WorkspaceState.read` ignores it. `settings.js` repeats the four retired names from `layout.rs`, and `TilingSettings` builds its own warning. The CLI still exposes the agent's message.
-
 - **No agent command reaches the `surface show` check.** `waku::send` checks that prefix before granting foreground activation. Both surface commands in `Action::wakuc_args` use `surface toggle`. Recovery sends `taskbar show`, which is a different command.
 
 ## Optional Agent Elevation

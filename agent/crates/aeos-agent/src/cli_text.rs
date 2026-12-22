@@ -301,13 +301,7 @@ fn diagnostics(reply: &Value) -> String {
 fn windows(reply: &Value) -> String {
     let mut text = messages(
         reply,
-        &[
-            "suspended",
-            "reason",
-            "settingsError",
-            "stateError",
-            "layoutNotice",
-        ],
+        &["suspended", "reason", "settingsError", "stateError"],
     );
     for monitor in list(&reply["monitors"]) {
         let device = word(&monitor["device"]);
@@ -409,7 +403,7 @@ mod tests {
     #[test]
     fn windows_lists_each_workspace_with_the_handles_other_commands_take() {
         let reply = json!({"ok":true, "active":true, "current":65537, "suspended":null,
-        "settingsError":null, "stateError":null, "layoutNotice":null, "monitors":[
+        "settingsError":null, "stateError":null, "monitors":[
             {"handle":65537, "device":"\\\\.\\DISPLAY1", "active":2, "layout":"bsp", "workspaces":[
                 {"number":1, "layout":"bsp", "windows":[
                     {"hwnd":459492, "title":"Inbox\u{1b}[31m", "floating":false, "minimized":false}]},

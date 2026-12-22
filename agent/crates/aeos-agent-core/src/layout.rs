@@ -23,8 +23,8 @@ pub enum Layout {
     Float,
 }
 
-/// waku layouts Aeos doesn't offer. A saved one reads as main and stack.
-pub const RETIRED: [&str; 4] = ["mainStackTop", "centerMain", "rows", "grid"];
+/// waku layouts Aeos doesn't offer. A saved one reads as main and stack, and Settings says so.
+const RETIRED: [&str; 4] = ["mainStackTop", "centerMain", "rows", "grid"];
 
 impl Layout {
     const CYCLE: [Layout; 5] = [
@@ -44,20 +44,15 @@ impl Layout {
         Self::CYCLE[(index + offset) % Self::CYCLE.len()]
     }
 
-    /// Layout a saved name means, and whether the name is a retired layout.
-    pub fn from_setting(name: &str) -> Option<(Layout, bool)> {
-        if RETIRED.contains(&name) {
-            return Some((Layout::MainStack, true));
+    pub fn from_setting(name: &str) -> Option<Layout> {
+        match name {
+            "mainStack" => Some(Layout::MainStack),
+            "bsp" => Some(Layout::Bsp),
+            "monocle" => Some(Layout::Monocle),
+            "columns" => Some(Layout::Columns),
+            "float" => Some(Layout::Float),
+            _ => RETIRED.contains(&name).then_some(Layout::MainStack),
         }
-        let layout = match name {
-            "mainStack" => Layout::MainStack,
-            "bsp" => Layout::Bsp,
-            "monocle" => Layout::Monocle,
-            "columns" => Layout::Columns,
-            "float" => Layout::Float,
-            _ => return None,
-        };
-        Some((layout, false))
     }
 }
 
@@ -466,9 +461,9 @@ mod tests {
     #[test]
     fn retired_layouts_read_as_main_and_stack() {
         for name in RETIRED {
-            assert_eq!(Layout::from_setting(name), Some((Layout::MainStack, true)));
+            assert_eq!(Layout::from_setting(name), Some(Layout::MainStack));
         }
-        assert_eq!(Layout::from_setting("bsp"), Some((Layout::Bsp, false)));
+        assert_eq!(Layout::from_setting("bsp"), Some(Layout::Bsp));
         assert_eq!(Layout::from_setting("spiral"), None);
         assert_eq!(Layout::Columns.step(Order::Next), Layout::Float);
         assert_eq!(Layout::Float.step(Order::Next), Layout::MainStack);
