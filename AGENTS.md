@@ -140,6 +140,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 - A tag reuses only the Checks job of this workflow for the same commit on `main`. It waits for a running job. If that job failed, rerun it on `main` first. If the result is missing or cancelled, the tag runs the checks itself.
 - Keep Nightly publishing off until the [signing key](#update-signing) is set up. The `NIGHTLY_PUBLISHING` repository variable turns it on with the value `enabled`.
 - Only the sign job can read the signing key, and it can't change the repository. The publish job can change releases, but it can't read the key.
+- The Nightly release's description is only a full changelog link from the latest version tag to `nightly`. GitHub lists versions first among releases from the same day, so a Nightly can appear below a version released that day.
 - A Nightly's manifest goes up after GitHub confirms its installers. The earlier build stays complete until then. A rebuild of a published commit never replaces its installers.
 - `installer/release.ps1` holds the rules for versions, notes, packages, and publishing. It must run in Windows PowerShell and PowerShell 7. `installer/test-release.ps1` tests it.
 

@@ -253,12 +253,14 @@ Running it again finishes an interrupted publication.
 #>
 function Publish-Nightly([string]$Root, [string]$Repository, [string[]]$Files, $Identity) {
     $commit = $Identity.commit
-    $page = "https://github.com/$Repository"
+    $latest = git -C $Root describe --tags --abbrev=0 --first-parent --match 'v*' $commit
+    if ($LASTEXITCODE) { throw 'Could not find the release before this Nightly' }
+    $notes = "**Full Changelog**: https://github.com/$Repository/compare/$latest...nightly"
     # An empty list means the tag is missing. Any other failure stops here.
     $refs = Invoke-GitHub api "repos/$Repository/git/matching-refs/tags/nightly" | ConvertFrom-Json
     $published = ($refs | Where-Object ref -CEQ 'refs/tags/nightly').object.sha
     if (!$published) {
-        Invoke-GitHub release create nightly @Files --repo $Repository --target $commit --prerelease --latest=false --title 'Aeos Nightly' --notes "[Commits in this build]($page/commits/$commit)" | Out-Null
+        Invoke-GitHub release create nightly @Files --repo $Repository --target $commit --prerelease --latest=false --title 'Aeos Nightly' --notes $notes | Out-Null
         return
     }
     $publishedOrder = [int](git -C $Root rev-list --count --first-parent $published)
@@ -278,10 +280,10 @@ function Publish-Nightly([string]$Root, [string]$Repository, [string[]]$Files, $
         Send-Assets $Repository $release $manifest
     }
     if ($published -ne $commit) {
-        # Before the tag moves, because a retry needs the old commit for the link.
-        Invoke-GitHub release edit nightly --repo $Repository --title 'Aeos Nightly' --notes "[Changes since the previous Nightly]($page/compare/$published...$commit)" | Out-Null
         Invoke-GitHub api --method PATCH "repos/$Repository/git/refs/tags/nightly" -f "sha=$commit" -F force=true | Out-Null
     }
+    # After the tag moves, so GitHub dates the release by its new commit and lists it first.
+    Invoke-GitHub release edit nightly --repo $Repository --title 'Aeos Nightly' --notes $notes | Out-Null
     $names = $Files | Split-Path -Leaf
     # Old manifests go first, so none is left pointing at an installer that's gone.
     foreach ($asset in $release.assets | Where-Object name -CNotIn $names | Sort-Object { $_.name -notlike '*.json' }) {
