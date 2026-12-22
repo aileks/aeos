@@ -79,6 +79,8 @@ struct Bindings {
     shell_since: Instant,
     list: Vec<Binding>,
     table: Vec<(Chord, Action)>,
+    /// Problem with the settings themselves, kept when an optional change rebuilds the shortcuts.
+    settings_error: Option<String>,
     error: Option<String>,
 }
 
@@ -101,14 +103,19 @@ pub fn features() -> Features {
 
 pub fn set_feature(change: Change, on: bool) {
     FEATURES.store(features().with(change, on).0, Ordering::SeqCst);
-    let (modifier, overrides, shell) = {
+    let (modifier, overrides, shell, settings_error) = {
         let bindings = BINDINGS.lock().unwrap_or_else(|e| e.into_inner());
         match bindings.as_ref() {
-            Some(b) => (b.modifier, b.overrides.clone(), b.shell.clone()),
+            Some(b) => (
+                b.modifier,
+                b.overrides.clone(),
+                b.shell.clone(),
+                b.settings_error.clone(),
+            ),
             None => return,
         }
     };
-    use_bindings(modifier, overrides, shell, None);
+    use_bindings(modifier, overrides, shell, settings_error);
 }
 
 /// Resolves the shortcuts. Invalid custom shortcuts fall back to the defaults, with an error.
@@ -119,7 +126,7 @@ fn use_bindings(
     settings_error: Option<String>,
 ) {
     let (list, error) = match keys::resolve(modifier, features(), &overrides, &shell) {
-        Ok(list) => (list, settings_error),
+        Ok(list) => (list, settings_error.clone()),
         Err(e) => (
             keys::resolve(modifier, features(), &Overrides::new(), &shell)
                 .or_else(|_| keys::resolve(modifier, features(), &Overrides::new(), &[]))
@@ -139,6 +146,7 @@ fn use_bindings(
         shell_since,
         table: keys::table(&list),
         list,
+        settings_error,
         error,
     });
 }
@@ -892,18 +900,28 @@ fn watch_shell_start(failures: u32) {
     }
 }
 
-pub fn start() {
-    reload();
-    match crate::journal::State::load() {
+/// Turns on the recorded optional changes, then loads the shortcuts once.
+fn load(
+    journal: Result<crate::journal::State>,
+    settings: std::result::Result<settings::Keys, String>,
+) {
+    match journal {
         Ok(state) => {
-            for change in HOOK_CHANGES {
-                set_feature(change, state.entries.contains_key(&change));
-            }
+            let features = HOOK_CHANGES
+                .into_iter()
+                .filter(|change| state.entries.contains_key(change))
+                .fold(Features::default(), |on, change| on.with(change, true));
+            FEATURES.store(features.0, Ordering::SeqCst);
         }
         Err(error) => {
             let _ = JOURNAL_ERROR.set(format!("Couldn't load optional hotkey changes. {error}"));
         }
     }
+    use_settings(settings);
+}
+
+pub fn start() {
+    load(crate::journal::State::load(), settings::keys());
     if let Some(reason) =
         disabled_this_session().unwrap_or(Some("Could not verify the recovery state."))
     {
@@ -1154,6 +1172,33 @@ mod tests {
         use_settings(Ok(saved_keys("Win+U", None)));
         assert_eq!(pressed(b'Y'), None);
         assert!(status()["bindingError"].is_null());
+    }
+
+    #[test]
+    fn startup_turns_on_recorded_changes_and_keeps_the_settings_error() -> Result<()> {
+        let _shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+        let missing = std::env::temp_dir().join("aeos-no-journal");
+        let mut journal = crate::journal::State::load_from(missing.clone(), missing)?;
+        for change in [Change::PowerUserKey, Change::OverviewKey] {
+            let aeos_agent_core::Step::Apply(entry) =
+                aeos_agent_core::apply(change, aeos_agent_core::Value::Absent, None)
+            else {
+                panic!("Expected a new record");
+            };
+            journal.entries.insert(change, entry);
+        }
+        load(Ok(journal), Ok(saved_keys("Win+Y", Some("invalid"))));
+        assert_eq!(pressed(b'X'), Some(Action::PowerUser));
+        assert_eq!(pressed(VK_TAB.0 as u8), Some(Action::Overview));
+        assert_eq!(pressed(b'Y'), Some(Action::Close));
+        let error = status()["bindingError"].clone();
+        assert!(error.as_str().is_some_and(|e| e.ends_with("invalid")));
+        for change in [Change::PowerUserKey, Change::OverviewKey] {
+            set_feature(change, false);
+        }
+        assert_eq!(pressed(b'X'), None);
+        assert_eq!(status()["bindingError"], error);
+        Ok(())
     }
 
     #[test]

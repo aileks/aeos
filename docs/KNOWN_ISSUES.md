@@ -32,8 +32,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **Concurrent CLI shortcut recordings can cancel each other.** Start `aeosctl keys record close` in two terminals before pressing a key. `keys::record` replaces the first sender. The disconnected first request then clears the second sender. Both can report that no key was pressed.
 
-- **Startup can hide why custom shortcuts were rejected.** Start with an invalid shell action ID and a readable agent journal. `keys::reload` records the parsing error, but `set_feature` rebuilds the shortcuts without that error as each optional change loads.
-
 - **The shortcut prompt can stay open if the recorder fails to start.** After the Keys page loads, simulate a missing `aeosctl.exe` and start recording. The recorder uses `AgentProcess.NoTimeout`. Only `onExited` clears the prompt. In waku 0.13.4, `QsProcess` emits `runningChanged` without `exited` on `FailedToStart`.
 
 ## Themes and Wallpaper
@@ -55,8 +53,6 @@ Timings are medians of nine local runs of the JavaScript functions in Qt with sy
 - **The calendar sorts every task before selecting a day.** With 2,000 tasks spread equally over four dates, the `CalendarPage` expression took 8.4 ms. Selecting the day's 500 tasks before calling `visibleTasks` took 1.7 ms. Separately, each `MonthGrid` cell without a note searches the task list for its date.
 
 - **Optional shortcuts allocate memory in the keyboard hook.** Enable the Copilot key remap and type ordinary text. On unmatched keys, `optional_action` builds a new list. Its contents change only when the modifier or optional features change. An empty list does not need a heap allocation.
-
-- **Startup builds the shortcut table ten times with a readable journal.** `keys::start` calls `reload`, then calls `set_feature` for all nine hook changes, including disabled ones. Each of those nine calls copies the overrides and shell action IDs and rebuilds the table. Loading the flags first would also avoid losing the initial settings error.
 
 ## Repeated and Unused Code
 
