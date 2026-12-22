@@ -473,15 +473,17 @@ impl Manager {
         let fullscreen = self.state.windows.values().any(|window| window.fullscreen);
         self.forget_fullscreen();
         self.save();
+        let recovered = self.recover_windows();
         if fullscreen {
             self.suspended = Some("Window management stopped.".into());
             self.apply();
         }
-        if let Err(error) = self.recover_windows() {
+        if let Err(error) = recovered {
             set_off(&format!("Window recovery failed: {error}"));
         }
     }
 
+    /// Call before `apply` gathers the windows. Only recovery puts them behind the visible ones.
     fn recover_windows(&mut self) -> Result<()> {
         let pins = self.pins.restore();
         self.hidden.show_all(&mut self.cloaker).and(pins)
@@ -1105,10 +1107,10 @@ impl Manager {
     fn suspend(&mut self, reason: &str) {
         self.save();
         self.suspended = Some(format!("Workspace switching disabled: {reason}"));
-        self.apply();
         if let Err(error) = self.recover_windows() {
             self.suspended = Some(format!("Workspace switching disabled: {error}"));
         }
+        self.apply();
     }
 
     fn place(&mut self, placement: &Placement) {
@@ -1317,8 +1319,9 @@ impl Manager {
                 // Uninstall and revert-all stop the agent or expect every window to stay shown.
                 self.suspended =
                     Some("Workspace switching is disabled until the agent restarts.".into());
+                let recovered = self.recover_windows();
                 self.apply();
-                self.recover_windows().map_err(|e| e.to_string())?;
+                recovered.map_err(|e| e.to_string())?;
             }
         }
         Ok(json!({"ok":true}))
@@ -1609,6 +1612,27 @@ mod tests {
         }
     }
 
+    fn is_above(window: &MessageWindow, other: &MessageWindow) -> bool {
+        let order = platform::top_level_windows();
+        let position = |w: &MessageWindow| order.iter().position(|&o| o == w.0).unwrap();
+        position(window) < position(other)
+    }
+
+    fn raise(window: &MessageWindow) -> Result<()> {
+        unsafe {
+            SetWindowPos(
+                window.0,
+                Some(HWND_TOP),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            )?;
+        }
+        Ok(())
+    }
+
     #[test]
     fn switching_away_from_a_window_its_app_just_hid_keeps_workspaces_on() -> Result<()> {
         let mut scene = Scene::new("closing")?;
@@ -1651,6 +1675,37 @@ mod tests {
         drop(window);
         scene.manager.event(EVENT_OBJECT_DESTROY, handle);
         assert!(scene.journaled().is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn recovered_windows_stay_behind_the_ones_already_shown() -> Result<()> {
+        type Recovery = fn(&mut Manager);
+        let recoveries: [Recovery; 3] = [
+            |manager| {
+                let _ = manager.ask(Ask::Restore);
+            },
+            |manager| manager.suspend("test"),
+            |manager| {
+                for window in manager.state.windows.values_mut() {
+                    window.fullscreen = true;
+                }
+                manager.stop();
+            },
+        ];
+        for recover in recoveries {
+            let mut scene = Scene::new("behind")?;
+            let shown = MessageWindow::new()?;
+            let game = MessageWindow::new()?;
+            let id = scene.assign(&game, 2);
+            let saved = hidden::Saved::read(id)?.unwrap();
+            scene.manager.hidden.add(id, saved)?;
+            scene.manager.state.switch(0, 0);
+            raise(&game)?;
+            assert!(is_above(&game, &shown));
+            recover(&mut scene.manager);
+            assert!(is_above(&shown, &game));
+        }
         Ok(())
     }
 

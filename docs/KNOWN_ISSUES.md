@@ -6,8 +6,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Installation and Builds
 
-- **A borderless fullscreen game can come to the front during uninstall or upgrade.** Leave the game on a hidden workspace and start removal or upgrade. With the agent running, `Ask::Restore` gathers windows and calls `Hidden::show` before `show_all` runs. Only `show_all` calls `send_to_back`. Alt+Tab reportedly still works. Needs installed testing.
-
 - **Upgrades delete files added to the installed shell.** Add a picture under `%LOCALAPPDATA%\Programs\aeos\wallpapers` and upgrade with settings kept. In a simulated upgrade, `Update-Shell` requested recursive removal of the whole folder before copying its replacement. It also replaces `modules\Aeos` without checking for local edits. A failed copy can leave the shell incomplete.
 
 - **A failed first install can block the next attempt.** In a simulated install, the shell copy failed after creating its first file. `Install-Shell` still had `shell: false` in the receipt, so rollback skipped the partial folder. `Prepare-Install` rejects that folder on retry.
