@@ -162,8 +162,7 @@ Column {
             id: focusRow
             required property var modelData
             readonly property bool isDelay: modelData.change === "focus-delay"
-            /** Windows already has Aeos's value. Aeos only reverts what it recorded. */
-            readonly property bool fromWindows: modelData.applied && !modelData.recorded
+            readonly property string verb: WindowsTools.verb(modelData)
             spacing: Tokens.pillSpacing
             height: Tokens.rowHeight
             Caption {
@@ -183,11 +182,11 @@ Column {
                 text: WindowsTools.state(focusRow.modelData, true)
             }
             Segment {
-                visible: !focusRow.fromWindows && (!focusRow.isDelay || focusRow.modelData.recorded)
+                visible: focusRow.verb !== ""
                 anchors.verticalCenter: parent.verticalCenter
                 text: WindowsTools.action(focusRow.modelData, true)
                 enabled: Preferences.installed && !root.agent.running
-                onClicked: root.agent.run([focusRow.modelData.recorded ? "revert" : "apply", focusRow.modelData.change])
+                onClicked: root.agent.run([focusRow.verb, focusRow.modelData.change])
             }
         }
     }

@@ -95,6 +95,15 @@ function action(change, diagnosticDataOff) {
     return featureEnabled(change, diagnosticDataOff) ? "Disable" : "Enable";
 }
 
+/** The aeosctl command a change's button runs, or "" for no button. Aeos only reverts what it recorded. */
+function verb(change) {
+    if (change.unavailable)
+        return "";
+    if (change.recorded)
+        return "revert";
+    return change.applied || change.change === "focus-delay" ? "" : "apply";
+}
+
 /** Whether the agent carried out "Revert all". Its reply lists failed changes, unlike aeosctl's own errors. */
 function agentReverted(reply) {
     return Array.isArray(reply?.failed);

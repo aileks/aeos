@@ -215,8 +215,7 @@ Column {
                     Row {
                         id: changeRow
                         readonly property var modelData: changeEntry.modelData
-                        /** Aeos can only revert values it recorded, even if Windows already matches. */
-                        readonly property bool fromWindows: modelData.applied && !modelData.recorded
+                        readonly property string verb: WindowsTools.verb(modelData)
                         readonly property bool isCaps: modelData.change === "caps-escape"
                         readonly property bool isDelay: modelData.change === "focus-delay"
                         width: windows.width
@@ -286,12 +285,12 @@ Column {
                             }
                             Segment {
                                 anchors.verticalCenter: parent.verticalCenter
-                                visible: !changeRow.fromWindows && !changeRow.isCaps && !changeRow.modelData.unavailable && (!changeRow.isDelay || changeRow.modelData.recorded)
+                                visible: !changeRow.isCaps && changeRow.verb !== ""
                                 text: WindowsTools.action(changeRow.modelData, windows.diagnosticDataOff)
                                 enabled: Preferences.installed && !windows.agent.running
                                 onClicked: {
                                     const change = changeRow.modelData;
-                                    if (change.recorded)
+                                    if (changeRow.verb === "revert")
                                         windows.agent.run(["revert", change.change]);
                                     else if (change.change === "automatic-sign-in")
                                         windows.agent.run(["configure-sign-in"]);

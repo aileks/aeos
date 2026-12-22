@@ -85,6 +85,9 @@ QtObject {
     function taskDates(tasks: string): string {
         return Array.from(Agenda.taskDates(JSON.parse(tasks))).join(",");
     }
+    function verb(change: string): string {
+        return WindowsTools.verb(JSON.parse(change));
+    }
     function unchangedNotifications(): bool {
         const queue = [];
         const items = [{ id: 2, aumid: "Signal" }, { id: 1, aumid: "Signal" }];
@@ -251,6 +254,20 @@ class NotificationTests(unittest.TestCase):
         self.assertEqual(update(ids, [3], ids), [ids, [3]])
         ids, queue = update(ids, queue, [5, 3], False)
         self.assertEqual(update(ids, queue, [5, 3]), [[5, 3], []])
+
+
+class WindowsSettingTests(unittest.TestCase):
+    def test_aeos_only_restores_what_it_changed(self):
+        for change, verb in (
+            ({"change": "focus-raise", "applied": False, "recorded": False}, "apply"),
+            ({"change": "focus-raise", "applied": True, "recorded": True}, "revert"),
+            ({"change": "focus-raise", "applied": False, "recorded": True}, "revert"),
+            ({"change": "focus-raise", "applied": True, "recorded": False}, ""),
+            ({"change": "focus-raise", "applied": False, "recorded": False, "unavailable": "Not installed"}, ""),
+            ({"change": "focus-delay", "applied": False, "recorded": False}, ""),
+            ({"change": "focus-delay", "applied": True, "recorded": True}, "revert"),
+        ):
+            self.assertEqual(logic.verb(json.dumps(change)), verb, change)
 
 
 class SettingsTests(unittest.TestCase):

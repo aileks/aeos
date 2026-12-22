@@ -22,8 +22,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Repeated and Unused Code
 
-- **Two settings pages decide when to restore a mouse setting.** Compare the focus rows in `TilingSettings` and `WindowsSettings`. Both check whether Windows already had the value, whether the delay was recorded, and whether to apply or revert. They share the delay field and labels, but either page can change the button behavior independently.
-
 - **The shell duplicates the retired layout warning.** Load `grid` as the saved layout. The agent returns `layoutNotice`, but `WorkspaceState.read` ignores it. `settings.js` repeats the four retired names from `layout.rs`, and `TilingSettings` builds its own warning. The CLI still exposes the agent's message.
 
 - **No agent command reaches the `surface show` check.** `waku::send` checks that prefix before granting foreground activation. Both surface commands in `Action::wakuc_args` use `surface toggle`. Recovery sends `taskbar show`, which is a different command.
