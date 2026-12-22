@@ -88,8 +88,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 Timings are medians of nine local runs of the JavaScript functions in Qt with synthetic inputs. They exclude rendering, file access, and Windows calls.
 
-- **Planning many tiles repeatedly scans the same list.** Put 400 tiles on one visible workspace. `Workspaces::plan` searches from the first slot for each tile, up to 80,200 comparisons. A lookup by window ID could avoid those scans.
-
 - **Notification refreshes repeatedly search the full history.** With pop-ups enabled, the five-second check calls `notifications.update` even when nothing changed. With an empty queue and all IDs already seen, 1,000 notifications took 3.2 ms and 2,000 took 12.0 ms. Each match scans the previous IDs. A nonempty queue adds more searches.
 
 - **Large Steam libraries cause repeated copies and sorts.** Start the launcher with many Steam shortcuts. Each file load copies the growing table in `SteamGames.store` and invalidates the sorted games list. Batch the initial updates and measure startup time.

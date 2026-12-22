@@ -774,7 +774,7 @@ impl Workspaces {
     pub fn plan(&self, tiling: &Tiling) -> Vec<Placement> {
         let mut list = Vec::with_capacity(self.windows.len());
         for (index, monitor) in self.monitors.iter().enumerate() {
-            let slots = self.slots(index, tiling);
+            let slots: BTreeMap<_, _> = self.slots(index, tiling).into_iter().collect();
             for (number, space) in monitor.workspaces.iter().enumerate() {
                 let shown = number == monitor.active;
                 for &id in space.tiles.iter().chain(&space.floats) {
@@ -784,7 +784,7 @@ impl Workspaces {
                     } else if fullscreen {
                         Some(monitor.bounds)
                     } else {
-                        slots.iter().find(|&&(t, _)| t == id).map(|&(_, r)| r)
+                        slots.get(&id).copied()
                     };
                     list.push(Placement {
                         window: id,
@@ -1384,5 +1384,30 @@ mod tests {
         state.recent = vec![1, 2, 1, 3];
         state.retain(|_, _| true);
         assert_eq!(state.recent, [1, 2]);
+    }
+
+    #[test]
+    fn a_plan_lists_every_tile_in_order_with_its_slot() {
+        let mut state = two_monitors();
+        let tiling = Tiling {
+            layout: Layout::Columns,
+            gap: 0,
+            ..tiling()
+        };
+        for id in 1..=400 {
+            state.add(id, ID, usize::from(id > 200), None, false);
+        }
+        state.set_minimized(7, true);
+        let plan = state.plan(&tiling);
+        let ids: Vec<_> = plan.iter().map(|p| p.window).collect();
+        assert_eq!(ids, (1..=400).collect::<Vec<_>>());
+        for (monitor, range) in [(0, 1..=200), (1, 201..=400)] {
+            let slots = state.slots(monitor, &tiling);
+            for id in range {
+                let slot = slots.iter().find(|&&(t, _)| t == id).map(|&(_, r)| r);
+                assert_eq!(plan[id as usize - 1].rect, slot);
+            }
+        }
+        assert_eq!(plan[6].rect, None);
     }
 }
