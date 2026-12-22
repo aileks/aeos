@@ -256,6 +256,13 @@ function resolve(defaults, overrides) {
     return settings;
 }
 
+/** Settings page that changes a setting, such as "look.theme". */
+function pageFor(setting) {
+    if (setting === "look.wallpaperSync" || setting === "look.lockScreenSync")
+        return "wallpaper";
+    return setting === "shellActions" ? "keys" : setting.split(".")[0];
+}
+
 function widgets(ids, disabled) {
     return ids.filter(id => !disabled.includes(id) && Object.prototype.hasOwnProperty.call(widgetNames, id));
 }

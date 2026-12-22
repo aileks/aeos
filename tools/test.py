@@ -10,7 +10,7 @@ from PySide6.QtCore import QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 
-from fake_waku import Installation, find_item
+from fake_waku import Installation, find_item, find_items
 
 ROOT = Path(__file__).resolve().parents[1]
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -428,13 +428,22 @@ class SavedSettingsTests(unittest.TestCase):
                 function change(section: string, changes: string): bool {
                     return Preferences.change(section, JSON.parse(changes));
                 }
+                /** Saves a setting's own value, or a whole section without a name. */
+                function fail(section: string, name: string): void {
+                    if (name)
+                        Preferences.change(section, { [name]: Preferences.current[section][name] });
+                    else
+                        Preferences.update(previous => previous, section);
+                }
             }
         """)
         app.processEvents()
 
     def tearDown(self):
         app.processEvents()
-        self.assertEqual(self.shell.warnings, [])
+        # Clones only contain Dustveil's wallpaper.
+        warnings = [w for w in self.shell.warnings if "Cannot open" not in w or "/wallpapers/" not in w]
+        self.assertEqual(warnings, [])
 
     def current(self):
         return json.loads(self.settings.property("current"))
@@ -535,6 +544,48 @@ class SavedSettingsTests(unittest.TestCase):
         app.processEvents()
         self.assertEqual(page.property("places"), 0)
         self.assertEqual(self.saved()["weather"]["location"], "Oslo")
+
+    def test_a_failed_save_shows_once_beside_its_setting_and_on_top_of_other_pages(self):
+        window = self.page('SettingsWindow { hotkeys: HotkeyStatus {} section: "settings" }')
+        window.show()
+        window.setProperty("section", "settings")
+        app.processEvents()
+        top = find_item(window, "objectName", "topNotice")
+        self.shell.host.writable = False
+        for section, values in json.loads(defaults).items():
+            names = [""] if section == "shellActions" else values
+            for name in names:
+                with self.subTest(section=section, setting=name):
+                    page = {"shellActions": "keys", "wallpaperSync": "wallpaper", "lockScreenSync": "wallpaper"}
+                    page = page.get(name or section, section)
+                    window.setProperty("page", page)
+                    self.settings.fail(section, name)
+                    app.processEvents()
+                    shown = find_items(window, "text", self.settings.property("error"))
+                    self.assertEqual(len([item for item in shown if item.isVisible()]), 1)
+                    self.assertFalse(top.isVisible())
+                    window.setProperty("page", "timer" if page != "timer" else "bar")
+                    app.processEvents()
+                    self.assertTrue(top.isVisible())
+        self.shell.host.writable = True
+        self.settings.change("look", '{"fontSize": 15}')
+        app.processEvents()
+        self.assertFalse(top.isVisible())
+
+    def test_a_dashboard_link_stays_until_it_is_saved(self):
+        page = self.page("DashboardSettings {}")
+        name = find_item(page, "placeholderText", "Link name")
+        address = find_item(page, "placeholderText", "https://example.com")
+        name.setProperty("text", "Aeos")
+        address.setProperty("text", "https://aeos.example")
+        add = find_item(page, "text", "Add link")
+        self.shell.host.writable = False
+        add.clicked.emit()
+        self.assertEqual([name.property("text"), address.property("text")], ["Aeos", "https://aeos.example"])
+        self.shell.host.writable = True
+        add.clicked.emit()
+        self.assertEqual([name.property("text"), address.property("text")], ["", ""])
+        self.assertEqual(self.saved()["dashboard"]["shortcuts"][-1]["name"], "Aeos")
 
 
 class AgendaTests(unittest.TestCase):

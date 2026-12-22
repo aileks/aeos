@@ -47,6 +47,9 @@ Column {
             }
         }
     }
+    SaveNotice {
+        settings: ["weather.location", "weather.latitude", "weather.longitude"]
+    }
     Row {
         spacing: Tokens.pillSpacing
         Repeater {
@@ -60,6 +63,9 @@ Column {
                 })
             }
         }
+    }
+    SaveNotice {
+        settings: ["weather.units"]
     }
     Segment {
         text: "Clear location"

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Property, QCoreApplication, QEvent, QObject, Slot
 from PySide6.QtQml import QmlAnonymous, QmlAttached, QmlElement, QQmlComponent, QQmlEngine
-from PySide6.QtQuick import QQuickItem  # noqa: F401 - Gives created items their own methods.
+from PySide6.QtQuick import QQuickItem, QQuickWindow
 
 ROOT = Path(__file__).resolve().parents[1]
 SUCCESS, UNKNOWN, FILE_NOT_FOUND, PERMISSION_DENIED = range(4)
@@ -23,8 +23,8 @@ Item {
     property string title
     property size minimumSize
     property color color
-    property bool backingWindowVisible: visible
-    function show(): void { visible = true; }
+    property bool backingWindowVisible
+    function show(): void { backingWindowVisible = true; visible = true; }
     function hide(): void { visible = false; }
 }
 """,
@@ -40,6 +40,7 @@ ListModel {
     }
 }
 """,
+    "ScreenList": "pragma Singleton\nimport QtQml\nQtObject { property var screens: [] }",
     "Tooltip": "import QtQml\nQtObject { property string text }",
 }
 SERVICES = {
@@ -145,7 +146,7 @@ QtObject { function env(name: string): string { return host.env(name); } }
     "Cpu": "import QtQml\nQtObject { property int interval }",
     "Memory": "import QtQml\nQtObject { property int interval }",
     "Disks": "import QtQml\nQtObject { property int interval }",
-    "Wallpapers": "pragma Singleton\nimport QtQml\nQtObject { property string current }",
+    "Wallpapers": "pragma Singleton\nimport QtQml\nQtObject { property string current; property bool available; property var files: [] }",
 }
 
 
@@ -199,12 +200,16 @@ class Host(QObject):
         self.processes.append(process)
 
 
+def find_items(root, name, value):
+    """Returns `root` and the items under it with this property value."""
+    found = [root] if root.property(name) == value else []
+    for child in root.childItems():
+        found += find_items(child, name, value)
+    return found
+
+
 def find_item(root, name, value):
-    """Returns the first item under `root` with this property value."""
-    if root.property(name) == value:
-        return root
-    found = (find_item(child, name, value) for child in root.childItems())
-    return next((item for item in found if item is not None), None)
+    return next(iter(find_items(root, name, value)), None)
 
 
 class Installation:
@@ -233,6 +238,7 @@ class Installation:
         self.engine.addImportPath(str(home / "imports"))
         self.engine.addImportPath(str(shell / "modules"))
         self.components = []
+        self.window = QQuickWindow()
         self.warnings = []
         self.engine.warnings.connect(lambda errors: self.warnings.extend(e.toString() for e in errors))
 
@@ -243,9 +249,12 @@ class Installation:
         created = component.create()
         if created is None:
             raise RuntimeError(component.errorString())
+        if isinstance(created, QQuickItem):
+            created.setParentItem(self.window.contentItem())  # Qt hides items without a window.
         return created
 
     def close(self):
+        self.window.deleteLater()
         self.engine.deleteLater()
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         self.folder.cleanup()

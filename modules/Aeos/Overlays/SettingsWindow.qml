@@ -229,7 +229,8 @@ FloatingWindow {
                         width: parent.width - Tokens.spacing
                         spacing: Tokens.pillSpacing
                         Notice {
-                            text: Preferences.error ? "Can't save settings. " + Preferences.error : Preferences.saveError
+                            objectName: "topNotice"
+                            text: Preferences.error ? "Can't save settings. " + Preferences.error : Settings.pageFor(Preferences.unsaved) === root.page ? "" : Preferences.saveError
                         }
                         Loader {
                             width: parent.width
@@ -307,6 +308,9 @@ FloatingWindow {
                     }
                 }
             }
+            SaveNotice {
+                settings: ["timer.focus", "timer.shortBreak", "timer.longBreak", "timer.sessions"]
+            }
         }
     }
     Component {
@@ -336,6 +340,9 @@ FloatingWindow {
                     onMoved: (id, beforeId) => Preferences.change("bar", Settings.moveWidget(bar.layout, id, modelData, beforeId))
                 }
             }
+            SaveNotice {
+                settings: ["bar.start", "bar.center", "bar.end", "bar.disabled"]
+            }
             SectionTitle {
                 text: "Monitors"
             }
@@ -353,6 +360,9 @@ FloatingWindow {
                         })
                     }
                 }
+            }
+            SaveNotice {
+                settings: ["bar.screens"]
             }
             SectionTitle {
                 text: "Media Scrolling"
@@ -372,6 +382,9 @@ FloatingWindow {
                             })
                     }
                 }
+            }
+            SaveNotice {
+                settings: ["bar.mediaScroll"]
             }
         }
     }
@@ -442,6 +455,9 @@ FloatingWindow {
                     }
                 }
             }
+            SaveNotice {
+                settings: ["look.dateFormat"]
+            }
             SectionTitle {
                 text: "Time Format"
             }
@@ -462,6 +478,9 @@ FloatingWindow {
                     }
                 }
             }
+            SaveNotice {
+                settings: ["look.timeFormat"]
+            }
             SectionTitle {
                 text: "Motion"
             }
@@ -481,6 +500,9 @@ FloatingWindow {
                     }
                 }
             }
+            SaveNotice {
+                settings: ["look.motion"]
+            }
             SectionTitle {
                 text: "Theme"
             }
@@ -499,6 +521,9 @@ FloatingWindow {
                             })
                     }
                 }
+            }
+            SaveNotice {
+                settings: ["look.theme"]
             }
             SectionTitle {
                 text: "Colors"
@@ -606,6 +631,9 @@ FloatingWindow {
                     }
                 }
             }
+            SaveNotice {
+                settings: ["look.customThemes"]
+            }
             SectionTitle {
                 text: "Font: " + look.settings.font
             }
@@ -627,6 +655,9 @@ FloatingWindow {
                             fontSize: Number(text)
                         })
                 }
+            }
+            SaveNotice {
+                settings: ["look.fontSize", "look.font"]
             }
             EntryField {
                 id: fontFilter

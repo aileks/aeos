@@ -96,6 +96,9 @@ Column {
         label: "Sync lock screen with wallpaper"
         setting: "lockScreenSync"
     }
+    SaveNotice {
+        settings: ["look.wallpaperSync", "look.lockScreenSync"]
+    }
     Caption {
         width: parent.width
         text: root.path || "Choose a wallpaper or browse a folder."

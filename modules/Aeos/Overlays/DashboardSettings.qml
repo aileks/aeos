@@ -11,8 +11,8 @@ Column {
     spacing: Tokens.pillSpacing
     readonly property var dashboard: Preferences.current.dashboard
     readonly property var shortcuts: dashboard.shortcuts
-    function save(changes: var): void {
-        Preferences.change("dashboard", changes);
+    function save(changes: var): bool {
+        return Preferences.change("dashboard", changes);
     }
 
     Repeater {
@@ -34,6 +34,9 @@ Column {
             cards: Preferences.defaults.dashboard.cards,
             hidden: []
         })
+    }
+    SaveNotice {
+        settings: ["dashboard.cards", "dashboard.hidden"]
     }
     Caption {
         text: "Shortcuts"
@@ -73,14 +76,15 @@ Column {
             flat: true
             alignment: Qt.AlignLeft
             onClicked: {
-                root.save({
+                const saved = root.save({
                     shortcuts: root.shortcuts.concat({
                         kind: "app",
                         name: modelData.name,
                         target: modelData.id
                     })
                 });
-                search.clear();
+                if (saved)
+                    search.clear();
             }
         }
     }
@@ -103,11 +107,16 @@ Column {
         text: "Add link"
         enabled: Settings.validShortcut(link)
         onClicked: {
-            root.save({
+            const saved = root.save({
                 shortcuts: root.shortcuts.concat(link)
             });
+            if (!saved)
+                return;
             label.clear();
             address.clear();
         }
+    }
+    SaveNotice {
+        settings: ["dashboard.shortcuts"]
     }
 }

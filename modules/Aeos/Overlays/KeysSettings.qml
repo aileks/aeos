@@ -81,7 +81,7 @@ Column {
                     bindings: Bindings.withoutOverride(keys.bindings, removed)
                 });
             return overrides;
-        });
+        }, "shellActions");
     }
 
     function addShellAction(): void {
@@ -210,6 +210,9 @@ Column {
             }
         }
     }
+    SaveNotice {
+        settings: ["keys.modifier"]
+    }
     SectionTitle {
         text: "Shortcuts"
     }
@@ -233,6 +236,9 @@ Column {
     }
     Notice {
         text: root.failure
+    }
+    SaveNotice {
+        settings: ["keys.bindings"]
     }
     Caption {
         visible: root.recording !== null
@@ -480,5 +486,8 @@ Column {
                 }
             }
         }
+    }
+    SaveNotice {
+        settings: ["shellActions"]
     }
 }

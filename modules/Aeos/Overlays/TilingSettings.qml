@@ -87,6 +87,9 @@ Column {
             }
         }
     }
+    SaveNotice {
+        settings: ["tiling.layout"]
+    }
     Caption {
         visible: root.usesFloat && root.snapDisabled
         width: parent.width
@@ -134,6 +137,9 @@ Column {
                     ratio: Number(text) / 100
                 })
         }
+    }
+    SaveNotice {
+        settings: ["tiling.gap", "tiling.ratio"]
     }
     SectionTitle {
         visible: root.focusChanges.length > 0
@@ -333,5 +339,8 @@ Column {
                 }
             }
         }
+    }
+    SaveNotice {
+        settings: ["tiling.rules"]
     }
 }

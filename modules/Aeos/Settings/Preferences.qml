@@ -18,6 +18,8 @@ QtObject {
     property var overrides: ({})
     property string error: ""
     property string saveError: ""
+    /** The setting that `saveError` is about, such as "tiling.gap". */
+    property string unsaved: ""
     property bool ready: false
 
     readonly property string dateFormat: current?.look.dateFormat ?? "auto"
@@ -61,11 +63,11 @@ QtObject {
 
     /** Returns false if the change wasn't saved. */
     function change(section: string, changes: var): bool {
-        return update(previous => Settings.withSection(previous, section, changes));
+        return update(previous => Settings.withSection(previous, section, changes), section + "." + Object.keys(changes)[0]);
     }
 
-    /** Saves what `edit` returns for the current overrides. Returns false if it wasn't saved. */
-    function update(edit: var): bool {
+    /** Saves what `edit` returns for the current overrides. Returns false if `setting` wasn't saved. */
+    function update(edit: var, setting: string): bool {
         // Pick up the last save or an outside edit before the file watcher reports it.
         if (installed)
             user.reload();
@@ -74,6 +76,7 @@ QtObject {
         const changed = edit(overrides);
         const next = Settings.resolve(defaults, changed);
         saveError = "";
+        unsaved = setting;
         if (installed)
             user.setText(JSON.stringify(changed, null, 4));
         else
