@@ -116,7 +116,7 @@ Use PowerShell to try the shell without installing the agent. References: [waku 
 
 ## Installer Builds
 
-Use a disposable Windows 11 VM for installer tests. Build with stable Rust MSVC, Visual Studio C++ Build Tools, and Inno Setup 6. From the repo root, run `.\installer\build.ps1 -Architecture x64`, or `tools/dev.sh installer` from MSYS2 or Git Bash. For ARM64, add the ARM64 MSVC tools and Rust target and use `-Architecture arm64` (or `tools/dev.sh installer arm64`). The script checks the waku and font downloads and writes the installer under `installer\build\<architecture>`. These builds say Development. Add `-Type release` (or `--release`) to label the installer with the Aeos version from `agent/Cargo.toml`. Add `-Type nightly` (or `--nightly`) to label it with the commit date and hash. Both need the complete Git history and no uncommitted changes to tracked files.
+Use a disposable Windows 11 VM for installer tests. Build with stable Rust MSVC, Visual Studio C++ Build Tools, and Inno Setup 6. From the repo root, run `.\installer\build.ps1 -Architecture x64`, or `tools/dev.sh installer` from MSYS2 or Git Bash. For ARM64, add the ARM64 MSVC tools and Rust target and use `-Architecture arm64` (or `tools/dev.sh installer arm64`). The script checks the waku and font downloads and writes a full installer and a smaller [update installer](#upgrades) under `installer\build\<architecture>`. These builds say Development. Add `-Type release` (or `--release`) to label the installer with the Aeos version from `agent/Cargo.toml`. Add `-Type nightly` (or `--nightly`) to label it with the commit date and hash. Both need the complete Git history and no uncommitted changes to tracked files.
 
 For a new installation, sign in as an administrator and close waku and wakukeys first. Setup stops if it finds existing waku startup tasks. If you installed a different waku version, setup stops and offers its download page. The shell starts when setup finishes.
 
@@ -128,6 +128,8 @@ If `%LOCALAPPDATA%\aeos\settings.json` exists from an earlier installation, setu
 ## Upgrades
 
 Run the installer as the account that installed Aeos. Leave the agent and shell running so setup can read your current choices and restore wallpaper. Setup restarts both during the upgrade.
+
+Each release has two installers for x64 and two for ARM64. Files with `update` in their name are about 3 MB and only work on a PC that already has Aeos. They leave out waku, Iosevka NF, and the wallpapers. If your installed copies differ from the ones the new version needs, setup stops before it changes anything and asks you to use the full installer.
 
 Before it changes anything, setup copies the installed version to `%ProgramFiles%\aeos\upgrade` and adds a temporary scheduled task named "Aeos recovery". This needs at least 500 MB of free space. Setup then installs the new version and gives the agent and shell about 15 seconds to start. Once both work, it deletes the backup and the task.
 

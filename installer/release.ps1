@@ -70,7 +70,11 @@ function Get-BuildIdentity([string]$Root, [string]$Type, [string]$Architecture) 
     [ordered]@{ channel = $channel; version = $version; display = $display; commit = $commit; order = $order; architecture = $Architecture }
 }
 
-function Get-PackageName($Identity) {
+<#
+.SYNOPSIS
+Names an installer without its extension. An update package leaves out waku, the font, and the wallpapers.
+#>
+function Get-PackageName($Identity, [ValidateSet('full', 'update')][string]$Package = 'full') {
     $build = switch ($Identity.channel) {
         'dev' { 'aeos' }
         'nightly' {
@@ -79,7 +83,17 @@ function Get-PackageName($Identity) {
         }
         default { "aeos-$($Identity.version)" }
     }
+    if ($Package -eq 'update') { $build += '-update' }
     "$build-$($Identity.architecture)"
+}
+
+function Get-ReleaseTagName($Identity) {
+    if ($Identity.channel -eq 'nightly') { 'nightly' } else { "v$($Identity.version)" }
+}
+
+# Every Nightly manifest has its own name, so publishing one never touches the manifest in use.
+function Get-ManifestName($Identity) {
+    if ($Identity.channel -eq 'nightly') { "update-$($Identity.commit.Substring(0, 7)).json" } else { 'update.json' }
 }
 
 <#
@@ -108,12 +122,54 @@ function Get-VerifiedPackages([string]$Root, [string]$Folder, [string]$Type) {
         foreach ($field in $expected.Keys) {
             if ($built.$field -cne $expected[$field]) { throw "Unexpected $field in the $architecture build: $($built.$field)" }
         }
+        $names = 'full', 'update' | ForEach-Object { "$(Get-PackageName $expected $_).exe" }
         $installers = @(Get-ChildItem -LiteralPath $package -Filter *.exe)
-        if ($installers.Count -ne 1 -or $installers[0].Name -cne "$(Get-PackageName $expected).exe" -or !$installers[0].Length) {
+        if ($installers.Count -ne 2 -or $installers.Name -cnotcontains $names[0] -or $installers.Name -cnotcontains $names[1] -or $installers.Length -contains 0) {
             throw "Unexpected $architecture packages: $($installers.Name -join ', ')"
         }
-        $installers[0].FullName
+        foreach ($name in $names) { "$package/$name" }
     }
+}
+
+<#
+.SYNOPSIS
+Describes the installers under Folder for the updater. aeos-update in the Rust workspace reads this. An
+update package lists the installed files it relies on.
+#>
+function Get-UpdateManifest([string]$Root, [string]$Folder, [string]$Type, [string]$Repository) {
+    Get-VerifiedPackages $Root $Folder $Type | Out-Null
+    $builds = foreach ($architecture in 'x64', 'arm64') { [IO.File]::ReadAllText("$Folder/aeos-$architecture/build.json") | ConvertFrom-Json }
+    foreach ($field in 'waku', 'font', 'wallpapers') {
+        if (!$builds[0].$field -or $builds[0].$field -cne $builds[1].$field) { throw "The builds don't agree on $field" }
+    }
+    $identity = $builds[0]
+    $packages = foreach ($build in $builds) {
+        foreach ($package in 'full', 'update') {
+            $name = "$(Get-PackageName $build $package).exe"
+            $file = Get-Item -LiteralPath "$Folder/aeos-$($build.architecture)/$name"
+            $entry = [ordered]@{
+                architecture = $build.architecture
+                type = $package
+                url = "https://github.com/$Repository/releases/download/$(Get-ReleaseTagName $build)/$name"
+                size = $file.Length
+                sha256 = (Get-FileHash -LiteralPath $file.FullName).Hash
+            }
+            if ($package -eq 'update') {
+                $entry.requires = [ordered]@{ wakuPackage = $build.wakuPackage; font = $build.font; wallpapers = $build.wallpapers }
+            }
+            $entry
+        }
+    }
+    [ordered]@{
+        format = 1
+        channel = $identity.channel
+        version = $identity.version
+        display = $identity.display
+        commit = $identity.commit
+        order = $identity.order
+        waku = $identity.waku
+        packages = $packages
+    } | ConvertTo-Json -Depth 4
 }
 
 function Invoke-GitHub {
@@ -153,8 +209,47 @@ function Get-ChecksResult([string]$Repository, [string]$Commit, [TimeSpan]$Timeo
 
 <#
 .SYNOPSIS
-Replaces the build in the rolling Nightly release. The previous installers stay until GitHub confirms the
-new ones and the tag has moved. Running it again finishes an interrupted publication.
+Uploads the files a release lacks or has a different copy of, then waits for GitHub to confirm them all.
+#>
+function Send-Assets([string]$Repository, $Release, [string[]]$Files) {
+    $hashes = [ordered]@{}
+    foreach ($file in $Files) { $hashes[$file] = "sha256:$((Get-FileHash -LiteralPath $file).Hash.ToLowerInvariant())" }
+    $isUploaded = { param($Assets, $File) $Assets | Where-Object { $_.name -ceq (Split-Path $File -Leaf) -and $_.state -eq 'uploaded' -and $_.digest -eq $hashes[$File] } }
+    foreach ($file in $Files) {
+        if (!(& $isUploaded $Release.assets $file)) {
+            Invoke-GitHub release upload $Release.tag_name $file --clobber --repo $Repository | Out-Null
+        }
+    }
+    $current = Invoke-GitHub api "repos/$Repository/releases/$($Release.id)" | ConvertFrom-Json
+    foreach ($file in $Files) {
+        if (!(& $isUploaded $current.assets $file)) { throw "GitHub did not confirm $(Split-Path $file -Leaf)" }
+    }
+}
+
+<#
+.SYNOPSIS
+Drafts the release for a version tag. Running it again replaces what differs in the draft. A published
+release never changes.
+#>
+function Publish-Draft([string]$Root, [string]$Repository, [string[]]$Files, $Identity) {
+    $tag = Get-ReleaseTagName $Identity
+    $releases = Invoke-GitHub api "repos/$Repository/releases?per_page=100" | ConvertFrom-Json
+    $release = $releases | Where-Object tag_name -CEQ $tag
+    if (!$release) {
+        $options = if ($Identity.channel -eq 'beta') { @('--prerelease') } else { @() }
+        Invoke-GitHub release create $tag @Files --repo $Repository --draft --verify-tag --title "Aeos $($Identity.display)" --notes (Get-ReleaseNotes $Root $Identity.version) @options | Out-Null
+        return
+    }
+    if (@($release).Count -ne 1) { throw "Found more than one release for $tag" }
+    if (!$release.draft) { throw "$tag is already published" }
+    Send-Assets $Repository $release $Files
+}
+
+<#
+.SYNOPSIS
+Replaces the build in the rolling Nightly release. Files lists the installers, the manifest, and its
+signature. The previous build stays complete until GitHub confirms the new one and the tag has moved.
+Running it again finishes an interrupted publication.
 #>
 function Publish-Nightly([string]$Root, [string]$Repository, [string[]]$Files, $Identity) {
     $commit = $Identity.commit
@@ -171,27 +266,25 @@ function Publish-Nightly([string]$Root, [string]$Repository, [string[]]$Files, $
     if ($publishedOrder -gt $Identity.order) { return "Nightly already has the newer build $published" }
     if ($publishedOrder -eq $Identity.order -and $published -ne $commit) { throw "Nightly was built from another history: $published" }
 
-    $hashes = @{}
-    foreach ($file in $Files) { $hashes[(Split-Path $file -Leaf)] = "sha256:$((Get-FileHash -LiteralPath $file).Hash.ToLowerInvariant())" }
-    $assets = (Invoke-GitHub api "repos/$Repository/releases/tags/nightly" | ConvertFrom-Json).assets
-    foreach ($file in $Files) {
-        $name = Split-Path $file -Leaf
-        if (!($assets | Where-Object { $_.name -ceq $name -and $_.digest -eq $hashes[$name] })) {
-            Invoke-GitHub release upload nightly $file --clobber --repo $Repository | Out-Null
-        }
-    }
-    $assets = (Invoke-GitHub api "repos/$Repository/releases/tags/nightly" | ConvertFrom-Json).assets
-    foreach ($name in $hashes.Keys) {
-        if (!($assets | Where-Object { $_.name -ceq $name -and $_.state -eq 'uploaded' -and $_.digest -eq $hashes[$name] })) {
-            throw "GitHub did not confirm $name"
-        }
+    $manifest = $Files | Where-Object { (Split-Path $_ -Leaf) -ceq (Get-ManifestName $Identity) }
+    $signature = "$manifest.sig"
+    if (!$manifest -or $Files -notcontains $signature) { throw 'The manifest or its signature is missing' }
+    $release = Invoke-GitHub api "repos/$Repository/releases/tags/nightly" | ConvertFrom-Json
+    # Once a manifest is up, updaters rely on its installers. A rebuild of the same commit has different
+    # bytes, so it must not replace them.
+    $isAdvertised = $release.assets | Where-Object { $_.name -ceq (Split-Path $manifest -Leaf) -and $_.state -eq 'uploaded' }
+    if (!$isAdvertised) {
+        Send-Assets $Repository $release @($Files | Where-Object { $_ -ne $manifest })
+        Send-Assets $Repository $release $manifest
     }
     if ($published -ne $commit) {
         # Before the tag moves, because a retry needs the old commit for the link.
         Invoke-GitHub release edit nightly --repo $Repository --title 'Aeos Nightly' --notes "[Changes since the previous Nightly]($page/compare/$published...$commit)" | Out-Null
         Invoke-GitHub api --method PATCH "repos/$Repository/git/refs/tags/nightly" -f "sha=$commit" -F force=true | Out-Null
     }
-    foreach ($asset in $assets | Where-Object { !$hashes.ContainsKey($_.name) }) {
+    $names = $Files | Split-Path -Leaf
+    # Old manifests go first, so none is left pointing at an installer that's gone.
+    foreach ($asset in $release.assets | Where-Object name -CNotIn $names | Sort-Object { $_.name -notlike '*.json' }) {
         Invoke-GitHub release delete-asset nightly $asset.name --yes --repo $Repository | Out-Null
     }
 }

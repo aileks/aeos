@@ -343,8 +343,12 @@ try {
         Set-Content -LiteralPath "$programs\aeos\shell\modules\a b.qml" -Value 'old' -NoNewline
         Set-Content -LiteralPath "$programs\aeos\shell-files.txt" -Value 'EARLIER shell.qml'
         $installedWaku = '0.13.4.0'
-        foreach ($name in 'receipt.ps1', 'upgrade.ps1', 'setup.ps1', 'user.ps1') { Copy-Item -LiteralPath "$PSScriptRoot\$name" -Destination $programs }
+        foreach ($name in 'receipt.ps1', 'upgrade.ps1', 'assets.ps1', 'setup.ps1', 'user.ps1') { Copy-Item -LiteralPath "$PSScriptRoot\$name" -Destination $programs }
         Set-Content -LiteralPath "$programs\prepare.ps1" -Value ([IO.File]::ReadAllText("$PSScriptRoot\prepare.ps1").Replace('aeosctl.exe', 'aeosctl.cmd'))
+        # An update installer leaves out the large files, so it refuses an installation without them.
+        Set-Content -LiteralPath "$programs\build.json" -Value '{"wakuPackage":"","font":"","wallpapers":""}'
+        & "$programs\prepare.ps1" -WakuVersion 0.13.4 -Update
+        if ($LASTEXITCODE -ne 9 -or $agentChecks -or (Test-Path -LiteralPath "$programs\aeos\upgrade")) { throw "Expected the update to need the full installer. Got $LASTEXITCODE." }
         & "$programs\prepare.ps1" -WakuVersion 0.13.4
         if ($LASTEXITCODE) { throw "Expected the upgrade to continue. Got $LASTEXITCODE." }
         $kept = [IO.File]::ReadAllText($workspaces)
@@ -364,7 +368,33 @@ try {
         if ($LASTEXITCODE -ne 8) { throw "Expected a failed rollback to stop the installer. Got $LASTEXITCODE." }
         Set-Content -LiteralPath "$backup\scripts\setup.ps1" -Value "Remove-Item '$backup\state.txt'; Set-Content '$programs\aeos\undone.txt' `$args[1]"
         $agentChecks = 0
-        & "$programs\prepare.ps1" -WakuVersion 0.13.4
+        . "$PSScriptRoot\assets.ps1"
+        $pictures = "$programs\aeos\shell\wallpapers"
+        New-Item -ItemType Directory -Path "$pictures\b\c" | Out-Null
+        foreach ($file in @('b\c\one.png', 'one'), @('b\two.png', 'two'), @('a.png', '')) { [IO.File]::WriteAllText("$pictures\$($file[0])", $file[1]) }
+        foreach ($name in 'waku.msix', 'IosevkaNerdFont-Regular.ttf') { [IO.File]::WriteAllText("$programs\aeos\$name", $name) }
+        # The hash in agent/crates/aeos-update/src/assets.rs has to match this one.
+        $expected = @{
+            wakuPackage = (Get-FileHash -LiteralPath "$programs\aeos\waku.msix").Hash
+            font = (Get-FileHash -LiteralPath "$programs\aeos\IosevkaNerdFont-Regular.ttf").Hash
+            wallpapers = '1768F055C45382B3DC0219827388AC0AC949C547BBBEC17ACCA532EA3C0103C4'
+        }
+        if (!(Test-InstalledAssets "$programs\aeos" $expected)) { throw "Expected the installed files to match. Got $(Get-FolderHash $pictures)." }
+        foreach ($name in @($expected.Keys)) {
+            $changed = $expected.Clone()
+            $changed[$name] = '0'
+            if (Test-InstalledAssets "$programs\aeos" $changed) { throw "Expected a different $name to need the full installer" }
+        }
+        [IO.Directory]::CreateDirectory("$programs\aeos\shell\extra") | Out-Null
+        if (Test-InstalledAssets "$programs\aeos" $expected) { throw 'Expected a folder the update would leave behind to need the full installer' }
+        [IO.Directory]::Delete("$programs\aeos\shell\extra")
+        $installedWaku = '0.13.3.0'
+        Set-Content -LiteralPath "$programs\build.json" -Value ($expected | ConvertTo-Json)
+        & "$programs\prepare.ps1" -WakuVersion 0.13.4 -Update
+        if ($LASTEXITCODE -ne 9 -and $LASTEXITCODE -ne 3) { throw "Expected an update to refuse an older waku. Got $LASTEXITCODE." }
+        $installedWaku = '0.13.4.0'
+        Set-Content -LiteralPath "$backup\state.txt" -Value 'started'
+        & "$programs\prepare.ps1" -WakuVersion 0.13.4 -Update
         if ($LASTEXITCODE -or "$(Get-Content -LiteralPath "$programs\aeos\undone.txt")" -ne 'UndoUpgrade') { throw 'Expected the installer to undo the earlier upgrade' }
 
         # An agent that won't stop keeps running, and nothing is left to undo.

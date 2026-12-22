@@ -46,9 +46,9 @@ tools/dev.sh               development tasks: trial run, checks, installer build
 tools/test.py              PySide6 tests for settings, themes, notifications, agenda, timer, weather, calendar, launcher, workspace, and key logic
 tools/lint.sh              qmlformat and qmllint against waku's type files
 tools/icon.py              renders icons/aeos.svg to icons/aeos.ico with PySide6
-agent/                     Rust workspace for aeos-agent-core, aeos-agent, and aeosctl. Layouts, BSP splits, and workspaces live in aeos-agent-core/src/{layout,bsp,workspaces}.rs. Windows operations live in aeos-agent/src/wm/.
-installer/                 Inno Setup, build script, build and release rules shared with CI (release.ps1), the waku release Aeos targets (WAKU_VERSION), current choices (options.ps1), shared receipt validation (receipt.ps1), upgrade backup and restore (upgrade.ps1), elevated setup, and per-user setup
-.github/workflows/build.yml  Windows checks and both installers for pushes to main, version tags, and manual runs. See Continuous Integration
+agent/                     Rust workspace for aeos-agent-core, aeos-agent, aeosctl, and aeos-update. aeos-update checks signed update manifests and picks the installer to use. Its trusted keys are in aeos-update/update-keys.txt. Layouts, BSP splits, and workspaces live in aeos-agent-core/src/{layout,bsp,workspaces}.rs. Windows operations live in aeos-agent/src/wm/.
+installer/                 Inno Setup, build script, build and release rules shared with CI (release.ps1), the waku release Aeos targets (WAKU_VERSION), current choices (options.ps1), shared receipt validation (receipt.ps1), upgrade backup and restore (upgrade.ps1), checks for the files an update installer leaves out (assets.ps1), manifest signing (sign.sh), elevated setup, and per-user setup
+.github/workflows/build.yml  Windows checks, installers, signing, and publishing for pushes to main, version tags, and manual runs. See Continuous Integration
 ```
 
 The repo root is the waku config home. waku puts `<config home>/modules` on the QML import path. Aeos uses named modules under `modules/Aeos/<Area>/`, each with a `qmldir`. Use `Preferences.configHome` for paths. On the pinned release `S.Shell.configHome` can ignore the CLI flag.
@@ -104,14 +104,16 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 - The Settings sidebar and `aeosctl status` show the same label as the wizard.
 - Builds without `--release` or `--nightly` are Development builds and never carry the version.
 - Nightly builds are named after the UTC commit date and short hash, such as `Nightly 2026.12.22 (b7e921a)`.
-- Every installer includes `build.json` with its channel, version, full commit hash, build order, architecture, waku version, and font and wallpaper hashes. The build order is the number of first-parent commits, so official builds need the complete history of `main`. Compare the full hash before treating two builds as the same commit.
+- Every installer includes `build.json` with its channel, version, full commit hash, build order, architecture, waku version, and waku, font, and wallpaper hashes. The build order is the number of first-parent commits, so official builds need the complete history of `main`. Compare the full hash before treating two builds as the same commit.
+- Each architecture has a full installer and an update installer, such as `aeos-1.0.0-update-x64.exe`. Both come from `aeos.iss`. The update installer leaves out waku, the font, and the wallpapers. It must stop before changing anything if the installed ones don't match its `build.json`. If you add another large file, handle it the same way.
+- Every official build has a signed manifest that lists its four installers. A release calls it `update.json`. A Nightly calls it `update-<short hash>.json`, so a new one never replaces the one in use.
 - **Release notes list only changes from the previous release. This rule comes before every other release note rule.** Never list a bug that was introduced and fixed between releases, or a check or behavior added only while fixing another bug. Compare each entry with the previous release's tag. When a fix for a bug that never shipped is verified, remove its known issue without a release note.
 - Each version needs an entry in `CHANGELOG.md` under its exact version, such as `## 1.0.0-beta.8`. Release builds fail if the entry is missing, repeated, or empty, or if any other `##` heading is not a version. Use `###` inside an entry. Never change a published entry. Summarize changes since the previous release in one line, then short bullets under New Features and Fixes.
 - Release notes describe what users see, can do, or experience differently. Keep each bullet concise. Name the affected control, setting, or shortcut when it helps locate the change. Put option, setting, and button names in quotes, such as "Save as custom theme" or "Sessions before long break". Avoid implementation details and vague phrases like "works correctly" without saying what changed.
 - Under Fixes, use "Fixed a bug where..." when describing a concrete failure or incorrect behavior. Vary the phrasing when the corrected behavior is clearer, such as "Tiled windows now correctly stay below the bar after sign-in." Use direct descriptions for smaller improvements, such as wording changes and additional warnings.
 - Describe a new feature's final behavior under New Features, including improvements made while developing it. Only list fixes for behavior from earlier releases under Fixes. Improvements to existing features or setup workflows can also go under Fixes. Review the changes since the previous release so no user-visible change is missed.
 - GitHub releases are titled `Aeos Beta <number>` (such as `Aeos Beta 2`), `Aeos RC`, or `Aeos <version>` for a final release. Tag messages are `release beta <number>`, `release rc`, or `release <version>`.
-- A new `v<version>` tag builds both installers and drafts a GitHub release. A retry can finish missing draft uploads. Only the maintainer pushes version tags and publishes the drafts. Never move a version tag or replace a published build. Only the rolling Aeos Nightly prerelease and its `nightly` tag may move.
+- A new `v<version>` tag builds the installers, signs their manifest, and drafts a GitHub release. A retry replaces any draft file that differs. Only the maintainer pushes version tags and publishes the drafts. Never move a version tag or replace a published build. Only the rolling Aeos Nightly prerelease and its `nightly` tag may move.
 
 ### Cutting a Release
 
@@ -120,7 +122,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 3. Run `tools/dev.sh check` and commit.
 4. Promote `dev` to `main` with `git merge --no-ff dev`, then push `main`.
 5. Tag that merge commit with `git tag -m "release beta <number>" v<version>` and push the tag. Tags outside the first-parent history of `main` fail.
-6. Wait for the draft release. Check its title, notes, and both installers, then publish it.
+6. Wait for the draft release. Check its title, notes, four installers, `update.json`, and `update.json.sig`, then publish it.
 
 ### Continuous Integration
 
@@ -131,10 +133,21 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 | Version tag | Reused from the same commit on `main`, or full | x64 and ARM64 | Draft release |
 | Manual run | Full | x64 and ARM64 | Development artifacts |
 
-- Checks and both builds run in parallel. Nothing is published unless all three succeed.
+- Checks and both builds run in parallel. Nothing is signed or published unless all three succeed.
 - A tag reuses only the Checks job of this workflow for the same commit on `main`. It waits for a running job. If that job failed, rerun it on `main` first. If the result is missing or cancelled, the tag runs the checks itself.
-- Keep Nightly publishing off until update manifests are signed. The `NIGHTLY_PUBLISHING` repository variable turns it on with the value `enabled`.
+- Keep Nightly publishing off until the [signing key](#update-signing) is set up. The `NIGHTLY_PUBLISHING` repository variable turns it on with the value `enabled`.
+- Only the sign job can read the signing key, and it can't change the repository. The publish job can change releases, but it can't read the key.
+- A Nightly's manifest goes up after GitHub confirms its installers. The earlier build stays complete until then. A rebuild of a published commit never replaces its installers.
 - `installer/release.ps1` holds the rules for versions, notes, packages, and publishing. It must run in Windows PowerShell and PowerShell 7. `installer/test-release.ps1` tests it.
+
+### Update Signing
+
+Update manifests are signed with [minisign](https://jedisct1.github.io/minisign/) 2. Versions before 2.0 can't use its keys. Aeos trusts only the public keys in `agent/crates/aeos-update/update-keys.txt`. Only the maintainer creates or handles private keys. Never ask for one, read one, or put one in the repo, a log, or a command.
+
+- Keep two keys. The `UPDATE_SIGNING_KEY` secret holds the one in use. It belongs to the `signing` environment on GitHub, which allows only `main` and `v*` tags. The backup's private key stays offline. List both public keys.
+- **To replace a key**, add the new public key and release that while still signing with the old key. Change the secret once users have had time to update. Remove the old public key in a later release.
+- **If the key is lost**, put the backup in the secret and add a new backup key to the list.
+- **If the key is stolen**, delete the secret, remove that public key, and release a version signed with the backup. Installations that haven't updated still trust the stolen key, so say so in the release notes.
 
 ## Verification
 
@@ -143,7 +156,8 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 - Record bugs and evidence in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) before fixing them. Once a fix is verified, log it in `docs/unreleased.md` and remove the issue. Keep results and pending checks in `docs/CHECKS.md`. Distinguish local builds, hosted builds, and installed tests.
 - `tools/dev.sh run`, `status` and `stop` start, check and stop a trial bar from the clone.
 - Build installers with `tools/dev.sh installer`, or `tools/dev.sh installer arm64` for ARM64. Add `--release` for an installer labeled with the Aeos version, or `--nightly` for one labeled with the commit. Generated packages and downloaded dependencies stay in the ignored `installer/build/` folder.
-- Run `actionlint` after changing a workflow.
+- Run `actionlint` after changing a workflow. `tools/dev.sh check` doesn't run `installer/sign.sh`. After changing it, test it with a temporary key and the minisign version in `build.yml`.
+- `agent/crates/aeos-update/tests/` holds a manifest from `Get-UpdateManifest`, signed with a throwaway key. If the manifest format changes, write and sign a new one.
 - Check that every link you add in a doc resolves, including anchors.
 - When you add, remove or change a key binding, update [docs/KEYS.md](docs/KEYS.md) in the same change.
 - If you couldn't verify something (anything that needs Windows), say so. Don't claim it works.

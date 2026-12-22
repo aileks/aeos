@@ -1,0 +1,49 @@
+{
+    "format":  1,
+    "channel":  "beta",
+    "version":  "1.0.0-beta.10",
+    "display":  "Beta 10",
+    "commit":  "0123456789abcdef0123456789abcdef01234567",
+    "order":  42,
+    "waku":  "0.13.4",
+    "packages":  [
+                     {
+                         "architecture":  "x64",
+                         "type":  "full",
+                         "url":  "https://github.com/aileks/aeos/releases/download/v1.0.0-beta.10/aeos-1.0.0-beta.10-x64.exe",
+                         "size":  8,
+                         "sha256":  "C925368A0CE231283AE9BFA5B4D4BF892562AF95B8EE4371A145435D894563D4"
+                     },
+                     {
+                         "architecture":  "x64",
+                         "type":  "update",
+                         "url":  "https://github.com/aileks/aeos/releases/download/v1.0.0-beta.10/aeos-1.0.0-beta.10-update-x64.exe",
+                         "size":  10,
+                         "sha256":  "6C99CC82D79C948B351C654BD4E54286324DE55D650F53740110B618F7D9112B",
+                         "requires":  {
+                                          "wakuPackage":  "B9F0B8FCFAAAE22F6B5E159FEA81581937AAEE755B8CEF33A67DFBA1910EC68A",
+                                          "font":  "795EA3EFA43D0872B63BF0067BE97553B46983E4F075097669391E9D15388ECC",
+                                          "wallpapers":  "DA80318F47D7D919A262F5771614B837F0D97A2D7706186823A26E2B3BCAA86A"
+                                      }
+                     },
+                     {
+                         "architecture":  "arm64",
+                         "type":  "full",
+                         "url":  "https://github.com/aileks/aeos/releases/download/v1.0.0-beta.10/aeos-1.0.0-beta.10-arm64.exe",
+                         "size":  10,
+                         "sha256":  "4DABC9A52EAC5E978998AFC420C0B435F180BBF68C22E36F73F0DDBE28A69288"
+                     },
+                     {
+                         "architecture":  "arm64",
+                         "type":  "update",
+                         "url":  "https://github.com/aileks/aeos/releases/download/v1.0.0-beta.10/aeos-1.0.0-beta.10-update-arm64.exe",
+                         "size":  12,
+                         "sha256":  "9E89EFCD94EF4D3701DFFAB6E11394B826F365710A861059D8060D0F9F43C3D3",
+                         "requires":  {
+                                          "wakuPackage":  "7EA4BBD6170E9E6D628D185528D493EFC9C6AD53D5A9EBA000B2A06F0F945E7C",
+                                          "font":  "795EA3EFA43D0872B63BF0067BE97553B46983E4F075097669391E9D15388ECC",
+                                          "wallpapers":  "DA80318F47D7D919A262F5771614B837F0D97A2D7706186823A26E2B3BCAA86A"
+                                      }
+                     }
+                 ]
+}

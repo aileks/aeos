@@ -65,6 +65,7 @@ try {
     Assert-Equal $nightly.commit $merge 'Expected the full commit'
     Assert-Equal $nightly.display "Nightly 2026.12.23 ($($merge.Substring(0, 7)))" 'Expected the UTC commit date'
     Assert-Equal (Get-PackageName $nightly) "aeos-nightly-2026.12.23-$($merge.Substring(0, 7))-x64" 'Unexpected Nightly file name'
+    Assert-Equal (Get-PackageName $nightly update) "aeos-nightly-2026.12.23-$($merge.Substring(0, 7))-update-x64" 'Unexpected Nightly update name'
     $beta = Get-BuildIdentity $repository release arm64
     Assert-Equal "$($beta.channel) $($beta.display) $(Get-PackageName $beta)" 'beta Beta 10 aeos-1.0.0-beta.10-arm64' 'Unexpected beta identity'
     $dev = Get-BuildIdentity $repository dev x64
@@ -96,19 +97,38 @@ try {
             if (Test-Path -LiteralPath $folder) { [IO.Directory]::Delete($folder, $true) }
             [IO.Directory]::CreateDirectory($folder) | Out-Null
             $identity = Get-BuildIdentity $repository $Type $architecture
+            $identity += [ordered]@{ waku = '0.13.4'; wakuPackage = "$architecture package"; font = 'font'; wallpapers = 'wallpapers' }
             [IO.File]::WriteAllText("$folder\build.json", ($identity | ConvertTo-Json))
-            [IO.File]::WriteAllText("$folder\$(Get-PackageName $identity).exe", $architecture)
+            foreach ($package in 'full', 'update') { [IO.File]::WriteAllText("$folder\$(Get-PackageName $identity $package).exe", "$architecture $package") }
         }
     }
     foreach ($type in 'nightly', 'release') {
         Set-Packages $type
-        Assert-Equal @(Get-VerifiedPackages $repository $packages $type).Count 2 'Expected both packages'
+        Assert-Equal @(Get-VerifiedPackages $repository $packages $type).Count 4 'Expected every package'
     }
     [IO.File]::WriteAllText("$packages\aeos-x64\aeos-stale-x64.exe", 'old')
     Assert-Fails { Get-VerifiedPackages $repository $packages release } 'Unexpected x64 packages'
     Set-Packages release
     [IO.File]::WriteAllText("$packages\aeos-arm64\build.json", [IO.File]::ReadAllText("$packages\aeos-x64\build.json"))
     Assert-Fails { Get-VerifiedPackages $repository $packages release } 'Unexpected architecture'
+    Set-Packages release
+    [IO.File]::Delete("$packages\aeos-arm64\$(Get-PackageName (Get-BuildIdentity $repository release arm64) update).exe")
+    Assert-Fails { Get-VerifiedPackages $repository $packages release } 'Unexpected arm64 packages'
+
+    Set-Packages release
+    $manifest = Get-UpdateManifest $repository $packages release test/aeos | ConvertFrom-Json
+    $example = [IO.File]::ReadAllText("$project\agent\crates\aeos-update\tests\update.json") | ConvertFrom-Json
+    foreach ($part in { $args[0] }, { $args[0].packages[0] }, { $args[0].packages[1] }, { $args[0].packages[1].requires }) {
+        Assert-Equal ((& $part $manifest).PSObject.Properties.Name -join ' ') ((& $part $example).PSObject.Properties.Name -join ' ') 'Expected the fields the updater reads'
+    }
+    Assert-Equal (($manifest.packages | ForEach-Object { "$($_.architecture) $($_.type)" }) -join ', ') 'x64 full, x64 update, arm64 full, arm64 update' 'Unexpected packages'
+    $entry = $manifest.packages[3]
+    $file = "$packages\aeos-arm64\$(Split-Path $entry.url -Leaf)"
+    Assert-Equal "$($entry.size) $($entry.sha256) $($entry.requires.wakuPackage)" "$((Get-Item $file).Length) $((Get-FileHash $file).Hash) arm64 package" 'Unexpected package details'
+    Assert-Equal $entry.url "https://github.com/test/aeos/releases/download/v$($manifest.version)/$(Split-Path $file -Leaf)" 'Unexpected download link'
+    $build = "$packages\aeos-arm64\build.json"
+    [IO.File]::WriteAllText($build, [IO.File]::ReadAllText($build).Replace('"font"', '"other"'))
+    Assert-Fails { Get-UpdateManifest $repository $packages release test/aeos } "don't agree on font"
     Set-Packages release
     Add-Commit 'next' | Out-Null
     Assert-Fails { Get-VerifiedPackages $repository $packages release } 'Unexpected commit'
@@ -146,46 +166,89 @@ try {
     Assert-Equal (Get-ChecksResult test/aeos abc ([TimeSpan]::Zero)) 'none' 'Expected a timeout to run the checks'
     'Checks reuse passed.'
 
-    Set-Packages nightly
-    $files = @(Get-VerifiedPackages $repository $packages nightly)
-    $identity = Get-BuildIdentity $repository nightly x64
-    $names = $files | Split-Path -Leaf
-    $commit = $identity.commit
-    function Get-Ref([string]$Sha) { "[{`"ref`":`"refs/tags/nightly-old`",`"object`":{`"sha`":`"0`"}},{`"ref`":`"refs/tags/nightly`",`"object`":{`"sha`":`"$Sha`"}}]" }
-    function Get-Assets([string[]]$Current, [string]$State = 'uploaded') {
-        $assets = @(@{name = 'aeos-old-x64.exe'; state = 'uploaded'; digest = 'sha256:0'})
+    function Get-Release([string[]]$Current, [string]$State = 'uploaded', [bool]$Draft = $false, [string]$Tag = 'nightly') {
+        $assets = @(@{name = 'aeos-old-x64.exe'; state = 'uploaded'; digest = 'sha256:0'}, @{name = 'update-0ldc0de.json.sig'; state = 'uploaded'; digest = 'sha256:0'}, @{name = 'update-0ldc0de.json'; state = 'uploaded'; digest = 'sha256:0'})
         foreach ($file in $Current) { $assets += @{name = (Split-Path $file -Leaf); state = $State; digest = "sha256:$((Get-FileHash -LiteralPath $file).Hash.ToLower())"} }
-        @{assets = $assets} | ConvertTo-Json -Depth 4 -Compress
+        @{id = 7; tag_name = $Tag; draft = $Draft; assets = $assets} | ConvertTo-Json -Depth 4 -Compress
     }
-    function Invoke-Publish([string[]]$Answers) {
+    function Get-Files([string]$Type, $Identity) {
+        $path = "$packages\$(Get-ManifestName $Identity)"
+        [IO.File]::WriteAllText($path, 'manifest')
+        [IO.File]::WriteAllText("$path.sig", 'signature')
+        @(Get-VerifiedPackages $repository $packages $Type) + "$path.sig" + $path
+    }
+    function Invoke-Publish([scriptblock]$Publish, [string[]]$Answers) {
         $calls.Clear()
         $replies.Clear()
         foreach ($answer in $Answers) { $replies.Enqueue($answer) }
-        try { Publish-Nightly $repository test/aeos $files $identity } catch { $_.Exception.Message }
+        try { & $Publish } catch { $_.Exception.Message }
         if ($replies.Count) { throw "Expected every reply to be used. Calls: $($calls -join '; ')" }
     }
     function Get-Changes { ($calls | Where-Object { $_ -notmatch '^api repos' } | ForEach-Object { ($_ -split ' ')[0..1] -join ' ' }) -join ', ' }
+    function Get-Uploads { @($calls | Where-Object { $_ -match '^release upload' } | ForEach-Object { Split-Path ($_ -split ' ')[3] -Leaf }) }
 
-    Invoke-Publish '[]', '' | Out-Null
+    Set-Packages release
+    $identity = Get-BuildIdentity $repository release x64
+    $files = Get-Files release $identity
+    $tag = "v$($identity.version)"
+    $draft = { Publish-Draft $repository test/aeos $files $identity }
+    [IO.File]::WriteAllText("$repository\CHANGELOG.md", "## $($identity.version)`n`nNotes`n")
+    Invoke-Publish $draft '[]', '' | Out-Null
+    if ($calls[-1] -notmatch "^release create $tag .*update\.json.*--draft --verify-tag --title Aeos $([regex]::Escape($identity.display)) --notes Notes") { throw "Unexpected draft: $($calls[-1])" }
+    # An interrupted draft can hold installers from an earlier build. The manifest has to match all of them.
+    $partial = Get-Release $files[0..2] uploaded $true $tag
+    [IO.File]::WriteAllText($files[0], 'rebuilt')
+    Invoke-Publish $draft "[$partial]", '', '', '', '', (Get-Release $files uploaded $true $tag) | Out-Null
+    Assert-Equal ((Get-Uploads) -join ' ') (($files[0, 3, 4, 5] | Split-Path -Leaf) -join ' ') 'Expected a retry to replace what differs'
+    if ((Invoke-Publish $draft "[$(Get-Release $files uploaded $false $tag)]") -notmatch 'already published' -or (Get-Changes)) { throw 'Expected a published release to stay' }
+    Invoke-Git checkout -q -- CHANGELOG.md
+    'Release draft checks passed.'
+
+    Set-Packages nightly
+    $identity = Get-BuildIdentity $repository nightly x64
+    $files = Get-Files nightly $identity
+    $commit = $identity.commit
+    $nightly = { Publish-Nightly $repository test/aeos $files $identity }
+    function Get-Ref([string]$Sha) { "[{`"ref`":`"refs/tags/nightly-old`",`"object`":{`"sha`":`"0`"}},{`"ref`":`"refs/tags/nightly`",`"object`":{`"sha`":`"$Sha`"}}]" }
+    Invoke-Publish $nightly '[]', '' | Out-Null
     Assert-Equal (Get-Changes) 'release create' 'Expected the first Nightly to create the release'
-    Invoke-Publish (Get-Ref $first), (Get-Assets), '', '', (Get-Assets $files), '', '', '' | Out-Null
-    Assert-Equal (Get-Changes) 'release upload, release upload, release edit, api --method, release delete-asset' 'Expected old installers to go last'
-    if ($calls -join "`n" -notmatch "compare/$first\.\.\.$commit") { throw 'Expected a link to the changes' }
-    if ($calls[-1] -notmatch 'delete-asset nightly aeos-old-x64\.exe') { throw 'Expected only the old installer to go' }
 
-    foreach ($answers in @('fail'), @((Get-Ref $first), (Get-Assets), 'fail'), @((Get-Ref $first), (Get-Assets), '', '', (Get-Assets $files[0])),
-        @((Get-Ref $first), (Get-Assets), '', '', (Get-Assets $files 'starter'))) {
-        [string]$message = Invoke-Publish $answers
+    $ready = Get-Release $files[0..4]
+    $uploads = '', '', '', '', ''
+    Invoke-Publish $nightly (@((Get-Ref $first), (Get-Release)) + $uploads + $ready + '' + (Get-Release $files) + '', '', '', '', '') | Out-Null
+    Assert-Equal ((Get-Uploads) -join ' ') (($files | Split-Path -Leaf) -join ' ') 'Expected the manifest to go up last'
+    $steps = @($calls | Select-Object -Last 5)
+    if ($steps[0] -notmatch "^release edit .*compare/$first\.\.\.$commit" -or $steps[1] -notmatch 'PATCH') { throw 'Expected a link to the changes, then a new tag' }
+    $deleted = $steps[2..4] | ForEach-Object { ($_ -split ' ')[3] }
+    Assert-Equal $deleted[0] 'update-0ldc0de.json' 'Expected the old manifest to go first'
+    Assert-Equal (($deleted | Sort-Object) -join ' ') 'aeos-old-x64.exe update-0ldc0de.json update-0ldc0de.json.sig' 'Expected the whole old build to go'
+
+    # Stops before, during, and after the uploads.
+    foreach ($answers in @('fail'), @((Get-Ref $first), 'fail'), @((Get-Ref $first), (Get-Release), 'fail'),
+        (@((Get-Ref $first), (Get-Release)) + $uploads + (Get-Release $files[0..3])),
+        (@((Get-Ref $first), (Get-Release)) + $uploads + (Get-Release $files[0..4] starter)),
+        (@((Get-Ref $first), (Get-Release)) + $uploads + $ready + 'fail')) {
+        [string]$message = Invoke-Publish $nightly $answers
         if ($message -notmatch 'failed|did not confirm' -or (Get-Changes) -match 'edit|--method|delete') { throw "Expected the old Nightly to stay. Got $message." }
+        $sent = Get-Uploads
+        if ($message -match 'did not confirm' -and $sent -ccontains (Get-ManifestName $identity)) { throw 'Expected no manifest before its installers' }
     }
-    # The tag moved, but the job stopped before removing the old installer.
-    Invoke-Publish (Get-Ref $commit), (Get-Assets $files), (Get-Assets $files), '' | Out-Null
-    Assert-Equal (Get-Changes) 'release delete-asset' 'Expected a retry to finish the cleanup'
+    # The tag moved, but the job stopped before removing the old build.
+    Invoke-Publish $nightly (Get-Ref $commit), (Get-Release $files), '', '', '' | Out-Null
+    Assert-Equal (Get-Changes) 'release delete-asset, release delete-asset, release delete-asset' 'Expected a retry to finish the cleanup'
+    # The manifest in use describes the first build of this commit, so another one can't replace its installers.
+    $live = Get-Release $files
+    [IO.File]::WriteAllText($files[0], 'rebuilt')
+    Invoke-Publish $nightly (Get-Ref $commit), $live, '', '', '' | Out-Null
+    Assert-Equal (Get-Uploads).Count 0 'Expected a rebuild to leave the published installers alone'
+    $complete = $files
+    $files = $files[0..3]
+    if ((Invoke-Publish $nightly @(Get-Ref $first)) -notmatch 'signature is missing') { throw 'Expected an unsigned build to stop' }
+    $files = $complete
 
     $newer = Add-Commit 'newer'
-    Assert-Equal ((Invoke-Publish (Get-Ref $newer)) -match 'newer build') 'True' 'Expected a late job to stop'
+    Assert-Equal ((Invoke-Publish $nightly (Get-Ref $newer)) -match 'newer build') 'True' 'Expected a late job to stop'
     Assert-Equal (Get-Changes) '' 'Expected a late job to change nothing'
-    Assert-Equal ($names.Count) 2 'Expected two installers'
     'Nightly publication checks passed.'
 } finally {
     Remove-Item Env:\GIT_COMMITTER_DATE -ErrorAction SilentlyContinue

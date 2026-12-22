@@ -6,6 +6,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\release.ps1"
+. "$PSScriptRoot\assets.ps1"
 $root = Split-Path $PSScriptRoot
 $version = (Get-Content -LiteralPath "$PSScriptRoot\WAKU_VERSION" -Raw).Trim()
 
@@ -25,7 +26,6 @@ switch ($Type) {
         $fileVersion = "$($identity.version -replace '-.*').0"
     }
 }
-$output = Get-PackageName $identity
 $target = if ($Architecture -eq 'x64') { 'x86_64' } else { 'aarch64' }
 $target += '-pc-windows-msvc'
 $build = Join-Path $PSScriptRoot "build\$Architecture"
@@ -40,17 +40,6 @@ function Get-VerifiedFile([string]$Url, [string]$Name, [string]$Hash, [string]$F
         if ((Get-FileHash -LiteralPath "$path.partial").Hash -ne $Hash) { throw "Invalid checksum for $Name" }
         Move-Item -LiteralPath "$path.partial" -Destination $path -Force
     }
-}
-
-function Get-FolderHash([string[]]$Folders) {
-    $lines = foreach ($folder in $Folders) {
-        foreach ($file in Get-ChildItem -LiteralPath $folder -Recurse -File) {
-            "$($file.FullName.Substring($folder.Length + 1).Replace('\', '/')) $((Get-FileHash -LiteralPath $file.FullName).Hash)"
-        }
-    }
-    [Array]::Sort($lines, [StringComparer]::Ordinal)
-    $stream = [IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($lines -join "`n"))
-    (Get-FileHash -InputStream $stream).Hash
 }
 
 # aeos.iss packages every file in the wallpapers folder.
@@ -89,6 +78,7 @@ Remove-UnlistedFiles $wallpapers ($images | ForEach-Object { $_[0] })
 
 # The packages this build needs, so an update can tell which ones changed.
 $identity.waku = $version
+$identity.wakuPackage = (Get-FileHash -LiteralPath "$build\waku-$version.msix").Hash
 $identity.font = (Get-FileHash -LiteralPath "$build\IosevkaNerdFont-Regular.ttf").Hash
 $identity.wallpapers = Get-FolderHash "$root\wallpapers", $wallpapers
 [IO.File]::WriteAllText("$build\build.json", ($identity | ConvertTo-Json))
@@ -98,6 +88,9 @@ cargo build --locked --manifest-path "$root\agent\Cargo.toml" --release --target
 $env:AEOS_COMMIT = $null
 if ($LASTEXITCODE) { throw 'Agent build failed' }
 if (!(Test-Path -LiteralPath $Compiler)) { $Compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe' }
-& $Compiler /Q "/DArch=$Architecture" "/DTarget=$target" "/DWaku=$version" "/DVersion=$installedVersion" "/DLabel=$display" "/DFileVersion=$fileVersion" "/DOutput=$output" "$PSScriptRoot\aeos.iss"
-if ($LASTEXITCODE) { throw 'Installer compilation failed' }
-Get-FileHash "$build\$output.exe"
+foreach ($package in 'full', 'update') {
+    $output = Get-PackageName $identity $package
+    & $Compiler /Q "/DArch=$Architecture" "/DTarget=$target" "/DWaku=$version" "/DVersion=$installedVersion" "/DLabel=$display" "/DFileVersion=$fileVersion" "/DOutput=$output" "/DPackage=$package" "$PSScriptRoot\aeos.iss"
+    if ($LASTEXITCODE) { throw 'Installer compilation failed' }
+    Get-FileHash "$build\$output.exe"
+}

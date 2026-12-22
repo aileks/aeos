@@ -1,5 +1,6 @@
 #define Payload "build\" + Arch + "\"
 #define WakuPage "https://github.com/JanDeDobbeleer/waku/releases/tag/v" + Waku
+#define ReleasesPage "https://github.com/aileks/aeos/releases"
 [Setup]
 AppId=Aeos
 AppName=Aeos
@@ -102,12 +103,22 @@ Name: "signin"; Description: "Sign-in"; GroupDescription: "Optional Windows sett
 
 [InstallDelete]
 ; Files removed from the shell must not survive an upgrade.
+#if Package == "full"
 Type: filesandordirs; Name: "{app}\shell"
+#else
+; prepare.ps1 checked that the installed wallpapers match and that no other folder is here.
+Type: files; Name: "{app}\shell\*"
+Type: filesandordirs; Name: "{app}\shell\modules"
+#endif
 
 [Files]
 Source: "options.ps1"; Flags: dontcopy
 Source: "options.ps1"; DestDir: "{app}"
 Source: "prepare.ps1"; Flags: dontcopy
+#if Package == "update"
+Source: "assets.ps1"; Flags: dontcopy
+Source: "{#Payload}build.json"; Flags: dontcopy
+#endif
 Source: "receipt.ps1"; Flags: dontcopy
 Source: "receipt.ps1"; DestDir: "{app}"
 Source: "upgrade.ps1"; Flags: dontcopy
@@ -115,8 +126,12 @@ Source: "upgrade.ps1"; DestDir: "{app}"
 Source: "..\agent\target\{#Target}\release\aeos-agent.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\agent\target\{#Target}\release\aeosctl.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}build.json"; DestDir: "{app}"
+#if Package == "full"
 Source: "{#Payload}waku-{#Waku}.msix"; DestDir: "{app}"; DestName: "waku.msix"
 Source: "{#Payload}IosevkaNerdFont-Regular.ttf"; DestDir: "{app}"
+Source: "..\wallpapers\*"; DestDir: "{app}\shell\wallpapers"; Flags: recursesubdirs
+Source: "build\wallpapers\*"; DestDir: "{app}\shell\wallpapers"; Flags: recursesubdirs
+#endif
 Source: "{#Payload}*LICENSE*"; DestDir: "{app}"
 Source: "{#Payload}Iosevka-README.md"; DestDir: "{app}"
 Source: "..\LICENSE"; DestDir: "{app}"
@@ -129,8 +144,6 @@ Source: "..\shell.qml"; DestDir: "{app}\shell"
 Source: "..\theme.qml"; DestDir: "{app}\shell"
 Source: "..\defaults.json"; DestDir: "{app}\shell"
 Source: "{#Payload}version.txt"; DestDir: "{app}\shell"
-Source: "..\wallpapers\*"; DestDir: "{app}\shell\wallpapers"; Flags: recursesubdirs
-Source: "build\wallpapers\*"; DestDir: "{app}\shell\wallpapers"; Flags: recursesubdirs
 Source: "..\modules\Aeos\*.qml"; DestDir: "{app}\shell\modules\Aeos"; Flags: recursesubdirs
 Source: "..\modules\Aeos\*.js"; DestDir: "{app}\shell\modules\Aeos"; Flags: recursesubdirs
 Source: "..\modules\Aeos\qmldir"; DestDir: "{app}\shell\modules\Aeos"; Flags: recursesubdirs
@@ -163,6 +176,13 @@ var
 begin
   Folder := ExpandConstant('{commonpf64}\aeos');
   Upgrade := FileExists(Folder + '\owner.txt');
+#if Package == "update"
+  if not Upgrade then begin
+    SuppressibleMsgBox('This installer only updates Aeos. Use the full installer from {#ReleasesPage} instead.', mbError, MB_OK, IDOK);
+    Result := False;
+    exit;
+  end;
+#endif
   Result := Upgrade or not DirExists(Folder);
   if not Result then
     MsgBox('An Aeos folder without an installation already exists. Remove it before installing.', mbError, MB_OK);
@@ -259,9 +279,13 @@ begin
     ExtractTemporaryFile('upgrade.ps1');
     ExtractTemporaryFile('setup.ps1');
     ExtractTemporaryFile('user.ps1');
+#if Package == "update"
+    ExtractTemporaryFile('assets.ps1');
+    ExtractTemporaryFile('build.json');
+#endif
     if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
       '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' +
-      ExpandConstant('{tmp}\prepare.ps1') + '" -WakuVersion {#Waku}',
+      ExpandConstant('{tmp}\prepare.ps1') + '" -WakuVersion {#Waku}{#Package == "update" ? " -Update" : ""}',
       '', SW_HIDE, ewWaitUntilTerminated, Code) then
       Code := 1;
     case Code of
@@ -277,6 +301,7 @@ begin
       6: Result := 'Free up at least 500 MB so setup can back up Aeos before upgrading.';
       7: Result := 'Aeos is restoring the version from before an unfinished upgrade. Try again in a few minutes.';
       8: Result := 'Setup could not undo an earlier unfinished upgrade. Sign out and back in, then try again.';
+      9: Result := 'This update needs files your installation does not have. Use the full installer from {#ReleasesPage} instead.';
     else
       if Upgrade then
         Result := 'Stop the Aeos agent before upgrading.'

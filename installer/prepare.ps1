@@ -1,8 +1,12 @@
 # Recover windows first. Stop-ScheduledTask skips the agent's shutdown.
 # Exit codes for aeos.iss: 2 another account, 3 a waku version Aeos can't use, 4 window recovery
 # failed, 5 invalid receipt, 6 not enough disk space, 7 the recovery task is running, 8 an earlier
-# upgrade couldn't be undone, 1 anything else.
-param([Parameter(Mandatory)][ValidatePattern('^[0-9]+(\.[0-9]+){2}$')][string]$WakuVersion)
+# upgrade couldn't be undone, 9 an update installer needs files this installation doesn't have, 1 anything else.
+param(
+    [Parameter(Mandatory)][ValidatePattern('^[0-9]+(\.[0-9]+){2}$')][string]$WakuVersion,
+    # Set by an update installer, which leaves out waku, the font, and the wallpapers.
+    [switch]$Update
+)
 
 $ErrorActionPreference = 'Stop'
 $programs = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
@@ -34,6 +38,11 @@ try {
         if (!$upgrade -or !$installed.package) { exit 3 }
     }
     if (!$upgrade) { exit 0 }
+    if ($Update) {
+        . "$PSScriptRoot\assets.ps1"
+        $build = [IO.File]::ReadAllText("$PSScriptRoot\build.json") | ConvertFrom-Json
+        if ($package.Version -ne "$WakuVersion.0" -or !(Test-InstalledAssets $app $build)) { exit 9 }
+    }
 
     if (!(Test-FreeSpace)) { exit 6 }
     New-UpgradeBackup

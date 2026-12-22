@@ -145,16 +145,19 @@ jobs:
             installer/build/${{ matrix.architecture }}/build.json
           if-no-files-found: error
 
-  release:
-    name: Draft release
+  # The only job that can read the signing key. The signing environment limits it to main and version tags.
+  # Nightly stays off until the NIGHTLY_PUBLISHING repository variable is enabled.
+  sign:
+    name: Sign update manifest
     needs: [tag, checks, build]
     if: >-
-      !cancelled() && needs.tag.result == 'success' && needs.build.result == 'success' &&
-      (needs.checks.result == 'success' || needs.checks.result == 'skipped' && needs.tag.outputs.checks == 'success')
+      !cancelled() && github.event_name == 'push' && needs.build.result == 'success' &&
+      (github.ref == 'refs/heads/main' && needs.checks.result == 'success' && vars.NIGHTLY_PUBLISHING == 'enabled' ||
+      needs.tag.result == 'success' &&
+      (needs.checks.result == 'success' || needs.checks.result == 'skipped' && needs.tag.outputs.checks == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      contents: write
+    environment: signing
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -164,46 +167,39 @@ jobs:
         with:
           pattern: aeos-*
           path: ${{ runner.temp }}/packages
-      - name: Check the packages and read the release notes
+      - name: Check the packages and write the manifest
+        id: manifest
         shell: pwsh
         run: |
           . ./installer/release.ps1
-          Get-VerifiedPackages $PWD "$env:RUNNER_TEMP/packages" release
-          Get-ReleaseNotes $PWD (Get-AeosVersion $PWD) > "$env:RUNNER_TEMP/notes.md"
-      - name: Draft the GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          $manifest = "$env:RUNNER_TEMP/manifest/$(Get-ManifestName (Get-BuildIdentity $PWD $env:BUILD_TYPE x64))"
+          New-Item -ItemType Directory -Path (Split-Path $manifest) | Out-Null
+          Get-UpdateManifest $PWD "$env:RUNNER_TEMP/packages" $env:BUILD_TYPE $env:GITHUB_REPOSITORY > $manifest
+          "path=$manifest" >> $env:GITHUB_OUTPUT
+      # Ubuntu's package is older than minisign 2, which made the signing keys.
+      - name: Download minisign
         run: |
-          version=${GITHUB_REF_NAME#v}
-          # A retry can finish an interrupted upload to a draft.
-          if release=$(gh release view "$GITHUB_REF_NAME" --json isDraft,assets); then
-            if ! jq -e '.isDraft' <<<"$release" >/dev/null; then
-              echo "Release $version is already published"
-              exit 1
-            fi
-            for file in "$RUNNER_TEMP"/packages/*/aeos-*.exe; do
-              if ! jq -e --arg name "${file##*/}" 'any(.assets[]; .name == $name)' <<<"$release" >/dev/null; then
-                gh release upload "$GITHUB_REF_NAME" "$file"
-              fi
-            done
-            exit 0
-          fi
-          prerelease=()
-          if [[ $version == *-* ]]; then prerelease=(--prerelease); fi
-          title="Aeos $version"
-          if [[ $version =~ -beta\.([1-9][0-9]*)$ ]]; then title="Aeos Beta ${BASH_REMATCH[1]}"; fi
-          if [[ $version == *-rc ]]; then title="Aeos RC"; fi
-          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/packages/*/aeos-*.exe --draft --verify-tag --title "$title" --notes-file "$RUNNER_TEMP/notes.md" "${prerelease[@]}"
+          archive="$RUNNER_TEMP/minisign.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" https://github.com/jedisct1/minisign/releases/download/2.0.1/minisign-2.0.1-linux.tar.gz
+          echo "a6e6f0eb5affcd13b730fcd04acc0537c9260ef03eee0b510af2c35255c4273d  $archive" | sha256sum --check --quiet
+          tar -xzf "$archive" -C "$RUNNER_TEMP" minisign-linux/x86_64/minisign
+      - name: Sign
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          MANIFEST: ${{ steps.manifest.outputs.path }}
+          MINISIGN: ${{ runner.temp }}/minisign-linux/x86_64/minisign
+        run: installer/sign.sh "$MANIFEST"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: update-manifest
+          path: ${{ runner.temp }}/manifest
+          if-no-files-found: error
 
-  # Off until update manifests are signed. Set the NIGHTLY_PUBLISHING repository variable to enabled.
-  nightly:
-    name: Publish Nightly
-    needs: [checks, build]
-    if: >-
-      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      needs.checks.result == 'success' && needs.build.result == 'success' && vars.NIGHTLY_PUBLISHING == 'enabled'
-    concurrency: nightly
+  publish:
+    name: ${{ github.ref_type == 'tag' && 'Draft release' || 'Publish Nightly' }}
+    needs: sign
+    if: "!cancelled() && needs.sign.result == 'success'"
+    concurrency: publish-${{ github.ref }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -215,13 +211,18 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: aeos-*
-          path: ${{ runner.temp }}/packages
-      - name: Publish the installers
+          path: ${{ runner.temp }}/files
+      - name: Publish the installers and manifest
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           . ./installer/release.ps1
-          $files = Get-VerifiedPackages $PWD "$env:RUNNER_TEMP/packages" nightly
-          Publish-Nightly $PWD $env:GITHUB_REPOSITORY $files (Get-BuildIdentity $PWD nightly x64)
+          $identity = Get-BuildIdentity $PWD $env:BUILD_TYPE x64
+          $manifest = "$env:RUNNER_TEMP/files/update-manifest/$(Get-ManifestName $identity)"
+          $files = @(Get-VerifiedPackages $PWD "$env:RUNNER_TEMP/files" $env:BUILD_TYPE) + "$manifest.sig" + $manifest
+          if ($env:BUILD_TYPE -eq 'release') {
+            Publish-Draft $PWD $env:GITHUB_REPOSITORY $files $identity
+          } else {
+            Publish-Nightly $PWD $env:GITHUB_REPOSITORY $files $identity
+          }

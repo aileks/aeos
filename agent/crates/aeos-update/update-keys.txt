@@ -1,0 +1,6 @@
+# minisign public keys that can sign update manifests, one per line. See Update Signing in AGENTS.md.
+
+# In use: the UPDATE_SIGNING_KEY secret on GitHub
+U0y8H5gC0VmwwP97LNahLGq0wpx7j+HclTh7qkGR3+EQ7mCuAbYtbOi2
+# Backup: the private key is kept offline
+U0wQD2EqNXl0q784jOgmAD60LYAkylt0ci/KvJ01fqpgbrGROa+FHlxz
