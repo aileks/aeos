@@ -79,6 +79,11 @@ QtObject {
         const list = JSON.parse(tasks);
         return Agenda.validTasks(list) ? Agenda.visibleTasks(list, filter).map(t => t.id).join(",") : "invalid";
     }
+    function unchangedNotifications(): bool {
+        const queue = [];
+        const items = [{ id: 2, aumid: "Signal" }, { id: 1, aumid: "Signal" }];
+        return Notifications.update([2, 1], queue, items, ["Signal"]).queue === queue;
+    }
     function resolve(base: string, overrides: string): string {
         try {
             return JSON.stringify(Settings.resolve(JSON.parse(base), JSON.parse(overrides)));
@@ -222,6 +227,9 @@ defaults = (ROOT / "defaults.json").read_text(encoding="utf-8")
 
 
 class NotificationTests(unittest.TestCase):
+    def test_a_refresh_without_news_keeps_the_queue(self):
+        self.assertTrue(logic.unchangedNotifications())
+
     def test_history_bursts_removal_and_quiet_mode(self):
         self.assertEqual(logic.queuedUpdate(), "new|updated|true")
 

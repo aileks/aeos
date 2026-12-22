@@ -24,8 +24,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 Timings are medians of nine local runs of the JavaScript functions in Qt with synthetic inputs. They exclude rendering, file access, and Windows calls.
 
-- **Notification refreshes repeatedly search the full history.** With pop-ups enabled, the five-second check calls `notifications.update` even when nothing changed. With an empty queue and all IDs already seen, 1,000 notifications took 3.2 ms and 2,000 took 12.0 ms. Each match scans the previous IDs. A nonempty queue adds more searches.
-
 - **Large Steam libraries cause repeated copies and sorts.** Start the launcher with many Steam shortcuts. Each file load copies the growing table in `SteamGames.store` and invalidates the sorted games list. Batch the initial updates and measure startup time.
 
 - **The launcher compares each extra shortcut with every app.** Search with an empty query and no overlapping names. `Launcher.extras` uses `includes` for each Steam or missed shortcut. With 1,000 entries in each list it took 6.2 ms. With 2,000 in each it took 25.9 ms. A set of lowercase names would avoid the repeated scans.
