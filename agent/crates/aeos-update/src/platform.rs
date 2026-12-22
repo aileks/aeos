@@ -1,0 +1,92 @@
+use crate::Error;
+use std::{
+    env, io,
+    os::windows::ffi::OsStrExt,
+    path::{Path, PathBuf},
+};
+use windows::{
+    Win32::{
+        Foundation::{
+            CloseHandle, ERROR_CANCELLED, ERROR_FILE_NOT_FOUND, ERROR_INSUFFICIENT_BUFFER,
+        },
+        Storage::Packaging::Appx::GetPackagesByPackageFamily,
+        System::{
+            Com::{COINIT_APARTMENTTHREADED, CoInitializeEx},
+            Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE},
+        },
+        UI::{
+            Shell::{SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW},
+            WindowsAndMessaging::SW_SHOWNORMAL,
+        },
+    },
+    core::{PCWSTR, PWSTR, w},
+};
+
+const WAKU_FAMILY: PCWSTR = w!("JanDeDobbeleer.Waku_96v55e8n804z4");
+/// The user already confirmed, and the shell explains failures afterward.
+const SETUP_ARGUMENTS: PCWSTR = w!("/SILENT /SUPPRESSMSGBOXES /NORESTART");
+
+pub(crate) fn local_app_data() -> io::Result<PathBuf> {
+    env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .ok_or_else(|| io::Error::other("LOCALAPPDATA isn't set"))
+}
+
+/// aeos.iss creates this mutex.
+pub(crate) fn setup_is_running() -> bool {
+    match unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, w!("AeosSetup")) } {
+        Ok(mutex) => {
+            let _ = unsafe { CloseHandle(mutex) };
+            true
+        }
+        // Any other error means it exists but belongs to an elevated process.
+        Err(error) => error.code() != ERROR_FILE_NOT_FOUND.to_hresult(),
+    }
+}
+
+/// Version of waku installed for this account, without the last part Windows adds.
+pub(crate) fn waku_version() -> Option<String> {
+    let (mut count, mut length) = (0, 0);
+    let size =
+        unsafe { GetPackagesByPackageFamily(WAKU_FAMILY, &mut count, None, &mut length, None) };
+    if size != ERROR_INSUFFICIENT_BUFFER || count == 0 {
+        return None;
+    }
+    let mut names = vec![PWSTR::null(); count as usize];
+    let mut buffer = vec![0; length as usize];
+    let found = unsafe {
+        GetPackagesByPackageFamily(
+            WAKU_FAMILY,
+            &mut count,
+            Some(names.as_mut_ptr()),
+            &mut length,
+            Some(PWSTR(buffer.as_mut_ptr())),
+        )
+    };
+    found.ok().ok()?;
+    // JanDeDobbeleer.Waku_0.13.4.0_x64__96v55e8n804z4
+    let name = unsafe { names.first()?.to_string() }.ok()?;
+    let version = name.split('_').nth(1)?;
+    Some(version.strip_suffix(".0")?.to_owned())
+}
+
+/// Starts setup after Windows asks the user for administrator rights. Returns once setup is running.
+pub(crate) fn start_setup(installer: &Path) -> Result<(), Error> {
+    let file: Vec<u16> = installer.as_os_str().encode_wide().chain([0]).collect();
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOASYNC,
+        lpVerb: w!("runas"),
+        lpFile: PCWSTR(file.as_ptr()),
+        lpParameters: SETUP_ARGUMENTS,
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
+    };
+    // The shell can use COM to start a program.
+    let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    match unsafe { ShellExecuteExW(&mut info) } {
+        Err(error) if error.code() == ERROR_CANCELLED.to_hresult() => Err(Error::Canceled),
+        result => result.map_err(|error| Error::Io(error.into())),
+    }
+}

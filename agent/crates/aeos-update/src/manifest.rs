@@ -1,18 +1,19 @@
 use crate::{
-    Error,
+    Build, Error,
     assets::{Assets, file_hash},
+    source::DOWNLOADS,
 };
 use minisign_verify::{PublicKey, Signature};
-use serde::Deserialize;
+use semver::Version;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 /// Public keys that can sign a manifest. More than one makes it possible to replace a key.
-const TRUSTED_KEYS: &str = include_str!("../update-keys.txt");
-const RELEASES: &str = "https://github.com/aileks/aeos/releases/download";
+pub(crate) const TRUSTED_KEYS: &str = include_str!("../update-keys.txt");
 const FORMAT: u32 = 1;
 const MAX_SIZE: u64 = 500_000_000;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Channel {
     Stable,
@@ -20,7 +21,7 @@ pub enum Channel {
     Nightly,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Architecture {
     X64,
@@ -36,7 +37,7 @@ impl Architecture {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PackageType {
     Full,
@@ -68,7 +69,7 @@ pub struct Package {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Manifest {
     pub channel: Channel,
-    pub version: String,
+    pub version: Version,
     /// Name shown to users, such as `Beta 8`.
     pub display: String,
     pub commit: String,
@@ -94,11 +95,8 @@ fn is_hex(text: &str, length: usize) -> bool {
 
 impl Manifest {
     /// Reads a manifest only if a trusted key signed exactly these bytes.
-    pub fn open(json: &[u8], signature: &str) -> Result<Self, Error> {
-        Self::open_with(TRUSTED_KEYS, json, signature)
-    }
-
-    fn open_with(keys: &str, json: &[u8], signature: &str) -> Result<Self, Error> {
+    pub fn open(keys: &str, json: &[u8], signature: &[u8]) -> Result<Self, Error> {
+        let signature = str::from_utf8(signature).map_err(|_| Error::Untrusted)?;
         let signature = Signature::decode(signature).map_err(|_| Error::Untrusted)?;
         let is_trusted = trusted_keys(keys).any(|key| key.verify(json, &signature, false).is_ok());
         if !is_trusted {
@@ -119,7 +117,7 @@ impl Manifest {
     }
 
     fn validate(&self) -> Result<(), Error> {
-        let is_prerelease = self.version.contains('-');
+        let is_prerelease = !self.version.pre.is_empty();
         let is_expected_version = match self.channel {
             Channel::Stable => !is_prerelease,
             Channel::Beta => is_prerelease,
@@ -138,7 +136,9 @@ impl Manifest {
                     .ok_or_else(|| unusable("its build details don't match"))?;
                 ("nightly".to_owned(), format!("nightly-{date}-{short}"))
             }
-            Channel::Stable | Channel::Beta => (format!("v{}", self.version), self.version.clone()),
+            Channel::Stable | Channel::Beta => {
+                (format!("v{}", self.version), self.version.to_string())
+            }
         };
         for architecture in [Architecture::X64, Architecture::Arm64] {
             for package_type in [PackageType::Full, PackageType::Update] {
@@ -151,7 +151,7 @@ impl Manifest {
                 let is_update = package_type == PackageType::Update;
                 let kind = if is_update { "-update" } else { "" };
                 let architecture = architecture.name();
-                let url = format!("{RELEASES}/{tag}/aeos-{name}{kind}-{architecture}.exe");
+                let url = format!("{DOWNLOADS}/{tag}/aeos-{name}{kind}-{architecture}.exe");
                 if package.url != url
                     || !(1..=MAX_SIZE).contains(&package.size)
                     || !is_hex(&package.sha256, 64)
@@ -162,6 +162,23 @@ impl Manifest {
             }
         }
         Ok(())
+    }
+
+    /// Whether this build should replace the installed one. A switch to another channel never goes back
+    /// to an older build. The same commit counts only if it moved from a Nightly to a release, or from
+    /// one release to a later one.
+    pub fn updates(&self, installed: &Build) -> bool {
+        let is_nightly = [self.channel, installed.channel].map(|c| c == Channel::Nightly);
+        let is_later_version = self.version > installed.version;
+        if self.commit == installed.commit {
+            let is_promoted = match is_nightly {
+                [true, _] => false,
+                [false, true] => true,
+                [false, false] => is_later_version,
+            };
+            return is_promoted && self.order == installed.order;
+        }
+        self.order > installed.order && (is_nightly.contains(&true) || is_later_version)
     }
 
     /// The smallest installer that works here: the update package if the installation has every file
@@ -186,6 +203,10 @@ impl Manifest {
 }
 
 impl Package {
+    pub(crate) fn file_name(&self) -> &str {
+        self.url.rsplit('/').next().unwrap_or_default()
+    }
+
     /// Checks a downloaded installer's size and checksum.
     pub fn verify(&self, installer: &Path) -> Result<(), Error> {
         if installer.metadata()?.len() != self.size
@@ -246,12 +267,12 @@ mod tests {
     #[test]
     fn only_an_unchanged_manifest_from_a_trusted_key_opens() {
         let json = JSON.as_bytes();
-        let manifest = Manifest::open_with(KEY, json, SIGNATURE).unwrap();
+        let manifest = Manifest::open(KEY, json, SIGNATURE.as_bytes()).unwrap();
         assert_eq!(manifest.display, "Beta 10");
         // A new key can come before or after the current one.
         let other = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3";
         for keys in [format!("{other}\n{KEY}"), format!("{KEY}\n{other}")] {
-            assert!(Manifest::open_with(&keys, json, SIGNATURE).is_ok());
+            assert!(Manifest::open(&keys, json, SIGNATURE.as_bytes()).is_ok());
         }
         let altered = JSON.replacen("\"order\"", "\"Order\"", 1);
         for (keys, json, signature) in [
@@ -260,7 +281,7 @@ mod tests {
             (KEY, &altered, SIGNATURE),
             (KEY, JSON, ""),
         ] {
-            let result = Manifest::open_with(keys, json.as_bytes(), signature);
+            let result = Manifest::open(keys, json.as_bytes(), signature.as_bytes());
             assert!(matches!(result, Err(Error::Untrusted)), "{result:?}");
         }
     }
@@ -290,6 +311,48 @@ mod tests {
             let result = changed(|json| *json.pointer_mut(field).unwrap() = value.clone());
             assert!(matches!(result, Err(Error::Unusable(_))), "{field} {value}");
         }
+    }
+
+    #[test]
+    fn only_a_later_build_or_a_promotion_is_an_update() {
+        let build = |channel, version: &str, commit: &str, order| Build {
+            channel,
+            version: Version::parse(version).unwrap(),
+            display: String::new(),
+            commit: commit.repeat(40),
+            order,
+            architecture: Architecture::X64,
+        };
+        let updates = |new: &Build, old: &Build| {
+            let mut manifest = changed(|_| {}).unwrap();
+            manifest.channel = new.channel;
+            manifest.version = new.version.clone();
+            manifest.commit = new.commit.clone();
+            manifest.order = new.order;
+            manifest.updates(old)
+        };
+        use Channel::{Beta, Nightly, Stable};
+        let beta = build(Beta, "1.0.0-beta.9", "a", 50);
+        for (new, expected) in [
+            (build(Beta, "1.0.0-beta.10", "b", 60), true),
+            (build(Beta, "1.0.0-rc", "b", 60), true),
+            (build(Stable, "1.0.0", "a", 50), true),
+            (build(Nightly, "1.0.0-beta.9", "b", 51), true),
+            (beta.clone(), false),
+            // Already newer than what the other channel has.
+            (build(Nightly, "1.0.0-beta.9", "b", 49), false),
+            (build(Nightly, "1.0.0-beta.9", "a", 50), false),
+            // Builds that disagree with themselves.
+            (build(Beta, "1.0.0-beta.10", "b", 50), false),
+            (build(Beta, "1.0.0-beta.8", "b", 60), false),
+            (build(Beta, "1.0.0-beta.10", "a", 60), false),
+        ] {
+            assert_eq!(updates(&new, &beta), expected, "{new:?}");
+        }
+        let nightly = build(Nightly, "1.0.0-beta.9", "a", 50);
+        assert!(updates(&beta, &nightly));
+        assert!(!updates(&build(Beta, "1.0.0-beta.9", "b", 40), &nightly));
+        assert!(updates(&build(Nightly, "1.0.0-beta.9", "b", 51), &nightly));
     }
 
     #[test]

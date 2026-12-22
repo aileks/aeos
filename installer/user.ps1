@@ -629,7 +629,10 @@ function Remove-Shell {
         & $client --config-home $config startup disable
         if ($LASTEXITCODE) { throw 'Could not disable startup' }
     }
-    foreach ($copy in $staged, $previous, $userBackup) {
+    # An update check can be using its folder.
+    Stop-Process -Name aeos-update -Force -ErrorAction SilentlyContinue
+    Wait-Process -Name aeos-update -Timeout 5 -ErrorAction SilentlyContinue
+    foreach ($copy in $staged, $previous, $userBackup, "$folder\update") {
         if (Test-Path -LiteralPath $copy) { Remove-Item -LiteralPath $copy -Recurse -Force }
     }
     if ($installed.shell -and (Test-Path -LiteralPath $config)) {

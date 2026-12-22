@@ -125,6 +125,7 @@ Source: "upgrade.ps1"; Flags: dontcopy
 Source: "upgrade.ps1"; DestDir: "{app}"
 Source: "..\agent\target\{#Target}\release\aeos-agent.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\agent\target\{#Target}\release\aeosctl.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\agent\target\{#Target}\release\aeos-update.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}build.json"; DestDir: "{app}"
 #if Package == "full"
 Source: "{#Payload}waku-{#Waku}.msix"; DestDir: "{app}"; DestName: "waku.msix"

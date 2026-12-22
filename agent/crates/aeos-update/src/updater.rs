@@ -1,0 +1,418 @@
+use crate::{
+    Build, Channel, Error, PackageType,
+    assets::Assets,
+    installed::{chosen_channel, owns_waku},
+    manifest::{Manifest, Package, TRUSTED_KEYS},
+    platform,
+    source::{self, GitHub, Source},
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    env,
+    fs::{self, File, OpenOptions},
+    io::{self, Read, Write},
+    os::windows::fs::OpenOptionsExt,
+    path::{Path, PathBuf},
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+const FILE_SHARE_READ: u32 = 1;
+const MANIFEST: &str = "update.json";
+const SIGNATURE: &str = "update.json.sig";
+
+/// Finds, downloads, and starts updates for one installation. The shell and aeosctl share its folder.
+pub struct Updater {
+    /// The installation, which only administrators can change.
+    app: PathBuf,
+    /// `%LOCALAPPDATA%\aeos`.
+    local: PathBuf,
+    source: Box<dyn Source>,
+    keys: String,
+    waku: Option<String>,
+    setup_is_running: fn() -> bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Status {
+    pub installed: Build,
+    pub channel: Channel,
+    pub update: Option<Update>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Update {
+    pub channel: Channel,
+    pub version: String,
+    pub display: String,
+    pub commit: String,
+    pub package: PackageType,
+    pub size: u64,
+    pub is_downloaded: bool,
+    /// Why setup went back to the installed version after an earlier attempt.
+    pub failure: Option<String>,
+    /// The waku version to install first, if Aeos doesn't manage waku here.
+    pub needs_waku: Option<String>,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+#[serde(default)]
+struct State {
+    /// Setup was started for this build, and nothing has looked at the result yet.
+    installing: Option<Attempt>,
+    failed: Option<Failure>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Attempt {
+    commit: String,
+    /// Seconds since 1970.
+    started: u64,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Failure {
+    commit: String,
+    reason: String,
+}
+
+/// What an operation needs to know, held under the lock.
+struct Session {
+    installed: Build,
+    channel: Channel,
+    assets: Assets,
+    state: State,
+    _lock: File,
+}
+
+/// A build found on GitHub, with the exact bytes that were signed.
+struct Found {
+    manifest: Manifest,
+    json: Vec<u8>,
+    signature: Vec<u8>,
+}
+
+/// An installer that nothing can change while this exists.
+pub struct ReadyUpdate {
+    pub update: Update,
+    installer: PathBuf,
+    session: Session,
+    _installer_lock: File,
+}
+
+impl Updater {
+    /// Works on the installation this program belongs to.
+    pub fn new() -> Result<Self, Error> {
+        let program = env::current_exe()?;
+        let app = program.parent().ok_or(Error::NotOfficial)?.to_owned();
+        Ok(Self {
+            app,
+            local: platform::local_app_data()?.join("aeos"),
+            source: Box::new(GitHub::new()),
+            keys: TRUSTED_KEYS.to_owned(),
+            waku: platform::waku_version(),
+            setup_is_running: platform::setup_is_running,
+        })
+    }
+
+    /// Looks for an update without downloading its installer.
+    pub fn check(&self) -> Result<Status, Error> {
+        let session = self.begin()?;
+        let update = self
+            .find(&session)?
+            .map(|found| self.describe(&session, &found.manifest));
+        Ok(status(&session, update))
+    }
+
+    /// Downloads the newest update unless it's already here. Reports the bytes received so far.
+    pub fn download(&self, mut progress: impl FnMut(u64, u64)) -> Result<Status, Error> {
+        let session = self.begin()?;
+        let Some(found) = self.find(&session)? else {
+            return Ok(status(&session, None));
+        };
+        let package = found
+            .manifest
+            .package(session.installed.architecture, &session.assets);
+        if !self.is_downloaded(&session, &found.manifest) {
+            self.clear_download()?;
+            let partial = self.folder().join("download.partial");
+            source::retry(&*self.source, || {
+                self.save(package, &partial, &mut progress)
+            })?;
+            package.verify(&partial)?;
+            fs::rename(&partial, self.folder().join(package.file_name()))?;
+            // The manifest goes last, because it marks the download as complete.
+            fs::write(self.folder().join(SIGNATURE), &found.signature)?;
+            fs::write(self.folder().join(MANIFEST), &found.json)?;
+        }
+        let update = self.describe(&session, &found.manifest);
+        Ok(status(&session, Some(update)))
+    }
+
+    /// Checks the downloaded update again and keeps other programs from changing it.
+    pub fn prepare(&self) -> Result<ReadyUpdate, Error> {
+        let session = self.begin()?;
+        let manifest = self.downloaded(&session).ok_or(Error::NotDownloaded)?;
+        let package = manifest.package(session.installed.architecture, &session.assets);
+        let installer = self.folder().join(package.file_name());
+        // Without write or delete sharing, the file can't change between this check and setup.
+        let lock = OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(&installer)
+            .map_err(|error| match error.kind() {
+                io::ErrorKind::NotFound => Error::WrongPackage,
+                _ => Error::Io(error),
+            })?;
+        package.verify(&installer)?;
+        let update = self.describe(&session, &manifest);
+        if let Some(version) = &update.needs_waku {
+            return Err(Error::NeedsWaku(version.clone()));
+        }
+        Ok(ReadyUpdate {
+            update,
+            installer,
+            session,
+            _installer_lock: lock,
+        })
+    }
+
+    /// Starts setup. Call this only after the user confirms. Aeos closes and restarts during setup, so
+    /// the next command reports a failure.
+    pub fn install(&self, ready: ReadyUpdate) -> Result<(), Error> {
+        self.launch(ready, platform::start_setup)
+    }
+
+    fn launch(
+        &self,
+        mut ready: ReadyUpdate,
+        start: impl FnOnce(&Path) -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        let started = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default();
+        let state = &mut ready.session.state;
+        state.installing = Some(Attempt {
+            commit: ready.update.commit.clone(),
+            started: started.as_secs(),
+        });
+        self.save_state(state)?;
+        let result = start(&ready.installer);
+        if result.is_err() {
+            state.installing = None;
+            self.save_state(state)?;
+        }
+        result
+    }
+
+    fn folder(&self) -> PathBuf {
+        self.local.join("update")
+    }
+
+    fn begin(&self) -> Result<Session, Error> {
+        let installed = Build::read(&self.app)?;
+        if (self.setup_is_running)() {
+            return Err(Error::Busy);
+        }
+        fs::create_dir_all(self.folder())?;
+        let lock = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .share_mode(0)
+            .open(self.folder().join("lock"))
+            .map_err(|_| Error::Busy)?;
+        let state = fs::read(self.folder().join("state.json"))
+            .ok()
+            .and_then(|json| serde_json::from_slice(&json).ok())
+            .unwrap_or_default();
+        let mut session = Session {
+            channel: chosen_channel(&self.local).unwrap_or(installed.channel),
+            assets: Assets::read(&self.app, self.waku.clone()),
+            installed,
+            state,
+            _lock: lock,
+        };
+        self.settle(&mut session)?;
+        // A download can stop being an update after a channel change or a manual upgrade.
+        if self.downloaded(&session).is_none() {
+            self.clear_download()?;
+        }
+        Ok(session)
+    }
+
+    /// Records how the last attempt ended.
+    fn settle(&self, session: &mut Session) -> Result<(), Error> {
+        // Until the recovery task undoes an interrupted upgrade, the result isn't known.
+        if self.app.join("upgrade").join("state.txt").exists() {
+            return Ok(());
+        }
+        let Some(attempt) = session.state.installing.take() else {
+            return Ok(());
+        };
+        if attempt.commit == session.installed.commit {
+            session.state.failed = None;
+        } else if let Some(reason) = self.rollback_reason(&attempt) {
+            session.state.failed = Some(Failure {
+                commit: attempt.commit,
+                reason,
+            });
+        }
+        self.save_state(&session.state)
+    }
+
+    /// setup.ps1 logs a rollback. Without one, setup stopped before it changed anything.
+    fn rollback_reason(&self, attempt: &Attempt) -> Option<String> {
+        let read = |path: PathBuf| {
+            let started = UNIX_EPOCH + Duration::from_secs(attempt.started);
+            let is_current = path.metadata().ok()?.modified().ok()? >= started;
+            is_current.then(|| fs::read(path).ok())?
+        };
+        let text = |bytes: Vec<u8>| String::from_utf8_lossy(&bytes).trim().to_owned();
+        let log = text(read(self.app.join("setup.log"))?);
+        if !log.contains("Setup restored Aeos") {
+            return None;
+        }
+        let first = log.lines().next().unwrap_or_default().to_owned();
+        if !first.starts_with("User setup failed") {
+            return Some(first);
+        }
+        Some(read(self.local.join("setup.log")).map_or(first, text))
+    }
+
+    fn save_state(&self, state: &State) -> Result<(), Error> {
+        let path = self.folder().join("state.json");
+        let temporary = path.with_extension("tmp");
+        fs::write(
+            &temporary,
+            serde_json::to_vec(state).map_err(io::Error::from)?,
+        )?;
+        Ok(fs::rename(temporary, path)?)
+    }
+
+    /// The newest signed build in the channel, if it updates the installed one.
+    fn find(&self, session: &Session) -> Result<Option<Found>, Error> {
+        let mut newest: Option<Found> = None;
+        for url in source::manifests(&*self.source, session.channel)? {
+            // A Nightly can be replaced between two requests.
+            let Some(json) = source::read(&*self.source, &url)? else {
+                continue;
+            };
+            let Some(signature) = source::read(&*self.source, &format!("{url}.sig"))? else {
+                continue;
+            };
+            let manifest = Manifest::open(&self.keys, &json, &signature)?;
+            if manifest.channel != session.channel {
+                return Err(Error::Unusable("it belongs to another channel".to_owned()));
+            }
+            if newest
+                .as_ref()
+                .is_none_or(|other| manifest.order > other.manifest.order)
+            {
+                newest = Some(Found {
+                    manifest,
+                    json,
+                    signature,
+                });
+            }
+        }
+        Ok(newest.filter(|found| found.manifest.updates(&session.installed)))
+    }
+
+    /// The manifest of a complete download that's still an update. Its installer isn't checked here.
+    fn downloaded(&self, session: &Session) -> Option<Manifest> {
+        let json = fs::read(self.folder().join(MANIFEST)).ok()?;
+        let signature = fs::read(self.folder().join(SIGNATURE)).ok()?;
+        Manifest::open(&self.keys, &json, &signature)
+            .ok()
+            .filter(|manifest| manifest.channel == session.channel)
+            .filter(|manifest| manifest.updates(&session.installed))
+    }
+
+    fn is_downloaded(&self, session: &Session, manifest: &Manifest) -> bool {
+        let package = manifest.package(session.installed.architecture, &session.assets);
+        self.downloaded(session).as_ref() == Some(manifest)
+            && package
+                .verify(&self.folder().join(package.file_name()))
+                .is_ok()
+    }
+
+    fn clear_download(&self) -> Result<(), Error> {
+        // The manifest goes first, so an interruption never leaves one without its installer.
+        for name in [MANIFEST, SIGNATURE, "download.partial"] {
+            match fs::remove_file(self.folder().join(name)) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
+                _ => {}
+            }
+        }
+        for entry in fs::read_dir(self.folder())? {
+            let path = entry?.path();
+            if path.extension().is_some_and(|extension| extension == "exe") {
+                fs::remove_file(path)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn save(
+        &self,
+        package: &Package,
+        path: &Path,
+        progress: &mut impl FnMut(u64, u64),
+    ) -> Result<(), Error> {
+        let missing = || Error::Network("the installer is missing".to_owned());
+        let mut body = self.source.open(&package.url)?.ok_or_else(missing)?;
+        let mut file = File::create(path)?;
+        let mut buffer = vec![0; 1 << 16];
+        let mut received = 0;
+        loop {
+            let read = body
+                .read(&mut buffer)
+                .map_err(|error| Error::Network(error.to_string()))?;
+            if read == 0 {
+                break;
+            }
+            received += read as u64;
+            if received > package.size {
+                return Err(Error::Altered);
+            }
+            file.write_all(&buffer[..read])?;
+            progress(received, package.size);
+        }
+        if received < package.size {
+            return Err(Error::Network("the download stopped early".to_owned()));
+        }
+        Ok(file.sync_all()?)
+    }
+
+    fn describe(&self, session: &Session, manifest: &Manifest) -> Update {
+        let package = manifest.package(session.installed.architecture, &session.assets);
+        let failed = session.state.failed.as_ref();
+        let has_waku = self.waku.as_ref() == Some(&manifest.waku) || owns_waku(&self.local);
+        Update {
+            channel: manifest.channel,
+            version: manifest.version.to_string(),
+            display: manifest.display.clone(),
+            commit: manifest.commit.clone(),
+            package: package.package_type,
+            size: package.size,
+            is_downloaded: self.is_downloaded(session, manifest),
+            failure: failed
+                .filter(|failure| failure.commit == manifest.commit)
+                .map(|failure| failure.reason.clone()),
+            needs_waku: (!has_waku).then(|| manifest.waku.clone()),
+        }
+    }
+}
+
+fn status(session: &Session, update: Option<Update>) -> Status {
+    Status {
+        installed: session.installed.clone(),
+        channel: session.channel,
+        update,
+    }
+}
+
+#[cfg(test)]
+#[path = "updater_tests.rs"]
+mod tests;

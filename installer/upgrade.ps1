@@ -14,6 +14,13 @@ function Get-PackageItems {
     Get-ChildItem -LiteralPath $app -Force | Where-Object { !(Test-InstallationRecord $_.Name) }
 }
 
+# The updater runs from $app too, and setup can't replace or delete a running program. Stopping it only
+# loses an unfinished download.
+function Stop-Updater {
+    Stop-Process -Name aeos-update -Force -ErrorAction SilentlyContinue
+    Wait-Process -Name aeos-update -Timeout 5 -ErrorAction SilentlyContinue
+}
+
 function Test-FreeSpace {
     foreach ($drive in @($app, $env:LOCALAPPDATA | ForEach-Object { [IO.Path]::GetPathRoot($_) } | Select-Object -Unique)) {
         if ([IO.DriveInfo]::new($drive).AvailableFreeSpace -lt 500MB) { return $false }

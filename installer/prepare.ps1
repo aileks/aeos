@@ -70,6 +70,7 @@ try {
         Stop-ScheduledTask -TaskName 'Aeos agent'
         Wait-Process -Name aeos-agent -Timeout 15 -ErrorAction SilentlyContinue
         if (Get-Process aeos-agent -ErrorAction SilentlyContinue) { throw 'The agent did not stop' }
+        Stop-Updater
         if ($assignments) { [IO.File]::WriteAllBytes($layout, $assignments) }
         if (Test-Path -LiteralPath $layout) { Copy-Item -LiteralPath $layout -Destination "$upgradeFolder\workspaces.json" }
         Start-Upgrade

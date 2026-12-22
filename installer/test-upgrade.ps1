@@ -92,7 +92,7 @@ function Add-AppxPackage($Path, [switch]$ForceUpdateFromAnyVersion, [switch]$For
     $script:world.waku = [IO.File]::ReadAllText($Path)
 }
 function Get-CimInstance { if ($script:world.shell) { @{CommandLine = "waku.exe --config-home $config"; ProcessId = 1} } }
-function Stop-Process { $script:world.shell = $null }
+function Stop-Process($Id, $Name, [switch]$Force) { if ($Id) { $script:world.shell = $null } }
 function reg.exe($Verb, $Key, $File) {
     $script:LASTEXITCODE = 0
     if ($Verb -eq 'export') { [IO.File]::WriteAllText($File, $script:world.entry) }

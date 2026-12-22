@@ -151,6 +151,7 @@ function Stop-Agent {
     # The task stops before the process exits, and nothing can replace or delete a running agent.
     Wait-Process -Name aeos-agent -Timeout 15 -ErrorAction SilentlyContinue
     if (Get-Process aeos-agent -ErrorAction SilentlyContinue) { throw 'The agent did not stop' }
+    Stop-Updater
 }
 
 <#

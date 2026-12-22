@@ -1,0 +1,143 @@
+use aeos_update::{Channel, Error, Status, Update, Updater};
+use clap::{Parser, Subcommand};
+use serde_json::{Value, json};
+use std::{
+    io::{self, IsTerminal, Write},
+    process::ExitCode,
+};
+
+/// Updates Aeos. aeosctl update runs this.
+#[derive(Parser)]
+struct Cli {
+    /// Print JSON for scripts. A download prints its progress first, one line at a time.
+    #[arg(long, global = true)]
+    json: bool,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Check for an update without downloading it.
+    Check,
+    /// Download the newest update.
+    Download,
+    /// Install the downloaded update. Aeos restarts during setup.
+    Install {
+        /// Install without asking first. Windows still asks for administrator rights.
+        #[arg(long)]
+        confirm: bool,
+    },
+}
+
+fn megabytes(bytes: u64) -> String {
+    format!("{:.1} MB", bytes as f64 / 1_000_000.0)
+}
+
+fn channel_name(channel: Channel) -> &'static str {
+    match channel {
+        Channel::Stable => "Stable",
+        Channel::Beta => "Beta",
+        Channel::Nightly => "Nightly",
+    }
+}
+
+fn describe(status: &Status) -> String {
+    let Some(update) = &status.update else {
+        let channel = channel_name(status.channel);
+        return format!(
+            "No update on the {channel} channel. You have {}.",
+            status.installed.display
+        );
+    };
+    let mut lines = vec![if update.is_downloaded {
+        format!("{} is ready. Run aeosctl update install.", update.display)
+    } else {
+        let size = megabytes(update.size);
+        format!(
+            "{} is available ({size}). Run aeosctl update download.",
+            update.display
+        )
+    }];
+    if let Some(reason) = &update.failure {
+        lines.push(format!("It didn't start last time: {reason}"));
+    }
+    if let Some(version) = &update.needs_waku {
+        lines.push(format!("Install waku {version} first."));
+    }
+    lines.join("\n")
+}
+
+/// The answer has to come from a person, so a script needs `--confirm`.
+fn confirm(update: &Update) -> Result<(), Error> {
+    if !io::stdin().is_terminal() {
+        return Err(Error::Unconfirmed);
+    }
+    print!("Install {}? Aeos will restart. [y/N] ", update.display);
+    io::stdout().flush()?;
+    let mut answer = String::new();
+    io::stdin().read_line(&mut answer)?;
+    match answer.trim().to_lowercase().as_str() {
+        "y" | "yes" => Ok(()),
+        _ => Err(Error::Canceled),
+    }
+}
+
+fn run(cli: &Cli) -> Result<(String, Value), Error> {
+    let updater = Updater::new()?;
+    let status = match cli.command {
+        Command::Check => updater.check()?,
+        Command::Download => {
+            let mut shown = 0;
+            updater.download(|received, size| {
+                let percent = received * 100 / size;
+                if cli.json && percent != shown {
+                    println!("{}", json!({"received":received, "size":size}));
+                }
+                shown = percent;
+            })?
+        }
+        Command::Install { confirm: confirmed } => {
+            let ready = updater.prepare()?;
+            if !confirmed {
+                if cli.json {
+                    return Err(Error::Unconfirmed);
+                }
+                confirm(&ready.update)?;
+            }
+            let name = ready.update.display.clone();
+            updater.install(ready)?;
+            return Ok((
+                format!("Setup is installing {name}. Aeos will restart."),
+                json!({}),
+            ));
+        }
+    };
+    Ok((describe(&status), json!(status)))
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let result = run(&cli);
+    let is_ok = result.is_ok();
+    let (text, mut reply) = result.unwrap_or_else(|error| {
+        let mut reply = json!({"error":error.to_string()});
+        if matches!(error, Error::Canceled) {
+            reply["canceled"] = json!(true);
+        }
+        (error.to_string(), reply)
+    });
+    reply["ok"] = json!(is_ok);
+    if cli.json {
+        println!("{reply}");
+    } else if is_ok {
+        println!("{text}");
+    } else {
+        eprintln!("{text}");
+    }
+    if is_ok {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}

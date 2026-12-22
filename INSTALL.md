@@ -29,6 +29,12 @@ In Settings > Wallpaper, "Apply" sets an image on every virtual desktop. With wa
 
 Weather is off until you choose a location. Submitting a search sends the city or postal code to Open-Meteo. Forecasts use the selected coordinates every 30 minutes. Clear the location to stop them.
 
+### Updates
+
+Aeos contacts GitHub when you run an [update command](#updating-with-aeosctl). GitHub sees your IP address, as it does when you visit its website. Aeos sends no other information about you or your PC. Downloads and update records stay in `%LOCALAPPDATA%\aeos\update` until the update is installed or you uninstall Aeos.
+
+Aeos checks that an update is signed with its own key and that the installer matches before it starts setup. The installers aren't signed with a Windows certificate, so the administrator prompt shows an unknown publisher.
+
 ### Optional Tweaks
 
 Optional changes start unchecked on a new install. [Upgrades](#upgrades) keep your choices by default. The first ten groups are in the installer and Settings > Windows. Automatic sign-in requires a separate step in Settings. Changes marked "all accounts" affect everyone who uses the PC.
@@ -129,7 +135,7 @@ If `%LOCALAPPDATA%\aeos\settings.json` exists from an earlier installation, setu
 
 Run the installer as the account that installed Aeos. Leave the agent and shell running so setup can read your current choices and restore wallpaper. Setup restarts both during the upgrade.
 
-Each release has two installers for x64 and two for ARM64. Files with `update` in their name are about 3 MB and only work on a PC that already has Aeos. They leave out waku, Iosevka NF, and the wallpapers. If your installed copies differ from the ones the new version needs, setup stops before it changes anything and asks you to use the full installer.
+Each release has two installers for x64 and two for ARM64. Files with `update` in their name are about 4 MB and only work on a PC that already has Aeos. They leave out waku, Iosevka NF, and the wallpapers. If your installed copies differ from the ones the new version needs, setup stops before it changes anything and asks you to use the full installer.
 
 Before it changes anything, setup copies the installed version to `%ProgramFiles%\aeos\upgrade` and adds a temporary scheduled task named "Aeos recovery". This needs at least 500 MB of free space. Setup then installs the new version and gives the agent and shell about 15 seconds to start. Once both work, it deletes the backup and the task.
 
@@ -147,3 +153,19 @@ Clean installation starts with your current choices checked. It reads wallpaper 
 Uncheck an option to restore its original value where possible. New removals ask for confirmation. Restoring an app may require the Microsoft Store. Aeos cannot reinstall OneDrive. Changes outside the installer, including automatic sign-in, stay as they are. Setup makes these changes to Windows only after the new version works, so a failed upgrade never makes them. If setup reports that it could not finish some changes, check `%LOCALAPPDATA%\aeos\setup.log`.
 
 Upgrades from the first version also remove the obsolete `keys.unavailable` setting, undo the Explorer shortcut changes, and remove `keys.conf` and its `wakukeys` task.
+
+### Updating With aeosctl
+
+These commands work even when the shell and agent aren't running. Beta 7 and earlier don't have them, so upgrade those with an installer first.
+
+| Command | What it does |
+| --- | --- |
+| `aeosctl update check` | Looks for an update without downloading it. |
+| `aeosctl update download` | Downloads and checks the newest update. It picks the update installer if it works on your PC, or the full installer. |
+| `aeosctl update install` | Asks you to confirm, then starts setup with administrator rights. Aeos restarts and keeps your settings. |
+
+In PowerShell, use the full path, such as `& "$env:ProgramFiles\aeos\aeosctl.exe" update check`. Add `--json` for scripts. A script also needs `--confirm` to install, and Windows still shows the administrator prompt.
+
+Beta and RC builds look for newer betas and RCs. Nightly builds look for newer Nightlies. Aeos never offers an older build. Development builds don't update.
+
+If setup restores your previous version, the next `update check` says why. If you installed waku yourself and an update needs another version, install that version first.

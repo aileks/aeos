@@ -1,10 +1,16 @@
-//! Checks signed update manifests and picks the installer an installation can use.
+//! Finds, checks, downloads, and starts Aeos updates. This runs as the user. Only setup is elevated,
+//! after the user confirms.
 
 mod assets;
+mod installed;
 mod manifest;
+mod platform;
+mod source;
+mod updater;
 
-pub use assets::Assets;
-pub use manifest::{Architecture, Channel, Manifest, Package, PackageType, Requirements};
+pub use installed::Build;
+pub use manifest::{Architecture, Channel, PackageType};
+pub use updater::{Status, Update, Updater};
 
 use std::{fmt, io};
 
@@ -14,8 +20,23 @@ pub enum Error {
     Untrusted,
     /// A trusted key signed the manifest, but this version can't use what it says.
     Unusable(String),
-    /// A downloaded installer isn't the one the manifest describes.
+    /// An installer isn't the one the manifest describes.
     Altered,
+    /// Trying again later can help.
+    Network(String),
+    /// GitHub answered with an error status.
+    Refused(u16),
+    /// Setup or another update command is running.
+    Busy,
+    /// A development build, or no installation beside this program.
+    NotOfficial,
+    NotDownloaded,
+    /// The installation changed since the download, so the update package no longer works for it.
+    WrongPackage,
+    /// The user installed waku, so setup can't replace it with this version.
+    NeedsWaku(String),
+    Unconfirmed,
+    Canceled,
     Io(io::Error),
 }
 
@@ -25,6 +46,31 @@ impl fmt::Display for Error {
             Error::Untrusted => f.write_str("The update isn't signed by Aeos."),
             Error::Unusable(reason) => write!(f, "The update can't be used: {reason}."),
             Error::Altered => f.write_str("The downloaded installer doesn't match the update."),
+            Error::Network(reason) => write!(f, "Couldn't reach GitHub: {reason}."),
+            Error::Refused(status) => {
+                write!(
+                    f,
+                    "GitHub refused the request (error {status}). Try again later."
+                )
+            }
+            Error::Busy => f.write_str("Aeos setup or another update command is running."),
+            Error::NotOfficial => f.write_str("Only installed official builds can update."),
+            Error::NotDownloaded => {
+                f.write_str("No update is downloaded. Run aeosctl update download.")
+            }
+            Error::WrongPackage => f.write_str(
+                "Your installation changed since the download. Run aeosctl update download again.",
+            ),
+            Error::NeedsWaku(version) => {
+                write!(
+                    f,
+                    "This update needs waku {version}. Install that version first."
+                )
+            }
+            Error::Unconfirmed => {
+                f.write_str("Aeos will restart during the update. Add --confirm to install it.")
+            }
+            Error::Canceled => f.write_str("Canceled. The update is still downloaded."),
             Error::Io(error) => error.fmt(f),
         }
     }
