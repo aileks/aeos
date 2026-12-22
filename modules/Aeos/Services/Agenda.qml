@@ -3,7 +3,6 @@ import QtQuick
 import "agenda.js" as Logic
 
 QtObject {
-    id: root
     property string selectedDay: Logic.dateKey(new Date())
     readonly property LocalStore notes: LocalStore {
         filename: "notes.json"

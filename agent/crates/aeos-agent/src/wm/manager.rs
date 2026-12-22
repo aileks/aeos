@@ -257,10 +257,6 @@ fn refuses_all(refused: usize, tried: usize) -> bool {
     refused > 1 && refused == tried
 }
 
-fn state_path() -> Result<PathBuf> {
-    Ok(std::env::current_exe()?.with_file_name(format!("workspaces-{}.json", identity::sid()?)))
-}
-
 pub(super) fn run(sender: Sender<Command>, commands: Receiver<Command>, started: Sender<()>) {
     let mut startup = Some(LIFECYCLE.lock().unwrap_or_else(|e| e.into_inner()));
     let _ = started.send(());
@@ -390,7 +386,7 @@ impl Manager {
     fn start(window: MessageWindow) -> Result<Self> {
         let mut manager = Self::load(
             window,
-            state_path()?,
+            journal::user_path("workspaces", "json")?,
             hidden::Hidden::load()?,
             Pins::load()?,
             notifier(),
@@ -737,8 +733,7 @@ impl Manager {
             && self.hidden.contains(id)
             && self.hidden.show(id, &mut self.cloaker).is_err()
         {
-            self.pending.entry(id).or_insert(0);
-            self.window.start_timer(RETRY_TIMER, RETRY_MS);
+            self.retry_later(id);
             return;
         }
         if self.track(window).is_none() {
@@ -789,8 +784,7 @@ impl Manager {
                 workspace,
             } => (floating, workspace),
             Verdict::Retry if !facts.minimized => {
-                self.pending.entry(id).or_insert(0);
-                self.window.start_timer(RETRY_TIMER, RETRY_MS);
+                self.retry_later(id);
                 return None;
             }
             Verdict::Retry | Verdict::Ignore => {
@@ -811,6 +805,11 @@ impl Manager {
             platform::restore(window);
         }
         Some(monitor)
+    }
+
+    fn retry_later(&mut self, id: WindowId) {
+        self.pending.entry(id).or_insert(0);
+        self.window.start_timer(RETRY_TIMER, RETRY_MS);
     }
 
     fn retry(&mut self) {
@@ -1197,6 +1196,10 @@ impl Manager {
         // The timer retries any window this can't show yet.
         let _ = self.recover_windows();
         self.apply();
+        self.schedule_resume();
+    }
+
+    fn schedule_resume(&mut self) {
         self.window.start_timer(RESUME_TIMER, self.resume_wait);
         self.resume_wait = (self.resume_wait * 2).min(RESUME_LONGEST_MS);
     }
@@ -1211,8 +1214,7 @@ impl Manager {
         if self.hidden.show_all(&mut self.cloaker).is_err()
             || !self.can_hide(&Self::others(&before, &self.tiling))
         {
-            self.window.start_timer(RESUME_TIMER, self.resume_wait);
-            self.resume_wait = (self.resume_wait * 2).min(RESUME_LONGEST_MS);
+            self.schedule_resume();
             return;
         }
         self.paused = None;

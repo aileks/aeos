@@ -24,13 +24,19 @@ Column {
     property string failure: ""
     property var adding: null
 
-    function setShortcut(action: var, shortcut: var): void {
-        if (action.name && !Object.prototype.hasOwnProperty.call(shellActions, action.id))
+    function isActionRemoved(action: var): bool {
+        return !!action.name && !Object.prototype.hasOwnProperty.call(shellActions, action.id);
+    }
+    function saveBindings(action: var, bindings: var): void {
+        if (isActionRemoved(action))
             return;
         failure = "";
         Preferences.change("keys", {
-            bindings: Bindings.withShortcut(keys.bindings, action, shortcut)
+            bindings: bindings
         });
+    }
+    function setShortcut(action: var, shortcut: var): void {
+        saveBindings(action, Bindings.withShortcut(keys.bindings, action, shortcut));
     }
 
     function record(action: var): void {
@@ -45,7 +51,7 @@ Column {
     function recorded(reply: var): void {
         const action = recording;
         recording = null;
-        if (reply?.canceled || (action.name && !Object.prototype.hasOwnProperty.call(shellActions, action.id)))
+        if (reply?.canceled || isActionRemoved(action))
             return;
         if (!reply?.ok) {
             failure = reply?.error ?? "Couldn't record a shortcut.";
@@ -103,12 +109,7 @@ Column {
             failure = action.default + " is used by " + (owner.name ?? owner.action) + ".";
             return;
         }
-        if (action.name && !Object.prototype.hasOwnProperty.call(shellActions, action.id))
-            return;
-        failure = "";
-        Preferences.change("keys", {
-            bindings: Bindings.withoutOverride(keys.bindings, action.id)
-        });
+        saveBindings(action, Bindings.withoutOverride(keys.bindings, action.id));
     }
 
     function removeShellAction(id: string): void {
@@ -119,7 +120,7 @@ Column {
         saveShellActions(next, id);
     }
 
-    onShellActionsChanged: if (confirming?.action.name && !Object.prototype.hasOwnProperty.call(shellActions, confirming.action.id))
+    onShellActionsChanged: if (confirming && isActionRemoved(confirming.action))
         confirming = null
     Timer {
         interval: 15000

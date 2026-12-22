@@ -228,10 +228,9 @@ function New-Shell {
         $hash = (Get-FileHash -LiteralPath $file.FullName).Hash
         $replacement = "$staged\$name"
         if ($hash -in $shipped[$name]) { continue }
-        if (Test-Path -LiteralPath $replacement) {
-            if ($hash -eq (Get-FileHash -LiteralPath $replacement).Hash) { continue }
-            $destination = "$folder\shell-backup\$name"
-        } elseif ($shipped[$name]) {
+        $hasReplacement = Test-Path -LiteralPath $replacement
+        if ($hasReplacement -and $hash -eq (Get-FileHash -LiteralPath $replacement).Hash) { continue }
+        if ($hasReplacement -or $shipped[$name]) {
             $destination = "$folder\shell-backup\$name"
         } else {
             $destination = $replacement
@@ -272,6 +271,12 @@ function Restore-Shell {
     }
 }
 
+function Get-CompatibleWaku {
+    $package = Get-AppxPackage JanDeDobbeleer.Waku
+    if ($package -and $package.Version -ne $version) { throw "Aeos needs waku $version. Existing package kept." }
+    $package
+}
+
 function Prepare-Install {
     # Uninstall can leave the wallpaper in use and pictures the user added.
     if (Get-ChildItem -LiteralPath $config -Recurse -File -Force -ErrorAction SilentlyContinue |
@@ -281,21 +286,15 @@ function Prepare-Install {
     if (Test-Path -LiteralPath $receipt) { throw 'An install receipt already exists' }
     if (Get-ScheduledTask -TaskName 'waku','waku keys' -ErrorAction SilentlyContinue) { throw 'Existing waku startup tasks found' }
     if (Get-Process waku,wakukeys -ErrorAction SilentlyContinue) { throw 'Close waku and wakukeys before installing' }
-    $package = Get-AppxPackage JanDeDobbeleer.Waku
-    if ($package -and $package.Version -ne $version) { throw "Aeos needs waku $version. Existing package kept." }
+    Get-CompatibleWaku | Out-Null
     Save-Preferences
     Update-Settings
 }
 
 function Install-Shell {
-    $package = Get-AppxPackage JanDeDobbeleer.Waku
-    if ($package -and $package.Version -ne $version) { throw "Aeos needs waku $version. Existing package kept." }
+    $package = Get-CompatibleWaku
     Save-Receipt
-    if (!$package) {
-        Add-AppxPackage -Path "$PSScriptRoot\waku.msix"
-        $state.package = (Get-AppxPackage JanDeDobbeleer.Waku).PackageFullName
-        Save-Receipt
-    }
+    if (!$package) { Install-Waku }
     if ((Get-AppxPackage JanDeDobbeleer.Waku).Version -ne $version) { throw 'Unexpected waku version' }
     Add-Type -AssemblyName System.Drawing
     if ('Iosevka NF' -notin [Drawing.Text.InstalledFontCollection]::new().Families.Name -and !(Test-Path -LiteralPath $fontFile)) {
@@ -329,12 +328,16 @@ function Install-Shell {
     Save-Receipt
 }
 
+function Install-Waku {
+    Add-AppxPackage -Path "$PSScriptRoot\waku.msix" @args
+    $state.package = (Get-AppxPackage JanDeDobbeleer.Waku).PackageFullName
+    Save-Receipt
+}
+
 function Update-Waku {
     if ((Get-AppxPackage JanDeDobbeleer.Waku).Version -eq $version) { return }
     if (!$state.package) { throw "Aeos needs waku $version. Existing package kept." }
-    Add-AppxPackage -Path "$PSScriptRoot\waku.msix" -ForceUpdateFromAnyVersion -ForceApplicationShutdown
-    $state.package = (Get-AppxPackage JanDeDobbeleer.Waku).PackageFullName
-    Save-Receipt
+    Install-Waku -ForceUpdateFromAnyVersion -ForceApplicationShutdown
     if ((Get-AppxPackage JanDeDobbeleer.Waku).Version -ne $version) { throw 'Unexpected waku version' }
 }
 

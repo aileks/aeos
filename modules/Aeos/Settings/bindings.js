@@ -37,11 +37,10 @@ function rows(actions, category, query) {
 
 /** Null disables a shortcut. Restoring the default lets it follow modifier changes. */
 function withShortcut(bindings, action, keys) {
-    const next = Object.assign({}, bindings);
     if (keys && keys === action.default)
-        delete next[action.id];
-    else
-        next[action.id] = keys || null;
+        return withoutOverride(bindings, action.id);
+    const next = Object.assign({}, bindings);
+    next[action.id] = keys || null;
     return next;
 }
 

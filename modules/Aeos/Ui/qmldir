@@ -14,6 +14,7 @@ SectionTitle 1.0 SectionTitle.qml
 CurrentWeather 1.0 CurrentWeather.qml
 singleton Levels 1.0 Levels.qml
 EntryField 1.0 EntryField.qml
+IntegerSetting 1.0 IntegerSetting.qml
 MonthGrid 1.0 MonthGrid.qml
 Reveal 1.0 Reveal.qml
 AnimatedList 1.0 AnimatedList.qml

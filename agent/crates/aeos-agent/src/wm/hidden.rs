@@ -2,7 +2,7 @@
 //! Check both process and class before trusting a saved handle.
 
 use super::{cloak, pins::Pins, platform};
-use crate::{Result, identity, journal};
+use crate::{Result, journal};
 use aeos_agent_core::workspaces::{Identity, WindowId};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::PathBuf, thread};
@@ -70,9 +70,7 @@ pub struct Hidden {
 
 impl Hidden {
     pub fn load() -> Result<Self> {
-        let path =
-            std::env::current_exe()?.with_file_name(format!("hidden-{}.json", identity::sid()?));
-        Self::load_from(path)
+        Self::load_from(journal::user_path("hidden", "json")?)
     }
 
     fn load_from(path: PathBuf) -> Result<Self> {

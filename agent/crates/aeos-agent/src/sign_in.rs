@@ -1,4 +1,4 @@
-use crate::{Result, identity};
+use crate::{Result, catalog::optional, identity};
 use aeos_agent_core::{Change, Entry, SignIn, Value};
 use std::sync::Mutex;
 use windows::{
@@ -35,11 +35,7 @@ fn background_path() -> Result<String> {
 
 pub fn background() -> Result<Value> {
     let key = LOCAL_MACHINE.open(background_path()?)?;
-    match key.get_u32(BACKGROUND) {
-        Ok(n) => Ok(Value::Number(n)),
-        Err(err) if err.code() == ERROR_FILE_NOT_FOUND.to_hresult() => Ok(Value::Absent),
-        Err(err) => Err(err.into()),
-    }
+    Ok(optional(key.get_u32(BACKGROUND))?.map_or(Value::Absent, Value::Number))
 }
 
 pub fn set_background(value: &Value) -> Result<()> {
@@ -85,14 +81,6 @@ pub fn unavailable(change: Change, recorded: bool) -> Option<&'static str> {
         Change::AutomaticSignIn if local_account().is_err() => Some(LOCAL_ONLY),
         Change::AutomaticSignIn if available_settings().is_err() => Some("Managed outside Aeos"),
         _ => None,
-    }
-}
-
-fn optional<T>(value: windows::core::Result<T>) -> Result<Option<T>> {
-    match value {
-        Ok(value) => Ok(Some(value)),
-        Err(err) if err.code() == ERROR_FILE_NOT_FOUND.to_hresult() => Ok(None),
-        Err(err) => Err(err.into()),
     }
 }
 

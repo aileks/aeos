@@ -65,31 +65,31 @@ BarSections {
         }
     ]
 
+    component SurfaceButton: Segment {
+        required property string surface
+        flat: true
+        hint: Settings.widgetNames[surface]
+        onClicked: Surfaces.toggle(surface)
+    }
     Component {
         id: tasks
-        Segment {
-            flat: true
+        SurfaceButton {
+            surface: "tasks"
             glyph: "\ue73e"
-            hint: "Tasks"
-            onClicked: Surfaces.toggle("tasks")
         }
     }
     Component {
         id: central
-        Segment {
-            flat: true
+        SurfaceButton {
+            surface: "central"
             glyph: "\ue80f"
-            hint: "Central Command"
-            onClicked: Surfaces.toggle("central")
         }
     }
     Component {
         id: launcher
-        Segment {
-            flat: true
+        SurfaceButton {
+            surface: "launcher"
             glyph: "\ue721"
-            hint: "Launcher"
-            onClicked: Surfaces.toggle("launcher")
         }
     }
     Component {
@@ -175,11 +175,9 @@ BarSections {
     }
     Component {
         id: power
-        Segment {
-            flat: true
+        SurfaceButton {
+            surface: "power"
             glyph: "\ue7e8"
-            hint: "Power"
-            onClicked: Surfaces.toggle("power")
         }
     }
 }

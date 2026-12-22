@@ -1,4 +1,4 @@
-use crate::{Result, drag, identity, settings, wm};
+use crate::{Result, drag, identity, journal, settings, wm};
 use aeos_agent_core::{
     Change, Features, HOOK_CHANGES,
     geometry::Point,
@@ -9,7 +9,6 @@ use std::{
     cell::RefCell,
     collections::VecDeque,
     fs,
-    path::PathBuf,
     sync::{
         Mutex, OnceLock,
         atomic::{AtomicBool, AtomicU32, Ordering},
@@ -856,14 +855,6 @@ fn run_actions(receiver: Receiver<(Instant, Action)>) {
     }
 }
 
-fn guard_path() -> Result<PathBuf> {
-    Ok(std::env::current_exe()?.with_file_name(format!("guard-{}.txt", identity::sid()?)))
-}
-
-fn recovery_path() -> Result<PathBuf> {
-    Ok(std::env::current_exe()?.with_file_name(format!("recovery-{}.txt", identity::sid()?)))
-}
-
 fn remember_disabled() -> Result<()> {
     let reason = if DISABLED.get() == Some(&RECOVERY) {
         "recovery"
@@ -871,14 +862,14 @@ fn remember_disabled() -> Result<()> {
         "guard"
     };
     fs::write(
-        recovery_path()?,
+        journal::user_path("recovery", "txt")?,
         format!("{} {reason}", identity::logon_time()?),
     )?;
     Ok(())
 }
 
 fn disabled_this_session() -> Result<Option<&'static str>> {
-    let path = recovery_path()?;
+    let path = journal::user_path("recovery", "txt")?;
     if !path.try_exists()? {
         return Ok(None);
     }
@@ -896,7 +887,7 @@ fn disabled_this_session() -> Result<Option<&'static str>> {
 }
 
 fn failed_starts() -> u32 {
-    guard_path()
+    journal::user_path("guard", "txt")
         .ok()
         .and_then(|path| fs::read_to_string(path).ok())
         .and_then(|text| text.trim().parse().ok())
@@ -920,16 +911,13 @@ fn watch_shell_start(failures: u32) {
         let _ = remember_disabled();
         wm::stop(CRASH_GUARD);
     }
-    if let Ok(path) = guard_path() {
+    if let Ok(path) = journal::user_path("guard", "txt") {
         let _ = fs::write(path, failures.to_string());
     }
 }
 
 /// Turns on the recorded optional changes, then loads the shortcuts once.
-fn load(
-    journal: Result<crate::journal::State>,
-    settings: std::result::Result<settings::Keys, String>,
-) {
+fn load(journal: Result<journal::State>, settings: std::result::Result<settings::Keys, String>) {
     match journal {
         Ok(state) => {
             let features = HOOK_CHANGES
@@ -946,7 +934,7 @@ fn load(
 }
 
 pub fn start() {
-    load(crate::journal::State::load(), settings::keys());
+    load(journal::State::load(), settings::keys());
     if let Some(reason) =
         disabled_this_session().unwrap_or(Some("Could not verify the recovery state."))
     {
@@ -1217,7 +1205,7 @@ mod tests {
     fn startup_turns_on_recorded_changes_and_keeps_the_settings_error() -> Result<()> {
         let _shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
         let missing = std::env::temp_dir().join("aeos-no-journal");
-        let mut journal = crate::journal::State::load_from(missing.clone(), missing)?;
+        let mut journal = journal::State::load_from(missing.clone(), missing)?;
         for change in [Change::PowerUserKey, Change::OverviewKey] {
             let aeos_agent_core::Step::Apply(entry) =
                 aeos_agent_core::apply(change, aeos_agent_core::Value::Absent, None)

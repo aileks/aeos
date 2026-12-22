@@ -1,4 +1,4 @@
-use crate::{Result, catalog::is_not_found};
+use crate::{Result, catalog};
 use aeos_agent_core::Value;
 use std::path::Path;
 use windows::{
@@ -83,10 +83,8 @@ const DESKTOPS: &str =
 /// Checks no virtual desktop under `key` has its own image other than `path`. A desktop with its own
 /// image has an undocumented `Wallpaper` value under its key (build 26300).
 fn desktops_agree(key: &str, path: &str) -> Result<()> {
-    let desktops = match CURRENT_USER.open(key) {
-        Ok(key) => key,
-        Err(e) if is_not_found(&e) => return Ok(()),
-        Err(e) => return Err(e.into()),
+    let Some(desktops) = catalog::optional(CURRENT_USER.open(key))? else {
+        return Ok(());
     };
     for name in desktops.keys()? {
         let image = match desktops
@@ -94,7 +92,7 @@ fn desktops_agree(key: &str, path: &str) -> Result<()> {
             .and_then(|key| key.get_string("Wallpaper"))
         {
             Ok(image) => image,
-            Err(e) if is_not_found(&e) => continue,
+            Err(e) if catalog::is_not_found(&e) => continue,
             Err(e) => return Err(format!("Cannot read a virtual desktop's wallpaper: {e}").into()),
         };
         if !image.is_empty() && !image.replace('/', "\\").eq_ignore_ascii_case(path) {

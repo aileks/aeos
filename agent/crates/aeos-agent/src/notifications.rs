@@ -10,7 +10,6 @@ use std::{
 use windows::UI::Notifications::Management::{
     UserNotificationListener, UserNotificationListenerAccessStatus,
 };
-use windows::Win32::Foundation::ERROR_FILE_NOT_FOUND;
 use windows_registry::{CURRENT_USER, Key, Type};
 
 const CHANGE: Change = Change::NotificationPopups;
@@ -73,11 +72,10 @@ fn save(state: &mut State, banners: Banners) -> Result<()> {
 }
 
 fn setting(key: &Key, name: &str) -> Result<Option<u32>> {
-    match key.get_type(name) {
-        Ok(Type::U32) => Ok(Some(key.get_u32(name)?)),
-        Ok(_) => Err("Unexpected Windows notification setting type".into()),
-        Err(e) if e.code() == ERROR_FILE_NOT_FOUND.to_hresult() => Ok(None),
-        Err(e) => Err(e.into()),
+    match catalog::optional(key.get_type(name))? {
+        Some(Type::U32) => Ok(Some(key.get_u32(name)?)),
+        Some(_) => Err("Unexpected Windows notification setting type".into()),
+        None => Ok(None),
     }
 }
 
@@ -89,11 +87,7 @@ fn sender(root: &Key, name: &str) -> Result<Option<Key>> {
     if name.contains('\0') || name.split('\\').any(|part| matches!(part, "" | "." | "..")) {
         return Err("Invalid notification sender".into());
     }
-    match root.options().read().write().open(name) {
-        Ok(key) => Ok(Some(key)),
-        Err(e) if e.code() == ERROR_FILE_NOT_FOUND.to_hresult() => Ok(None),
-        Err(e) => Err(e.into()),
-    }
+    catalog::optional(root.options().read().write().open(name))
 }
 
 fn restore_sender(root: &Key, name: &str, original: Option<u32>) -> Result<()> {
@@ -112,12 +106,9 @@ fn restore_sender(root: &Key, name: &str, original: Option<u32>) -> Result<()> {
 }
 
 fn restore(state: &mut State) -> Result<()> {
-    match CURRENT_USER.open(SETTINGS) {
-        Ok(root) => restore_banners(state, &root),
-        Err(error) if error.code() == ERROR_FILE_NOT_FOUND.to_hresult() => {
-            save(state, Banners::new())
-        }
-        Err(error) => Err(error.into()),
+    match catalog::optional(CURRENT_USER.open(SETTINGS))? {
+        Some(root) => restore_banners(state, &root),
+        None => save(state, Banners::new()),
     }
 }
 
@@ -321,7 +312,7 @@ mod tests {
         assert!(
             software
                 .open(&name)
-                .is_err_and(|e| e.code() == ERROR_FILE_NOT_FOUND.to_hresult())
+                .is_err_and(|e| catalog::is_not_found(&e))
         );
         let root = software.create(&name)?;
         let load = || State::load_from(folder.join("user.json"), folder.join("machine.json"));

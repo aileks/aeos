@@ -1,7 +1,7 @@
 //! Only windows Aeos promoted from the normal z-order belong in this journal.
 
 use super::{hidden::Saved, platform};
-use crate::{Result, identity, journal};
+use crate::{Result, journal};
 use aeos_agent_core::workspaces::{Identity, WindowId};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -19,9 +19,7 @@ pub(super) struct Pins {
 
 impl Pins {
     pub fn load() -> Result<Self> {
-        Self::load_from(
-            std::env::current_exe()?.with_file_name(format!("pins-{}.json", identity::sid()?)),
-        )
+        Self::load_from(journal::user_path("pins", "json")?)
     }
 
     pub fn load_from(path: PathBuf) -> Result<Self> {

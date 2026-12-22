@@ -45,7 +45,6 @@ Flickable {
                 text: Agenda.notes.problem
             }
             TextArea {
-                id: editor
                 width: dayView.width
                 implicitHeight: Math.max(Tokens.rowHeight * 4, contentHeight + 2 * Tokens.padding)
                 padding: Tokens.padding

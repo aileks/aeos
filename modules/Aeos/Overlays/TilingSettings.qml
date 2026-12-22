@@ -100,42 +100,28 @@ Column {
     SectionTitle {
         text: "Spacing"
     }
-    Row {
-        Caption {
-            width: Tokens.popupWidth * 2 / 3
-            height: Tokens.pillHeight
-            text: "Gap in pixels"
-        }
-        EntryField {
-            width: Tokens.popupWidth / 3
-            text: String(root.tiling.gap)
-            validator: IntValidator {
-                bottom: 0
-                top: 200
-            }
-            onEditingFinished: if (acceptableInput && Number(text) !== root.tiling.gap)
+    IntegerSetting {
+        label: "Gap in pixels"
+        value: root.tiling.gap
+        minimum: 0
+        maximum: 200
+        onEdited: number => {
+            if (number !== value)
                 Preferences.change("tiling", {
-                    gap: Number(text)
-                })
+                    gap: number
+                });
         }
     }
-    Row {
-        Caption {
-            width: Tokens.popupWidth * 2 / 3
-            height: Tokens.pillHeight
-            text: "Main + Stack main area in percent"
-        }
-        EntryField {
-            width: Tokens.popupWidth / 3
-            text: String(Math.round(root.tiling.ratio * 100))
-            validator: IntValidator {
-                bottom: 10
-                top: 90
-            }
-            onEditingFinished: if (acceptableInput && Number(text) / 100 !== root.tiling.ratio)
+    IntegerSetting {
+        label: "Main + Stack main area in percent"
+        value: Math.round(root.tiling.ratio * 100)
+        minimum: 10
+        maximum: 90
+        onEdited: number => {
+            if (number / 100 !== root.tiling.ratio)
                 Preferences.change("tiling", {
-                    ratio: Number(text) / 100
-                })
+                    ratio: number / 100
+                });
         }
     }
     SaveNotice {

@@ -23,6 +23,18 @@ impl Drop for Owned {
     }
 }
 
+pub(crate) fn open_process(pid: u32) -> Result<Owned> {
+    Ok(Owned(unsafe {
+        OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)?
+    }))
+}
+
+fn process_token(process: HANDLE) -> Result<Owned> {
+    let mut token = HANDLE::default();
+    unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut token)? };
+    Ok(Owned(token))
+}
+
 pub fn elevated() -> bool {
     unsafe { IsUserAnAdmin().as_bool() }
 }
@@ -45,9 +57,7 @@ pub fn sid() -> Result<String> {
 /// Sign-in time stays the same when Task Scheduler restarts the agent.
 pub fn logon_time() -> Result<i64> {
     unsafe {
-        let mut token = HANDLE::default();
-        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token)?;
-        let token = Owned(token);
+        let token = process_token(GetCurrentProcess())?;
         let mut stats = TOKEN_STATISTICS::default();
         let mut size = 0;
         GetTokenInformation(
@@ -66,7 +76,7 @@ pub fn logon_time() -> Result<i64> {
 }
 
 pub fn check_client(pid: u32) -> Result<()> {
-    let process = Owned(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)? });
+    let process = open_process(pid)?;
     if account(process.0)? != sid()? {
         return Err("Wrong account".into());
     }
@@ -75,7 +85,7 @@ pub fn check_client(pid: u32) -> Result<()> {
 
 /// Start time of a process in 100 ns steps since 1601.
 pub fn started(pid: u32) -> Result<u64> {
-    let process = Owned(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)? });
+    let process = open_process(pid)?;
     let mut times = [FILETIME::default(); 4];
     let [created, exited, kernel, user] = &mut times;
     unsafe { GetProcessTimes(process.0, created, exited, kernel, user)? };
@@ -89,7 +99,7 @@ pub fn uptime(pid: u32) -> Result<Duration> {
 }
 
 pub fn image_path(pid: u32) -> Result<String> {
-    let process = Owned(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)? });
+    let process = open_process(pid)?;
     executable(process.0)
 }
 
@@ -115,9 +125,7 @@ pub fn is_waku(window: HWND) -> bool {
 
 pub(crate) fn account(process: HANDLE) -> Result<String> {
     unsafe {
-        let mut token = HANDLE::default();
-        OpenProcessToken(process, TOKEN_QUERY, &mut token)?;
-        let token = Owned(token);
+        let token = process_token(process)?;
         let mut needed = 0;
         let _ = GetTokenInformation(token.0, TokenUser, None, 0, &mut needed);
         let mut storage = vec![0usize; (needed as usize).div_ceil(size_of::<usize>())];

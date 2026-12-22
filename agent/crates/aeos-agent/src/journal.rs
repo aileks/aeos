@@ -17,6 +17,10 @@ pub struct State {
     pub entries: Journal,
 }
 
+pub(crate) fn user_path(name: &str, extension: &str) -> Result<PathBuf> {
+    Ok(std::env::current_exe()?.with_file_name(format!("{name}-{}.{extension}", identity::sid()?)))
+}
+
 pub(crate) fn read<T: serde::de::DeserializeOwned + Default>(path: &Path) -> Result<T> {
     match fs::read(path) {
         Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
@@ -44,11 +48,9 @@ pub(crate) fn write(path: &Path, value: &impl serde::Serialize) -> Result<()> {
 
 impl State {
     fn paths() -> Result<(PathBuf, PathBuf)> {
-        let exe = std::env::current_exe()?;
-        Ok((
-            exe.with_file_name(format!("changes-{}.json", identity::sid()?)),
-            exe.with_file_name("changes-machine.json"),
-        ))
+        let user = user_path("changes", "json")?;
+        let machine = user.with_file_name("changes-machine.json");
+        Ok((user, machine))
     }
 
     pub fn load() -> Result<Self> {

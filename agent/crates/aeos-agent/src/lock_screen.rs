@@ -2,7 +2,7 @@
 //! restores the original unconditionally. Spotlight also needs the undocumented
 //! `RotatingLockScreenEnabled` value restored.
 
-use crate::{Result, catalog::is_not_found};
+use crate::{Result, catalog::optional};
 use aeos_agent_core::Value;
 use std::path::Path;
 use windows::{
@@ -15,14 +15,11 @@ const SPOTLIGHT: &str = "RotatingLockScreenEnabled";
 
 /// Spotlight's value under this key. None if Windows hasn't set it.
 fn spotlight(content: &str) -> Result<Option<u32>> {
-    match CURRENT_USER
-        .open(content)
-        .and_then(|key| key.get_u32(SPOTLIGHT))
-    {
-        Ok(value) => Ok(Some(value)),
-        Err(e) if is_not_found(&e) => Ok(None),
-        Err(e) => Err(e.into()),
-    }
+    optional(
+        CURRENT_USER
+            .open(content)
+            .and_then(|key| key.get_u32(SPOTLIGHT)),
+    )
 }
 
 /// Whether `restore` can bring this lock screen back.
@@ -67,10 +64,9 @@ pub fn restore(value: &Value) -> Result<()> {
     let key = CURRENT_USER.create(CONTENT)?;
     match original {
         Some(n) => key.set_u32(SPOTLIGHT, *n)?,
-        None => match key.remove_value(SPOTLIGHT) {
-            Err(e) if !is_not_found(&e) => return Err(e.into()),
-            _ => (),
-        },
+        None => {
+            optional(key.remove_value(SPOTLIGHT))?;
+        }
     }
     if spotlight(CONTENT)? != *original {
         return Err("Windows did not restore Spotlight. Open Settings > Lock screen".into());

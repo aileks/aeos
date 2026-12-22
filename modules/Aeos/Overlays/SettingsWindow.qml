@@ -104,7 +104,6 @@ FloatingWindow {
                 visible: root.section === "tasks"
             }
             Loader {
-                id: home
                 anchors.fill: parent
                 active: root.section === "home" && root.current !== null && root.visible
                 sourceComponent: DashboardView {
@@ -284,27 +283,17 @@ FloatingWindow {
                         label: "Sessions before long break"
                     }
                 ]
-                delegate: Row {
-                    id: duration
+                delegate: IntegerSetting {
                     required property var modelData
-                    Caption {
-                        width: Tokens.popupWidth * 2 / 3
-                        height: Tokens.pillHeight
-                        text: duration.modelData.label
-                    }
-                    EntryField {
-                        width: Tokens.popupWidth / 3
-                        text: String(root.current.timer[duration.modelData.key])
-                        validator: IntValidator {
-                            bottom: 1
-                            top: 1440
-                        }
-                        onEditingFinished: {
-                            const next = {};
-                            next[duration.modelData.key] = Number(text);
-                            if (acceptableInput && Number(text) !== root.current.timer[duration.modelData.key])
-                                Preferences.change("timer", next);
-                        }
+                    label: modelData.label
+                    value: root.current.timer[modelData.key]
+                    minimum: 1
+                    maximum: 1440
+                    onEdited: number => {
+                        if (number !== value)
+                            Preferences.change("timer", {
+                                [modelData.key]: number
+                            });
                     }
                 }
             }
@@ -413,6 +402,9 @@ FloatingWindow {
                 }
                 const colors = Object.assign({}, custom[settings.theme].colors);
                 colors[role] = value;
+                saveColors(colors);
+            }
+            function saveColors(colors: var): void {
                 const themes = Object.assign({}, custom);
                 themes[settings.theme] = {
                     base: base,
@@ -608,16 +600,7 @@ FloatingWindow {
                 Segment {
                     text: "Reset to " + Themes.themes[look.base].name
                     hint: "Remove this theme's color changes"
-                    onClicked: {
-                        const themes = Object.assign({}, look.custom);
-                        themes[look.settings.theme] = {
-                            base: look.base,
-                            colors: {}
-                        };
-                        Preferences.change("look", {
-                            customThemes: themes
-                        });
-                    }
+                    onClicked: look.saveColors({})
                 }
                 Segment {
                     text: "Delete theme"
@@ -637,23 +620,16 @@ FloatingWindow {
             SectionTitle {
                 text: "Font: " + look.settings.font
             }
-            Row {
-                Caption {
-                    width: Tokens.popupWidth * 2 / 3
-                    height: Tokens.pillHeight
-                    text: "Size in pixels"
-                }
-                EntryField {
-                    width: Tokens.popupWidth / 3
-                    text: String(look.settings.fontSize)
-                    validator: IntValidator {
-                        bottom: 10
-                        top: 18
-                    }
-                    onEditingFinished: if (acceptableInput && Number(text) !== look.settings.fontSize)
+            IntegerSetting {
+                label: "Size in pixels"
+                value: look.settings.fontSize
+                minimum: 10
+                maximum: 18
+                onEdited: number => {
+                    if (number !== value)
                         Preferences.change("look", {
-                            fontSize: Number(text)
-                        })
+                            fontSize: number
+                        });
                 }
             }
             SaveNotice {

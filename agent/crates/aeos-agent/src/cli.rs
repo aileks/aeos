@@ -156,14 +156,6 @@ fn parse_color(text: &str) -> Result<u32, String> {
     u32::from_str_radix(hex, 16).map_err(|e| e.to_string())
 }
 
-fn request(target: Target, one: fn(Change) -> Request, all: fn(Group) -> Request) -> Request {
-    match (target.change, target.group) {
-        (Some(change), _) => one(change),
-        (None, Some(group)) => all(group),
-        (None, None) => unreachable!("clap requires a change or a group"),
-    }
-}
-
 /// A group confirms only the removals it names, so a removal that became available after the user
 /// confirmed stays.
 fn apply_request(target: Target, confirmed: Option<Vec<Change>>) -> Result<Request, String> {
@@ -182,30 +174,30 @@ fn apply_request(target: Target, confirmed: Option<Vec<Change>>) -> Result<Reque
 }
 
 fn run(command: Command) -> aeos_agent::Result<Value> {
-    match command {
+    let request = match command {
         Command::PrepareWallpaper { path, lock_screen } => {
-            aeos_agent::send(Request::PrepareWallpaper { path, lock_screen })
+            Request::PrepareWallpaper { path, lock_screen }
         }
-        Command::ConfirmWallpaper => aeos_agent::send(Request::ConfirmWallpaper),
-        Command::FocusDelay { ms } => aeos_agent::send(Request::FocusDelay(ms)),
-        Command::Status => Ok(aeos_agent::status()),
-        Command::Config => aeos_agent::send(Request::Config),
-        Command::SquareCorners => aeos_agent::send(Request::SquareCorners),
-        Command::ConfigureSignIn => aeos_agent::send(Request::ConfigureSignIn),
-        Command::Notifications { listener } => aeos_agent::send(match listener {
+        Command::ConfirmWallpaper => Request::ConfirmWallpaper,
+        Command::FocusDelay { ms } => Request::FocusDelay(ms),
+        Command::Status => return Ok(aeos_agent::status()),
+        Command::Config => Request::Config,
+        Command::SquareCorners => Request::SquareCorners,
+        Command::ConfigureSignIn => Request::ConfigureSignIn,
+        Command::Notifications { listener } => match listener {
             Some(available) => Request::NotificationListener { available },
             None => Request::Notifications,
-        }),
-        Command::Reload => aeos_agent::send(Request::Reload),
-        Command::Keys { verb } => aeos_agent::send(match verb {
+        },
+        Command::Reload => Request::Reload,
+        Command::Keys { verb } => match verb {
             None => Request::Keys,
             Some(KeyVerb::Record { id }) => Request::RecordKey(id),
             Some(KeyVerb::CheckModifier { modifier }) => Request::CheckModifier(modifier),
             Some(KeyVerb::Restart) => Request::RestartKeys,
             Some(KeyVerb::Diagnose) => Request::DiagnoseKeys,
             Some(KeyVerb::StopDiagnostics) => Request::StopKeyDiagnostics,
-        }),
-        Command::Windows { verb } => aeos_agent::send(match verb {
+        },
+        Command::Windows { verb } => match verb {
             None => Request::Windows,
             Some(WindowVerb::Workspace { number, monitor }) => {
                 Request::Workspace { monitor, number }
@@ -222,32 +214,33 @@ fn run(command: Command) -> aeos_agent::Result<Value> {
             Some(WindowVerb::Show { window }) => Request::ShowWindow(window),
             Some(WindowVerb::Layout { monitor }) => Request::CycleLayout(monitor),
             Some(WindowVerb::Restore) => Request::RestoreWindows,
-        }),
+        },
         Command::Apply {
             target,
             confirm_removal,
-        } => apply_request(target, confirm_removal)
-            .map_err(Into::into)
-            .and_then(aeos_agent::send),
-        Command::Revert(target) => {
-            aeos_agent::send(request(target, Request::Revert, Request::RevertGroup))
-        }
+        } => apply_request(target, confirm_removal)?,
+        Command::Revert(target) => match (target.change, target.group) {
+            (Some(change), _) => Request::Revert(change),
+            (None, Some(group)) => Request::RevertGroup(group),
+            (None, None) => unreachable!("clap requires a change or a group"),
+        },
         Command::Theme {
             light,
             accent,
             border,
             bar,
             text,
-        } => aeos_agent::send(Request::Theme(Theme {
+        } => Request::Theme(Theme {
             light,
             accent,
             border,
             bar,
             text,
-        })),
-        Command::RevertAll { offline: false } => aeos_agent::send(Request::RevertAll),
-        Command::RevertAll { offline: true } => aeos_agent::offline_revert(),
-    }
+        }),
+        Command::RevertAll { offline: false } => Request::RevertAll,
+        Command::RevertAll { offline: true } => return aeos_agent::offline_revert(),
+    };
+    aeos_agent::send(request)
 }
 
 fn main() -> ExitCode {

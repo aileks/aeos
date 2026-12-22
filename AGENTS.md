@@ -37,7 +37,7 @@ modules/Aeos/Theme/        Colors.qml (active theme by role), themes.js (built-i
 modules/Aeos/Bar/          bar widgets
 modules/Aeos/Settings/     settings, widget selection, date and time formats, Keys page logic (bindings.js), and aeosctl requests (AgentProcess)
 modules/Aeos/Services/     tasks, notes, timer, weather, wallpaper, hotkey and Windows status, the agent's workspaces (WorkspaceState), Steam games and Start Menu apps waku misses for the launcher, the Aeos version, and local storage (LocalStore)
-modules/Aeos/Ui/           shared controls, current weather, the month grid, and transitions
+modules/Aeos/Ui/           shared controls including IntegerSetting, current weather, the month grid, and transitions
 modules/Aeos/Overlays/     launcher, power menus, notification center, toasts, Central Command and its settings pages, window switcher, and workspace overview
 defaults.json              shipped settings
 wallpapers/<family>/       wallpapers that ship with Aeos (Dustveil's lives here; the rest are downloaded at build time)

@@ -88,11 +88,7 @@ fn read_registry(change: Change, name: &str) -> Result<Value> {
     } else {
         key.get_u32(name).map(Value::Number)
     };
-    match value {
-        Ok(v) => Ok(v),
-        Err(e) if is_not_found(&e) => Ok(Value::Absent),
-        Err(e) => Err(e.into()),
-    }
+    Ok(optional(value)?.unwrap_or(Value::Absent))
 }
 
 fn write_registry(change: Change, name: &str, value: &Value) -> Result<()> {
@@ -116,20 +112,36 @@ pub(crate) fn is_not_found(error: &windows::core::Error) -> bool {
     error.code() == ERROR_FILE_NOT_FOUND.to_hresult()
 }
 
+pub(crate) fn optional<T>(result: windows::core::Result<T>) -> Result<Option<T>> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(error) if is_not_found(&error) => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn remove_if_present(hive: &Key, path: &str, name: &str) -> Result<()> {
+    optional(
+        hive.options()
+            .read()
+            .write()
+            .open(path)
+            .and_then(|key| key.remove_value(name)),
+    )?;
+    Ok(())
+}
+
 /// Absent: no key. Number(0): a key without a default value. Number(1): the empty default
 /// value Aeos writes. Text: any other default value.
 fn read_classic_menu() -> Result<Value> {
-    let key = match CURRENT_USER.open(CLASSIC_MENU_SERVER) {
-        Ok(key) => key,
-        Err(e) if is_not_found(&e) => return Ok(Value::Absent),
-        Err(e) => return Err(e.into()),
+    let Some(key) = optional(CURRENT_USER.open(CLASSIC_MENU_SERVER))? else {
+        return Ok(Value::Absent);
     };
-    match key.get_string("") {
-        Ok(text) if text.is_empty() => Ok(Value::Number(1)),
-        Ok(text) => Ok(Value::Text(text)),
-        Err(e) if is_not_found(&e) => Ok(Value::Number(0)),
-        Err(e) => Err(e.into()),
-    }
+    Ok(match optional(key.get_string(""))? {
+        Some(text) if text.is_empty() => Value::Number(1),
+        Some(text) => Value::Text(text),
+        None => Value::Number(0),
+    })
 }
 
 fn write_classic_menu(value: &Value) -> Result<()> {
@@ -142,10 +154,9 @@ fn is_empty(key: &Key) -> Result<bool> {
 
 /// Removes `path` only if it holds no values or subkeys. Returns whether it is gone.
 fn remove_if_empty(path: &str) -> Result<bool> {
-    let empty = match CURRENT_USER.open(path) {
-        Ok(key) => is_empty(&key)?,
-        Err(e) if is_not_found(&e) => return Ok(true),
-        Err(e) => return Err(e.into()),
+    let empty = match optional(CURRENT_USER.open(path))? {
+        Some(key) => is_empty(&key)?,
+        None => return Ok(true),
     };
     if empty {
         CURRENT_USER.remove_tree(path)?;
@@ -166,14 +177,7 @@ fn write_classic_menu_at(class: &str, server: &str, value: &Value) -> Result<()>
         Value::Absent => {
             // Other software may have added values beside Aeos's default value, so keep the keys
             // unless they are empty.
-            match CURRENT_USER.options().read().write().open(server) {
-                Ok(key) => match key.remove_value("") {
-                    Err(e) if !is_not_found(&e) => return Err(e.into()),
-                    _ => (),
-                },
-                Err(e) if is_not_found(&e) => (),
-                Err(e) => return Err(e.into()),
-            }
+            remove_if_present(CURRENT_USER, server, "")?;
             if remove_if_empty(server)? {
                 remove_if_empty(class)?;
             }
@@ -193,15 +197,10 @@ fn hive(value: &RegistryValue) -> &'static Key {
 fn read_dwords(values: &[RegistryValue]) -> Result<Value> {
     let mut dwords = Vec::with_capacity(values.len());
     for value in values {
-        let found = match hive(value).open(value.key) {
-            Ok(key) => key.get_u32(value.name),
-            Err(e) => Err(e),
-        };
-        dwords.push(match found {
-            Ok(n) => Some(n),
-            Err(e) if is_not_found(&e) => None,
-            Err(e) => return Err(e.into()),
-        });
+        let found = hive(value)
+            .open(value.key)
+            .and_then(|key| key.get_u32(value.name));
+        dwords.push(optional(found)?);
     }
     Ok(Value::Dwords { dwords })
 }
@@ -218,29 +217,19 @@ fn write_dwords(values: &[RegistryValue], value: &Value) -> Result<()> {
             Some(n) => hive(registry)
                 .create(registry.key)?
                 .set_u32(registry.name, *n)?,
-            None => match hive(registry).options().read().write().open(registry.key) {
-                Ok(key) => match key.remove_value(registry.name) {
-                    Err(e) if !is_not_found(&e) => return Err(e.into()),
-                    _ => (),
-                },
-                Err(e) if is_not_found(&e) => (),
-                Err(e) => return Err(e.into()),
-            },
+            None => remove_if_present(hive(registry), registry.key, registry.name)?,
         }
     }
     Ok(())
 }
 
 fn read_accent() -> Result<Value> {
-    let found = match CURRENT_USER.open(theme::PALETTE_KEY) {
-        Ok(key) => key.get_bytes(theme::PALETTE_NAME),
-        Err(e) => Err(e),
-    };
-    let palette = match found {
-        Ok(bytes) => bytes,
-        Err(e) if is_not_found(&e) => vec![],
-        Err(e) => return Err(e.into()),
-    };
+    let palette = optional(
+        CURRENT_USER
+            .open(theme::PALETTE_KEY)
+            .and_then(|key| key.get_bytes(theme::PALETTE_NAME)),
+    )?
+    .unwrap_or_default();
     let Value::Dwords { dwords } = read_dwords(&theme::ACCENT_VALUES)? else {
         unreachable!()
     };
@@ -252,19 +241,7 @@ fn write_accent(value: &Value) -> Result<()> {
         return Err("Invalid value for the accent color".into());
     };
     if palette.is_empty() {
-        match CURRENT_USER
-            .options()
-            .read()
-            .write()
-            .open(theme::PALETTE_KEY)
-        {
-            Ok(key) => match key.remove_value(theme::PALETTE_NAME) {
-                Err(e) if !is_not_found(&e) => return Err(e.into()),
-                _ => (),
-            },
-            Err(e) if is_not_found(&e) => (),
-            Err(e) => return Err(e.into()),
-        }
+        remove_if_present(CURRENT_USER, theme::PALETTE_KEY, theme::PALETTE_NAME)?;
     } else {
         CURRENT_USER.create(theme::PALETTE_KEY)?.set_bytes(
             theme::PALETTE_NAME,
@@ -296,15 +273,10 @@ fn broadcast_colors() {
 }
 
 fn read_onedrive_startup() -> Result<Value> {
-    let found = match CURRENT_USER.open(debloat::ONEDRIVE_STARTUP_KEY) {
-        Ok(key) => key.get_bytes(debloat::ONEDRIVE_STARTUP_NAME),
-        Err(e) => Err(e),
-    };
-    match found {
-        Ok(bytes) => Ok(Value::Bytes { bytes }),
-        Err(e) if is_not_found(&e) => Ok(Value::Absent),
-        Err(e) => Err(e.into()),
-    }
+    let found = CURRENT_USER
+        .open(debloat::ONEDRIVE_STARTUP_KEY)
+        .and_then(|key| key.get_bytes(debloat::ONEDRIVE_STARTUP_NAME));
+    Ok(optional(found)?.map_or(Value::Absent, |bytes| Value::Bytes { bytes }))
 }
 
 fn write_onedrive_startup(value: &Value) -> Result<()> {

@@ -17,7 +17,6 @@ use windows::{
                 GetNamedPipeServerProcessId, PIPE_NOWAIT, PeekNamedPipe, SetNamedPipeHandleState,
             },
             RemoteDesktop::ProcessIdToSessionId,
-            Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
         },
         UI::WindowsAndMessaging::AllowSetForegroundWindow,
     },
@@ -75,8 +74,7 @@ fn session(pid: u32) -> Result<u32> {
 }
 
 fn verify_server(pid: u32) -> Result<identity::Owned> {
-    let process =
-        identity::Owned(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)? });
+    let process = identity::open_process(pid)?;
     if identity::account(process.0)? != identity::sid()?
         || session(pid)? != session(std::process::id())?
     {

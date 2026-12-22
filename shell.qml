@@ -10,7 +10,6 @@ import Aeos.Overlays
 import "modules/Aeos/Settings/settings.js" as Settings
 
 ShellRoot {
-    id: root
     maximizedAutoHideEnabled: true
     // Created here, so the theme reaches the agent from startup.
     readonly property string themeSyncMessage: ThemeSync.message
