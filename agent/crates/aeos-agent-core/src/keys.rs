@@ -716,15 +716,11 @@ pub fn find(table: &[(Chord, Action)], held: Held, key: u16) -> Option<Action> {
         .map(|&(_, action)| action)
 }
 
-/// What Windows does with Win+Shift+F23 and the Win keys optional changes take.
-pub fn optional_action(
-    modifier: Modifier,
-    features: Features,
-    held: Held,
-    key: u16,
-) -> Option<Action> {
-    find(&optional_keys(modifier, features), held, key)
-        .filter(|action| !matches!(action, Action::Switcher(_)))
+/// Lookup table for the optional keys. `switcher_action` handles Alt+Tab.
+pub fn optional_table(modifier: Modifier, features: Features) -> Vec<(Chord, Action)> {
+    let mut table = optional_keys(modifier, features);
+    table.retain(|(_, action)| !matches!(action, Action::Switcher(_)));
+    table
 }
 
 /// Returns the Windows action this shortcut would replace, if any.
@@ -1015,12 +1011,14 @@ mod tests {
         let copilot = Held { shift: true, ..WIN };
         let none = Features::default();
         let x = u16::from(b'X');
-        let win = |features, held, key| optional_action(Modifier::Win, features, held, key);
+        let action =
+            |modifier, features, held, key| find(&optional_table(modifier, features), held, key);
+        let win = |features, held, key| action(Modifier::Win, features, held, key);
         assert_eq!(win(none, copilot, VK_F23), None);
         let on = none.with(Change::CopilotKey, true);
         assert_eq!(win(on, copilot, VK_F23), Some(Action::Launcher));
         assert_eq!(
-            optional_action(Modifier::Alt, on, copilot, VK_F23),
+            action(Modifier::Alt, on, copilot, VK_F23),
             Some(Action::Launcher)
         );
         assert_eq!(win(on, WIN, VK_F23), None);
@@ -1032,7 +1030,7 @@ mod tests {
         let overview = panels.with(Change::OverviewKey, true);
         assert_eq!(win(overview, WIN, VK_TAB), Some(Action::Overview));
         for modifier in [Modifier::Alt, Modifier::CtrlAlt] {
-            assert_eq!(optional_action(modifier, overview, WIN, x), None);
+            assert_eq!(action(modifier, overview, WIN, x), None);
             assert!(
                 !describe_extras(modifier, overview)
                     .iter()

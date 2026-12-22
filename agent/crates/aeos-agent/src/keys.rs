@@ -79,6 +79,7 @@ struct Bindings {
     shell_since: Instant,
     list: Vec<Binding>,
     table: Vec<(Chord, Action)>,
+    optional: Vec<(Chord, Action)>,
     /// Problem with the settings themselves, kept when an optional change rebuilds the shortcuts.
     settings_error: Option<String>,
     error: Option<String>,
@@ -145,6 +146,7 @@ fn use_bindings(
         shell,
         shell_since,
         table: keys::table(&list),
+        optional: keys::optional_table(modifier, features()),
         list,
         settings_error,
         error,
@@ -578,8 +580,12 @@ impl HookState {
             return true;
         }
         let Some(action) = keys::switcher_action(features(), held, key, self.switcher_open)
-            .or_else(|| with_bindings(|b| keys::find(&b.table, held, key)).flatten())
-            .or_else(|| keys::optional_action(modifier(), features(), held, key))
+            .or_else(|| {
+                with_bindings(|b| {
+                    keys::find(&b.table, held, key).or_else(|| keys::find(&b.optional, held, key))
+                })
+                .flatten()
+            })
         else {
             return false;
         };
