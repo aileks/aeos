@@ -144,7 +144,8 @@ Column {
         width: parent.width
         wrapMode: Text.Wrap
         color: Colors.textMuted
-        text: !Preferences.installed ? "Preview only in development." : !WallpaperChoice.supported ? "Wallpaper settings unavailable" : "Applies to all desktops. Wallpaper sync replaces this image when you change themes."
+        visible: !!text
+        text: !Preferences.installed ? "Preview only in development." : !WallpaperChoice.supported ? "Wallpaper settings unavailable" : ""
     }
     Caption {
         width: parent.width
@@ -155,7 +156,6 @@ Column {
     Caption {
         width: parent.width
         text: "Bundled with Aeos"
-        color: Colors.textMuted
     }
     Strip {
         model: root.bundled
@@ -164,7 +164,6 @@ Column {
         width: parent.width
         visible: userStrip.visible
         text: "In the same folder"
-        color: Colors.textMuted
     }
     Strip {
         id: userStrip
