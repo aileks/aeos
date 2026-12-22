@@ -48,7 +48,7 @@ jobs:
 
   # Get-ChecksResult looks for these names.
   checks:
-    name: Checks ${{ matrix.part }}
+    name: Check ${{ matrix.part }}
     needs: tag
     if: >-
       !cancelled() && (needs.tag.result == 'success' && needs.tag.outputs.checks != 'success' ||

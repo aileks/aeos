@@ -147,8 +147,8 @@ try {
     function Start-Sleep { $script:waits++ }
     function Get-Run([string]$Status = 'completed', [string]$Branch = 'main') { "{`"workflow_runs`":[{`"id`":5,`"head_sha`":`"abc`",`"head_branch`":`"$Branch`",`"event`":`"push`",`"status`":`"$Status`"}]}" }
     function Get-Job([string]$Status, [string]$Conclusion, [string[]]$Finished = @('shell', 'installer')) {
-        $jobs = @(@{name = 'Build x64'; status = 'completed'; conclusion = 'success'}, @{name = 'Checks agent'; status = $Status; conclusion = $Conclusion})
-        foreach ($part in $Finished) { $jobs += @{name = "Checks $part"; status = 'completed'; conclusion = 'success'} }
+        $jobs = @(@{name = 'Build x64'; status = 'completed'; conclusion = 'success'}, @{name = 'Check agent'; status = $Status; conclusion = $Conclusion})
+        foreach ($part in $Finished) { $jobs += @{name = "Check $part"; status = 'completed'; conclusion = 'success'} }
         @{jobs = $jobs} | ConvertTo-Json -Depth 3 -Compress
     }
     foreach ($case in @(
