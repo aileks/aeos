@@ -114,7 +114,7 @@ impl Hidden {
         self.save()
     }
 
-    fn remove(&mut self, id: WindowId) -> Result<()> {
+    pub fn remove(&mut self, id: WindowId) -> Result<()> {
         if let Some(saved) = self.windows.remove(&id)
             && let Err(error) = self.save()
         {

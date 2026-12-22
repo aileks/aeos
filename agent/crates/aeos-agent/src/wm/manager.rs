@@ -48,6 +48,11 @@ const RETRY_MS: u32 = 250;
 /// Checks for a window without a title before it's left alone.
 const RETRIES: u8 = 20;
 const SAVE_MS: u32 = 1000;
+/// Failed tries before a visible window counts as one Windows won't hide.
+const REFUSALS: u8 = 3;
+/// First wait before going back to workspaces after a failure. Doubles up to the longest wait.
+const RESUME_MS: u32 = 1000;
+const RESUME_LONGEST_MS: u32 = 60_000;
 const NOTIFY_WAIT: Duration = Duration::from_millis(100);
 
 const SETTLE_TIMER: usize = 1;
@@ -56,6 +61,7 @@ const RETRY_TIMER: usize = 3;
 const SAVE_TIMER: usize = 4;
 const RELEASE_TIMER: usize = 5;
 const PANEL_TIMER: usize = 6;
+const RESUME_TIMER: usize = 7;
 
 // Values from WinUser.h and WtsApi32.h.
 const SPI_SETWORKAREA: usize = 0x2F;
@@ -246,6 +252,11 @@ fn notifier() -> Sender<()> {
     sender
 }
 
+/// Right after Explorer restarts, it refuses every window. One refused window is its own problem.
+fn refuses_all(refused: usize, tried: usize) -> bool {
+    refused > 1 && refused == tried
+}
+
 fn state_path() -> Result<PathBuf> {
     Ok(std::env::current_exe()?.with_file_name(format!("workspaces-{}.json", identity::sid()?)))
 }
@@ -288,6 +299,14 @@ pub(super) fn run(sender: Sender<Command>, commands: Receiver<Command>, started:
     }
 }
 
+/// Every window stays shown while workspaces are paused.
+struct Pause {
+    reason: String,
+    /// Workspaces to go back to after a failure. A requested recovery lasts until the agent
+    /// restarts.
+    before: Option<Workspaces>,
+}
+
 struct Manager {
     window: MessageWindow,
     state: Workspaces,
@@ -303,8 +322,10 @@ struct Manager {
     handles: Vec<HMONITOR>,
     /// waku tool windows can appear before or after the agent starts.
     panels: BTreeSet<WindowId>,
-    /// Why switching is off after Windows refused to hide or show a window.
-    suspended: Option<String>,
+    paused: Option<Pause>,
+    resume_wait: u32,
+    /// Failed tries to hide a visible window.
+    refusals: BTreeMap<WindowId, u8>,
     quiet_until: Instant,
     /// Windows without a title yet, with their check count.
     pending: BTreeMap<WindowId, u8>,
@@ -351,7 +372,9 @@ impl Manager {
             cloaker: None,
             handles: vec![],
             panels: BTreeSet::new(),
-            suspended: None,
+            paused: None,
+            resume_wait: RESUME_MS,
+            refusals: BTreeMap::new(),
             quiet_until: Instant::now(),
             pending: BTreeMap::new(),
             maximized: BTreeSet::new(),
@@ -475,7 +498,7 @@ impl Manager {
         self.save();
         let recovered = self.recover_windows();
         if fullscreen {
-            self.suspended = Some("Window management stopped.".into());
+            self.pause("Window management stopped.".into(), None);
             self.apply();
         }
         if let Err(error) = recovered {
@@ -509,6 +532,7 @@ impl Manager {
                 self.window.stop_timer(id);
                 self.save();
             }
+            RESUME_TIMER => self.resume(),
             RELEASE_TIMER => {
                 self.window.stop_timer(id);
                 let _ = self.pins.confirm_releases();
@@ -519,7 +543,7 @@ impl Manager {
 
     fn save(&mut self) {
         // Recovery gathers every window, which must not replace the real assignments.
-        if self.suspended.is_some() {
+        if self.paused.is_some() {
             return;
         }
         let Some(path) = &self.path else {
@@ -597,7 +621,9 @@ impl Manager {
                 self.window.start_timer(DISPLAY_TIMER, DISPLAY_WAIT_MS);
                 // Cloaks belong to the shell, so a new Explorer shows hidden windows again.
                 self.cloaker = None;
-                if self.suspended.is_some() {
+                if self.paused.is_some() {
+                    self.resume_wait = RESUME_MS;
+                    self.window.start_timer(RESUME_TIMER, RESUME_MS);
                     return;
                 }
                 for id in self.hidden.ids() {
@@ -775,7 +801,7 @@ impl Manager {
         self.pending.remove(&id);
         let monitor = self.index_of(platform::monitor_of(window));
         self.state.monitors.get(monitor)?;
-        let workspace = workspace.filter(|_| self.suspended.is_none());
+        let workspace = workspace.filter(|_| self.paused.is_none());
         self.state
             .add(id, facts.identity, monitor, workspace, floating);
         if let Some(record) = self.state.windows.get_mut(&id) {
@@ -897,7 +923,7 @@ impl Manager {
     }
 
     fn sync_pins(&mut self) {
-        if self.suspended.is_some() {
+        if self.paused.is_some() {
             return;
         }
         let foreground = platform::foreground();
@@ -979,13 +1005,14 @@ impl Manager {
     }
 
     fn check_switching(&self) -> std::result::Result<(), String> {
-        match &self.suspended {
-            Some(reason) => Err(reason.clone()),
+        match &self.paused {
+            Some(pause) => Err(pause.reason.clone()),
             None => Ok(()),
         }
     }
 
     fn switch(&mut self, monitor: usize, workspace: usize) -> std::result::Result<(), String> {
+        self.resume();
         self.check_switching()?;
         if self.state.monitors.get(monitor).map(|m| m.active) == Some(workspace) {
             return Ok(());
@@ -1006,6 +1033,7 @@ impl Manager {
         monitor: Option<usize>,
         workspace: usize,
     ) -> std::result::Result<(), String> {
+        self.resume();
         self.check_switching()?;
         if workspace >= COUNT {
             return Err("No such workspace".into());
@@ -1044,15 +1072,19 @@ impl Manager {
 
     fn apply(&mut self) {
         // A disconnected display can move windows onto an inactive workspace.
-        if self.suspended.is_some() {
+        if self.paused.is_some() {
             self.state.gather();
         }
-        let plan = self.state.plan(&self.tiling);
-        if let Err(e) = self.hide(plan.iter().filter(|p| !p.shown).map(|p| p.window)) {
+        if let Err(e) = self.hide_others() {
             self.suspend(&e.to_string());
             return;
         }
-        for placement in plan.iter().filter(|p| p.shown) {
+        for placement in self
+            .state
+            .plan(&self.tiling)
+            .iter()
+            .filter(|placement| placement.shown)
+        {
             if self.hidden.contains(placement.window) {
                 active_tracking::pause();
                 match self.hidden.show(placement.window, &mut self.cloaker) {
@@ -1061,7 +1093,7 @@ impl Manager {
                         self.untrack(placement.window);
                         continue;
                     }
-                    Err(_) if self.suspended.is_some() => continue,
+                    Err(_) if self.paused.is_some() => continue,
                     Err(error) => {
                         self.suspend(&error.to_string());
                         return;
@@ -1074,17 +1106,21 @@ impl Manager {
         self.changed();
     }
 
+    /// Windows on workspaces that aren't shown.
+    fn others(state: &Workspaces, tiling: &Tiling) -> Vec<WindowId> {
+        let plan = state.plan(tiling);
+        plan.iter().filter(|p| !p.shown).map(|p| p.window).collect()
+    }
+
     /// Records every window in one write before hiding the first.
-    fn hide(&mut self, ids: impl Iterator<Item = WindowId>) -> Result<()> {
+    fn hide_others(&mut self) -> Result<()> {
         let mut hiding = BTreeMap::new();
-        for id in ids {
+        for id in Self::others(&self.state, &self.tiling) {
             if self.hidden.contains(id) {
                 continue;
             }
-            let Some(record) = self.state.windows.get(&id) else {
-                continue;
-            };
-            if let Some(saved) = hidden::Saved::read(id)?
+            if let Some(record) = self.state.windows.get(&id)
+                && let Some(saved) = hidden::Saved::read(id)?
                 && saved.identity == record.identity
             {
                 hiding.insert(id, saved);
@@ -1097,28 +1133,104 @@ impl Manager {
         self.hidden.add(hiding)?;
         self.quiet();
         active_tracking::pause();
-        for id in ids {
+        let mut refused = vec![];
+        for &id in &ids {
             let window = platform::hwnd(id);
-            let result = cloak::set(&mut self.cloaker, window, true);
-            if result.is_err() && !platform::is_visible(window) {
-                // Windows drops its record of a window as soon as the app closes or hides it.
-                self.hidden.show(id, &mut self.cloaker)?;
-                self.untrack(id);
-                continue;
+            match cloak::set(&mut self.cloaker, window, true) {
+                Ok(()) => {}
+                Err(_) if !platform::is_visible(window) => {
+                    // Windows drops its record of a window as soon as the app closes or hides it.
+                    self.hidden.show(id, &mut self.cloaker)?;
+                    self.untrack(id);
+                }
+                Err(cloak::Failure::Window(_)) => refused.push(id),
+                Err(error) => return Err(error.into()),
             }
-            result?;
+        }
+        self.refusals.retain(|id, _| refused.contains(id));
+        if refused.is_empty() {
+            return Ok(());
+        }
+        let mut stuck = vec![];
+        for id in refused {
+            self.hidden.remove(id)?;
+            let tries = self.refusals.entry(id).or_insert(0);
+            *tries += 1;
+            if *tries >= REFUSALS {
+                stuck.push(id);
+            }
+        }
+        // Windows takes a moment to record a new window, so try again.
+        self.window.start_timer(SETTLE_TIMER, SETTLE_MS);
+        if refuses_all(stuck.len(), ids.len()) {
+            self.refusals.clear();
+            return Err("Windows refused to hide any window".into());
+        }
+        for id in stuck {
+            // It stays visible, so it belongs on the shown workspace.
+            self.refusals.remove(&id);
+            if let Some((monitor, _)) = self.state.locate(id) {
+                let shown = self.state.monitors[monitor].active;
+                self.state.send(id, None, shown);
+            }
         }
         Ok(())
     }
 
-    /// After a visibility failure, keep tiling but disable switching until restart.
+    fn pause(&mut self, reason: String, before: Option<Workspaces>) {
+        self.paused = Some(Pause { reason, before });
+    }
+
+    /// After a failure, shows every window until Windows can hide them again.
     fn suspend(&mut self, reason: &str) {
         self.save();
-        self.suspended = Some(format!("Workspace switching disabled: {reason}"));
-        if let Err(error) = self.recover_windows() {
-            self.suspended = Some(format!("Workspace switching disabled: {error}"));
-        }
+        let before = match self.paused.take() {
+            Some(pause) => pause.before,
+            None => Some(self.state.clone()),
+        };
+        self.pause(format!("Workspaces paused, retrying: {reason}"), before);
+        // The timer retries any window this can't show yet.
+        let _ = self.recover_windows();
         self.apply();
+        self.window.start_timer(RESUME_TIMER, self.resume_wait);
+        self.resume_wait = (self.resume_wait * 2).min(RESUME_LONGEST_MS);
+    }
+
+    /// Goes back to the workspaces from before a failure if Windows can hide windows again.
+    fn resume(&mut self) {
+        self.window.stop_timer(RESUME_TIMER);
+        let Some(mut before) = self.paused.as_ref().and_then(|pause| pause.before.clone()) else {
+            return;
+        };
+        before.catch_up(&self.state);
+        if self.hidden.show_all(&mut self.cloaker).is_err()
+            || !self.can_hide(&Self::others(&before, &self.tiling))
+        {
+            self.window.start_timer(RESUME_TIMER, self.resume_wait);
+            self.resume_wait = (self.resume_wait * 2).min(RESUME_LONGEST_MS);
+            return;
+        }
+        self.paused = None;
+        self.state = before;
+        self.apply();
+        if self.paused.is_none() {
+            self.resume_wait = RESUME_MS;
+            self.refocus(self.state.focus_on(self.current_monitor()));
+        }
+    }
+
+    /// Showing a visible window changes nothing, and fails when hiding it would fail too.
+    fn can_hide(&mut self, ids: &[WindowId]) -> bool {
+        let mut refused = 0;
+        for &id in ids {
+            let window = platform::hwnd(id);
+            match cloak::set(&mut self.cloaker, window, false) {
+                Err(cloak::Failure::Shell(_)) => return false,
+                Err(cloak::Failure::Window(_)) if platform::is_visible(window) => refused += 1,
+                _ => {}
+            }
+        }
+        !refuses_all(refused, ids.len())
     }
 
     fn place(&mut self, placement: &Placement) {
@@ -1303,6 +1415,7 @@ impl Manager {
                 self.send(window, m, workspace(number)?)?;
             }
             Ask::Show(window) => {
+                self.resume();
                 if self.is_managed(window) && !self.state.is_shown(window) {
                     self.check_switching()?;
                     self.state.focused(window);
@@ -1325,8 +1438,10 @@ impl Manager {
                 self.forget_fullscreen();
                 self.save();
                 // Uninstall and revert-all stop the agent or expect every window to stay shown.
-                self.suspended =
-                    Some("Workspace switching is disabled until the agent restarts.".into());
+                self.pause(
+                    "Workspace switching is disabled until the agent restarts.".into(),
+                    None,
+                );
                 let recovered = self.recover_windows();
                 self.apply();
                 recovered.map_err(|e| e.to_string())?;
@@ -1377,7 +1492,7 @@ impl Manager {
             .handles
             .get(self.current_monitor())
             .map(|&handle| platform::monitor_number(handle));
-        json!({"ok":true, "active":true, "current":current, "suspended":self.suspended,
+        json!({"ok":true, "active":true, "current":current, "suspended":self.paused.as_ref().map(|pause| &pause.reason),
             "settingsError":self.tiling_error, "layoutNotice":notice,
             "stateError":self.save_error.as_ref().or(self.load_error.as_ref()),
             "recent":self.state.recent, "monitors":monitors})
@@ -1387,6 +1502,7 @@ impl Manager {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cloak::fake::Explorer;
 
     #[test]
     fn windows_keeps_multiple_floats_above_a_raised_tile_without_agent_events() -> Result<()> {
@@ -1697,14 +1813,14 @@ mod tests {
     }
 
     #[test]
-    fn a_visible_window_that_cannot_be_hidden_stops_switching_with_every_window_recorded()
-    -> Result<()> {
+    fn every_window_is_recorded_before_the_first_one_is_hidden() -> Result<()> {
         let mut scene = Scene::new("refused")?;
         let windows = (0..20)
             .map(|_| visible_window())
             .collect::<Result<Vec<_>>>()?;
         let mut ids: Vec<_> = windows.iter().map(|w| scene.assign(w, 0)).collect();
         ids.sort_unstable();
+        explorer(Explorer::Down);
         scene.show_workspace(1);
         assert!(scene.manager.check_switching().is_err());
         assert_eq!(scene.journaled().into_keys().collect::<Vec<_>>(), ids);
@@ -1789,6 +1905,163 @@ mod tests {
         let kept = fs::read_to_string(&scene.saved)?;
         fs::remove_dir(&aside)?;
         assert_eq!(kept, "{ still not json");
+        Ok(())
+    }
+
+    fn explorer(answers: cloak::fake::Explorer) {
+        cloak::fake::EXPLORER.set(Some(answers));
+    }
+
+    #[test]
+    fn workspaces_come_back_once_explorer_answers_again() -> Result<()> {
+        let mut scene = Scene::new("resume")?;
+        let [kept, closed, opened] = [visible_window()?, visible_window()?, visible_window()?];
+        let kept = scene.assign(&kept, 6);
+        let closed = scene.assign(&closed, 4);
+        explorer(Explorer::Down);
+        scene.show_workspace(1);
+        assert!(scene.manager.check_switching().is_err());
+        assert_eq!(scene.manager.state.locate(kept), Some((0, 1)));
+
+        scene.manager.untrack(closed);
+        let opened = scene.assign(&opened, 1);
+        scene.manager.timer(RESUME_TIMER);
+        assert!(scene.manager.check_switching().is_err());
+        assert_eq!(scene.manager.state.locate(kept), Some((0, 1)));
+
+        explorer(Explorer::Refuses(vec![]));
+        scene.manager.timer(RESUME_TIMER);
+        assert_eq!(scene.manager.check_switching(), Ok(()));
+        assert_eq!(scene.manager.state.monitors[0].active, 1);
+        assert_eq!(scene.manager.state.locate(kept), Some((0, 6)));
+        assert_eq!(scene.manager.state.locate(opened), Some((0, 1)));
+        assert!(!scene.manager.is_managed(closed));
+        assert_eq!(scene.journaled().into_keys().collect::<Vec<_>>(), [kept]);
+        Ok(())
+    }
+
+    #[test]
+    fn moving_a_window_after_a_failure_resumes_workspaces_first() -> Result<()> {
+        let mut scene = Scene::new("resume-on-use")?;
+        let [first, second] = [visible_window()?, visible_window()?];
+        let first = scene.assign(&first, 6);
+        let second = scene.assign(&second, 4);
+        explorer(Explorer::Down);
+        scene.show_workspace(1);
+        assert!(scene.manager.send(first, None, 2).is_err());
+        explorer(Explorer::Refuses(vec![]));
+        scene.manager.send(first, None, 2)?;
+        assert_eq!(scene.manager.state.locate(first), Some((0, 2)));
+        assert_eq!(scene.manager.state.locate(second), Some((0, 4)));
+        Ok(())
+    }
+
+    #[test]
+    fn a_requested_recovery_keeps_windows_shown_until_the_agent_restarts() -> Result<()> {
+        let mut scene = Scene::new("requested")?;
+        let window = visible_window()?;
+        let id = scene.assign(&window, 6);
+        explorer(Explorer::Down);
+        scene.show_workspace(1);
+        explorer(Explorer::Refuses(vec![]));
+        scene.manager.ask(Ask::Restore)?;
+        scene.manager.timer(RESUME_TIMER);
+        assert!(scene.manager.send(id, None, 2).is_err());
+        assert_eq!(scene.manager.state.locate(id), Some((0, 1)));
+        assert!(scene.journaled().is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn one_window_that_cannot_be_hidden_joins_the_shown_workspace() -> Result<()> {
+        let mut scene = Scene::new("one-refused")?;
+        let [refused, other] = [visible_window()?, visible_window()?];
+        explorer(Explorer::Refuses(vec![refused.0]));
+        let refused = scene.assign(&refused, 6);
+        let other = scene.assign(&other, 4);
+        scene.show_workspace(1);
+        scene.manager.timer(SETTLE_TIMER);
+        assert_eq!(scene.manager.state.locate(refused), Some((0, 6)));
+        scene.manager.timer(SETTLE_TIMER);
+        assert_eq!(scene.manager.check_switching(), Ok(()));
+        assert_eq!(scene.manager.state.locate(refused), Some((0, 1)));
+        assert_eq!(scene.manager.state.locate(other), Some((0, 4)));
+        assert_eq!(scene.journaled().into_keys().collect::<Vec<_>>(), [other]);
+        Ok(())
+    }
+
+    /// Windows takes a moment to record a new window, about 11 ms on build 26300.
+    #[test]
+    fn a_window_too_new_to_hide_is_hidden_on_the_next_try() -> Result<()> {
+        let mut scene = Scene::new("new-window")?;
+        let window = visible_window()?;
+        explorer(Explorer::Refuses(vec![window.0]));
+        let id = scene.assign(&window, 6);
+        scene.show_workspace(1);
+        assert_eq!(scene.manager.check_switching(), Ok(()));
+        assert!(scene.journaled().is_empty());
+        explorer(Explorer::Refuses(vec![]));
+        scene.manager.timer(SETTLE_TIMER);
+        assert_eq!(scene.manager.state.locate(id), Some((0, 6)));
+        assert_eq!(scene.journaled().into_keys().collect::<Vec<_>>(), [id]);
+        Ok(())
+    }
+
+    /// Right after Explorer restarts, it answers but doesn't know any window yet.
+    #[test]
+    fn refusing_every_window_pauses_instead_of_moving_them_all() -> Result<()> {
+        let mut scene = Scene::new("all-refused")?;
+        let windows = [visible_window()?, visible_window()?];
+        let first = scene.assign(&windows[0], 6);
+        let second = scene.assign(&windows[1], 4);
+        explorer(Explorer::Refuses(windows.iter().map(|w| w.0).collect()));
+        scene.show_workspace(1);
+        scene.manager.timer(SETTLE_TIMER);
+        scene.manager.timer(SETTLE_TIMER);
+        scene.manager.timer(RESUME_TIMER);
+        assert!(scene.manager.check_switching().is_err());
+        explorer(Explorer::Refuses(vec![]));
+        scene.manager.timer(RESUME_TIMER);
+        assert_eq!(scene.manager.state.locate(first), Some((0, 6)));
+        assert_eq!(scene.manager.state.locate(second), Some((0, 4)));
+        Ok(())
+    }
+
+    /// Follows the reported steps: close an app and switch workspaces while it closes.
+    #[test]
+    #[ignore = "shows windows on the desktop"]
+    fn switching_while_a_window_closes_keeps_workspaces_on() -> Result<()> {
+        for (destroy, wait) in [false, true]
+            .into_iter()
+            .flat_map(|destroy| [0, 2, 5, 8, 10, 12, 15, 20, 40].map(|wait| (destroy, wait)))
+        {
+            let (sender, receiver) = channel();
+            let (close, closing) = channel::<()>();
+            let app = thread::spawn(move || unsafe {
+                let window = cloak::tests::test_window();
+                sender.send(platform::id(window)).unwrap();
+                while closing.try_recv().is_err() {
+                    cloak::tests::pump(Duration::from_millis(1));
+                }
+                if destroy {
+                    let _ = DestroyWindow(window);
+                } else {
+                    let _ = ShowWindow(window, SW_HIDE);
+                }
+                cloak::tests::pump(Duration::from_millis(100));
+                let _ = DestroyWindow(window);
+            });
+            let id = receiver.recv()?;
+            let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+            let mut scene = Scene::new("closing-live")?;
+            let identity = platform::identity(platform::hwnd(id)).unwrap();
+            scene.manager.state.add(id, identity, 0, Some(8), false);
+            close.send(())?;
+            thread::sleep(Duration::from_millis(wait));
+            scene.show_workspace(1);
+            assert_eq!(scene.manager.check_switching(), Ok(()), "after {wait} ms");
+            app.join().unwrap();
+        }
         Ok(())
     }
 }

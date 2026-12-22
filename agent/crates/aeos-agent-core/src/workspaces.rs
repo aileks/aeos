@@ -741,6 +741,33 @@ impl Workspaces {
         }
     }
 
+    /// Brings an earlier copy up to date with the windows and displays in `now`. Windows opened
+    /// since then join the shown workspace.
+    pub fn catch_up(&mut self, now: &Self) {
+        let displays: Vec<Display> = now
+            .monitors
+            .iter()
+            .map(|m| Display {
+                device: m.device.clone(),
+                work: m.work,
+                bounds: m.bounds,
+                dpi: m.dpi,
+            })
+            .collect();
+        self.set_displays(&displays);
+        self.retain(|id, window| {
+            now.windows
+                .get(&id)
+                .is_some_and(|w| w.identity == window.identity)
+        });
+        for (&id, window) in &now.windows {
+            if let Some((monitor, _)) = now.locate(id) {
+                self.add(id, window.identity, monitor, None, now.is_floating(id));
+                self.windows.insert(id, window.clone());
+            }
+        }
+    }
+
     /// Repair saved state by keeping each valid window once across nine workspaces per monitor.
     pub fn retain(&mut self, mut keep: impl FnMut(WindowId, &Window) -> bool) {
         self.windows.retain(|&id, window| keep(id, window));
@@ -1409,5 +1436,28 @@ mod tests {
             }
         }
         assert_eq!(plan[6].rect, None);
+    }
+
+    #[test]
+    fn an_earlier_layout_catches_up_with_windows_and_displays() {
+        let mut now = two_monitors();
+        now.add(1, ID, 0, Some(3), false);
+        now.add(2, ID, 0, Some(5), false);
+        now.add(3, ID, 1, Some(2), true);
+        let mut before = now.clone();
+        now.gather();
+        now.remove(2);
+        now.add(4, ID, 0, None, true);
+        now.set_minimized(1, true);
+        now.set_displays(&[display("one", 0)]);
+        before.catch_up(&now);
+        assert_eq!(before.monitors.len(), 1);
+        assert_eq!(before.locate(1), Some((0, 3)));
+        assert_eq!(before.locate(2), None);
+        assert_eq!(before.locate(3), Some((0, 2)));
+        assert_eq!(before.locate(4), Some((0, 5)));
+        assert!(before.is_floating(4));
+        assert!(before.windows[&1].minimized);
+        assert_eq!(before.monitors[0].active, 5);
     }
 }
