@@ -1,6 +1,13 @@
+This update adds automatic workspace recovery and readable `aeosctl` output, and fixes problems with saving settings, upgrading, and uninstalling.
+
 ## New Features
 
-- The bar's media widget is wider and scrolls titles that don't fit. The window title widget now shares its maximum width. Choose "Always" or "On hover" under "Media Scrolling" in the bar settings.
+- The bar's media widget is wider and scrolls titles that don't fit. Choose "Always" or "On hover" under "Media Scrolling" in the Settings > Bar.
+- The window title and media widgets now share the same maximum width.
+- If workspace switching fails, Aeos automatically retries and restores your window assignments without restarting the agent.
+- `aeosctl` now prints plain text by default. Add `--json` to commands in scripts that read JSON.
+- `aeosctl status` now shows whether the agent and shell are running and reports problems with shortcuts and workspaces.
+- Moved the old `status` option to `aeosctl config`, which lists Windows settings and their current values as before.
 
 ## Fixes
 
@@ -8,4 +15,20 @@
 - Fixed a bug where certain settings wouldn't display until after a delay.
 - Notification banners now have a border to differentiate them a bit better in the UI.
 - Trial shells now use temporary storage so developers can test changes without affecting their installed settings or data.
-- Fixed a bug where window management wouldn't start after a monitor with a damaged workspace list was disconnected.
+- Fixed a bug where window management wouldn't start after a monitor with a corrupted workspace list was disconnected.
+- Fixed a bug where closing or hiding one window could disable workspace switching for every app.
+- Switching workspaces now requires fewer disk writes when several windows are open.
+- Fixed a bug where an upgrade could forget which workspace you had just moved a window to.
+- Windows recovered during an upgrade or uninstall now stay behind the windows already on screen.
+- Fixed a bug where changing two settings in quick succession could undo the first change.
+- Settings now shows save errors beside the affected control and keeps unsaved drafts of tiling rules and custom commands.
+- Fixed a bug where custom theme names that differed only in capitalization could block an upgrade or settings import. "Save as custom theme" now ignores capitalization when checking for duplicate names.
+- Upgrades now keep files you added to the shell folder and back up modified files in `%LOCALAPPDATA%\aeos\shell-backup`.
+- Fixed a bug where a failed first install could leave files behind that blocked the next attempt.
+- Setup now allows more time for Windows to create a restore point or remove apps.
+- Fixed a bug where an interruption while saving the installation record could block upgrades or uninstall.
+- Fixed a bug where an interrupted uninstall could fail again on retry.
+- Keeping your wallpaper during uninstall now keeps the image file too.
+- Fixed a bug where uninstalling Aeos could delete unrelated files whose names started with `waku.log`.
+- Deleting preferences during uninstall now also removes leftover settings backups and temporary copies.
+- Local installer builds now exclude stray wallpapers left over from earlier builds.
