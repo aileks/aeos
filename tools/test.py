@@ -1,15 +1,20 @@
 """Run the shell logic in Qt without starting waku."""
 
 import json
+import os
 import re
 import unittest
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QUrl
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 
+from fake_waku import Installation, find_item
+
 ROOT = Path(__file__).resolve().parents[1]
-app = QCoreApplication([])
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+app = QGuiApplication([])
 engine = QQmlEngine()
 component = QQmlComponent(engine)
 component.setData(b"""
@@ -406,6 +411,130 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(logic.screens(["DISPLAY1"], "DISPLAY2"), "DISPLAY1,DISPLAY2")
         self.assertEqual(logic.screens(["DISPLAY1"], "DISPLAY1"), "all")
         self.assertEqual(logic.screens(["DISPLAY1"], "primary"), "primary")
+
+
+class SavedSettingsTests(unittest.TestCase):
+    """Changes and failed saves in an installed shell with a real settings file."""
+
+    def setUp(self):
+        self.shell = Installation()
+        self.addCleanup(self.shell.close)
+        self.settings = self.shell.create("""
+            import QtQml
+            import Aeos.Settings
+            QtObject {
+                readonly property string error: Preferences.saveError
+                readonly property string current: JSON.stringify(Preferences.current)
+                function change(section: string, changes: string): bool {
+                    return Preferences.change(section, JSON.parse(changes));
+                }
+            }
+        """)
+        app.processEvents()
+
+    def tearDown(self):
+        app.processEvents()
+        self.assertEqual(self.shell.warnings, [])
+
+    def current(self):
+        return json.loads(self.settings.property("current"))
+
+    def saved(self):
+        return json.loads(self.shell.settings.read_text(encoding="utf-8"))
+
+    def test_changes_made_right_after_each_other_are_all_saved(self):
+        self.settings.change("look", '{"theme": "catppuccin-mocha"}')
+        self.settings.change("bar", '{"mediaScroll": "always"}')
+        self.settings.change("look", '{"fontSize": 15}')
+        app.processEvents()
+        expected = {"look": {"theme": "catppuccin-mocha", "fontSize": 15}, "bar": {"mediaScroll": "always"}}
+        self.assertEqual(self.saved(), expected)
+        self.assertEqual(self.current()["look"]["theme"], "catppuccin-mocha")
+        self.assertEqual(self.current()["bar"]["mediaScroll"], "always")
+
+    def test_a_change_keeps_an_edit_made_in_the_file(self):
+        self.settings.change("look", '{"theme": "catppuccin-mocha"}')
+        app.processEvents()
+        self.shell.settings.write_text('{"weather": {"units": "Metric"}}', encoding="utf-8")
+        self.settings.change("look", '{"fontSize": 15}')
+        self.assertEqual(self.saved(), {"weather": {"units": "Metric"}, "look": {"fontSize": 15}})
+
+    def test_a_failed_save_is_reported_and_changes_nothing(self):
+        self.assertTrue(self.settings.change("look", '{"theme": "catppuccin-mocha"}'))
+        self.shell.host.writable = False
+        self.assertFalse(self.settings.change("look", '{"theme": "catppuccin-latte"}'))
+        app.processEvents()
+        self.assertIn("Can't save settings", self.settings.property("error"))
+        self.assertEqual(self.current()["look"]["theme"], "catppuccin-mocha")
+        self.shell.host.writable = True
+        self.assertTrue(self.settings.change("look", '{"fontSize": 15}'))
+        self.assertEqual(self.settings.property("error"), "")
+        self.assertEqual(self.saved(), {"look": {"theme": "catppuccin-mocha", "fontSize": 15}})
+
+    def page(self, source):
+        page = self.shell.create(f"import QtQuick\nimport Aeos.Services\nimport Aeos.Overlays\n{source}")
+        app.processEvents()
+        return page
+
+    def test_a_window_rule_stays_open_until_it_is_saved(self):
+        page = self.page("TilingSettings { agent: WindowsStatus {} property bool open: editing !== null }")
+        page.edit(-1)
+        self.shell.host.writable = False
+        page.saveRule({"action": "float", "process": "notepad.exe"})
+        app.processEvents()
+        self.assertTrue(page.property("open"))
+        self.shell.host.writable = True
+        page.saveRule({"action": "float", "process": "notepad.exe"})
+        app.processEvents()
+        self.assertFalse(page.property("open"))
+        self.assertEqual(self.saved()["tiling"]["rules"][-1:], [{"action": "float", "process": "notepad.exe"}])
+
+    def test_a_new_command_stays_open_until_it_is_saved(self):
+        page = self.page("KeysSettings { keyList: HotkeyStatus {} property string draft: adding?.name ?? '' }")
+        page.setProperty("adding", {"name": "Notes", "type": "command", "target": "notepad.exe"})
+        self.shell.host.writable = False
+        page.addShellAction()
+        app.processEvents()
+        self.assertEqual(page.property("draft"), "Notes")
+        self.shell.host.writable = True
+        page.addShellAction()
+        app.processEvents()
+        self.assertEqual(page.property("draft"), "")
+        self.assertEqual([action["name"] for action in self.saved()["shellActions"].values()], ["Notes"])
+
+    def test_a_custom_theme_keeps_its_name_until_it_is_saved(self):
+        window = self.page('SettingsWindow { hotkeys: HotkeyStatus {} section: "settings"; page: "look" }')
+        name = find_item(window, "placeholderText", "Custom theme name")
+        save = find_item(window, "text", "Save as custom theme")
+        name.setProperty("text", "Mine")
+        self.shell.host.writable = False
+        save.clicked.emit()
+        app.processEvents()
+        self.assertEqual(name.property("text"), "Mine")
+        self.assertIsNotNone(find_item(window, "text", self.settings.property("error")))
+        self.shell.host.writable = True
+        save.clicked.emit()
+        app.processEvents()
+        self.assertEqual(name.property("text"), "")
+        self.assertIn("Mine", self.saved()["look"]["customThemes"])
+
+    def test_a_weather_search_stays_until_a_place_is_saved(self):
+        page = self.page("""
+            WeatherSettings {
+                property int places: WeatherFeed.places.length
+                Component.onCompleted: WeatherFeed.places = [{ location: "Oslo", latitude: 59.9, longitude: 10.7 }]
+            }
+        """)
+        place = find_item(page, "text", "Oslo")
+        self.shell.host.writable = False
+        place.clicked.emit()
+        app.processEvents()
+        self.assertEqual(page.property("places"), 1)
+        self.shell.host.writable = True
+        place.clicked.emit()
+        app.processEvents()
+        self.assertEqual(page.property("places"), 0)
+        self.assertEqual(self.saved()["weather"]["location"], "Oslo")
 
 
 class AgendaTests(unittest.TestCase):

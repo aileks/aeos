@@ -229,8 +229,7 @@ FloatingWindow {
                         width: parent.width - Tokens.spacing
                         spacing: Tokens.pillSpacing
                         Notice {
-                            visible: Preferences.error !== ""
-                            text: "Can't save settings. " + Preferences.error
+                            text: Preferences.error ? "Can't save settings. " + Preferences.error : Preferences.saveError
                         }
                         Loader {
                             width: parent.width
@@ -564,11 +563,12 @@ FloatingWindow {
                             base: look.base,
                             colors: look.draft
                         };
-                        Preferences.change("look", {
+                        const saved = Preferences.change("look", {
                             customThemes: themes,
                             theme: name
                         });
-                        themeName.clear();
+                        if (saved)
+                            themeName.clear();
                     }
                 }
                 Segment {

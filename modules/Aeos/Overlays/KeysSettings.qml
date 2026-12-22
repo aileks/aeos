@@ -71,14 +71,17 @@ Column {
     }
 
     /** Saves apps and commands, and drops a removed one's shortcut. */
-    function saveShellActions(next: var, removed: string): void {
-        const overrides = Object.assign({}, Preferences.overrides);
-        overrides.shellActions = next;
-        if (removed)
-            overrides.keys = Object.assign({}, overrides.keys, {
-                bindings: Bindings.withoutOverride(keys.bindings, removed)
+    function saveShellActions(next: var, removed: string): bool {
+        return Preferences.update(previous => {
+            const overrides = Object.assign({}, previous, {
+                shellActions: next
             });
-        Preferences.save(overrides);
+            if (removed)
+                overrides.keys = Object.assign({}, overrides.keys, {
+                    bindings: Bindings.withoutOverride(keys.bindings, removed)
+                });
+            return overrides;
+        });
     }
 
     function addShellAction(): void {
@@ -89,8 +92,8 @@ Column {
             type: adding.type,
             target: adding.target.trim()
         };
-        saveShellActions(next, "");
-        adding = null;
+        if (saveShellActions(next, ""))
+            adding = null;
     }
 
     /** Drops an override, unless the default shortcut now belongs to another action. */

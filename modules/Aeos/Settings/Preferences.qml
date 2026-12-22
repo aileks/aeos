@@ -17,6 +17,7 @@ QtObject {
     property var current: defaults
     property var overrides: ({})
     property string error: ""
+    property string saveError: ""
     property bool ready: false
 
     readonly property string dateFormat: current?.look.dateFormat ?? "auto"
@@ -44,6 +45,9 @@ QtObject {
     function accept(contents: string): void {
         try {
             const parsed = JSON.parse(contents);
+            // Bindings run again for a new object, even with the same settings.
+            if (ready && !error && JSON.stringify(parsed) === JSON.stringify(overrides))
+                return;
             const next = Settings.resolve(defaults, parsed);
             overrides = parsed;
             current = next;
@@ -55,21 +59,30 @@ QtObject {
         ready = true;
     }
 
-    function change(section: string, changes: var): void {
-        save(Settings.withSection(overrides, section, changes));
+    /** Returns false if the change wasn't saved. */
+    function change(section: string, changes: var): bool {
+        return update(previous => Settings.withSection(previous, section, changes));
     }
 
-    function save(changes: var): void {
-        if (error || !ready)
-            return;
-        const next = Settings.resolve(defaults, changes);
+    /** Saves what `edit` returns for the current overrides. Returns false if it wasn't saved. */
+    function update(edit: var): bool {
+        // Pick up the last save or an outside edit before the file watcher reports it.
         if (installed)
-            user.setText(JSON.stringify(changes, null, 4));
-        else {
-            trial.settings = JSON.stringify(changes);
-            overrides = changes;
-            current = next;
-        }
+            user.reload();
+        if (error || !ready)
+            return false;
+        const changed = edit(overrides);
+        const next = Settings.resolve(defaults, changed);
+        saveError = "";
+        if (installed)
+            user.setText(JSON.stringify(changed, null, 4));
+        else
+            trial.settings = JSON.stringify(changed);
+        if (saveError)
+            return false;
+        overrides = changed;
+        current = next;
+        return true;
     }
 
     function reset(): void {
@@ -107,14 +120,17 @@ QtObject {
     }
     readonly property S.FileView user: S.FileView {
         path: root.installed && root.defaults ? root.folder + "/settings.json" : ""
+        blockAllReads: true
         blockWrites: true
         watchChanges: root.installed
         printErrors: false
         atomicWrites: true
         onFileChanged: reload()
         onLoaded: root.accept(text())
-        onSaved: reload()
-        onSaveFailed: reason => console.warn("Cannot save Aeos settings:", reason)
+        onSaveFailed: reason => {
+            root.saveError = "Can't save settings. Check folder permissions.";
+            console.warn("Cannot save Aeos settings:", reason);
+        }
         onLoadFailed: reason => {
             if (reason === S.FileViewError.FileNotFound)
                 root.accept("{}");

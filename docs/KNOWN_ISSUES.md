@@ -30,10 +30,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Settings
 
-- **Consecutive saves can overwrite unrelated settings.** Call `Preferences.change` for the theme and then the bar before the first reload finishes. In one waku 0.13.4 instance using a temporary installation folder, the file kept the new bar layout but reverted to the previous theme. Writes block, but the cached overrides reload asynchronously.
-
-- **A failed settings save can discard a draft without warning.** Deny writes to a test settings folder and save a tiling rule or a custom command. `Preferences` only logs the write failure. `TilingSettings.saveRule` closes the editor, and `KeysSettings.addShellAction` clears the draft without checking the result.
-
 - **The shell and agent can disagree after a settings error.** Start with custom shortcuts, break the JSON, and reload the agent. `Preferences.accept` keeps the last valid settings. The agent's `read_file` treats unreadable or malformed JSON like a missing file and uses defaults.
 
 - **A settings file can show a widget twice.** Put `"clock"` twice in `bar.start`. Qt accepted both entries, and `Settings.widgets` passed both to the repeater. Moving a widget in the editor normally removes duplicates.

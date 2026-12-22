@@ -40,7 +40,8 @@ Column {
             alignment: Qt.AlignLeft
             text: modelData.location
             onClicked: {
-                Preferences.change("weather", modelData);
+                if (!Preferences.change("weather", modelData))
+                    return;
                 WeatherFeed.places = [];
                 query.clear();
             }

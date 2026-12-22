@@ -1,0 +1,251 @@
+"""Stand-ins for the waku types Aeos uses, so its own QML files run in Qt without waku.
+
+File views read and write real files in a temporary installation and follow waku 0.13.4's
+src/features/quickshell_io/qml/file_view.cpp. Processes never start. A test ends them itself.
+"""
+
+import shutil
+import tempfile
+from pathlib import Path
+
+from PySide6.QtCore import Property, QCoreApplication, QEvent, QObject, Slot
+from PySide6.QtQml import QmlAnonymous, QmlAttached, QmlElement, QQmlComponent, QQmlEngine
+from PySide6.QtQuick import QQuickItem  # noqa: F401 - Gives created items their own methods.
+
+ROOT = Path(__file__).resolve().parents[1]
+SUCCESS, UNKNOWN, FILE_NOT_FOUND, PERMISSION_DENIED = range(4)
+
+WAKU = {
+    "FloatingWindow": """
+import QtQuick
+Item {
+    property string name
+    property string title
+    property size minimumSize
+    property color color
+    property bool backingWindowVisible: visible
+    function show(): void { visible = true; }
+    function hide(): void { visible = false; }
+}
+""",
+    "PersistentProperties": "import QtQml\nQtObject { property string reloadableId }",
+    "ScriptModel": """
+import QtQml.Models
+ListModel {
+    property var values: []
+    property string objectProp
+    onValuesChanged: {
+        clear();
+        values.forEach(value => append({ modelData: value }));
+    }
+}
+""",
+    "Tooltip": "import QtQml\nQtObject { property string text }",
+}
+SERVICES = {
+    "FileViewError": """
+import QtQml
+QtObject { enum Error { Success, Unknown, FileNotFound, PermissionDenied, NotAFile } }
+""",
+    "FileView": """
+import QtQml
+QtObject {
+    id: root
+    property string path
+    property bool blockLoading
+    property bool blockAllReads
+    property bool blockWrites
+    property bool watchChanges
+    property bool printErrors: true
+    property bool atomicWrites: true
+    property string contents
+    property bool complete
+    signal loaded
+    signal loadFailed(int error)
+    signal saved
+    signal saveFailed(int error)
+    signal fileChanged
+
+    function text(): string { return contents; }
+    function read(): void {
+        const result = host.read(path);
+        if (result.error) {
+            loadFailed(result.error);
+            return;
+        }
+        contents = result.text;
+        loaded();
+    }
+    function load(): void {
+        if (!complete || !path)
+            return;
+        if (blockLoading || blockAllReads)
+            read();
+        else
+            Qt.callLater(read);
+    }
+    function reload(): void {
+        if (blockAllReads)
+            read();
+        else
+            Qt.callLater(read);
+    }
+    function write(): void {
+        const error = host.write(path, contents);
+        if (error)
+            saveFailed(error);
+        else
+            saved();
+    }
+    // Keeps text it couldn't write, as waku does.
+    function setText(text: string): void {
+        contents = text;
+        if (blockWrites)
+            write();
+        else
+            Qt.callLater(write);
+    }
+    onPathChanged: load()
+    Component.onCompleted: {
+        complete = true;
+        load();
+    }
+}
+""",
+    "SplitParser": "import QtQml\nQtObject { signal read(string data) }",
+    "Process": """
+import QtQml
+QtObject {
+    id: root
+    enum ExitStatus { NormalExit, CrashExit }
+    property var command: []
+    property bool running
+    property QtObject stdout
+    signal started
+    signal exited(int code, int status)
+    onRunningChanged: if (running)
+        host.started(root)
+    function finish(line: string, code: int): void {
+        started();
+        if (stdout && line)
+            stdout.read(line);
+        running = false;
+        exited(code, Process.NormalExit);
+    }
+    // A program that can't start never reports an exit.
+    function failToStart(): void { running = false; }
+}
+""",
+    "Shell": """
+pragma Singleton
+import QtQml
+QtObject { function env(name: string): string { return host.env(name); } }
+""",
+    "AppsService": "pragma Singleton\nimport QtQml\nQtObject { property bool ready }",
+    "Cpu": "import QtQml\nQtObject { property int interval }",
+    "Memory": "import QtQml\nQtObject { property int interval }",
+    "Disks": "import QtQml\nQtObject { property int interval }",
+    "Wallpapers": "pragma Singleton\nimport QtQml\nQtObject { property string current }",
+}
+
+
+QML_IMPORT_NAME = "waku"
+QML_IMPORT_MAJOR_VERSION = 1
+
+
+@QmlAnonymous
+class AttachedWindow(QObject):
+    window = Property(QObject, lambda self: None, constant=True)
+
+
+@QmlElement
+@QmlAttached(AttachedWindow)
+class QsWindow(QObject):
+    @staticmethod
+    def qmlAttachedProperties(cls, item):
+        return AttachedWindow(item)
+
+
+class Host(QObject):
+    """The part of Windows the stand-ins need."""
+
+    def __init__(self, home):
+        super().__init__()
+        self.home = home
+        self.writable = True
+        self.processes = []
+
+    @Slot(str, result=str)
+    def env(self, name):
+        return str(self.home if name == "LOCALAPPDATA" else self.home / name)
+
+    @Slot(str, result="QVariant")
+    def read(self, path):
+        try:
+            return {"error": SUCCESS, "text": Path(path).read_text(encoding="utf-8")}
+        except FileNotFoundError:
+            return {"error": FILE_NOT_FOUND}
+
+    @Slot(str, str, result=int)
+    def write(self, path, text):
+        if not self.writable:
+            return PERMISSION_DENIED
+        Path(path).parent.mkdir(exist_ok=True)
+        Path(path).write_text(text, encoding="utf-8", newline="")
+        return SUCCESS
+
+    @Slot(QObject)
+    def started(self, process):
+        self.processes.append(process)
+
+
+def find_item(root, name, value):
+    """Returns the first item under `root` with this property value."""
+    if root.property(name) == value:
+        return root
+    found = (find_item(child, name, value) for child in root.childItems())
+    return next((item for item in found if item is not None), None)
+
+
+class Installation:
+    """An installed shell in a temporary folder. Each one has its own QML engine and settings."""
+
+    def __init__(self):
+        self.folder = tempfile.TemporaryDirectory()
+        home = Path(self.folder.name).resolve()
+        shell = home / "Programs" / "aeos"
+        shutil.copytree(ROOT / "modules", shell / "modules")
+        shutil.copy(ROOT / "defaults.json", shell)
+        for uri, types in (("waku", WAKU), ("waku.services", SERVICES)):
+            module = home.joinpath("imports", *uri.split("."))
+            module.mkdir(parents=True)
+            entries = [f"module {uri}"]
+            for name, source in types.items():
+                source = source.strip()
+                (module / f"{name}.qml").write_text(source, encoding="utf-8")
+                kind = "singleton " if source.startswith("pragma Singleton") else ""
+                entries.append(f"{kind}{name} 1.0 {name}.qml")
+            (module / "qmldir").write_text("\n".join(entries) + "\n", encoding="utf-8")
+        self.settings = home / "aeos" / "settings.json"
+        self.host = Host(home)
+        self.engine = QQmlEngine()
+        self.engine.rootContext().setContextProperty("host", self.host)
+        self.engine.addImportPath(str(home / "imports"))
+        self.engine.addImportPath(str(shell / "modules"))
+        self.components = []
+        self.warnings = []
+        self.engine.warnings.connect(lambda errors: self.warnings.extend(e.toString() for e in errors))
+
+    def create(self, source):
+        component = QQmlComponent(self.engine)
+        component.setData(source.encode(), "")
+        self.components.append(component)  # Deleting it deletes what it created.
+        created = component.create()
+        if created is None:
+            raise RuntimeError(component.errorString())
+        return created
+
+    def close(self):
+        self.engine.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.folder.cleanup()

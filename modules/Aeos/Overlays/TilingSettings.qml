@@ -47,10 +47,11 @@ Column {
     }
 
     function saveRule(rule: var): void {
-        Preferences.change("tiling", {
+        const saved = Preferences.change("tiling", {
             rules: Settings.withRule(tiling.rules, editing, rule)
         });
-        editing = null;
+        if (saved)
+            editing = null;
     }
 
     function describe(rule: var): string {
