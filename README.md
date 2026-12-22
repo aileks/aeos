@@ -23,7 +23,7 @@
 
 ## Install
 
-Download the installer for your PC from the [releases page](https://github.com/aileks/aeos/releases). Choose the newest beta. Aeos Nightly is built from every change to `main` and can have more bugs. See [INSTALL.md](INSTALL.md) for specific information.
+Download the installer for your PC from the [releases page](https://github.com/aileks/aeos/releases). Choose the newest beta. Aeos Nightly includes changes between releases and can have more bugs. See [INSTALL.md](INSTALL.md) for specific information.
 
 ## Undoing Changes
 
