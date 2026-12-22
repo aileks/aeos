@@ -54,6 +54,9 @@ const REFUSALS: u8 = 3;
 const RESUME_MS: u32 = 1000;
 const RESUME_LONGEST_MS: u32 = 60_000;
 const NOTIFY_WAIT: Duration = Duration::from_millis(100);
+/// An app can take the focus back while its window is being hidden, so check a few times.
+const FOCUS_MS: u32 = 100;
+const FOCUS_CHECKS: u8 = 5;
 
 const SETTLE_TIMER: usize = 1;
 const DISPLAY_TIMER: usize = 2;
@@ -62,6 +65,7 @@ const SAVE_TIMER: usize = 4;
 const RELEASE_TIMER: usize = 5;
 const PANEL_TIMER: usize = 6;
 const RESUME_TIMER: usize = 7;
+const FOCUS_TIMER: usize = 8;
 
 // Values from WinUser.h and WtsApi32.h.
 const SPI_SETWORKAREA: usize = 0x2F;
@@ -329,6 +333,15 @@ struct Pause {
     before: Option<Workspaces>,
 }
 
+/// Makes sure the window that had the focus before a switch doesn't keep it once it's hidden.
+#[derive(Clone, Copy)]
+struct FocusCheck {
+    before: WindowId,
+    /// Where the focus belongs now.
+    monitor: usize,
+    left: u8,
+}
+
 struct Manager {
     window: MessageWindow,
     state: Workspaces,
@@ -360,6 +373,7 @@ struct Manager {
     moving: Option<(WindowId, Rect)>,
     /// Until when the next new window takes the focus, after a shortcut started an app.
     launch_until: Option<Instant>,
+    focus_check: Option<FocusCheck>,
     notify: Sender<Notice>,
     /// The shown workspaces the shell last heard about.
     told: String,
@@ -407,6 +421,7 @@ impl Manager {
             force: BTreeSet::new(),
             moving: None,
             launch_until: None,
+            focus_check: None,
             notify,
             told: String::new(),
         }
@@ -558,6 +573,7 @@ impl Manager {
                 self.save();
             }
             RESUME_TIMER => self.resume(),
+            FOCUS_TIMER => self.check_focus(),
             RELEASE_TIMER => {
                 self.window.stop_timer(id);
                 let _ = self.pins.confirm_releases();
@@ -928,18 +944,47 @@ impl Manager {
         }
     }
 
-    /// Focuses `target` when Windows left the focus on a hidden or missing window.
-    fn refocus(&self, target: Focus) {
+    /// Whether Windows left the focus on a hidden or missing window.
+    fn is_focus_lost(&self) -> bool {
         let foreground = platform::foreground();
         let id = platform::id(foreground);
-        let lost = foreground.is_invalid()
+        foreground.is_invalid()
             || !platform::is_visible(foreground)
             || platform::is_cloaked(foreground)
             || platform::is_minimized(foreground)
-            || (self.is_managed(id) && !self.state.is_shown(id));
-        if lost {
+            || (self.is_managed(id) && !self.state.is_shown(id))
+    }
+
+    fn refocus(&self, target: Focus) {
+        if self.is_focus_lost() {
             self.focus(target);
         }
+    }
+
+    /// Focuses a window after a switch hid `before`, then checks that it stays that way.
+    fn focus_shown(&mut self, before: WindowId, monitor: usize, target: Focus) {
+        self.focus_check = Some(FocusCheck {
+            before,
+            monitor,
+            left: FOCUS_CHECKS,
+        });
+        self.window.start_timer(FOCUS_TIMER, FOCUS_MS);
+        self.focus(target);
+    }
+
+    fn check_focus(&mut self) {
+        let check = self.focus_check.take().filter(|check| {
+            check.left > 0 && self.paused.is_none() && check.monitor < self.state.monitors.len()
+        });
+        let Some(check) = check else {
+            self.window.stop_timer(FOCUS_TIMER);
+            return;
+        };
+        self.focus_check = Some(FocusCheck {
+            left: check.left - 1,
+            ..check
+        });
+        self.refocus(self.state.focus_on(check.monitor));
     }
 
     fn foreground(&mut self, window: HWND) {
@@ -955,7 +1000,8 @@ impl Manager {
 
     fn came_to_front(&mut self, id: WindowId) {
         let shown = self.state.is_shown(id);
-        if !shown && Instant::now() < self.quiet_until {
+        let is_leftover = self.focus_check.is_some_and(|check| check.before == id);
+        if !shown && (is_leftover || Instant::now() < self.quiet_until) {
             return;
         }
         // The launched app may have reused this window, so the next new one isn't its.
@@ -1078,13 +1124,14 @@ impl Manager {
         if self.state.monitors.get(monitor).map(|m| m.active) == Some(workspace) {
             return Ok(());
         }
+        let before = platform::id(platform::foreground());
         let focus = self
             .state
             .switch(monitor, workspace)
             .ok_or("No such workspace")?;
         self.apply();
         self.check_switching()?;
-        self.focus(focus);
+        self.focus_shown(before, monitor, focus);
         Ok(())
     }
 
@@ -1126,7 +1173,7 @@ impl Manager {
         self.apply();
         self.check_switching()?;
         if let Some(next) = next {
-            self.focus(next);
+            self.focus_shown(id, source, next);
         }
         Ok(())
     }
@@ -1499,9 +1546,13 @@ impl Manager {
                 self.resume();
                 if self.is_managed(window) && !self.state.is_shown(window) {
                     self.check_switching()?;
+                    let before = platform::id(platform::foreground());
                     self.state.focused(window);
                     self.apply();
                     self.check_switching()?;
+                    if let Some((monitor, _)) = self.state.locate(window) {
+                        self.focus_shown(before, monitor, Focus::Window(window));
+                    }
                 }
                 let handle = platform::hwnd(window);
                 if platform::is_minimized(handle) {
@@ -1841,6 +1892,26 @@ mod tests {
             notice("7:3", false).merge(later.into_iter()),
             notice("7:5", true)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn the_window_a_switch_hid_cannot_bring_its_workspace_back_at_once() -> Result<()> {
+        let mut scene = Scene::new("leftover-focus")?;
+        let window = MessageWindow::new()?;
+        let id = scene.assign(&window, 1);
+        scene.manager.state.switch(0, 0);
+        scene.manager.quiet_until = Instant::now();
+        scene.manager.focus_check = Some(FocusCheck {
+            before: id,
+            monitor: 0,
+            left: 1,
+        });
+        scene.manager.came_to_front(id);
+        assert_eq!(scene.manager.state.monitors[0].active, 0);
+        scene.manager.focus_check = None;
+        scene.manager.came_to_front(id);
+        assert_eq!(scene.manager.state.monitors[0].active, 1);
         Ok(())
     }
 

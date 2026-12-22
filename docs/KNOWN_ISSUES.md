@@ -18,8 +18,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Workspaces and Tiling
 
-- **A fullscreen app can keep the focus after a workspace switch.** Switch away from a workspace with a fullscreen app. The maintainer reports that the app sometimes keeps the focus until another window is clicked. This may be related to the highlight delay, since both follow a switch. Check whether `Manager::focus` runs and whether Windows refuses `platform::activate`.
-
 - **Central Command can miss workspace errors.** In offscreen Qt, a snapshot with `stateError` and a failed query with `error` both left `WorkspaceState.error` empty. `WorkspaceState.read` skips the first field and clears the error for failed queries. Compare Settings > Tiling with `aeosctl windows` after a save failure.
 
 - **The overview can lose the keyboard selection.** Open the overview and press an arrow key before the workspace query returns. `WorkspaceOverview.refresh` runs again when the monitor list arrives and resets the selection to the last focused window or active workspace. Check which window Enter selects.
