@@ -54,7 +54,6 @@ ShellOverlay {
             confirmingRevert = false;
             revertError = "";
             reverting = true;
-            revertAll.output = "";
             revertAll.request(["revert-all"]);
             return;
         }
@@ -82,10 +81,6 @@ ShellOverlay {
     AgentProcess {
         id: revertAll
         timeoutMode: AgentProcess.Start
-        property string output: ""
-        stdout: S.SplitParser {
-            onRead: line => revertAll.output += line + "\n"
-        }
         onStartFailed: message => {
             root.reverting = false;
             running = false;
@@ -95,8 +90,9 @@ ShellOverlay {
             if (!root.reverting)
                 return;
             root.reverting = false;
-            ThemeSync.stopWallpaperSync();
-            root.revertError = WindowsTools.revertFailure(output, exitCode, exitStatus === S.Process.NormalExit);
+            if (WindowsTools.agentReverted(reply))
+                ThemeSync.stopWallpaperSync();
+            root.revertError = WindowsTools.revertFailure(reply, exitCode, exitStatus === S.Process.NormalExit);
             if (!root.revertError)
                 root.hide();
         }

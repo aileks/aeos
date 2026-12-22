@@ -147,8 +147,8 @@ QtObject {
     function canRunAsAdmin(entry: string): bool {
         return Launcher.canRunAsAdmin(JSON.parse(entry));
     }
-    function revertFailure(output: string, code: int, normalExit: bool): string {
-        return WindowsTools.revertFailure(output, code, normalExit);
+    function revertFailure(reply: string, code: int, normalExit: bool): string {
+        return WindowsTools.revertFailure(JSON.parse(reply), code, normalExit);
     }
     function windowsSetting(change: string): string {
         const setting = JSON.parse(change);
@@ -245,8 +245,8 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(logic.revertFailure(success, 0, True), "")
         self.assertTrue(logic.revertFailure(success, 1, True))
         self.assertTrue(logic.revertFailure(success, 0, False))
-        for output in ("", "invalid", "null", "{}", '{"ok":false}', '{"ok":"true"}'):
-            self.assertTrue(logic.revertFailure(output, 0, True), output)
+        for reply in ("null", "{}", '{"ok":false}', '{"ok":"true"}'):
+            self.assertTrue(logic.revertFailure(reply, 0, True), reply)
         for error in ("Agent unavailable", "Window recovery failed: access denied\nWindows settings recovery failed: unreadable journal"):
             reply = json.dumps({"ok": False, "error": error})
             self.assertEqual(logic.revertFailure(reply, 1, True), error)
@@ -709,6 +709,45 @@ class WallpaperTests(InstalledShellTests):
             self.settings.change("look", json.dumps({"theme": theme}))
             self.settle()
             self.assertEqual([request[1].split("/")[-1] for request in self.requests()[before:]], [image])
+
+    def test_revert_all_stops_wallpaper_sync_only_if_the_agent_reverted(self):
+        page = self.shell.create("""
+            import QtQuick
+            import Aeos.Services
+            Item {
+                function revertAll(): void { status.run(["revert-all"]); }
+                WindowsStatus { id: status }
+            }
+        """)
+        menu = self.shell.create("import Aeos.Overlays\nPowerUserMenu {}")
+        failed = {"change": "recall", "error": "Access denied"}
+        for reply, stops in (
+            (None, False),
+            ({"ok": False, "error": "Agent unavailable"}, False),
+            ({"ok": True, "failed": []}, True),
+            ({"ok": False, "error": "x", "failed": [failed]}, True),
+        ):
+            for name in "page", "menu":
+                with self.subTest(reply=reply, source=name):
+                    self.settings.change("look", '{"wallpaperSync": true, "lockScreenSync": true}')
+                    self.settle()
+                    if name == "page":
+                        page.revertAll()
+                    else:
+                        for _ in range(2):
+                            menu.run({"action": "revert"})
+                    process = [process for process, command in self.started() if command == ["revert-all"]][-1]
+                    process.finish(json.dumps(reply) if reply else "", 0 if reply and reply["ok"] else 1)
+                    app.processEvents()
+                    look = self.current()["look"]
+                    self.assertEqual([look["wallpaperSync"], look["lockScreenSync"]], [not stops] * 2)
+                    for other in self.shell.host.processes:
+                        if other.property("running"):
+                            other.finish('{"ok": false, "error": "x"}', 1)
+                    app.processEvents()
+        # Segment's scrolling label warns when its text changes.
+        self.shell.warnings[:] = [w for w in self.shell.warnings if "Cannot set a duration of < 0" not in w]
+
 
 class AgendaTests(unittest.TestCase):
     def test_due_order_and_filters(self):

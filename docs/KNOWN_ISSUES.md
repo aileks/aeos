@@ -42,8 +42,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **A solid band appears behind some title bar controls.** On the installed beta on Windows 11 x64, enable themed title bars and the focus border with Dustveil. Screenshots of Notepad and Task Manager show a `#171717` band behind the tabs and search box. The rest of each window keeps its own colors (`#202020` to `#2c2c2c`). The `#d6c99a` focus border appears along the top and, in Task Manager, the left edge. `frames::frame` sets caption and border colors separately. Test each option alone to isolate the cause.
 
-- **A failed recovery request can turn off wallpaper sync.** Enable sync, stop the agent, and use "Revert all" while the CLI is still available. Both the Windows page and the power-user menu call `stopWallpaperSync` when the process exits, even if the agent never received the request.
-
 ## Performance
 
 Timings are medians of nine local runs of the JavaScript functions in Qt with synthetic inputs. They exclude rendering, file access, and Windows calls.

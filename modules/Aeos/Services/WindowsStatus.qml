@@ -1,6 +1,7 @@
 import QtQuick
 import Aeos.Settings
 import Aeos.Theme
+import "../Overlays/windowsTools.js" as WindowsTools
 
 AgentProcess {
     timeoutMode: AgentProcess.Start
@@ -22,7 +23,7 @@ AgentProcess {
     }
     onExited: {
         const result = reply;
-        if (command[1] === "revert-all")
+        if (command[1] === "revert-all" && WindowsTools.agentReverted(result))
             ThemeSync.stopWallpaperSync();
         const isGroupChange = command.includes("--group") || command[1] === "revert-all";
         if (command[1] !== "config" && (result?.ok || isGroupChange)) {

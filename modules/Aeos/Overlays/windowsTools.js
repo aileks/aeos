@@ -95,16 +95,17 @@ function action(change, diagnosticDataOff) {
     return featureEnabled(change, diagnosticDataOff) ? "Disable" : "Enable";
 }
 
-function revertFailure(output, exitCode, normalExit) {
-    let reply;
-    try {
-        reply = JSON.parse(output);
-    } catch (error) {
+/** Whether the agent carried out "Revert all". Its reply lists failed changes, unlike aeosctl's own errors. */
+function agentReverted(reply) {
+    return Array.isArray(reply?.failed);
+}
+
+function revertFailure(reply, exitCode, normalExit) {
+    if (!reply)
         return "Revert all returned no valid reply. Check the Aeos agent and try again.";
-    }
     if (normalExit && exitCode === 0 && reply?.ok === true)
         return "";
-    const failed = Array.isArray(reply?.failed) ? reply.failed : [];
+    const failed = agentReverted(reply) ? reply.failed : [];
     if (failed.length > 0) {
         const lines = typeof reply.windowError === "string" ? ["Window recovery failed: " + reply.windowError] : [];
         lines.push("Couldn't restore:");
