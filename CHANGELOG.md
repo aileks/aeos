@@ -38,6 +38,7 @@ In addition to the above, the following changes were also made:
 - Fixed a bug where a fullscreen app could keep keyboard focus after you switched to another workspace.
 - The bar now highlights the new workspace as soon as you switch.
 - Fixed a bug where window management could stop if Windows reported no displays at startup.
+- Fixed a bug where default window rules were sometimes lost upon saving user-defined rules.
 - Fixed a bug where bar pop-ups could flash or appear to open twice when you reopened them.
 - The power menu, window switcher, workspace overview, and volume and brightness pop-up now have the same border as the launcher.
 - Settings and `aeosctl status` now show the same short version name as setup, such as "Beta 8".

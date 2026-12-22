@@ -70,20 +70,12 @@ impl Default for Tiling {
             layout: Layout::MainStack,
             gap: DEFAULT_GAP,
             ratio: DEFAULT_RATIO,
-            rules: vec![
-                Rule {
-                    process: Some("waku.exe".into()),
-                    class: None,
-                    title: Some(pattern("^Central Command$").expect("valid default rule")),
-                    action: RuleAction::Float,
-                },
-                Rule {
-                    process: None,
-                    class: Some("OperationStatusWindow".into()),
-                    title: None,
-                    action: RuleAction::Ignore,
-                },
-            ],
+            rules: vec![Rule {
+                process: Some("waku.exe".into()),
+                class: None,
+                title: Some(pattern("^Central Command$").expect("valid default rule")),
+                action: RuleAction::Float,
+            }],
         }
     }
 }
@@ -178,6 +170,10 @@ impl Tiling {
 /// Rules can manage shell windows such as Central Command, but never the bar or panels.
 const SHELL_PROCESS: &str = "waku.exe";
 
+/// File Explorer's copy, move, and delete windows, with prompts such as "File In Use". They are ignored
+/// unless a rule matches. A default rule would be lost once someone saves their own list.
+const FILE_OPERATION_CLASS: &str = "OperationStatusWindow";
+
 /// Splash, desktop, taskbar, and menu windows, as waku's tiler skipped them.
 const IGNORED_CLASSES: [&str; 14] = [
     "MsoSplash",
@@ -249,7 +245,11 @@ impl Tiling {
                 floating,
                 workspace: Some(number),
             },
-            None if facts.process.eq_ignore_ascii_case(SHELL_PROCESS) => Verdict::Ignore,
+            None if facts.process.eq_ignore_ascii_case(SHELL_PROCESS)
+                || facts.class.eq_ignore_ascii_case(FILE_OPERATION_CLASS) =>
+            {
+                Verdict::Ignore
+            }
             None => Verdict::Manage {
                 floating,
                 workspace: None,
@@ -388,6 +388,26 @@ mod tests {
             );
             assert_eq!(read.action, built.action);
         }
+    }
+
+    #[test]
+    fn explorer_file_windows_stay_ignored_with_saved_rules() {
+        let dialog = Facts {
+            process: "explorer.exe",
+            class: "OperationStatusWindow",
+            title: "File In Use",
+            ..APP
+        };
+        let saved = read(r#"{"rules":[{"process":"Taskmgr.exe","action":"float"}]}"#).unwrap();
+        assert_eq!(saved.classify(&dialog), Verdict::Ignore);
+        let chosen = read(r#"{"rules":[{"process":"explorer.exe","action":"float"}]}"#).unwrap();
+        assert_eq!(
+            chosen.classify(&dialog),
+            Verdict::Manage {
+                floating: true,
+                workspace: None
+            }
+        );
     }
 
     #[test]
