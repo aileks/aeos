@@ -31,7 +31,7 @@ Weather is off until you choose a location. Submitting a search sends the city o
 
 ### Updates
 
-Aeos contacts GitHub when you run an [update command](#updating-with-aeosctl). GitHub sees your IP address, as it does when you visit its website. Aeos sends no other information about you or your PC. Downloads and update records stay in `%LOCALAPPDATA%\aeos\update` until the update is installed or you uninstall Aeos.
+Automatic updates are disabled unless you choose them in the installer or in Settings > Updates. Aeos contacts GitHub on the schedule you choose, and when you check, download, or read release notes yourself. GitHub sees your IP address, as it does when you visit its website. Aeos sends no other information about you or your PC. Downloads and update records stay in `%LOCALAPPDATA%\aeos\update` until the update is installed or you uninstall Aeos.
 
 Aeos checks that an update is signed with its own key and that the installer matches before it starts setup. The installers aren't signed with a Windows certificate, so the administrator prompt shows an unknown publisher.
 
@@ -145,14 +145,31 @@ If setup can't restore the previous version, it keeps the backup and tries again
 
 Upgrades keep files you added under `%LOCALAPPDATA%\Programs\aeos`. If you edited a bundled file or added a file that conflicts with the new version, check `%LOCALAPPDATA%\aeos\shell-backup` for your copy before making further changes. Later backups of the same file get a number, such as `shell.qml.2`.
 
-- Keep my settings is the default. It skips the modifier, layout, font, theme, and Windows options. Silent upgrades always use this path.
-- Clean installation resets all Aeos preferences, including the theme, shortcuts, and tiling rules. It keeps tasks, day notes, and timer data. You can choose the modifier, layout, font, theme, and Windows options again.
+- Keep my settings is the default. It skips the modifier, layout, font, theme, and Windows options. If your settings don't say how to update yet, setup asks. Silent upgrades always use this path and leave automatic updates disabled until you choose them.
+- Clean installation resets all Aeos preferences, including the theme, shortcuts, and tiling rules. It keeps tasks, day notes, and timer data. You can choose the modifier, layout, font, theme, update, and Windows options again.
 
 Clean installation starts with your current choices checked. It reads wallpaper and lock screen sync from your preferences. For other Windows options, it checks only changes Aeos recorded that are still in effect. If setup cannot read your choices, start the agent and try again or choose Keep my settings.
 
 Uncheck an option to restore its original value where possible. New removals ask for confirmation. Restoring an app may require the Microsoft Store. Aeos cannot reinstall OneDrive. Changes outside the installer, including automatic sign-in, stay as they are. Setup makes these changes to Windows only after the new version works, so a failed upgrade never makes them. If setup reports that it could not finish some changes, check `%LOCALAPPDATA%\aeos\setup.log`.
 
 Upgrades from the first version also remove the obsolete `keys.unavailable` setting, undo the Explorer shortcut changes, and remove `keys.conf` and its `wakukeys` task.
+
+### Automatic Updates
+
+Choose how to update in the installer or in Settings > Updates.
+
+| Choice | What Aeos does |
+| --- | --- |
+| Disabled | Nothing by itself. You can still check, download, and install. |
+| Download only | Checks and downloads updates, then shows a notification. You start the installation. |
+| Automatic install | Checks and downloads updates, then asks before it installs one. Windows also asks for administrator rights. |
+
+- The Beta channel offers betas and RCs. Nightly offers the newest build of `main` and is always checked daily. A Nightly installer switches you to the Nightly channel.
+- After you change the channel, Aeos waits until that channel is newer than your build. It never offers an older build.
+- You can delay an update, or skip one version. Skipped versions stay available in Settings > Updates.
+- Pop-ups wait while Do Not Disturb or a fullscreen app is active.
+- If setup restores your previous version, Aeos tells you and leaves that build alone. Settings > Updates shows the reason and lets you try again.
+- Development builds and trials don't update.
 
 ### Updating With aeosctl
 
@@ -166,6 +183,6 @@ These commands work even when the shell and agent aren't running. Beta 7 and ear
 
 In PowerShell, use the full path, such as `& "$env:ProgramFiles\aeos\aeosctl.exe" update check`. Add `--json` for scripts. A script also needs `--confirm` to install, and Windows still shows the administrator prompt.
 
-Beta and RC builds look for newer betas and RCs. Nightly builds look for newer Nightlies. Aeos never offers an older build. Development builds don't update.
+The commands use the channel from Settings > Updates and share downloads with it. They work in every update mode and ignore skipped versions.
 
 If setup restores your previous version, the next `update check` says why. If you installed waku yourself and an update needs another version, install that version first.

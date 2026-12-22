@@ -1,6 +1,9 @@
 use crate::{Channel, Error};
 use semver::Version;
-use serde::Deserialize;
+use serde::{
+    Deserialize,
+    de::{DeserializeOwned, IgnoredAny},
+};
 use std::{io::Read, thread, time::Duration};
 use ureq::{
     Agent,
@@ -8,9 +11,11 @@ use ureq::{
 };
 
 pub(crate) const DOWNLOADS: &str = "https://github.com/aileks/aeos/releases/download";
-const API: &str = "https://api.github.com/repos/aileks/aeos/releases";
+const API: &str = "https://api.github.com/repos/aileks/aeos";
 /// Far above what a manifest, its signature, or GitHub's list of releases needs.
 const TEXT_LIMIT: u64 = 10_000_000;
+/// The most commits GitHub lists at once.
+const PAGE: usize = 100;
 const RETRY_DELAYS: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(4)];
 
 /// Where releases come from. Tests use their own.
@@ -123,25 +128,81 @@ impl Release {
     }
 }
 
-/// Addresses of the signed manifests in a channel's newest release. While a Nightly is replaced, its
-/// release can hold two.
-pub(crate) fn manifests(source: &dyn Source, channel: Channel) -> Result<Vec<String>, Error> {
-    let url = match channel {
-        Channel::Nightly => format!("{API}/tags/nightly"),
-        Channel::Stable | Channel::Beta => format!("{API}?per_page=100"),
-    };
-    let Some(json) = read(source, &url)? else {
-        return Ok(vec![]);
-    };
+/// What GitHub offers in one channel.
+pub(crate) struct Offer {
+    /// Addresses of the signed manifests in the channel's newest release. While a Nightly is replaced,
+    /// its release can hold two.
+    pub manifests: Vec<String>,
+    /// Whether any final release is out.
+    pub has_stable: bool,
+}
+
+fn json<T: DeserializeOwned>(source: &dyn Source, url: &str) -> Result<Option<T>, Error> {
     let unreadable = |_| Error::Network("GitHub's answer can't be read".to_owned());
-    if channel == Channel::Nightly {
-        let release: Release = serde_json::from_slice(&json).map_err(unreadable)?;
-        return Ok(release.manifests());
+    read(source, url)?
+        .map(|json| serde_json::from_slice(&json).map_err(unreadable))
+        .transpose()
+}
+
+pub(crate) fn offer(source: &dyn Source, channel: Channel) -> Result<Offer, Error> {
+    let url = format!("{API}/releases?per_page=100");
+    let releases: Vec<Release> = json(source, &url)?.unwrap_or_default();
+    let newest = |channel| {
+        releases
+            .iter()
+            .filter_map(|release| Some((release.version(channel)?, release)))
+            .max_by(|a, b| a.0.cmp(&b.0))
+            .map(|(_, release)| release)
+    };
+    let manifests = if channel == Channel::Nightly {
+        // Newer releases can push it off the first page of the list.
+        let url = format!("{API}/releases/tags/nightly");
+        json::<Release>(source, &url)?.map(|release| release.manifests())
+    } else {
+        newest(channel).map(Release::manifests)
+    };
+    Ok(Offer {
+        manifests: manifests.unwrap_or_default(),
+        has_stable: newest(Channel::Stable).is_some(),
+    })
+}
+
+/// The release notes in Markdown, or nothing if GitHub has none.
+pub(crate) fn release_notes(source: &dyn Source, version: &Version) -> Result<String, Error> {
+    #[derive(Deserialize)]
+    struct Notes {
+        body: Option<String>,
     }
-    let releases: Vec<Release> = serde_json::from_slice(&json).map_err(unreadable)?;
-    let newest = releases
-        .iter()
-        .filter_map(|release| Some((release.version(channel)?, release)))
-        .max_by(|a, b| a.0.cmp(&b.0));
-    Ok(newest.map_or_else(Vec::new, |(_, release)| release.manifests()))
+    let notes: Option<Notes> = json(source, &format!("{API}/releases/tags/v{version}"))?;
+    Ok(notes.and_then(|notes| notes.body).unwrap_or_default())
+}
+
+/// The first lines of the commits between two builds, oldest first. Leaves out merge commits.
+pub(crate) fn changes(source: &dyn Source, from: &str, to: &str) -> Result<Vec<String>, Error> {
+    #[derive(Deserialize)]
+    struct Page {
+        commits: Vec<Entry>,
+    }
+    #[derive(Deserialize)]
+    struct Entry {
+        commit: Commit,
+        parents: Vec<IgnoredAny>,
+    }
+    #[derive(Deserialize)]
+    struct Commit {
+        message: String,
+    }
+    let mut changes = vec![];
+    for page in 1.. {
+        let url = format!("{API}/compare/{from}...{to}?per_page={PAGE}&page={page}");
+        let commits = json::<Page>(source, &url)?.map_or_else(Vec::new, |page| page.commits);
+        let is_last = commits.len() < PAGE;
+        let own = commits.into_iter().filter(|entry| entry.parents.len() < 2);
+        changes
+            .extend(own.filter_map(|entry| Some(entry.commit.message.lines().next()?.to_owned())));
+        if is_last {
+            break;
+        }
+    }
+    Ok(changes)
 }

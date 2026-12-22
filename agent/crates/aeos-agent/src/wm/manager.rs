@@ -935,6 +935,7 @@ impl Manager {
         }
         let foreground = platform::foreground();
         let active = self.index_of(platform::monitor_of(foreground));
+        let before = self.fullscreen_apps.clone();
         for (monitor, id) in std::mem::take(&mut self.fullscreen_apps) {
             if monitor != active && self.fullscreen_monitor(platform::hwnd(id)) == Some(monitor) {
                 self.fullscreen_apps.insert(monitor, id);
@@ -944,6 +945,9 @@ impl Manager {
         if let Some(monitor) = fullscreen {
             self.fullscreen_apps
                 .insert(monitor, platform::id(foreground));
+        }
+        if before != self.fullscreen_apps {
+            let _ = self.notify.send(());
         }
         let wanted = self
             .state
@@ -1483,7 +1487,11 @@ impl Manager {
             .monitors
             .iter()
             .zip(&self.handles)
-            .map(|(monitor, &handle)| {
+            .enumerate()
+            .map(|(index, (monitor, &handle))| {
+                let fullscreen = self.fullscreen_apps.get(&index).is_some_and(|&app| {
+                    self.fullscreen_monitor(platform::hwnd(app)) == Some(index)
+                });
                 let workspaces: Vec<Value> = monitor
                     .workspaces
                     .iter()
@@ -1505,7 +1513,7 @@ impl Manager {
                     })
                     .collect();
                 json!({"handle":platform::monitor_number(handle), "device":monitor.device,
-                    "active":monitor.active + 1,
+                    "active":monitor.active + 1, "fullscreen":fullscreen,
                     "layout":layout_name(monitor.workspaces[monitor.active].layout.unwrap_or(self.tiling.layout)),
                     "workspaces":workspaces})
             })

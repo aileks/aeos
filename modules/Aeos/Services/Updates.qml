@@ -1,0 +1,281 @@
+pragma Singleton
+import QtQuick
+import waku.services as S
+import Aeos.Settings
+import "updates.js" as Schedule
+
+/**
+ * Decides when to run aeos-update and when to ask or tell the user about an update. The updater finds,
+ * checks, and stores updates, so aeosctl sees the same ones.
+ */
+QtObject {
+    id: root
+    readonly property var settings: Preferences.current?.updates ?? null
+    /** The updater's last description of this installation: installed, channel, update, checked. */
+    property var status: null
+    readonly property var update: status?.update ?? null
+    /** Why this installation can't update, such as a development build. */
+    property string unavailable: Preferences.installed ? "" : "Trials don't update."
+    property string problem: ""
+    /** The running command, such as "download". */
+    readonly property string operation: updater.running ? process.operation : ""
+    property real received: 0
+    property string notes: ""
+    property string notesProblem: ""
+    property string notesCommit: ""
+    property bool hasNotes: false
+
+    readonly property string channel: status?.channel ?? ""
+    readonly property string frequency: Schedule.frequency(channel, settings?.frequency ?? "daily")
+    readonly property bool isSkipped: update !== null && prompts.contents.skipped === update.commit
+    /** Aeos leaves skipped and failed builds alone until the user picks them. */
+    readonly property bool isHeld: isSkipped || !!update?.failure
+    readonly property bool isQuiet: S.ControlCenter.dndActive || WorkspaceState.isFullscreen
+
+    /** The open pop-up: "install", "invitation", or nothing. */
+    property string prompt: ""
+    /** Whether the user opened the pop-up, so it can take the keyboard. */
+    property bool isRequested: false
+    signal announced(string title, string body)
+
+    /** Kept across restarts, beside the updater's own files. */
+    readonly property LocalStore prompts: LocalStore {
+        filename: "update/prompts.json"
+        initial: Schedule.initial()
+        validate: Schedule.valid
+    }
+
+    property var queued: []
+    property int failures: 0
+    property real retryAt: 0
+    /** When `status` was read. Another program can change the download later. */
+    property real readAt: 0
+    /** A rejected update to report once Do Not Disturb and fullscreen apps allow it. */
+    property string rejection: ""
+
+    readonly property AgentProcess updater: AgentProcess {
+        id: process
+        property string operation: ""
+        property bool isManual: false
+        program: S.Shell.env("ProgramFiles") + "/aeos/aeos-update.exe"
+        timeoutMode: AgentProcess.Start
+        onReplyChanged: if (reply?.received !== undefined)
+            root.received = reply.received
+        onExited: root.finish(operation, isManual, reply)
+        onStartFailed: {
+            running = false;
+            root.unavailable = "Couldn't start the updater. Reinstall Aeos to repair it.";
+        }
+    }
+
+    readonly property Timer tick: Timer {
+        interval: 60000
+        running: Preferences.installed
+        repeat: true
+        onTriggered: root.advance()
+    }
+
+    onIsQuietChanged: Qt.callLater(advance)
+    readonly property string preferences: settings ? JSON.stringify(settings) : ""
+    onPreferencesChanged: {
+        retryAt = 0;
+        failures = 0;
+        // The updater drops a download that doesn't belong to the new channel.
+        if (status)
+            run("status");
+    }
+
+    function run(operation: string, isManual = false): void {
+        if (!Preferences.installed)
+            return;
+        if (updater.running) {
+            if (!queued.some(entry => entry.operation === operation))
+                queued = queued.concat({
+                    operation,
+                    isManual
+                });
+            return;
+        }
+        process.operation = operation;
+        process.isManual = isManual;
+        if (operation === "check" || operation === "download")
+            problem = "";
+        received = 0;
+        updater.request(operation === "install" ? ["install", "--confirm"] : [operation]);
+    }
+
+    function finish(operation: string, isManual: bool, reply: var): void {
+        const error = reply?.ok ? "" : reply?.error ?? "The updater stopped.";
+        if (operation === "notes") {
+            hasNotes = true;
+            notes = reply?.notes ?? "";
+            notesProblem = error;
+        } else if (operation === "install") {
+            if (reply?.canceled)
+                remindIfAutomatic();
+            else if (error)
+                announced("Couldn't start the update", error);
+            if (!reply?.canceled)
+                problem = error;
+        } else if (!error) {
+            status = reply;
+            readAt = Date.now();
+            if (operation !== "status")
+                failures = 0;
+        } else if (operation === "status") {
+            if (reply && !reply.temporary)
+                unavailable = error;
+        } else {
+            problem = error;
+            failures++;
+            retryAt = Date.now() + Schedule.retryDelay(failures);
+            if (reply && !reply.temporary && !isManual)
+                rejection = error;
+        }
+        const next = queued[0];
+        queued = queued.slice(1);
+        if (next)
+            run(next.operation, next.isManual);
+        else if (operation === "status" || !error)
+            Qt.callLater(advance);
+    }
+
+    /** Takes the next step that's due, if any. Each one ends in another call. */
+    function advance(): void {
+        if (unavailable || updater.running || !prompts.ready || !settings || prompt)
+            return;
+        const now = Date.now();
+        if (!status) {
+            run("status");
+            return;
+        }
+        if (announce())
+            return;
+        if (settings.mode !== "disabled" && now >= retryAt) {
+            if (Schedule.isDue(status.checked, frequency, now)) {
+                run("check");
+                return;
+            }
+            if (update && !isHeld && !update.isDownloaded && !update.needsWaku) {
+                run("download");
+                return;
+            }
+        }
+        if (isQuiet || Schedule.isWaiting(prompts.contents, now, status.signedIn))
+            return;
+        const wanted = settings.mode === "install" && update?.isDownloaded && !update.needsWaku && !isHeld ? "install" : isInvited() ? "invitation" : "";
+        if (!wanted)
+            return;
+        if (now - readAt > 5000) {
+            run("status");
+            return;
+        }
+        isRequested = false;
+        prompt = wanted;
+    }
+
+    /** Shows one notification that doesn't need an answer. Each one appears once. */
+    function announce(): bool {
+        if (isQuiet)
+            return false;
+        if (rejection) {
+            announced("Update rejected", rejection);
+            rejection = "";
+            return true;
+        }
+        if (!update)
+            return false;
+        const seen = prompts.contents;
+        if (update.failure) {
+            if (seen.reportedFailure === update.commit)
+                return false;
+            remember({
+                reportedFailure: update.commit
+            });
+            announced(update.display + " wasn't installed", "Setup restored " + status.installed.display + ".");
+            return true;
+        }
+        const isReady = settings.mode === "download" && update.isDownloaded;
+        const isBlocked = settings.mode !== "disabled" && !!update.needsWaku;
+        if (isSkipped || seen.announced === update.commit || !(isReady || isBlocked))
+            return false;
+        remember({
+            announced: update.commit
+        });
+        announced(update.display + (isBlocked ? " needs waku " + update.needsWaku : " is ready to install"), isBlocked ? "Install that version of waku first." : "Open Updates to install it.");
+        return true;
+    }
+
+    function isInvited(): bool {
+        return status.hasStable && channel !== "stable" && !prompts.contents.invited;
+    }
+
+    function remember(changes: var): void {
+        prompts.update(current => Object.assign({}, current, changes));
+    }
+
+    function remind(id: string): void {
+        prompt = "";
+        remember(Schedule.remind(id, Date.now(), status?.signedIn));
+    }
+
+    /** Without an answer, an automatic pop-up comes back in an hour. */
+    function remindIfAutomatic(): void {
+        if (settings.mode === "install")
+            remind("hour");
+    }
+
+    /** The pop-up closed without an answer. */
+    function dismiss(): void {
+        const dismissed = prompt;
+        prompt = "";
+        if (dismissed === "install" && !isRequested)
+            remind("hour");
+        if (dismissed === "invitation")
+            answerInvitation(false);
+    }
+
+    function answerInvitation(accepted: bool): void {
+        prompt = "";
+        remember({
+            invited: true
+        });
+        if (accepted)
+            Preferences.change("updates", {
+                channel: "stable"
+            });
+    }
+
+    function skip(isSkipping: bool): void {
+        prompt = "";
+        remember({
+            skipped: isSkipping ? update.commit : ""
+        });
+        if (!isSkipping)
+            Qt.callLater(advance);
+    }
+
+    /** Opens the confirmation from Settings. */
+    function confirm(): void {
+        isRequested = true;
+        prompt = "install";
+    }
+
+    function install(): void {
+        prompt = "";
+        remember({
+            reportedFailure: ""
+        });
+        run("install", true);
+    }
+
+    function loadNotes(): void {
+        if (!update || (notesCommit === update.commit && !notesProblem))
+            return;
+        notesCommit = update.commit;
+        hasNotes = false;
+        notes = "";
+        notesProblem = "";
+        run("notes", true);
+    }
+}

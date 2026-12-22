@@ -5,6 +5,10 @@ param(
     [ValidatePattern('^[a-z-]{1,40}$')][string]$Theme = 'dustveil',
     [ValidatePattern('^[A-Za-z]{1,40}$')][string]$Layout = 'mainStack',
     [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepWallpaper, [switch]$DeleteSettings,
+    # Update preferences to save, even when an upgrade keeps the other settings.
+    [ValidateSet('','disabled','download','install')][string]$UpdateMode = '',
+    [ValidateSet('','stable','beta','nightly')][string]$UpdateChannel = '',
+    [ValidateSet('','daily','weekly','monthly')][string]$UpdateFrequency = '',
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Changes = '',
     [switch]$Clean, [switch]$Rollback, [switch]$ImportSettings,
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Restore = '',
@@ -151,21 +155,31 @@ function Restore-Choices {
 # keys.unavailable is obsolete since the agent's keyboard hook took over the bindings.
 function Update-Settings {
     $overrides = [pscustomobject]@{}
+    $updates = [ordered]@{}
+    if ($UpdateMode) { $updates.mode = $UpdateMode }
+    if ($UpdateChannel) { $updates.channel = $UpdateChannel }
+    if ($UpdateFrequency) { $updates.frequency = $UpdateFrequency }
     $keep = if ($Mode -in 'Prepare','Install') { $ImportSettings } else { !$Clean }
     if ($keep) {
-        if (!(Test-Path -LiteralPath $settings)) {
-            if ($ImportSettings) { throw 'Cannot find the settings to import' }
-            return
-        }
+        $hasFile = Test-Path -LiteralPath $settings
+        if (!$hasFile -and $ImportSettings) { throw 'Cannot find the settings to import' }
+        if (!$hasFile -and !$updates.Count) { return }
         # ConvertFrom-Json rejects names that differ only in case.
         Add-Type -AssemblyName System.Web.Extensions
         $json = [Web.Script.Serialization.JavaScriptSerializer]::new()
         $json.MaxJsonLength = [int]::MaxValue
-        $overrides = $json.DeserializeObject([IO.File]::ReadAllText($settings))
+        $overrides = $json.DeserializeObject($(if ($hasFile) { [IO.File]::ReadAllText($settings) } else { '{}' }))
         if ($overrides -isnot [Collections.IDictionary]) { throw 'Invalid settings.json' }
-        if (!$overrides.ContainsKey('keys')) { return }
-        if ($overrides['keys'] -isnot [Collections.IDictionary]) { throw 'Invalid key settings' }
-        if (!$overrides['keys'].Remove('unavailable')) { return }
+        $removed = $false
+        if ($overrides.ContainsKey('keys')) {
+            if ($overrides['keys'] -isnot [Collections.IDictionary]) { throw 'Invalid key settings' }
+            $removed = $overrides['keys'].Remove('unavailable')
+        }
+        if (!$removed -and !$updates.Count) { return }
+        if ($updates.Count -and $overrides['updates'] -isnot [Collections.IDictionary]) {
+            $overrides['updates'] = [Collections.Generic.Dictionary[string,object]]::new()
+        }
+        foreach ($name in $updates.Keys) { $overrides['updates'][$name] = $updates[$name] }
         $text = $json.Serialize($overrides)
     } else {
         $chosen = Split-Choices $Changes
@@ -180,6 +194,7 @@ function Update-Settings {
         if ($Layout -ne 'mainStack') {
             $overrides | Add-Member tiling ([pscustomobject]@{layout = $Layout})
         }
+        if ($updates.Count) { $overrides | Add-Member updates ([pscustomobject]$updates) }
         $text = $overrides | ConvertTo-Json -Depth 64
     }
     $temp = "$folder\settings-$installId.tmp"

@@ -144,7 +144,11 @@ impl Fixture {
     fn files(&self) -> Vec<String> {
         let folder = fs::read_dir(self.updater.folder()).unwrap();
         let names = folder.map(|entry| entry.unwrap().file_name().into_string().unwrap());
-        let mut names: Vec<_> = names.filter(|name| name != "lock").collect();
+        let mut names: Vec<_> = names
+            .filter(|name| {
+                name != "lock" && name != "state.json" && !name.starts_with("found.json")
+            })
+            .collect();
         names.sort();
         names
     }
@@ -331,7 +335,7 @@ fn a_rolled_back_update_says_why_it_failed() {
     fixture.start_setup();
     fixture.set_installed(COMMIT, 42);
     assert_eq!(fixture.check(), None);
-    assert_eq!(fixture.files(), ["state.json"]);
+    assert_eq!(fixture.files(), Vec::<String>::new());
     fixture.set_installed(&"a".repeat(40), 41);
     assert_eq!(failure(), None);
 }
@@ -365,4 +369,83 @@ fn only_an_idle_official_installation_updates() {
     assert!(matches!(fixture.updater.check(), Err(Error::NotOfficial)));
     fs::remove_file(build).unwrap();
     assert!(matches!(fixture.updater.check(), Err(Error::NotOfficial)));
+}
+
+#[test]
+fn status_describes_the_last_check_without_the_network() {
+    let fixture = Fixture::new();
+    let status = fixture.updater.status().unwrap();
+    assert_eq!((status.checked, status.has_stable), (None, false));
+    assert!(status.update.is_none() && status.signed_in.is_some());
+    let before = now();
+    fixture.check().unwrap();
+    let update = fixture.updater.status().unwrap().update.unwrap();
+    assert_eq!((&*update.display, update.is_downloaded), ("Beta 10", false));
+    fixture.download().unwrap();
+    fixture.answers.1.take();
+    let status = fixture.updater.status().unwrap();
+    assert!(status.checked.unwrap() >= before);
+    assert!(status.update.unwrap().is_downloaded);
+    assert!(fixture.answers.1.take().is_empty());
+    // The new channel hasn't been checked.
+    let settings = fixture.updater.local.join("settings.json");
+    fs::write(settings, r#"{"updates":{"channel":"nightly"}}"#).unwrap();
+    let status = fixture.updater.status().unwrap();
+    assert!(status.checked.is_none() && status.update.is_none());
+}
+
+#[test]
+fn a_failed_check_does_not_count_as_a_check() {
+    let fixture = Fixture::new();
+    fixture.answers.set(LIST, "offline");
+    assert!(fixture.updater.check().unwrap_err().is_temporary());
+    assert_eq!(fixture.updater.status().unwrap().checked, None);
+}
+
+#[test]
+fn a_final_release_makes_stable_available_on_every_channel() {
+    let fixture = Fixture::new();
+    let draft = r#"[{"tag_name":"v1.0.0","draft":true,"assets":[]}]"#;
+    fixture.answers.set(LIST, draft);
+    assert!(!fixture.updater.check().unwrap().has_stable);
+    fixture.answers.set(LIST, &draft.replace("true", "false"));
+    assert!(fixture.updater.check().unwrap().has_stable);
+    assert!(fixture.updater.status().unwrap().has_stable);
+}
+
+#[test]
+fn notes_come_from_the_release_and_are_optional() {
+    let fixture = Fixture::new();
+    assert_eq!(fixture.updater.notes().unwrap(), "");
+    let url = "https://api.github.com/repos/aileks/aeos/releases/tags/v1.0.0-beta.10";
+    fixture
+        .answers
+        .set(url, r####"{"body":"### Fixes\n\n- One"}"####);
+    assert_eq!(fixture.updater.notes().unwrap(), "### Fixes\n\n- One");
+    fixture.answers.set(url, "offline");
+    assert!(fixture.updater.notes().is_err());
+    assert!(fixture.check().is_some());
+}
+
+#[test]
+fn nightly_changes_cover_every_page_without_merges() {
+    let answers = Answers::default();
+    let entry = |message: &str, parents: &str| {
+        format!(r#"{{"commit":{{"message":"{message}"}},"parents":[{parents}]}}"#)
+    };
+    let page = |number: u32, entries: Vec<String>| {
+        let url = "https://api.github.com/repos/aileks/aeos/compare/a...b?per_page=100";
+        let commits = entries.join(",");
+        let json = format!(r#"{{"commits":[{commits}]}}"#);
+        answers.set(&format!("{url}&page={number}"), &json);
+    };
+    page(1, vec![entry("fix: one\\n\\ndetails", "{}"); 100]);
+    page(
+        2,
+        vec![entry("Merge dev", "{},{}"), entry("feat: two", "{}")],
+    );
+    let changes = source::changes(&answers, "a", "b").unwrap();
+    assert_eq!(changes.len(), 101);
+    assert_eq!((&*changes[0], &*changes[100]), ("fix: one", "feat: two"));
+    assert!(source::changes(&answers, "x", "b").unwrap().is_empty());
 }

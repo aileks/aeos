@@ -62,6 +62,17 @@ CornerOverlay {
             chime.running = true;
         }
     }
+    Connections {
+        target: Updates
+        function onAnnounced(title: string, body: string): void {
+            root.alerts = root.alerts.concat({
+                app: "Aeos",
+                title: title,
+                body: body,
+                destination: "updates"
+            });
+        }
+    }
     S.Process {
         id: chime
         command: ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "[System.Media.SystemSounds]::Asterisk.Play(); [Threading.Thread]::Sleep(1500)"]

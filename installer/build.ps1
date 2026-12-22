@@ -90,7 +90,7 @@ if ($LASTEXITCODE) { throw 'Agent build failed' }
 if (!(Test-Path -LiteralPath $Compiler)) { $Compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe' }
 foreach ($package in 'full', 'update') {
     $output = Get-PackageName $identity $package
-    & $Compiler /Q "/DArch=$Architecture" "/DTarget=$target" "/DWaku=$version" "/DVersion=$installedVersion" "/DLabel=$display" "/DFileVersion=$fileVersion" "/DOutput=$output" "/DPackage=$package" "$PSScriptRoot\aeos.iss"
+    & $Compiler /Q "/DArch=$Architecture" "/DTarget=$target" "/DWaku=$version" "/DVersion=$installedVersion" "/DChannel=$($identity.channel)" "/DLabel=$display" "/DFileVersion=$fileVersion" "/DOutput=$output" "/DPackage=$package" "$PSScriptRoot\aeos.iss"
     if ($LASTEXITCODE) { throw 'Installer compilation failed' }
     Get-FileHash "$build\$output.exe"
 }

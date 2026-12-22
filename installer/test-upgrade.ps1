@@ -32,7 +32,9 @@ $aliases = "$root\aliases"
 $utf8 = [Text.UTF8Encoding]::new($false)
 $Mode = 'Upgrade'
 $Clean = $Rollback = $ImportSettings = $false
-$Changes = $Restore = ''
+$Changes = $Restore = $UpdateChannel = $UpdateFrequency = ''
+# Changes the settings, so a rollback has something to restore.
+$UpdateMode = 'download'
 
 function Write-File([string]$Path, [string]$Text) {
     [IO.Directory]::CreateDirectory((Split-Path $Path)) | Out-Null

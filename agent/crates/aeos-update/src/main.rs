@@ -18,8 +18,12 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Show the installed build and the last update found without using the network.
+    Status,
     /// Check for an update without downloading it.
     Check,
+    /// Show what changed in the update.
+    Notes,
     /// Download the newest update.
     Download,
     /// Install the downloaded update. Aeos restarts during setup.
@@ -86,7 +90,12 @@ fn confirm(update: &Update) -> Result<(), Error> {
 fn run(cli: &Cli) -> Result<(String, Value), Error> {
     let updater = Updater::new()?;
     let status = match cli.command {
+        Command::Status => updater.status()?,
         Command::Check => updater.check()?,
+        Command::Notes => {
+            let notes = updater.notes()?;
+            return Ok((notes.clone(), json!({"notes":notes})));
+        }
         Command::Download => {
             let mut shown = 0;
             updater.download(|received, size| {
@@ -122,6 +131,7 @@ fn main() -> ExitCode {
     let is_ok = result.is_ok();
     let (text, mut reply) = result.unwrap_or_else(|error| {
         let mut reply = json!({"error":error.to_string()});
+        reply["temporary"] = json!(error.is_temporary());
         if matches!(error, Error::Canceled) {
             reply["canceled"] = json!(true);
         }

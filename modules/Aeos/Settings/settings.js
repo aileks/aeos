@@ -74,6 +74,10 @@ function validShortcut(entry) {
 
 var dateFormats = ["auto", "yyyy-MM-dd", "MM/dd/yyyy", "dd/MM/yyyy", "dd.MM.yyyy", "d MMM yyyy", "MMM d, yyyy"];
 var timeFormats = ["auto", "h:mm AP", "HH:mm"];
+/** Auto is the channel of the installed build. */
+var updateChannels = ["auto", "stable", "beta", "nightly"];
+var updateModes = ["disabled", "download", "install"];
+var updateFrequencies = ["daily", "weekly", "monthly"];
 var sections = ["start", "center", "end"];
 var mediaScrollModes = ["always", "hover"];
 /** Ignore old settings until their section is saved, then drop them. */
@@ -237,6 +241,9 @@ function resolve(defaults, overrides) {
     });
     if (!Object.values(settings.timer).every(value => Number.isSafeInteger(value) && value > 0 && value <= 1440))
         throw new Error("Invalid timer settings");
+    const updates = settings.updates;
+    if (!updateChannels.includes(updates.channel) || !updateModes.includes(updates.mode) || !updateFrequencies.includes(updates.frequency))
+        throw new Error("Invalid update settings");
     const weather = settings.weather;
     if (!["Auto", "Metric", "Imperial"].includes(weather.units) || !(Math.abs(weather.latitude) <= 90 && Math.abs(weather.longitude) <= 180))
         throw new Error("Invalid weather settings");

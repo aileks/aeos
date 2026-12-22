@@ -24,6 +24,7 @@ $loadFunctions = {
 
 $Mode = 'Upgrade'
 $Modifier = 'Win'
+$UpdateMode = $UpdateChannel = $UpdateFrequency = ''
 $Font = 'Iosevka NF'
 $KeepSnap = $KeepAnimations = $KeepWallpaper = $DeleteSettings = $Clean = $Rollback = $ImportSettings = $false
 $Changes = $Restore = $KeepGroups = ''
@@ -89,8 +90,11 @@ Assert-Operations 'start,unregister'
 
 $Mode = 'Install'
 [switch]$ImportSettings = $true
+$UpdateMode = 'download'
 Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready')
 if ((Invoke-UserSetup) -ne 0 -or $setupArguments -notmatch ' -ImportSettings\b') { throw 'ImportSettings flag missing' }
+if ($setupArguments -notmatch ' -UpdateMode download\b' -or $setupArguments -match '-UpdateChannel') { throw 'Expected only the chosen update preferences' }
+$UpdateMode = ''
 $ImportSettings = $false
 $Mode = 'Upgrade'
 
@@ -490,6 +494,35 @@ try {
         $saved.tiling.layout -ne 'float' -or $saved.bar.start[0] -ne 'launcher' -or $saved.bar.disabled[0] -ne 'weather') {
         throw 'Expected only the obsolete key setting to be removed on import'
     }
+
+    # Update choices join the kept settings without changing the others.
+    [IO.File]::WriteAllText($settings, $earlier, $utf8)
+    $UpdateMode = 'install'
+    $UpdateChannel = 'beta'
+    $UpdateFrequency = 'weekly'
+    Update-Settings
+    $saved = [IO.File]::ReadAllText($settings) | ConvertFrom-Json
+    if ($saved.updates.mode -ne 'install' -or $saved.updates.channel -ne 'beta' -or $saved.updates.frequency -ne 'weekly') { throw 'Expected the chosen update preferences' }
+    $saved.PSObject.Properties.Remove('updates')
+    if (($saved | ConvertTo-Json -Depth 9 -Compress) -cne $earlier) { throw 'Expected the other settings to stay unchanged' }
+    # A Nightly installer sets only the channel and frequency.
+    $UpdateMode = ''
+    $UpdateChannel = 'nightly'
+    $UpdateFrequency = 'daily'
+    Update-Settings
+    $saved = [IO.File]::ReadAllText($settings) | ConvertFrom-Json
+    if ($saved.updates.mode -ne 'install' -or $saved.updates.channel -ne 'nightly') { throw 'Expected Nightly to keep the update mode' }
+    $ImportSettings = $false
+    Update-Settings
+    $saved = [IO.File]::ReadAllText($settings) | ConvertFrom-Json
+    if ($saved.updates.channel -ne 'nightly' -or $saved.updates.PSObject.Properties['mode']) { throw 'Expected new settings to include the update channel' }
+    $Mode = 'Upgrade'
+    [IO.File]::Delete($settings)
+    Update-Settings
+    if ([IO.File]::ReadAllText($settings) -cne '{"updates":{"channel":"nightly","frequency":"daily"}}') { throw 'Expected an upgrade to create settings for the update preferences' }
+    $Mode = 'Install'
+    $ImportSettings = $true
+    $UpdateChannel = $UpdateFrequency = ''
 
     $keptChanges = "$folder\kept-changes.json"
     $configReply = '{"ok":true,"changes":[' +

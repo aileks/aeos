@@ -3,7 +3,7 @@ use crate::{
     assets::Assets,
     installed::{chosen_channel, owns_waku},
     manifest::{Manifest, Package, TRUSTED_KEYS},
-    platform,
+    notes, platform,
     source::{self, GitHub, Source},
 };
 use serde::{Deserialize, Serialize};
@@ -19,6 +19,9 @@ use std::{
 const FILE_SHARE_READ: u32 = 1;
 const MANIFEST: &str = "update.json";
 const SIGNATURE: &str = "update.json.sig";
+/// The update the last check found. It may not be downloaded yet.
+const FOUND: &str = "found.json";
+const FOUND_SIGNATURE: &str = "found.json.sig";
 
 /// Finds, downloads, and starts updates for one installation. The shell and aeosctl share its folder.
 pub struct Updater {
@@ -33,10 +36,17 @@ pub struct Updater {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Status {
     pub installed: Build,
     pub channel: Channel,
     pub update: Option<Update>,
+    /// When this channel was last checked, in seconds since 1970.
+    pub checked: Option<u64>,
+    /// Whether the Stable channel has a release.
+    pub has_stable: bool,
+    /// When the user signed in to Windows, for reminders at the next sign-in.
+    pub signed_in: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -61,6 +71,15 @@ struct State {
     /// Setup was started for this build, and nothing has looked at the result yet.
     installing: Option<Attempt>,
     failed: Option<Failure>,
+    checked: Option<Check>,
+    has_stable: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Check {
+    channel: Channel,
+    /// Seconds since 1970.
+    time: u64,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -115,19 +134,46 @@ impl Updater {
         })
     }
 
-    /// Looks for an update without downloading its installer.
-    pub fn check(&self) -> Result<Status, Error> {
+    /// Describes the installation and the last update found without using the network.
+    pub fn status(&self) -> Result<Status, Error> {
         let session = self.begin()?;
         let update = self
-            .find(&session)?
+            .known(&session)
+            .map(|manifest| self.describe(&session, &manifest));
+        Ok(status(&session, update))
+    }
+
+    /// What changed in the update, in Markdown. Empty if GitHub has no notes.
+    pub fn notes(&self) -> Result<String, Error> {
+        let mut session = self.begin()?;
+        let manifest = match self.known(&session) {
+            Some(manifest) => manifest,
+            None => match self.find(&mut session)? {
+                Some(found) => found.manifest,
+                None => return Ok(String::new()),
+            },
+        };
+        if manifest.channel != Channel::Nightly {
+            return source::release_notes(&*self.source, &manifest.version);
+        }
+        let from = &session.installed.commit;
+        let changes = source::changes(&*self.source, from, &manifest.commit)?;
+        Ok(notes::from_commits(&changes))
+    }
+
+    /// Looks for an update without downloading its installer.
+    pub fn check(&self) -> Result<Status, Error> {
+        let mut session = self.begin()?;
+        let update = self
+            .find(&mut session)?
             .map(|found| self.describe(&session, &found.manifest));
         Ok(status(&session, update))
     }
 
     /// Downloads the newest update unless it's already here. Reports the bytes received so far.
     pub fn download(&self, mut progress: impl FnMut(u64, u64)) -> Result<Status, Error> {
-        let session = self.begin()?;
-        let Some(found) = self.find(&session)? else {
+        let mut session = self.begin()?;
+        let Some(found) = self.find(&mut session)? else {
             return Ok(status(&session, None));
         };
         let package = found
@@ -188,13 +234,10 @@ impl Updater {
         mut ready: ReadyUpdate,
         start: impl FnOnce(&Path) -> Result<(), Error>,
     ) -> Result<(), Error> {
-        let started = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default();
         let state = &mut ready.session.state;
         state.installing = Some(Attempt {
             commit: ready.update.commit.clone(),
-            started: started.as_secs(),
+            started: now(),
         });
         self.save_state(state)?;
         let result = start(&ready.installer);
@@ -291,9 +334,10 @@ impl Updater {
     }
 
     /// The newest signed build in the channel, if it updates the installed one.
-    fn find(&self, session: &Session) -> Result<Option<Found>, Error> {
+    fn find(&self, session: &mut Session) -> Result<Option<Found>, Error> {
         let mut newest: Option<Found> = None;
-        for url in source::manifests(&*self.source, session.channel)? {
+        let offer = source::offer(&*self.source, session.channel)?;
+        for url in offer.manifests {
             // A Nightly can be replaced between two requests.
             let Some(json) = source::read(&*self.source, &url)? else {
                 continue;
@@ -316,13 +360,35 @@ impl Updater {
                 });
             }
         }
-        Ok(newest.filter(|found| found.manifest.updates(&session.installed)))
+        session.state.checked = Some(Check {
+            channel: session.channel,
+            time: now(),
+        });
+        session.state.has_stable = offer.has_stable;
+        self.save_state(&session.state)?;
+        let update = newest.filter(|found| found.manifest.updates(&session.installed));
+        if let Some(found) = &update {
+            fs::write(self.folder().join(FOUND), &found.json)?;
+            fs::write(self.folder().join(FOUND_SIGNATURE), &found.signature)?;
+        } else {
+            self.remove([FOUND, FOUND_SIGNATURE])?;
+        }
+        Ok(update)
+    }
+
+    /// The update from the last check, if it's still one.
+    fn known(&self, session: &Session) -> Option<Manifest> {
+        self.open(session, FOUND, FOUND_SIGNATURE)
     }
 
     /// The manifest of a complete download that's still an update. Its installer isn't checked here.
     fn downloaded(&self, session: &Session) -> Option<Manifest> {
-        let json = fs::read(self.folder().join(MANIFEST)).ok()?;
-        let signature = fs::read(self.folder().join(SIGNATURE)).ok()?;
+        self.open(session, MANIFEST, SIGNATURE)
+    }
+
+    fn open(&self, session: &Session, manifest: &str, signature: &str) -> Option<Manifest> {
+        let json = fs::read(self.folder().join(manifest)).ok()?;
+        let signature = fs::read(self.folder().join(signature)).ok()?;
         Manifest::open(&self.keys, &json, &signature)
             .ok()
             .filter(|manifest| manifest.channel == session.channel)
@@ -339,16 +405,21 @@ impl Updater {
 
     fn clear_download(&self) -> Result<(), Error> {
         // The manifest goes first, so an interruption never leaves one without its installer.
-        for name in [MANIFEST, SIGNATURE, "download.partial"] {
-            match fs::remove_file(self.folder().join(name)) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
-                _ => {}
-            }
-        }
+        self.remove([MANIFEST, SIGNATURE, "download.partial"])?;
         for entry in fs::read_dir(self.folder())? {
             let path = entry?.path();
             if path.extension().is_some_and(|extension| extension == "exe") {
                 fs::remove_file(path)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn remove<const N: usize>(&self, names: [&str; N]) -> Result<(), Error> {
+        for name in names {
+            match fs::remove_file(self.folder().join(name)) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
+                _ => {}
             }
         }
         Ok(())
@@ -405,11 +476,25 @@ impl Updater {
     }
 }
 
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
 fn status(session: &Session, update: Option<Update>) -> Status {
+    let checked = session.state.checked.as_ref();
     Status {
         installed: session.installed.clone(),
         channel: session.channel,
         update,
+        // Another channel's check says nothing about this one.
+        checked: checked
+            .filter(|check| check.channel == session.channel)
+            .map(|check| check.time),
+        has_stable: session.state.has_stable || session.installed.channel == Channel::Stable,
+        signed_in: platform::signed_in(),
     }
 }
 

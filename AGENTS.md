@@ -36,9 +36,9 @@ theme.qml                  ThemeSpec for what waku draws itself, filled from Col
 modules/Aeos/Theme/        Colors.qml (active theme by role), themes.js (built-in themes), Tokens.qml (type and sizes)
 modules/Aeos/Bar/          bar widgets
 modules/Aeos/Settings/     settings, widget selection, date and time formats, Keys page logic (bindings.js), and aeosctl requests (AgentProcess)
-modules/Aeos/Services/     tasks, notes, timer, weather, wallpaper, hotkey and Windows status, the agent's workspaces (WorkspaceState), Steam games and Start Menu apps waku misses for the launcher, the Aeos version, and local storage (LocalStore)
+modules/Aeos/Services/     tasks, notes, timer, weather, wallpaper, hotkey and Windows status, the agent's workspaces (WorkspaceState), Steam games and Start Menu apps waku misses for the launcher, the Aeos version, update scheduling (Updates, with its rules in updates.js), and local storage (LocalStore)
 modules/Aeos/Ui/           shared controls including IntegerSetting, current weather, the month grid, and transitions
-modules/Aeos/Overlays/     launcher, power menus, notification center, toasts, Central Command and its settings pages, window switcher, and workspace overview
+modules/Aeos/Overlays/     launcher, power menus, notification center, toasts, Central Command and its settings pages, the update pop-up and release notes, window switcher, and workspace overview
 defaults.json              shipped settings
 wallpapers/<family>/       wallpapers that ship with Aeos (Dustveil's lives here; the rest are downloaded at build time)
 icons/                     the Aeos icon: aeos.svg is the source, and tools/icon.py generates aeos.ico from it
@@ -200,6 +200,8 @@ Check these before proposing a change to them. Reasons for narrower choices are 
 - **Trials use memory only.** Keep trial settings, tasks, notes, and timer state in waku's `PersistentProperties` across QML reloads. Start fresh on each run. Never read, write, or delete the installed shell's copies.
 - **Open-Meteo and GitHub are the only outside services.** Aeos contacts GitHub only for update checks, downloads, and release notes. Requests carry no personal data. No IP lookup and no outside calendar feed.
 - **The updater is its own program.** It keeps network code out of aeosctl and the elevated agent. It uses Windows' own TLS and proxy settings. The shell and aeosctl share its downloads and state in `%LOCALAPPDATA%\aeos\update`. A lock file there allows one operation at a time.
+- **The shell decides when to update, and the updater does it.** `Updates.qml` runs `aeos-update.exe` with `--json`, one command at a time. It keeps skipped versions, reminders, and shown notifications in `update\prompts.json`. Everything else about updates belongs to the updater.
+- **Fullscreen apps come from the agent's workspace reply.** `SHQueryUserNotificationState` returns nothing useful while Aeos hides the taskbar, and waku's `screenFullscreen` also counts maximized windows.
 - **The next update command records how the last one ended.** Setup replaces the updater, so the updater can't wait for the result. It compares the installed commit, then looks for a rollback in the setup logs. Keep the "Setup restored Aeos" line in `setup.ps1` in sync with `updater.rs`.
 - **No duplicate system panels.** Startup apps, Windows Update, power, and default apps open Windows Settings.
 - **No scratchpad**, including after 1.0.

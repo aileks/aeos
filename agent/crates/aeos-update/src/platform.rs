@@ -3,16 +3,23 @@ use std::{
     env, io,
     os::windows::ffi::OsStrExt,
     path::{Path, PathBuf},
+    ptr,
 };
 use windows::{
     Win32::{
         Foundation::{
-            CloseHandle, ERROR_CANCELLED, ERROR_FILE_NOT_FOUND, ERROR_INSUFFICIENT_BUFFER,
+            CloseHandle, ERROR_CANCELLED, ERROR_FILE_NOT_FOUND, ERROR_INSUFFICIENT_BUFFER, HANDLE,
+        },
+        Security::{
+            Authentication::Identity::{LsaFreeReturnBuffer, LsaGetLogonSessionData},
+            GetTokenInformation, TOKEN_QUERY, TOKEN_STATISTICS, TokenStatistics,
         },
         Storage::Packaging::Appx::GetPackagesByPackageFamily,
         System::{
             Com::{COINIT_APARTMENTTHREADED, CoInitializeEx},
-            Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE},
+            Threading::{
+                GetCurrentProcess, OpenMutexW, OpenProcessToken, SYNCHRONIZATION_SYNCHRONIZE,
+            },
         },
         UI::{
             Shell::{SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW},
@@ -31,6 +38,33 @@ pub(crate) fn local_app_data() -> io::Result<PathBuf> {
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
         .ok_or_else(|| io::Error::other("LOCALAPPDATA isn't set"))
+}
+
+/// When the user signed in to Windows, which tells one sign-in from the next. Locking doesn't change it.
+pub(crate) fn signed_in() -> Option<u64> {
+    let mut token = HANDLE::default();
+    let mut statistics = TOKEN_STATISTICS::default();
+    let mut length = 0;
+    unsafe {
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).ok()?;
+        let result = GetTokenInformation(
+            token,
+            TokenStatistics,
+            Some((&raw mut statistics).cast()),
+            size_of::<TOKEN_STATISTICS>() as u32,
+            &mut length,
+        );
+        let _ = CloseHandle(token);
+        result.ok()?;
+        let mut session = ptr::null_mut();
+        LsaGetLogonSessionData(&statistics.AuthenticationId, &mut session)
+            .ok()
+            .ok()?;
+        let time = (*session).LogonTime;
+        let _ = LsaFreeReturnBuffer(session.cast());
+        // From 100-nanosecond units.
+        u64::try_from(time / 10_000_000).ok()
+    }
 }
 
 /// aeos.iss creates this mutex.

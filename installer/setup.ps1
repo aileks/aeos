@@ -6,6 +6,10 @@ param(
     [ValidatePattern('^[a-z-]{1,40}$')][string]$Theme = 'dustveil',
     [ValidatePattern('^[A-Za-z]{1,40}$')][string]$Layout = 'mainStack',
     [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepWallpaper, [switch]$DeleteSettings,
+    # Update preferences to save, even when an upgrade keeps the other settings.
+    [ValidateSet('','disabled','download','install')][string]$UpdateMode = '',
+    [ValidateSet('','stable','beta','nightly')][string]$UpdateChannel = '',
+    [ValidateSet('','daily','weekly','monthly')][string]$UpdateFrequency = '',
     # user.ps1 checks the names.
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Changes = '',
     [switch]$Clean, [switch]$Rollback, [switch]$ImportSettings,
@@ -61,7 +65,7 @@ function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(30), [str
     foreach ($option in 'KeepSnap','KeepAnimations','KeepWallpaper','DeleteSettings','Clean','Rollback','ImportSettings') {
         if (Get-Variable -Name $option -ValueOnly) { $argsList += " -$option" }
     }
-    foreach ($option in 'Changes','Restore','KeepGroups') {
+    foreach ($option in 'Changes','Restore','KeepGroups','UpdateMode','UpdateChannel','UpdateFrequency') {
         $value = Get-Variable -Name $option -ValueOnly
         if ($value) { $argsList += " -$option $value" }
     }

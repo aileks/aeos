@@ -94,6 +94,10 @@ ShellRoot {
         id: settings
         hotkeys: reloadAgent
     }
+    UpdatePrompt {}
+    WhatsNew {
+        id: whatsNew
+    }
     LevelOsd {}
     Connections {
         target: Surfaces
@@ -106,12 +110,12 @@ ShellRoot {
                 settings.openPage(name);
                 return;
             }
-            if (name === "windows" || name === "weather" || name === "keys" || name === "tiling") {
+            if (name === "windows" || name === "weather" || name === "keys" || name === "tiling" || name === "updates") {
                 settings.page = name;
                 settings.openPage(settings.name);
                 return;
             }
-            for (const surface of [launcher, power, powerUser, overview]) {
+            for (const surface of [launcher, power, powerUser, overview, whatsNew]) {
                 if (surface.name === name)
                     surface.toggle();
                 else

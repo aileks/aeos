@@ -4,6 +4,7 @@
 mod assets;
 mod installed;
 mod manifest;
+mod notes;
 mod platform;
 mod source;
 mod updater;
@@ -73,6 +74,13 @@ impl fmt::Display for Error {
             Error::Canceled => f.write_str("Canceled. The update is still downloaded."),
             Error::Io(error) => error.fmt(f),
         }
+    }
+}
+
+impl Error {
+    /// Whether the same request can work later without anyone doing something first.
+    pub fn is_temporary(&self) -> bool {
+        matches!(self, Error::Network(_) | Error::Refused(_) | Error::Busy)
     }
 }
 

@@ -8,7 +8,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import Property, QCoreApplication, QEvent, QObject, Slot
+from PySide6.QtCore import Property, QCoreApplication, QEvent, QObject, QUrl, Slot
 from PySide6.QtQml import QmlAnonymous, QmlAttached, QmlElement, QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickItem
 
@@ -130,7 +130,7 @@ QtObject {
     property bool watchChanges
     property bool printErrors: true
     property bool atomicWrites: true
-    property string contents
+    property string fileText
     property bool complete
     signal loaded
     signal loadFailed(int error)
@@ -138,17 +138,17 @@ QtObject {
     signal saveFailed(int error)
     signal fileChanged
 
-    function text(): string { return contents; }
+    function text(): string { return fileText; }
     function read(): void {
         const result = host.read(path);
         if (result.error) {
             loadFailed(result.error);
             return;
         }
-        contents = result.text;
+        fileText = result.text;
         loaded();
     }
-    function load(): void {
+    function readPath(): void {
         if (!complete || !path)
             return;
         if (blockLoading || blockAllReads)
@@ -163,7 +163,7 @@ QtObject {
             Qt.callLater(read);
     }
     function write(): void {
-        const error = host.write(path, contents);
+        const error = host.write(path, fileText);
         if (error)
             saveFailed(error);
         else
@@ -171,16 +171,16 @@ QtObject {
     }
     // Keeps text it couldn't write, as waku does.
     function setText(text: string): void {
-        contents = text;
+        fileText = text;
         if (blockWrites)
             write();
         else
             Qt.callLater(write);
     }
-    onPathChanged: load()
+    onPathChanged: readPath()
     Component.onCompleted: {
         complete = true;
-        load();
+        readPath();
     }
 }
 """,
@@ -229,6 +229,7 @@ QtObject {
 }
 """,
     "AppsService": "pragma Singleton\nimport QtQml\nQtObject { property bool ready }",
+    "ControlCenter": "pragma Singleton\nimport QtQml\nQtObject { property bool dndActive }",
     "Cpu": "import QtQml\nQtObject { property int interval }",
     "Memory": "import QtQml\nQtObject { property int interval }",
     "Disks": "import QtQml\nQtObject { property int interval }",
@@ -297,7 +298,7 @@ class Host(QObject):
     def write(self, path, text):
         if not self.writable:
             return PERMISSION_DENIED
-        Path(path).parent.mkdir(exist_ok=True)
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
         Path(path).write_text(text, encoding="utf-8", newline="")
         return SUCCESS
 
@@ -350,9 +351,9 @@ class Installation:
         self.engine.warnings.connect(lambda errors: self.warnings.extend(e.toString() for e in errors))
         self.window = self.create("import QtQuick\nWindow { width: 640; height: 480 }")
 
-    def create(self, source):
+    def create(self, source, folder=None):
         component = QQmlComponent(self.engine)
-        component.setData(source.encode(), "")
+        component.setData(source.encode(), QUrl.fromLocalFile(f"{folder}/test.qml") if folder else QUrl())
         self.components.append(component)  # Deleting it deletes what it created.
         created = component.create()
         if created is None:

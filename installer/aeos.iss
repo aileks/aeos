@@ -1,6 +1,8 @@
 #define Payload "build\" + Arch + "\"
 #define WakuPage "https://github.com/JanDeDobbeleer/waku/releases/tag/v" + Waku
 #define ReleasesPage "https://github.com/aileks/aeos/releases"
+; Every version before the first stable release starts with 1.0.0-. Nightlies hide the channels.
+#define HasStable Copy(Version, 1, 6) != "1.0.0-"
 [Setup]
 AppId=Aeos
 AppName=Aeos
@@ -164,6 +166,10 @@ var
   LayoutPage: TInputOptionWizardPage;
   FontPage: TWizardPage;
   FontList: TNewComboBox;
+  UpdatesPage: TWizardPage;
+  UpdateMode, UpdateChannel, UpdateFrequency: TNewComboBox;
+  // Whether the settings on this PC already say how to update.
+  FoundUpdateChoices: Boolean;
   Upgrade: Boolean;
   // Set while an upgrade has changed files that setup has to restore if it stops.
   UpgradeStarted: Boolean;
@@ -199,14 +205,22 @@ begin
   Result := FoundSettings and (ImportPage.SelectedValueIndex = 0);
 end;
 
+function KeepsSettings(): Boolean;
+begin
+  Result := (Upgrade and not CleanInstall()) or ImportSettings();
+end;
+
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   if PageID = UpgradePage.ID then
     Result := not Upgrade
+  // Development builds never update.
+  else if PageID = UpdatesPage.ID then
+    Result := {#Channel == "dev" ? "True" : "FoundUpdateChoices and KeepsSettings()"}
   else if PageID = ImportPage.ID then
     Result := not FoundSettings
   else
-    Result := ((Upgrade and not CleanInstall()) or ImportSettings()) and
+    Result := KeepsSettings() and
       ((PageID = Modifier.ID) or (PageID = LayoutPage.ID) or (PageID = FontPage.ID) or (PageID = ThemePage.ID) or
        (PageID = wpSelectTasks));
 end;
@@ -333,6 +347,107 @@ begin
   FontList.ItemIndex := FontList.Items.IndexOf('Iosevka NF');
 end;
 
+// Finds the line the shell writes, or the same text as setup writes it.
+function HasUpdateChoices(): Boolean;
+var
+  Lines: TArrayOfString;
+  I: Integer;
+begin
+  Result := False;
+  if not LoadStringsFromFile(ExpandConstant('{localappdata}\aeos\settings.json'), Lines) then exit;
+  for I := 0 to GetArrayLength(Lines) - 1 do
+    if (Pos('"updates": {', Lines[I]) > 0) or (Pos('"updates":{', Lines[I]) > 0) or (Pos('"updates":  {', Lines[I]) > 0) then
+      Result := True;
+end;
+
+function AddUpdateList(Text: String; var Top: Integer): TNewComboBox;
+var
+  Name: TNewStaticText;
+begin
+  Name := TNewStaticText.Create(UpdatesPage);
+  Name.Parent := UpdatesPage.Surface;
+  Name.Caption := Text;
+  Name.Top := Top;
+  Result := TNewComboBox.Create(UpdatesPage);
+  Result.Parent := UpdatesPage.Surface;
+  Result.Style := csDropDownList;
+  Result.Top := Name.Top + Name.Height + ScaleY(4);
+  Result.Width := UpdatesPage.SurfaceWidth;
+  Name.FocusControl := Result;
+  Top := Result.Top + Result.Height + ScaleY(12);
+end;
+
+// Nightlies are always checked daily.
+procedure UpdateChannelChanged(Sender: TObject);
+begin
+  UpdateFrequency.Enabled := UpdateChannel.Text <> 'Nightly';
+  if not UpdateFrequency.Enabled then UpdateFrequency.ItemIndex := 0;
+end;
+
+procedure CreateUpdatesPage;
+var
+  Top: Integer;
+  Note: TNewStaticText;
+begin
+  UpdatesPage := CreateCustomPage(ThemePage.ID, 'Automatic Updates', 'Choose how to update Aeos.');
+  Top := 0;
+  UpdateMode := AddUpdateList('Updates', Top);
+  UpdateMode.Items.Add('Disabled');
+  UpdateMode.Items.Add('Download only');
+  UpdateMode.Items.Add('Automatic install');
+  UpdateMode.ItemIndex := 0;
+#if Channel != "nightly"
+  UpdateChannel := AddUpdateList('Channel', Top);
+#if HasStable
+  UpdateChannel.Items.Add('Stable');
+#endif
+  UpdateChannel.Items.Add('Beta');
+  UpdateChannel.Items.Add('Nightly');
+  UpdateChannel.ItemIndex := UpdateChannel.Items.IndexOf('{#Channel == "stable" ? "Stable" : "Beta"}');
+  UpdateFrequency := AddUpdateList('Check frequency', Top);
+  UpdateFrequency.Items.Add('Daily');
+  UpdateFrequency.Items.Add('Weekly');
+  UpdateFrequency.Items.Add('Monthly');
+  UpdateFrequency.ItemIndex := 0;
+  UpdateChannel.OnChange := @UpdateChannelChanged;
+#endif
+  Note := TNewStaticText.Create(UpdatesPage);
+  Note.Parent := UpdatesPage.Surface;
+  Note.Top := Top;
+  Note.AutoSize := False;
+  Note.WordWrap := True;
+  Note.Width := UpdatesPage.SurfaceWidth;
+  Note.Height := ScaleY(56);
+  Note.Caption := 'Automatic install asks before it installs an update. Aeos contacts GitHub to check for and download updates. ' +
+    'You can change this later in Settings > Updates.';
+end;
+
+// Without the page, only a Nightly installer changes these preferences. It keeps the mode.
+function UpdateChoices(): String;
+begin
+  Result := '';
+#if Channel == "nightly"
+  Result := ' -UpdateChannel nightly -UpdateFrequency daily';
+#endif
+  if WizardSilent or ShouldSkipPage(UpdatesPage.ID) then exit;
+  case UpdateMode.ItemIndex of
+    0: Result := Result + ' -UpdateMode disabled';
+    1: Result := Result + ' -UpdateMode download';
+    2: Result := Result + ' -UpdateMode install';
+  end;
+#if Channel != "nightly"
+  Result := Result + ' -UpdateChannel ' + Lowercase(UpdateChannel.Text) + ' -UpdateFrequency ' + Lowercase(UpdateFrequency.Text);
+#endif
+end;
+
+procedure SelectUpdateChoice(List: TNewComboBox; Value: String);
+var
+  I: Integer;
+begin
+  for I := 0 to List.Items.Count - 1 do
+    if Lowercase(List.Items[I]) = Value then List.ItemIndex := I;
+end;
+
 procedure InitializeWizard;
 var
   I: Integer;
@@ -382,6 +497,8 @@ begin
   for I := 0 to ThemeCount - 1 do
     ThemePage.Add(ThemeName(I));
   ThemePage.SelectedValueIndex := 0;
+  FoundUpdateChoices := HasUpdateChoices();
+  CreateUpdatesPage;
 end;
 
 // Exit code of setup.ps1, or -1 if it could not start.
@@ -545,7 +662,16 @@ begin
     end else if Pos('layout=', Line) = 1 then begin
       for J := 0 to LayoutCount - 1 do
         if Copy(Line, 8, Length(Line)) = LayoutId(J) then LayoutPage.SelectedValueIndex := J;
-    end else
+    end else if Line = 'update-mode=download' then UpdateMode.ItemIndex := 1
+    else if Line = 'update-mode=install' then UpdateMode.ItemIndex := 2
+#if Channel != "nightly"
+    else if Pos('update-channel=', Line) = 1 then begin
+      SelectUpdateChoice(UpdateChannel, Copy(Line, 16, Length(Line)));
+      UpdateChannelChanged(nil);
+    end else if (Pos('update-frequency=', Line) = 1) and UpdateFrequency.Enabled then
+      SelectUpdateChoice(UpdateFrequency, Copy(Line, 18, Length(Line)))
+#endif
+    else
       for J := 0 to TaskCount - 1 do
         if Line = ChangeName(J) then WasOn[J] := True;
   end;
@@ -666,6 +792,7 @@ begin
     end;
     if CleanInstall() then Choices := ' -Clean' + Choices;
   end;
+  Choices := Choices + UpdateChoices();
   if Upgrade then begin
     if Configure('-Mode Upgrade' + Choices) then
       UpgradeStarted := False

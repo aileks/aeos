@@ -23,4 +23,8 @@ WindowTile 1.0 WindowTile.qml
 WorkspaceOverview 1.0 WorkspaceOverview.qml
 TilingSettings 1.0 TilingSettings.qml
 KeysSettings 1.0 KeysSettings.qml
+UpdatesSettings 1.0 UpdatesSettings.qml
+UpdatePrompt 1.0 UpdatePrompt.qml
+UpdateNotes 1.0 UpdateNotes.qml
+WhatsNew 1.0 WhatsNew.qml
 WindowsSettings 1.0 WindowsSettings.qml
