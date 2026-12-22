@@ -179,7 +179,7 @@ try {
         if (Get-Process aeos-agent -ErrorAction SilentlyContinue) { throw 'The agent did not stop' }
         if ($task) { Unregister-ScheduledTask -TaskName $agent -Confirm:$false }
         Invoke-UserSetup -Step Finish | Out-Null
-        foreach ($file in "changes-$sid.json","changes-$sid.tmp",'changes-machine.json','changes-machine.tmp',"guard-$sid.txt","recovery-$sid.txt","hidden-$sid.json","hidden-$sid.tmp","pins-$sid.json","pins-$sid.tmp","workspaces-$sid.json","workspaces-$sid.tmp",'setup.log','removed.txt','owner.txt') {
+        foreach ($file in "changes-$sid.json","changes-$sid.tmp",'changes-machine.json','changes-machine.tmp',"guard-$sid.txt","recovery-$sid.txt","hidden-$sid.json","hidden-$sid.tmp","pins-$sid.json","pins-$sid.tmp","workspaces-$sid.json","workspaces-$sid.tmp","workspaces-$sid.bad.json",'setup.log','removed.txt','owner.txt') {
             $path = Join-Path $PSScriptRoot $file
             if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
         }

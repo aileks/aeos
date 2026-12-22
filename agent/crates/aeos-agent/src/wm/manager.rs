@@ -291,7 +291,10 @@ pub(super) fn run(sender: Sender<Command>, commands: Receiver<Command>, started:
 struct Manager {
     window: MessageWindow,
     state: Workspaces,
-    path: PathBuf,
+    /// None when saving would replace a file that couldn't be read or moved.
+    path: Option<PathBuf>,
+    load_error: Option<String>,
+    save_error: Option<String>,
     tiling: Tiling,
     tiling_error: Option<String>,
     hidden: hidden::Hidden,
@@ -325,14 +328,23 @@ impl Manager {
         pins: Pins,
         notify: Sender<()>,
     ) -> Self {
-        let saved = fs::read(&path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<Workspaces>(&bytes).ok())
-            .unwrap_or_default();
+        let (state, load_error, path) = match journal::read(&path) {
+            Ok(state) => (state, None, Some(path)),
+            Err(error) => {
+                let moved = fs::rename(&path, path.with_extension("bad.json")).is_ok();
+                (
+                    Workspaces::default(),
+                    Some(format!("Couldn't read saved workspaces: {error}")),
+                    moved.then_some(path),
+                )
+            }
+        };
         Self {
             window,
-            state: saved,
+            state,
             path,
+            load_error,
+            save_error: None,
             tiling: Tiling::default(),
             tiling_error: None,
             hidden,
@@ -503,8 +515,13 @@ impl Manager {
         }
     }
 
-    fn save(&self) {
-        let _ = journal::write(&self.path, &self.state);
+    fn save(&mut self) {
+        let Some(path) = &self.path else {
+            return;
+        };
+        self.save_error = journal::write(path, &self.state)
+            .err()
+            .map(|e| format!("Couldn't save workspaces: {e}"));
     }
 
     fn changed(&self) {
@@ -1323,6 +1340,7 @@ impl Manager {
             .map(|&handle| platform::monitor_number(handle));
         json!({"ok":true, "active":true, "current":current, "suspended":self.suspended,
             "settingsError":self.tiling_error, "layoutNotice":notice,
+            "stateError":self.save_error.as_ref().or(self.load_error.as_ref()),
             "recent":self.state.recent, "monitors":monitors})
     }
 }
@@ -1496,6 +1514,84 @@ mod tests {
         fs::remove_file(path)?;
         fs::remove_file(state_path)?;
         fs::remove_file(pins_path)?;
+        Ok(())
+    }
+
+    struct Scene {
+        manager: Manager,
+        journal: PathBuf,
+        saved: PathBuf,
+        pins: PathBuf,
+    }
+
+    impl Scene {
+        fn new(name: &str) -> Result<Self> {
+            let (hidden, journal) = hidden::test_journal(name);
+            let saved = journal.with_extension("workspaces");
+            let pins = journal.with_extension("pins");
+            let mut manager = Manager::load(
+                MessageWindow::new()?,
+                saved.clone(),
+                hidden,
+                Pins::load_from(pins.clone())?,
+                channel().0,
+            );
+            manager.state.set_displays(&[Display {
+                device: "primary".into(),
+                work: Rect::default(),
+                bounds: Rect::default(),
+                dpi: 96,
+            }]);
+            Ok(Self {
+                manager,
+                journal,
+                saved,
+                pins,
+            })
+        }
+
+        fn saved(&self) -> Workspaces {
+            journal::read(&self.saved).unwrap()
+        }
+    }
+
+    impl Drop for Scene {
+        fn drop(&mut self) {
+            for path in [&self.journal, &self.saved, &self.pins] {
+                let _ = fs::remove_file(path);
+            }
+        }
+    }
+
+    #[test]
+    fn unreadable_saved_workspaces_are_kept() -> Result<()> {
+        let mut scene = Scene::new("unreadable")?;
+        let aside = scene.saved.with_extension("bad.json");
+        let reload = |scene: &Scene| -> Result<Manager> {
+            Ok(Manager::load(
+                MessageWindow::new()?,
+                scene.saved.clone(),
+                hidden::test_journal("unreadable").0,
+                Pins::load_from(scene.pins.clone())?,
+                channel().0,
+            ))
+        };
+        fs::write(&scene.saved, "{ not json")?;
+        scene.manager = reload(&scene)?;
+        scene.manager.save();
+        assert_eq!(fs::read_to_string(&aside)?, "{ not json");
+        assert!(scene.manager.snapshot()["stateError"].is_string());
+        assert_eq!(scene.saved().windows.len(), 0);
+
+        // A folder in the way blocks the rename.
+        fs::remove_file(&aside)?;
+        fs::create_dir(&aside)?;
+        fs::write(&scene.saved, "{ still not json")?;
+        scene.manager = reload(&scene)?;
+        scene.manager.save();
+        let kept = fs::read_to_string(&scene.saved)?;
+        fs::remove_dir(&aside)?;
+        assert_eq!(kept, "{ still not json");
         Ok(())
     }
 }
