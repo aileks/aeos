@@ -12,8 +12,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Installation and Recovery
 
-- **The full installer can crash while it installs.** In a Windows 11 Home VM, a Development build closed right after its step list appeared. The update installer from the same build ran. The full installer's pages and files didn't crash on build 26300 with stand-in setup scripts, including when setup failed. The cause needs the `Setup Log` file from `%TEMP%` in that VM.
-
 - **A hard reset can lose part of an upgrade backup.** `Save-UserState` in `user.ps1` backs up the user's settings, receipt, and startup tasks without writing them to disk right away, because that needs elevation. If the PC loses power within about a minute, the copies could be incomplete. This comes from reading the code. A reset while setup copied files restored Beta 7 in a VM.
 
 - **An interrupted install can leave changes out of the receipt.** In a setup fixture, stop after installing waku, copying the font, or enabling startup, before the next `Save-Receipt`. `Install-Shell` records each of these after the change. Rollback uses the older receipt and can skip cleanup.
