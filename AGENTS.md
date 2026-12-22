@@ -224,6 +224,7 @@ Check these before proposing a change to them. Reasons for narrower choices are 
 - Promote `dev` to `main` only with a merge commit, using `git merge --no-ff dev`. Never squash or rebase `main`. Every official build, including a hotfix, comes from the first-parent history of `main`.
 - Don't push, amend, rebase, or create branches unless asked. The branch for a new phase is the one exception.
 - Start each new phase on its own branch from `dev`. Name it after the overall goal or feature, in lowercase kebab-case, with no mention of the phase or slice (`settings-window`, not `phase-2`).
+- Sign every commit. `git commit` and `git merge` sign by default here, but `git commit-tree` needs `-S`. Before pushing, check that `git cat-file commit <hash>` shows a `gpgsig` line for each new commit.
 - Use one short, lowercase line. Leave dates out of commit messages. Prefix every commit with its type (`feat:`, `fix:`, `docs:`, and so on).
 - For a bug fix, put `fix:` before the exact bug fixed. For example, use `fix: restore hidden windows before resuming workspaces`.
 - When asked to push, push to every configured remote (`git remote -v`).
