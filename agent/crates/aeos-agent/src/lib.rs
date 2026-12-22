@@ -132,8 +132,8 @@ fn execute_change(request: Request) -> Result<Value> {
     let mut state = journal::State::load()?;
     match request {
         Request::PrepareWallpaper { path, lock_screen } => {
-            let current = state.prepare_wallpaper(&path, lock_screen)?;
-            return Ok(json!({"ok":true,"current":current}));
+            let (current, lock_screen_error) = state.prepare_wallpaper(&path, lock_screen)?;
+            return Ok(json!({"ok":true,"current":current,"lockScreenError":lock_screen_error}));
         }
         Request::ConfirmWallpaper => state.confirm_wallpaper()?,
         Request::ConfigureSignIn => state.enable_sign_in(setup.ok_or("Sign-in setup canceled")?)?,

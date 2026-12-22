@@ -52,6 +52,9 @@ In addition to the above, the following changes were also made:
 - Fixed a bug where uninstalling without keeping your settings could delete your own files with names like `settings-personal.bak`.
 - Fixed a bug where uninstalling Aeos could remove another waku setup's startup task if the folder names were similar.
 - Fixed a bug where setup could report success after a step failed because it read an earlier step's result.
+- Fixed a bug where Aeos couldn't change the wallpaper on a new Windows account or over a solid color background. "Restore original" now brings back a solid color too.
+- Fixed a bug where Aeos could say your virtual desktops had different wallpapers when only one was open.
+- If Aeos can't sync the lock screen, it now still sets the wallpaper. Settings > Wallpaper explains why the lock screen didn't change.
 
 ## 1.0.0-beta.7
 

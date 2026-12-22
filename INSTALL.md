@@ -23,7 +23,7 @@ These happen as part of a normal install:
 
 ### Wallpaper and Weather
 
-In Settings > Wallpaper, "Apply" sets an image on every virtual desktop. With wallpaper sync enabled, switching themes applies the new theme's wallpaper even if the colors match. Aeos skips sync if it can't read a desktop's wallpaper. All desktops must start with the same picture. Keep the original file available for recovery.
+In Settings > Wallpaper, "Apply" sets an image on every virtual desktop. With wallpaper sync enabled, switching themes applies the new theme's wallpaper even if the colors match. Aeos skips sync if it can't read a desktop's wallpaper. All desktops must start with the same picture or a solid color. Keep the original picture available for recovery.
 
 "Sync lock screen with wallpaper" requires Windows Spotlight or a local picture Aeos can restore. Keep the original picture available. Windows applies the lock screen separately. After sync, use "Lock screen settings" to check the result in Windows Settings.
 

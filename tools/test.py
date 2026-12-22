@@ -1260,6 +1260,15 @@ class WallpaperTests(InstalledShellTests):
         self.assertEqual(self.wallpaper.property("message"), "Wallpaper applied.")
         self.assertFalse(self.wallpaper.property("busy"))
 
+    def test_applies_over_a_solid_color(self):
+        self.shell.host.shown_wallpaper = ""
+        self.wallpaper.apply("C:/new.png")
+        self.answer(ok=True, current="")
+        self.assertTrue(self.wallpaper.property("busy"))
+        self.shell.host.shown_wallpaper = "C:/new.png"
+        QTest.qWait(300)
+        self.assertEqual(self.requests()[1:], [["confirm-wallpaper"]])
+
     def test_confirms_after_waku_stops_waiting_for_windows(self):
         self.wallpaper.apply("C:/new.png")
         self.answer(ok=True, current="C:\\old.png")
@@ -1273,6 +1282,17 @@ class WallpaperTests(InstalledShellTests):
         self.wallpaper.apply("C:/new.png")
         self.answer(ok=True, current="C:\\old.png")
         self.assertEqual(self.requests()[1:], [["confirm-wallpaper"]])
+
+    def test_the_wallpaper_applies_without_a_lock_screen_to_restore(self):
+        self.settings.change("look", '{"lockScreenSync": true}')
+        app.processEvents()
+        self.shell.host.shown_wallpaper = "C:/new.png"
+        for error in "Not found", None:
+            self.wallpaper.apply("C:/new.png")
+            self.answer(ok=True, current="C:/new.png", lockScreenError=error)
+            self.answer(ok=True)
+            self.assertEqual("unchanged: Not found" in self.wallpaper.property("message"), error is not None)
+            self.assertTrue(self.wallpaper.property("offersLockScreenSettings"))
 
     def test_lock_screen_sync_asks_to_check_the_lock_screen(self):
         self.settings.change("look", '{"lockScreenSync": true}')
