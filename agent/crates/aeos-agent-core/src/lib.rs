@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+mod bsp;
 pub mod debloat;
 pub mod drag;
 pub mod geometry;

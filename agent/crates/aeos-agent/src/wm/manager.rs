@@ -1385,13 +1385,13 @@ impl Manager {
                 self.apply();
             }
             Action::FocusCycle(order) => {
-                if let Some(next) = self.state.cycle(monitor, managed, order) {
+                if let Some(next) = self.state.cycle(monitor, managed, order, &self.tiling) {
                     self.focus(Focus::Window(next));
                 }
             }
             Action::Swap(order) => {
                 if let Some(id) = managed
-                    && self.state.swap(id, order)
+                    && self.state.swap(id, order, &self.tiling)
                 {
                     self.apply();
                 }
@@ -1478,10 +1478,9 @@ impl Manager {
                     .iter()
                     .enumerate()
                     .map(|(index, space)| {
-                        let windows: Vec<Value> = space
-                            .tiles
-                            .iter()
-                            .map(|&id| (id, false))
+                        let windows: Vec<Value> = Workspaces::tiles_in_order(space, &self.tiling)
+                            .into_iter()
+                            .map(|id| (id, false))
                             .chain(space.floats.iter().map(|&id| (id, true)))
                             .map(|(id, floating)| {
                                 json!({"hwnd":id, "title":platform::title(platform::hwnd(id)),

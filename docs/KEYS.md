@@ -23,11 +23,11 @@ Mod+Shift+C, Mod+Shift+N, Mod+Shift+E, and Mod+Shift+R use Shift because Windows
 | Mod+Shift+arrows | move the focused window left, down, up or right | `move-left`, `move-down`, `move-up`, `move-right` |
 | Mod+Shift+Space | float or tile the focused window | `float` |
 | Mod+[, Mod+] | switch to the next or previous layout | `next-layout`, `previous-layout` |
-| Mod+Minus, Mod+Equals | shrink or grow the main area, or the focused column in Columns | `shrink-main`, `grow-main` |
+| Mod+Minus, Mod+Equals | shrink or grow the main area, the focused column in Columns, or the focused window's part of its split in BSP | `shrink-main`, `grow-main` |
 | Mod+J, Mod+K | focus the next or previous tiled window | `focus-next`, `focus-previous` |
 | Mod+Shift+J, Mod+Shift+K | swap with the next or previous tiled window | `swap-next`, `swap-previous` |
 
-Focus and swaps follow the layout's order: in Main + Stack the main window, then the stack from top to bottom; in BSP the order windows split the screen; in monocle and float the order the windows were added; in columns left to right. The order wraps at both ends. A swap keeps the focus on the moved window.
+Focus and swaps follow the layout's order: in Main + Stack the main window, then the stack from top to bottom; in BSP the first part of each split (left or top), then the second; in monocle and float the order the windows were added; in columns left to right. The order wraps at both ends. A swap keeps the focus on the moved window.
 
 Each monitor has nine workspaces. Opening an app that a rule assigns to a workspace shows that workspace. Focusing a window on a hidden workspace, for example from the taskbar or Alt+Tab, shows its workspace.
 

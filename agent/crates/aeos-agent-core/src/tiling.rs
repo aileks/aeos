@@ -141,13 +141,6 @@ impl Rule {
 }
 
 impl Tiling {
-    pub fn ratio_for(&self, layout: Layout) -> f64 {
-        match layout {
-            Layout::MainStack => self.ratio,
-            _ => crate::layout::BSP_SHARE,
-        }
-    }
-
     /// Invalid rules produce warnings without discarding the rest of the settings.
     pub fn read(settings: TilingSettings) -> Result<(Tiling, Vec<String>), String> {
         let mut tiling = Tiling::default();

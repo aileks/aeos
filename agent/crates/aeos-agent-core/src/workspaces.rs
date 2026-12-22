@@ -1,6 +1,7 @@
 //! Each monitor shows one of its nine workspaces. The agent applies the placements from `plan`.
 
 use crate::{
+    bsp::Tree,
     geometry::{Point, Rect},
     keys::{Direction, Order, Size},
     layout::{self, Layout, Sizes},
@@ -38,8 +39,11 @@ pub struct Workspace {
     pub sizes: BTreeMap<WindowId, f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     sizes_layout: Option<Layout>,
-    /// Tiled windows in layout order: main first, BSP tree order, columns left to right.
+    /// Tiled windows in layout order: main first, or columns left to right.
     pub tiles: Vec<WindowId>,
+    /// The same windows as BSP splits them. Kept in every layout, so switching to BSP has it.
+    #[serde(skip_serializing_if = "Tree::is_empty")]
+    tree: Tree,
     pub floats: Vec<WindowId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub focused: Option<WindowId>,
@@ -57,6 +61,7 @@ impl Workspace {
 
     fn remove_tile(&mut self, id: WindowId) {
         self.tiles.retain(|&tile| tile != id);
+        self.tree.retain(|tile| tile != id);
         self.sizes.remove(&id);
         if self.tiles.is_empty() {
             self.reset_sizes();
@@ -67,7 +72,7 @@ impl Workspace {
         let layout = self.layout.unwrap_or(tiling.layout);
         let compatible = self.sizes_layout == Some(layout);
         Sizes {
-            ratio: self.ratio.unwrap_or_else(|| tiling.ratio_for(layout)),
+            ratio: self.ratio.unwrap_or(tiling.ratio),
             tiles: tiles
                 .iter()
                 .map(|id| {
@@ -91,6 +96,22 @@ impl Workspace {
     fn reset_sizes(&mut self) {
         self.ratio = None;
         self.sizes.clear();
+        self.tree.even_out();
+    }
+
+    /// In BSP, a tile splits the one used last.
+    fn split_for(
+        &mut self,
+        id: WindowId,
+        area: Rect,
+        recent: &[WindowId],
+        windows: &BTreeMap<WindowId, Window>,
+    ) {
+        let beside = recent.iter().copied().find(|&other| {
+            takes_tile(windows, other) && self.tree.windows().any(|tile| tile == other)
+        });
+        self.tree
+            .insert(id, beside, area, |tile| takes_tile(windows, tile));
     }
 }
 
@@ -170,6 +191,10 @@ pub struct Window {
     /// A floating window's bounds before fullscreen. Tiles return to their slot.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub restore: Option<Rect>,
+}
+
+fn takes_tile(windows: &BTreeMap<WindowId, Window>, id: WindowId) -> bool {
+    windows.get(&id).is_some_and(|window| !window.minimized)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -257,6 +282,13 @@ impl Workspaces {
         &mut self.monitors[monitor].workspaces[workspace]
     }
 
+    fn add_tile(&mut self, (monitor, workspace): (usize, usize), id: WindowId) {
+        let monitor = &mut self.monitors[monitor];
+        let space = &mut monitor.workspaces[workspace];
+        space.tiles.push(id);
+        space.split_for(id, monitor.work, &self.recent, &self.windows);
+    }
+
     pub fn is_floating(&self, id: WindowId) -> bool {
         self.locate(id)
             .is_some_and(|(m, w)| self.monitors[m].workspaces[w].floats.contains(&id))
@@ -312,7 +344,7 @@ impl Workspaces {
     }
 
     fn focusable(&self, id: WindowId) -> bool {
-        self.windows.get(&id).is_some_and(|w| !w.minimized)
+        takes_tile(&self.windows, id)
     }
 
     pub fn layout(&self, monitor: usize, tiling: &Tiling) -> Layout {
@@ -336,11 +368,10 @@ impl Workspaces {
         }
         let shown = self.monitors[monitor].active;
         let target = workspace.filter(|&w| w < COUNT).unwrap_or(shown);
-        let space = self.space((monitor, target));
         if floating {
-            space.floats.push(id);
+            self.space((monitor, target)).floats.push(id);
         } else {
-            space.tiles.push(id);
+            self.add_tile((monitor, target), id);
         }
         self.windows.insert(
             id,
@@ -436,13 +467,13 @@ impl Workspaces {
         }
         let had_focus = self.recent.first() == Some(&id);
         let (_, floating) = self.detach(id)?;
-        let to = self.space((monitor, workspace));
+        let to = (monitor, workspace);
         if floating {
-            to.floats.push(id);
+            self.space(to).floats.push(id);
         } else {
-            to.tiles.push(id);
+            self.add_tile(to, id);
         }
-        to.focused = Some(id);
+        self.space(to).focused = Some(id);
         let left_view =
             self.monitors[from.0].active == from.1 && self.monitors[monitor].active != workspace;
         (had_focus && left_view).then(|| self.focus_on(from.0))
@@ -462,29 +493,40 @@ impl Workspaces {
             space.floats.push(id);
         } else {
             space.floats.retain(|&f| f != id);
-            space.tiles.push(id);
+            self.add_tile(place, id);
         }
         true
     }
 
-    /// Tiles that take a slot: all but minimized ones.
-    fn tiles_at(&self, (monitor, workspace): (usize, usize)) -> Vec<WindowId> {
-        self.monitors[monitor].workspaces[workspace]
-            .tiles
-            .iter()
-            .copied()
-            .filter(|&id| self.focusable(id))
-            .collect()
+    /// A workspace's tiles in the order its layout places them, minimized ones included.
+    pub fn tiles_in_order(space: &Workspace, tiling: &Tiling) -> Vec<WindowId> {
+        match space.layout.unwrap_or(tiling.layout) {
+            Layout::Bsp => space.tree.windows().collect(),
+            _ => space.tiles.clone(),
+        }
     }
 
-    fn tiles_shown(&self, monitor: usize) -> Vec<WindowId> {
-        self.tiles_at((monitor, self.monitors[monitor].active))
+    /// Tiles that take a slot: all but minimized ones.
+    fn tiles_at(&self, (monitor, workspace): (usize, usize), tiling: &Tiling) -> Vec<WindowId> {
+        let mut tiles = Self::tiles_in_order(&self.monitors[monitor].workspaces[workspace], tiling);
+        tiles.retain(|&id| self.focusable(id));
+        tiles
+    }
+
+    fn tiles_shown(&self, monitor: usize, tiling: &Tiling) -> Vec<WindowId> {
+        self.tiles_at((monitor, self.monitors[monitor].active), tiling)
     }
 
     /// Next or previous tile of a monitor's shown workspace, wrapping. From a float or another
     /// window, starts at the first or last tile.
-    pub fn cycle(&self, monitor: usize, from: Option<WindowId>, order: Order) -> Option<WindowId> {
-        let tiles = self.tiles_shown(monitor);
+    pub fn cycle(
+        &self,
+        monitor: usize,
+        from: Option<WindowId>,
+        order: Order,
+        tiling: &Tiling,
+    ) -> Option<WindowId> {
+        let tiles = self.tiles_shown(monitor, tiling);
         match from.and_then(|id| tiles.iter().position(|&t| t == id)) {
             Some(index) => (tiles.len() > 1).then(|| tiles[step(index, tiles.len(), order)]),
             None => match order {
@@ -496,25 +538,31 @@ impl Workspaces {
     }
 
     /// Swaps a tile with the next or previous one, wrapping at both ends.
-    pub fn swap(&mut self, id: WindowId, order: Order) -> bool {
+    pub fn swap(&mut self, id: WindowId, order: Order, tiling: &Tiling) -> bool {
         let Some(place) = self.locate(id) else {
             return false;
         };
-        let slots: Vec<usize> = {
-            let tiles = &self.monitors[place.0].workspaces[place.1].tiles;
-            (0..tiles.len())
-                .filter(|&i| self.focusable(tiles[i]))
-                .collect()
-        };
-        let tiles = &mut self.space(place).tiles;
-        let Some(index) = slots.iter().position(|&slot| tiles[slot] == id) else {
+        let tiles = self.tiles_at(place, tiling);
+        let Some(index) = tiles.iter().position(|&tile| tile == id) else {
             return false;
         };
-        if slots.len() < 2 {
+        if tiles.len() < 2 {
             return false;
         }
-        tiles.swap(slots[index], slots[step(index, slots.len(), order)]);
+        self.swap_tiles(place, id, tiles[step(index, tiles.len(), order)]);
         true
+    }
+
+    fn swap_tiles(&mut self, place: (usize, usize), a: WindowId, b: WindowId) {
+        let space = self.space(place);
+        for tile in &mut space.tiles {
+            if *tile == a {
+                *tile = b;
+            } else if *tile == b {
+                *tile = a;
+            }
+        }
+        space.tree.swap(a, b);
     }
 
     pub fn cycle_layout(&mut self, monitor: usize, order: Order, tiling: &Tiling) {
@@ -526,14 +574,30 @@ impl Workspaces {
         space.sizes.clear();
     }
 
-    /// Growing a stack tile shrinks the main tile. In Columns, the other columns scale together.
+    /// Growing a stack tile shrinks the main tile. In Columns, the other columns scale together. In
+    /// BSP, the tile and the other part of its split trade space.
     pub fn resize(&mut self, monitor: usize, id: Option<WindowId>, size: Size, tiling: &Tiling) {
         let place = id
             .and_then(|id| self.locate(id))
             .unwrap_or((monitor, self.monitors[monitor].active));
-        let layout = self.monitors[place.0].workspaces[place.1].layout;
-        if layout.unwrap_or(tiling.layout) == Layout::Columns {
-            let tiles = self.tiles_at(place);
+        let monitor = &mut self.monitors[place.0];
+        let space = &mut monitor.workspaces[place.1];
+        let layout = space.layout.unwrap_or(tiling.layout);
+        if layout == Layout::Bsp {
+            if let Some(id) = id {
+                let delta = if size == Size::Grow {
+                    RATIO_STEP
+                } else {
+                    -RATIO_STEP
+                };
+                space
+                    .tree
+                    .grow(id, delta, |tile| takes_tile(&self.windows, tile));
+            }
+            return;
+        }
+        if layout == Layout::Columns {
+            let tiles = self.tiles_at(place, tiling);
             let Some(index) = id.and_then(|id| tiles.iter().position(|&t| t == id)) else {
                 return;
             };
@@ -554,7 +618,7 @@ impl Workspaces {
             return;
         }
         // A minimized tile takes no slot, so the main tile is the first one that does.
-        let tiles = self.tiles_at(place);
+        let tiles = self.tiles_at(place, tiling);
         let is_main = match id {
             Some(id) => tiles.first() == Some(&id) || !tiles.contains(&id),
             None => true,
@@ -565,8 +629,7 @@ impl Workspaces {
         } else {
             -RATIO_STEP
         };
-        let start = tiling.ratio_for(space.layout.unwrap_or(tiling.layout));
-        let ratio = space.ratio.unwrap_or(start) + delta;
+        let ratio = space.ratio.unwrap_or(tiling.ratio) + delta;
         space.ratio = Some(ratio.clamp(RATIO_MIN, RATIO_MAX));
     }
 
@@ -578,7 +641,19 @@ impl Workspaces {
         if self.monitors[m].active != w {
             return false;
         }
-        let tiles = self.tiles_shown(m);
+        if self.layout(m, tiling) == Layout::Bsp {
+            let monitor = &mut self.monitors[m];
+            let gap = monitor.gap(tiling.gap);
+            return monitor.workspaces[w].tree.resize(
+                monitor.work,
+                gap,
+                |tile| takes_tile(&self.windows, tile),
+                id,
+                from,
+                to,
+            );
+        }
+        let tiles = self.tiles_shown(m, tiling);
         let Some(index) = tiles.iter().position(|&t| t == id) else {
             return false;
         };
@@ -631,13 +706,13 @@ impl Workspaces {
     fn slots(&self, monitor: usize, tiling: &Tiling) -> Vec<(WindowId, Rect)> {
         let m = &self.monitors[monitor];
         let space = m.shown();
-        let tiles = self.tiles_shown(monitor);
-        let rects = layout::arrange(
-            space.layout.unwrap_or(tiling.layout),
-            m.work,
-            m.gap(tiling.gap),
-            &space.sizes(&tiles, tiling),
-        );
+        let gap = m.gap(tiling.gap);
+        let layout = self.layout(monitor, tiling);
+        if layout == Layout::Bsp {
+            return space.tree.arrange(m.work, gap, |id| self.focusable(id));
+        }
+        let tiles = self.tiles_shown(monitor, tiling);
+        let rects = layout::arrange(layout, m.work, gap, &space.sizes(&tiles, tiling));
         tiles.into_iter().zip(rects).collect()
     }
 
@@ -683,10 +758,10 @@ impl Workspaces {
         let mut bounds = None;
         match neighbor {
             Neighbor::Window(other) => {
-                let tiles = &mut self.space((monitor, workspace)).tiles;
-                let a = tiles.iter().position(|&t| t == id)?;
-                let b = tiles.iter().position(|&t| t == other)?;
-                tiles.swap(a, b);
+                if !self.space((monitor, workspace)).tiles.contains(&id) {
+                    return None;
+                }
+                self.swap_tiles((monitor, workspace), id, other);
             }
             Neighbor::Monitor(target) => {
                 let active = self.monitors[target].active;
@@ -719,8 +794,12 @@ impl Workspaces {
         }
         for gone in old {
             // `retain` repairs saved workspace counts after this, so either side can be longer.
-            for (target, space) in self.monitors[0].workspaces.iter_mut().zip(gone.workspaces) {
-                target.tiles.extend(space.tiles);
+            let count = self.monitors[0].workspaces.len();
+            for (number, space) in gone.workspaces.into_iter().enumerate().take(count) {
+                for id in space.tiles {
+                    self.add_tile((0, number), id);
+                }
+                let target = self.space((0, number));
                 target.floats.extend(space.floats);
                 target.focused = target.focused.or(space.focused);
             }
@@ -729,14 +808,18 @@ impl Workspaces {
 
     /// Puts every window on its monitor's shown workspace, so none stays hidden.
     pub fn gather(&mut self) {
-        for monitor in &mut self.monitors {
-            let active = monitor.active;
-            for index in (0..COUNT).filter(|&i| i != active) {
-                let tiles = std::mem::take(&mut monitor.workspaces[index].tiles);
-                let floats = std::mem::take(&mut monitor.workspaces[index].floats);
-                monitor.workspaces[index].focused = None;
-                monitor.workspaces[active].tiles.extend(tiles);
-                monitor.workspaces[active].floats.extend(floats);
+        for index in 0..self.monitors.len() {
+            let active = self.monitors[index].active;
+            for number in (0..COUNT).filter(|&number| number != active) {
+                let space = self.space((index, number));
+                space.focused = None;
+                space.tree = Tree::default();
+                let tiles = std::mem::take(&mut space.tiles);
+                let floats = std::mem::take(&mut space.floats);
+                for id in tiles {
+                    self.add_tile((index, active), id);
+                }
+                self.space((index, active)).floats.extend(floats);
             }
         }
     }
@@ -791,6 +874,13 @@ impl Workspaces {
                 space
                     .sizes
                     .retain(|id, size| tiles.contains(id) && size.is_finite() && *size > 0.0);
+                space.tree.repair();
+                space.tree.retain(|id| tiles.contains(&id));
+                for id in tiles.clone() {
+                    if !space.tree.windows().any(|tile| tile == id) {
+                        space.split_for(id, monitor.work, &self.recent, windows);
+                    }
+                }
             }
         }
         self.windows.retain(|id, _| seen.contains(id));
@@ -981,18 +1071,18 @@ mod tests {
             state.add(id, ID, 0, None, false);
         }
         state.add(9, ID, 0, None, true);
-        assert_eq!(state.cycle(0, Some(3), Order::Next), Some(1));
-        assert_eq!(state.cycle(0, Some(1), Order::Previous), Some(3));
-        assert_eq!(state.cycle(0, Some(9), Order::Next), Some(1));
-        assert_eq!(state.cycle(0, None, Order::Previous), Some(3));
-        assert!(state.swap(3, Order::Next));
+        assert_eq!(state.cycle(0, Some(3), Order::Next, &tiling()), Some(1));
+        assert_eq!(state.cycle(0, Some(1), Order::Previous, &tiling()), Some(3));
+        assert_eq!(state.cycle(0, Some(9), Order::Next, &tiling()), Some(1));
+        assert_eq!(state.cycle(0, None, Order::Previous, &tiling()), Some(3));
+        assert!(state.swap(3, Order::Next, &tiling()));
         assert_eq!(state.monitors[0].workspaces[0].tiles, [3, 2, 1]);
-        assert!(state.swap(3, Order::Previous));
+        assert!(state.swap(3, Order::Previous, &tiling()));
         assert_eq!(state.monitors[0].workspaces[0].tiles, [1, 2, 3]);
-        assert!(!state.swap(9, Order::Next));
+        assert!(!state.swap(9, Order::Next, &tiling()));
         state.set_minimized(2, true);
-        assert_eq!(state.cycle(0, Some(1), Order::Next), Some(3));
-        assert!(state.swap(1, Order::Next));
+        assert_eq!(state.cycle(0, Some(1), Order::Next, &tiling()), Some(3));
+        assert!(state.swap(1, Order::Next, &tiling()));
         assert_eq!(state.monitors[0].workspaces[0].tiles, [3, 2, 1]);
     }
 
@@ -1101,6 +1191,95 @@ mod tests {
         assert_eq!(state.plan(&bsp), fresh.plan(&bsp));
         state.cycle_layout(0, Order::Next, &columns);
         assert!(state.monitors[0].workspaces[0].sizes.is_empty());
+    }
+
+    fn bsp() -> Tiling {
+        Tiling {
+            layout: Layout::Bsp,
+            ..tiling()
+        }
+    }
+
+    fn slot(state: &Workspaces, id: WindowId) -> Rect {
+        let plan = state.plan(&bsp());
+        plan.iter().find(|p| p.window == id).unwrap().rect.unwrap()
+    }
+
+    #[test]
+    fn bsp_splits_the_tile_used_last_and_leaves_the_others() {
+        let mut state = two_monitors();
+        state.add(1, ID, 0, None, false);
+        state.focused(1);
+        state.add(2, ID, 0, None, false);
+        let second = slot(&state, 2);
+        for id in 3..=4 {
+            state.focused(1);
+            state.add(id, ID, 0, None, false);
+        }
+        assert_eq!(slot(&state, 2), second);
+        assert!(slot(&state, 1).right < second.left / 2);
+        state.focused(2);
+        state.add(5, ID, 0, None, false);
+        assert!(slot(&state, 5).left >= second.left);
+    }
+
+    #[test]
+    fn bsp_keeps_its_splits_through_moves_and_a_restart() {
+        let mut state = two_monitors();
+        for id in 1..=4 {
+            state.add(id, ID, 0, None, false);
+            state.focused(id);
+        }
+        let from = slot(&state, 1);
+        let to = Rect {
+            right: from.right + 100,
+            ..from
+        };
+        assert!(state.resized(1, from, to, &bsp()));
+        assert_eq!(slot(&state, 1).right, to.right);
+        assert_eq!(state.cycle(0, Some(1), Order::Next, &bsp()), Some(2));
+        let (first, second) = (slot(&state, 1), slot(&state, 2));
+        assert!(state.swap(1, Order::Next, &bsp()));
+        assert_eq!((slot(&state, 1), slot(&state, 2)), (second, first));
+        let grown = slot(&state, 4);
+        state.resize(0, Some(4), Size::Grow, &bsp());
+        assert_ne!(slot(&state, 4), grown);
+        assert_eq!(slot(&state, 2), first);
+
+        let saved = serde_json::to_vec(&state).unwrap();
+        let mut read: Workspaces = serde_json::from_slice(&saved).unwrap();
+        read.set_displays(&[display("one", 0), display("two", 1000)]);
+        read.retain(|_, _| true);
+        assert_eq!(read.plan(&bsp()), state.plan(&bsp()));
+        read.set_floating(4, true);
+        read.set_floating(4, false);
+        assert_eq!(read.plan(&bsp()).len(), 4);
+    }
+
+    #[test]
+    fn bsp_places_windows_saved_without_splits() {
+        let mut state = two_monitors();
+        for id in 1..=3 {
+            state.add(id, ID, 0, None, false);
+        }
+        let mut saved = serde_json::to_value(&state).unwrap();
+        saved["monitors"][0]["workspaces"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("tree");
+        let mut read: Workspaces = serde_json::from_value(saved).unwrap();
+        read.set_displays(&[display("one", 0), display("two", 1000)]);
+        read.retain(|_, _| true);
+        assert!(read.plan(&bsp()).iter().all(|p| p.rect.is_some()));
+        read.set_displays(&[display("two", 1000)]);
+        read.gather();
+        assert_eq!(
+            read.plan(&bsp())
+                .iter()
+                .filter(|p| p.rect.is_some())
+                .count(),
+            3
+        );
     }
 
     #[test]
@@ -1263,8 +1442,8 @@ mod tests {
         state.resume(Some(100));
         state.switch(0, 2);
         state.switch(1, 5);
-        state.cycle_layout(1, Order::Next, &tiling());
         state.resize(1, None, Size::Grow, &tiling());
+        state.cycle_layout(1, Order::Next, &tiling());
         let layout = state.layout(1, &tiling());
         let saved = serde_json::to_vec(&state).unwrap();
         let mut read: Workspaces = serde_json::from_slice(&saved).unwrap();
