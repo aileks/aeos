@@ -9,6 +9,7 @@ from pathlib import Path
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlEngine
+from PySide6.QtTest import QTest
 
 from fake_waku import Installation, find_item, find_items
 
@@ -413,8 +414,8 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(logic.screens(["DISPLAY1"], "primary"), "primary")
 
 
-class SavedSettingsTests(unittest.TestCase):
-    """Changes and failed saves in an installed shell with a real settings file."""
+class InstalledShellTests(unittest.TestCase):
+    """An installed shell with a real settings file and stand-ins for waku."""
 
     def setUp(self):
         self.shell = Installation()
@@ -451,6 +452,8 @@ class SavedSettingsTests(unittest.TestCase):
     def saved(self):
         return json.loads(self.shell.settings.read_text(encoding="utf-8"))
 
+
+class SavedSettingsTests(InstalledShellTests):
     def test_changes_made_right_after_each_other_are_all_saved(self):
         self.settings.change("look", '{"theme": "catppuccin-mocha"}')
         self.settings.change("bar", '{"mediaScroll": "always"}')
@@ -602,6 +605,72 @@ class SavedSettingsTests(unittest.TestCase):
         self.assertEqual([name.property("text"), address.property("text")], ["", ""])
         self.assertEqual(self.saved()["dashboard"]["shortcuts"][-1]["name"], "Aeos")
 
+
+class WallpaperTests(InstalledShellTests):
+    """Wallpaper and lock screen requests, answered by the test in place of the agent."""
+
+    def setUp(self):
+        super().setUp()
+        self.wallpaper = self.shell.create("""
+            import QtQuick
+            import Aeos.Services
+            Item {
+                readonly property string message: WallpaperChoice.message
+                readonly property bool busy: WallpaperChoice.busy
+                property var themeSync: ThemeSync
+                function apply(path: string): void { WallpaperChoice.apply(path); }
+            }
+        """)
+        app.processEvents()
+        self.answered = 0
+        self.settle()
+
+    def settle(self):
+        """Answers theme color requests, so only wallpaper requests stay waiting."""
+        app.processEvents()
+        for process, command in self.started():
+            if process.property("running") and command[0] == "theme":
+                process.finish('{"ok": true}', 0)
+        app.processEvents()
+
+    def started(self):
+        return [(p, c[1:-1]) for p, c in zip(self.shell.host.processes, self.shell.host.commands)]
+
+    def requests(self):
+        return [command for _, command in self.started() if command[0] != "theme"]
+
+    def answer(self, **reply):
+        process = [process for process, command in self.started() if command[0] != "theme"][-1]
+        self.assertTrue(process.property("running"))
+        process.finish(json.dumps(reply), 0 if reply["ok"] else 1)
+        app.processEvents()
+
+    def test_confirms_only_after_windows_shows_the_wallpaper(self):
+        self.wallpaper.apply("C:/new.png")
+        self.answer(ok=True, current="C:\\old.png")
+        QTest.qWait(400)
+        self.assertEqual(self.requests(), [["prepare-wallpaper", "C:/new.png"]])
+        self.assertTrue(self.wallpaper.property("busy"))
+        self.shell.host.shown_wallpaper = "C:\\new.png"
+        QTest.qWait(300)
+        self.assertEqual(self.requests()[1:], [["confirm-wallpaper"]])
+        self.answer(ok=True)
+        self.assertEqual(self.wallpaper.property("message"), "Wallpaper applied.")
+        self.assertFalse(self.wallpaper.property("busy"))
+
+    def test_confirms_after_waku_stops_waiting_for_windows(self):
+        self.wallpaper.apply("C:/new.png")
+        self.answer(ok=True, current="C:\\old.png")
+        QTest.qWait(3000)
+        self.assertEqual(len(self.requests()), 1)
+        QTest.qWait(900)
+        self.assertEqual(self.requests()[1:], [["confirm-wallpaper"]])
+
+    def test_confirms_at_once_when_waku_refuses_the_wallpaper(self):
+        self.shell.host.wallpaper_accepted = False
+        self.wallpaper.apply("C:/new.png")
+        self.answer(ok=True, current="C:\\old.png")
+        self.assertEqual(self.requests()[1:], [["confirm-wallpaper"]])
 
 class AgendaTests(unittest.TestCase):
     def test_due_order_and_filters(self):

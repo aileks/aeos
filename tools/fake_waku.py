@@ -40,7 +40,33 @@ ListModel {
     }
 }
 """,
+    "PanelWindow": """
+import QtQuick
+QtObject {
+    id: root
+    default property alias data: content.data
+    readonly property Item contentItem: Item {
+        id: content
+        width: root.implicitWidth
+        height: root.implicitHeight
+    }
+    property var screen: null
+    property bool visible: true
+    property real implicitWidth
+    property real implicitHeight
+    property color color
+    property string name
+    property int layer
+    property int keyboardFocus
+    property bool dismissOnEscape
+    property bool dismissOnBlur
+    signal shown
+    function hide(): void { visible = false; }
+}
+""",
     "ScreenList": "pragma Singleton\nimport QtQml\nQtObject { property var screens: [] }",
+    "WlrKeyboardFocus": "import QtQml\nQtObject { enum Mode { None, OnDemand } }",
+    "WlrLayer": "import QtQml\nQtObject { enum Layer { Top, Overlay } }",
     "Tooltip": "import QtQml\nQtObject { property string text }",
 }
 SERVICES = {
@@ -121,6 +147,7 @@ QtObject {
     enum ExitStatus { NormalExit, CrashExit }
     property var command: []
     property bool running
+    property bool elevated
     property QtObject stdout
     signal started
     signal exited(int code, int status)
@@ -146,7 +173,21 @@ QtObject { function env(name: string): string { return host.env(name); } }
     "Cpu": "import QtQml\nQtObject { property int interval }",
     "Memory": "import QtQml\nQtObject { property int interval }",
     "Disks": "import QtQml\nQtObject { property int interval }",
-    "Wallpapers": "pragma Singleton\nimport QtQml\nQtObject { property string current; property bool available; property var files: [] }",
+    "Wallpapers": """
+pragma Singleton
+import QtQml
+QtObject {
+    property bool available: true
+    property string current
+    property string imagePath
+    property bool setLockScreen
+    property var files: []
+    function refresh(): void { current = host.wallpaper; }
+    function setWallpaperAllDesktops(path: string): bool {
+        return host.wallpaperAccepted;
+    }
+}
+""",
 }
 
 
@@ -174,7 +215,13 @@ class Host(QObject):
         super().__init__()
         self.home = home
         self.writable = True
+        self.shown_wallpaper = "C:/old.png"
+        self.wallpaper_accepted = True
         self.processes = []
+        self.commands = []
+
+    wallpaper = Property(str, lambda self: self.shown_wallpaper)
+    wallpaperAccepted = Property(bool, lambda self: self.wallpaper_accepted)
 
     @Slot(str, result=str)
     def env(self, name):
@@ -198,6 +245,8 @@ class Host(QObject):
     @Slot(QObject)
     def started(self, process):
         self.processes.append(process)
+        command = process.property("command")
+        self.commands.append(command.toVariant() if hasattr(command, "toVariant") else command)
 
 
 def find_items(root, name, value):

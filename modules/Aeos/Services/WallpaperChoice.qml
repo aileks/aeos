@@ -9,12 +9,14 @@ QtObject {
     readonly property var look: Preferences.current?.look ?? null
     /** Image picked on the Wallpaper page, not yet applied. */
     property string selected: ""
-    readonly property bool busy: agent.running || picker.running
+    readonly property bool busy: agent.running || picker.running || appliedCheck.running
     property string message: ""
     /** Last lock-screen revert failed, so Settings > Lock screen must finish it. */
     property bool lockScreenHelp: false
     /** A restore failed, so the next restore step keeps its message. */
     property bool restoreFailed: false
+    property string applying: ""
+    property int checksLeft: 0
     property var queue: []
     readonly property bool supported: S.Wallpapers.available
     function choose(path: string): void {
@@ -37,7 +39,7 @@ QtObject {
             next();
     }
     function next(): void {
-        if (queue.length === 0 || agent.running)
+        if (queue.length === 0 || agent.running || appliedCheck.running)
             return;
         const args = queue[0];
         queue = queue.slice(1);
@@ -73,6 +75,26 @@ QtObject {
             onRead: line => root.choose(line)
         }
     }
+    /**
+     * Windows can take a moment to show a new wallpaper. waku 0.13.4 checks for 3 seconds and sets
+     * the lock screen only once it does, so confirm after that.
+     */
+    readonly property Timer appliedCheck: Timer {
+        interval: 150
+        repeat: true
+        onTriggered: {
+            root.checksLeft--;
+            if (!root.shows(root.applying) && root.checksLeft > 0)
+                return;
+            stop();
+            root.next();
+        }
+    }
+    function waitFor(path: string): void {
+        applying = path;
+        checksLeft = 24;
+        appliedCheck.start();
+    }
     readonly property AgentProcess agent: AgentProcess {
         onExited: {
             const args = command.slice(1, -1);
@@ -81,12 +103,14 @@ QtObject {
                 root.lockScreenHelp = args[1] === "lock-screen";
                 root.restoreFailed = args[0] === "revert" && args[1] !== "lock-screen";
             } else if (reply.current !== undefined) {
+                root.queue = [["confirm-wallpaper"]].concat(root.queue);
                 if (root.shows(reply.current)) {
                     S.Wallpapers.setLockScreen = args.includes("--lock-screen");
                     if (!S.Wallpapers.setWallpaperAllDesktops(args[1]))
                         root.message = "Couldn't set the wallpaper on all desktops.";
+                    else if (!root.shows(args[1]))
+                        root.waitFor(args[1]);
                 }
-                root.queue = [["confirm-wallpaper"]].concat(root.queue);
             } else if (args[0] === "confirm-wallpaper") {
                 S.Wallpapers.refresh();
                 root.message = "Wallpaper applied.";

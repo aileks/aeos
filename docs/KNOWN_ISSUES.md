@@ -44,8 +44,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **Changing themes can leave the previous wallpaper.** Enable wallpaper sync. Switch between two dark custom themes with different base wallpapers but identical accent, border, bar, and text colors. `ThemeSync` watches those four colors and light mode, so the switch alone does not trigger a request.
 
-- **A delayed wallpaper change can lose the original lock screen record.** On the first sync, delay the desktop update until after the agent reads the old image. `confirm_wallpaper` drops the pending lock screen record. waku 0.13.4 can keep checking the desktop every 150 ms for 20 attempts and queue the lock screen change once it sees the target. Needs installed testing to verify this timing.
-
 - **Wallpaper success does not confirm lock screen success.** Enable both sync options and simulate a failed lock screen update. waku queues that work separately and logs failures. `WallpaperChoice` reports "Wallpaper applied." and the agent considers the lock screen change complete based on the desktop alone. The user gets no warning about the failed step.
 
 - **Lock screen sync can start without a restorable picture.** With Spotlight off, simulate Windows returning a non-file image URI. `lock_screen::current` records an empty path. Restoration later rejects that same record, which can block uninstall with restoration selected.

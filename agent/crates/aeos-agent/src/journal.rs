@@ -192,7 +192,11 @@ impl State {
                     .is_some_and(|entry| entry.previous.is_some())
             })
             .ok_or("No wallpaper change pending")?;
-        let current = catalog::read(change)?;
+        self.record_wallpaper(change, catalog::read(change)?)
+    }
+
+    /// Settles the pending records now that Windows shows `current`.
+    fn record_wallpaper(&mut self, change: Change, current: Value) -> Result<()> {
         let entry = self
             .entries
             .get_mut(&change)
@@ -208,15 +212,9 @@ impl State {
         } else {
             Err("Wallpaper changed outside Aeos, left untouched")
         };
-        // The shell sets the lock screen only together with the wallpaper.
-        if let Some(lock_screen) = self.entries.get_mut(&Change::LockScreen)
-            && lock_screen.previous.is_some()
-        {
-            if applied {
-                lock_screen.previous = None;
-            } else {
-                self.entries.remove(&Change::LockScreen);
-            }
+        // Without the wallpaper, waku may or may not have set the lock screen. Keep its original.
+        if applied && let Some(lock_screen) = self.entries.get_mut(&Change::LockScreen) {
+            lock_screen.previous = None;
         }
         self.save()?;
         outcome?;
@@ -313,6 +311,44 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unconfirmed_wallpaper_keeps_the_original_lock_screen() -> Result<()> {
+        let desktops = |path: &str| Value::AllDesktops {
+            all_desktops: path.into(),
+        };
+        let lock_screen = |path: &str| Value::LockScreen {
+            lock_image: path.into(),
+            spotlight: None,
+        };
+        let pending = |original: Value, applied: Value| aeos_agent_core::Entry {
+            previous: Some(original.clone()),
+            original,
+            applied,
+        };
+        for (shown, confirmed) in [("new", true), ("old", false), ("other", false)] {
+            let mut state = State {
+                user_path: None,
+                machine_path: None,
+                entries: Journal::from([
+                    (
+                        Change::AllDesktopsWallpaper,
+                        pending(desktops("old"), desktops("new")),
+                    ),
+                    (
+                        Change::LockScreen,
+                        pending(lock_screen("mine"), lock_screen("new")),
+                    ),
+                ]),
+            };
+            let outcome = state.record_wallpaper(Change::AllDesktopsWallpaper, desktops(shown));
+            assert_eq!(outcome.is_ok(), confirmed, "{shown}");
+            let entry = &state.entries[&Change::LockScreen];
+            assert_eq!(entry.original, lock_screen("mine"));
+            assert_eq!(entry.previous.is_none(), confirmed, "{shown}");
+        }
+        Ok(())
+    }
 
     #[test]
     fn unreadable_journals_report_which_scope_failed() -> Result<()> {
