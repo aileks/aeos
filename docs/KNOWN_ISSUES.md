@@ -20,10 +20,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **A solid band appears behind some title bar controls.** On the installed beta on Windows 11 x64, enable themed title bars and the focus border with Dustveil. Screenshots of Notepad and Task Manager show a `#171717` band behind the tabs and search box. The rest of each window keeps its own colors (`#202020` to `#2c2c2c`). The `#d6c99a` focus border appears along the top and, in Task Manager, the left edge. `frames::frame` sets caption and border colors separately. Test each option alone to isolate the cause.
 
-## Repeated and Unused Code
-
-- **No agent command reaches the `surface show` check.** `waku::send` checks that prefix before granting foreground activation. Both surface commands in `Action::wakuc_args` use `surface toggle`. Recovery sends `taskbar show`, which is a different command.
-
 ## Optional Agent Elevation
 
 Consider starting the agent with normal user permissions and offering "Restart as administrator" and "Always run as administrator", as [PowerToys does](https://learn.microsoft.com/en-us/windows/powertoys/administrator). This would limit how long Aeos runs with administrator rights. Setup currently registers the agent at the highest run level, and `pipe::serve` exits without elevation.

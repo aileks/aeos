@@ -191,6 +191,15 @@ fn parse_status(reply: &str) -> Result<(u32, Option<String>)> {
     Ok((pid.parse()?, (error != "none").then(|| error.to_owned())))
 }
 
+/// Commands after which Windows lets the shell take the focus. For any other, the next window may
+/// belong to an unrelated app.
+fn opens_window(line: &str) -> bool {
+    line.starts_with("surface toggle ")
+        || line == "call aeos toggle poweruser\n"
+        || line.starts_with("call aeos runBinding ")
+        || line == "call aeos terminal\n"
+}
+
 pub fn send(args: &[String]) -> Result<String> {
     let deadline = Instant::now() + TIMEOUT;
     let line = command(args)?;
@@ -201,13 +210,7 @@ pub fn send(args: &[String]) -> Result<String> {
     if Instant::now() >= deadline {
         return Err("Shell command timed out.".into());
     }
-    // Let Windows follow the shell's launch. The next window may belong to an unrelated app.
-    if line.starts_with("surface toggle ")
-        || line.starts_with("surface show ")
-        || line == "call aeos toggle poweruser\n"
-        || line.starts_with("call aeos runBinding ")
-        || line == "call aeos terminal\n"
-    {
+    if opens_window(&line) {
         let _ = unsafe { AllowSetForegroundWindow(pid) };
     }
     exchange(pipe, &line, deadline)
@@ -216,6 +219,7 @@ pub fn send(args: &[String]) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use aeos_agent_core::keys::Action;
     use interprocess::local_socket::{GenericNamespaced, ListenerOptions, prelude::*};
 
     #[test]
@@ -237,6 +241,24 @@ mod tests {
         assert!(command(&["é".repeat(513)]).is_err());
         assert!(verify_server(std::process::id()).is_err());
         Ok(())
+    }
+
+    #[test]
+    fn only_actions_that_open_a_window_let_the_shell_take_the_focus() {
+        let shell = ["app-notes".to_owned()];
+        let opens =
+            |action: Action| opens_window(&command(&action.wakuc_args(&shell).unwrap()).unwrap());
+        for action in [
+            Action::Launcher,
+            Action::Power,
+            Action::PowerUser,
+            Action::Terminal,
+            Action::Shell(0),
+        ] {
+            assert!(opens(action), "{action:?}");
+        }
+        assert!(!opens(Action::Overview));
+        assert!(!opens_window("taskbar show\n"));
     }
 
     #[test]
