@@ -7,7 +7,9 @@ usage: tools/dev.sh <task>
   run                            start a trial bar from this clone
   status                         show whether the trial bar runs; exit code 2 means it doesn't
   stop                           stop the trial bar
-  check                          lint, the pure logic tests, and the agent's fmt, clippy and tests
+  check [shell | installer | agent]
+                                 run every check, or one part: lint and the Qt tests, the installer
+                                 tests, or the agent's fmt, clippy and tests
   installer [arm64] [--release | --nightly]
                                  build the installer under installer/build/<architecture> (default x64)
                                  --release names and labels it with the version in agent/Cargo.toml
@@ -49,15 +51,26 @@ run)
 status) exec wakuc --config-home "$home" status ;;
 stop) exec wakuc --config-home "$home" quit ;;
 check)
-    step lint "$repo/tools/lint.sh"
-    step tests "$(cygpath -u "$LOCALAPPDATA")/aeos-dev/qt/Scripts/python.exe" "$(cygpath -w "$repo/tools/test.py")"
-    unset PSModulePath
-    step "installer tests" powershell.exe -NoProfile -File "$(cygpath -w "$repo/installer/test-setup.ps1")"
-    step "upgrade tests" powershell.exe -NoProfile -File "$(cygpath -w "$repo/installer/test-upgrade.ps1")"
-    step "release tests" powershell.exe -NoProfile -File "$(cygpath -w "$repo/installer/test-release.ps1")"
-    step "cargo fmt" cargo fmt --manifest-path "$manifest" --check
-    step "cargo clippy" cargo clippy --manifest-path "$manifest" --workspace --all-targets -- -D warnings
-    step "cargo test" cargo test --manifest-path "$manifest" --workspace
+    part=${2:-all}
+    case $part in
+    all | shell | installer | agent) ;;
+    *) usage ;;
+    esac
+    if [[ $part == all || $part == shell ]]; then
+        step lint "$repo/tools/lint.sh"
+        step tests "$(cygpath -u "$LOCALAPPDATA")/aeos-dev/qt/Scripts/python.exe" "$(cygpath -w "$repo/tools/test.py")"
+    fi
+    if [[ $part == all || $part == installer ]]; then
+        unset PSModulePath
+        step "installer tests" powershell.exe -NoProfile -File "$(cygpath -w "$repo/installer/test-setup.ps1")"
+        step "upgrade tests" powershell.exe -NoProfile -File "$(cygpath -w "$repo/installer/test-upgrade.ps1")"
+        step "release tests" powershell.exe -NoProfile -File "$(cygpath -w "$repo/installer/test-release.ps1")"
+    fi
+    if [[ $part == all || $part == agent ]]; then
+        step "cargo fmt" cargo fmt --manifest-path "$manifest" --check
+        step "cargo clippy" cargo clippy --manifest-path "$manifest" --workspace --all-targets -- -D warnings
+        step "cargo test" cargo test --manifest-path "$manifest" --workspace
+    fi
     ;;
 installer)
     shift

@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.0.0-beta.8
+
+This update adds automatic updates, smaller update installers, and automatic recovery from failed upgrades. It also fixes bugs in BSP, setup, bar pop-ups, and workspace switching.
+
+### New Features
+
+- Aeos can now update itself. In Settings > Updates, choose "Download only" or "Automatic install", a channel, and how often to check. Automatic updates are off until you choose them.
+- Before an automatic update, Aeos shows what's new and lets you install it, delay it, or skip that version. It waits while Do Not Disturb or a fullscreen app is active.
+- "What's new" in Settings > Updates shows the changes in your installed version, or in the next update when one is available.
+- Setup now asks how to update Aeos.
+- Aeos Nightly builds are now on the GitHub releases page. Each one has the newest changes and can have more bugs than a beta.
+- You can now update Aeos from a terminal. Use `aeosctl update check`, `aeosctl update download`, and `aeosctl update install`. Aeos checks each update's signature before installing it.
+- If an upgrade fails, setup now restores the previous version and your settings. If the PC restarts partway through, Aeos restores them at your next sign-in.
+- Releases now include an "update" installer for PCs that already have Aeos. It is about 4 MB instead of 39 MB.
+- Setup now checks that the new version starts before it finishes an upgrade.
+
+### Fixes
+
+- Fixed a bug where BSP opened windows in narrow columns after you resized a tile. New windows now alternate between side by side and stacked, whatever the tile sizes.
+- Closing a window in BSP now rearranges the windows left in its split, so they no longer end up in columns or rows.
+- If setup fails, its last page now says so and shows the reason.
+- A clean installation now changes Windows settings only after the new version starts.
+- Settings and `aeosctl status` now show the short version name, such as "Beta 8".
+- Fixed a bug where setup could delete folders named `aeos.new` or `aeos.old` that it didn't create.
+- Fixed a bug where uninstalling without keeping your settings could delete your own files with names like `settings-personal.bak`.
+- Fixed a bug where a second upgrade could overwrite the backup of a shell file you edited.
+- Fixed a bug where uninstall could remove the startup task of another waku setup with a similar folder name.
+- Setup no longer accepts a success result left behind by an earlier step.
+- Fixed a bug where window management could stop if Windows reported no displays at startup.
+- `aeosctl` now refuses replies from any program other than the Aeos agent.
+- The power menu, window switcher, workspace overview, and volume and brightness pop-up now have the same border as the launcher.
+- Fixed a bug where bar pop-ups could flash or seem to open twice when you reopened them.
+- The bar now highlights the new workspace as soon as you switch.
+- Fixed a bug where a fullscreen app could keep the keyboard focus after you switched to another workspace.
+
 ## 1.0.0-beta.7
 
 This update adds BSP window controls, automatic workspace recovery, wind direction, and readable `aeosctl` output. It also improves performance, settings, wallpaper sync, and setup.

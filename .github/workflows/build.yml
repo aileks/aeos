@@ -46,44 +46,53 @@ jobs:
           if ($result -eq 'failure') { throw 'Checks failed for this commit on main. Rerun them there, then rerun this job.' }
           "result=$result" >> $env:GITHUB_OUTPUT
 
-  # Get-ChecksResult looks for this name.
+  # Get-ChecksResult looks for these names.
   checks:
-    name: Checks
+    name: Checks ${{ matrix.part }}
     needs: tag
     if: >-
       !cancelled() && (needs.tag.result == 'success' && needs.tag.outputs.checks != 'success' ||
       needs.tag.result == 'skipped' && (github.event_name != 'push' || github.ref_type == 'branch'))
+    strategy:
+      matrix:
+        part: [shell, installer, agent]
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - if: matrix.part == 'shell'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
           cache: pip
           cache-dependency-path: .github/workflows/build.yml
-      - name: Set up Qt and Rust
-        id: rust
+      - name: Set up Qt
+        if: matrix.part == 'shell'
         run: |
           $venv = "$env:LOCALAPPDATA\aeos-dev\qt"
           python -m venv $venv
           & "$venv\Scripts\python.exe" -m pip install PySide6-Essentials==6.12.1
           if ($LASTEXITCODE) { throw 'Could not install Qt' }
+      - name: Set up Rust
+        if: matrix.part == 'agent'
+        id: rust
+        run: |
           rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal --component clippy,rustfmt
           if ($LASTEXITCODE) { throw 'Could not install Rust' }
           rustup default stable-x86_64-pc-windows-msvc
           "version=$((rustc --version).Split(' ')[1])" >> $env:GITHUB_OUTPUT
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - if: matrix.part == 'agent'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             agent/target
           key: checks-${{ steps.rust.outputs.version }}-${{ hashFiles('agent/Cargo.lock') }}
-      - name: Check shell and agent
+      - name: Run the checks
         shell: bash
-        run: tools/dev.sh check
+        run: tools/dev.sh check ${{ matrix.part }}
 
   build:
     name: Build ${{ matrix.architecture }}
