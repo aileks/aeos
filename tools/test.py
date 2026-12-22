@@ -790,7 +790,7 @@ class AgendaTests(unittest.TestCase):
 class WeatherTests(unittest.TestCase):
     def setUp(self):
         self.response = dict(
-            current=dict(temperature_2m=7, relative_humidity_2m=70, weather_code=0, is_day=0, wind_speed_10m=9),
+            current=dict(temperature_2m=7, relative_humidity_2m=70, weather_code=0, is_day=0, wind_speed_10m=9, wind_direction_10m=315),
             daily=dict(time=["2026-12-31"] + [f"2027-01-0{i}" for i in range(1, 7)],
                        temperature_2m_max=[10, 8.6, 7, 6, 5, 4, 3],
                        temperature_2m_min=[2, -1.8, -2, -3, -4, -5, -6],
@@ -809,6 +809,12 @@ class WeatherTests(unittest.TestCase):
         self.response["current"]["is_day"] = 1
         day = json.loads(logic.forecast(json.dumps(self.response)))
         self.assertNotEqual(day["glyph"], night["glyph"])
+
+    def test_wind_arrow_points_where_the_wind_blows(self):
+        for source, speed, arrow in ((0, 9, "↓"), (270, 9, "→"), (315, 9, "↘"), (359, 9, "↓"), (23, 9, "↙"), (270, 0.4, "")):
+            self.response["current"].update(wind_direction_10m=source, wind_speed_10m=speed)
+            forecast = json.loads(logic.forecast(json.dumps(self.response)))
+            self.assertEqual(forecast["windArrow"], arrow, source)
 
     def test_reject_incomplete_forecasts(self):
         self.response["daily"]["temperature_2m_min"][3] = None

@@ -57,7 +57,9 @@ Column {
             text: "\ue34b"
         }
         Caption {
-            text: root.reading ? "Wind " + root.reading.wind + (WeatherFeed.imperial ? " mph" : " km/h") : ""
+            readonly property string speed: root.reading ? "Wind " + root.reading.wind + (WeatherFeed.imperial ? " mph" : " km/h") : ""
+            text: root.reading?.windArrow ? speed + " " + root.reading.windArrow : speed
+            Accessible.name: root.reading?.windToward ? speed + ", blowing " + root.reading.windToward : speed
         }
     }
 }

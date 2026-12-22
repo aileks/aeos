@@ -64,9 +64,44 @@ function conditions(code, daylight) {
         glyph: "\ue374"
     };
 }
+/** Eight compass directions, clockwise from north. */
+var winds = [
+    {
+        arrow: "↑",
+        name: "north"
+    },
+    {
+        arrow: "↗",
+        name: "northeast"
+    },
+    {
+        arrow: "→",
+        name: "east"
+    },
+    {
+        arrow: "↘",
+        name: "southeast"
+    },
+    {
+        arrow: "↓",
+        name: "south"
+    },
+    {
+        arrow: "↙",
+        name: "southwest"
+    },
+    {
+        arrow: "←",
+        name: "west"
+    },
+    {
+        arrow: "↖",
+        name: "northwest"
+    }
+];
 function forecast(response) {
     const c = response.current, d = response.daily;
-    if (![c.temperature_2m, c.wind_speed_10m, c.relative_humidity_2m, c.weather_code, d.temperature_2m_max[0], d.temperature_2m_min[0]].every(Number.isFinite))
+    if (![c.temperature_2m, c.wind_speed_10m, c.wind_direction_10m, c.relative_humidity_2m, c.weather_code, d.temperature_2m_max[0], d.temperature_2m_min[0]].every(Number.isFinite))
         throw new Error("Missing conditions");
     const days = [];
     // Today's high and low already show with the current conditions.
@@ -80,9 +115,14 @@ function forecast(response) {
             low: Math.round(low)
         }));
     }
+    const wind = Math.round(c.wind_speed_10m);
+    // Open-Meteo gives the direction the wind comes from, in degrees.
+    const blowing = winds[Math.round((c.wind_direction_10m + 180) / 45) % 8];
     return Object.assign(conditions(c.weather_code, c.is_day), {
         temperature: Math.round(c.temperature_2m),
-        wind: Math.round(c.wind_speed_10m),
+        wind: wind,
+        windArrow: wind ? blowing.arrow : "",
+        windToward: wind ? blowing.name : "",
         humidity: c.relative_humidity_2m,
         high: Math.round(d.temperature_2m_max[0]),
         low: Math.round(d.temperature_2m_min[0]),
