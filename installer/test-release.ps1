@@ -210,15 +210,19 @@ try {
     $commit = $identity.commit
     $nightly = { Publish-Nightly $repository test/aeos $files $identity }
     function Get-Ref([string]$Sha) { "[{`"ref`":`"refs/tags/nightly-old`",`"object`":{`"sha`":`"0`"}},{`"ref`":`"refs/tags/nightly`",`"object`":{`"sha`":`"$Sha`"}}]" }
+    Invoke-Git update-ref refs/tags/v1.0.0-beta.1 $first
+    Invoke-Git update-ref refs/tags/nightly HEAD
     Invoke-Publish $nightly '[]', '' | Out-Null
     Assert-Equal (Get-Changes) 'release create' 'Expected the first Nightly to create the release'
+    $link = '--notes \*\*Full Changelog\*\*: https://github\.com/test/aeos/compare/v1\.0\.0-beta\.1\.\.\.nightly$'
+    if ($calls[-1] -notmatch $link) { throw "Unexpected Nightly description: $($calls[-1])" }
 
     $ready = Get-Release $files[0..4]
     $uploads = '', '', '', '', ''
     Invoke-Publish $nightly (@((Get-Ref $first), (Get-Release)) + $uploads + $ready + '' + (Get-Release $files) + '', '', '', '', '') | Out-Null
     Assert-Equal ((Get-Uploads) -join ' ') (($files | Split-Path -Leaf) -join ' ') 'Expected the manifest to go up last'
     $steps = @($calls | Select-Object -Last 5)
-    if ($steps[0] -notmatch "^release edit .*compare/$first\.\.\.$commit" -or $steps[1] -notmatch 'PATCH') { throw 'Expected a link to the changes, then a new tag' }
+    if ($steps[0] -notmatch 'PATCH' -or $steps[1] -notmatch "^release edit .*$link") { throw 'Expected a new tag, then the description' }
     $deleted = $steps[2..4] | ForEach-Object { ($_ -split ' ')[3] }
     Assert-Equal $deleted[0] 'update-0ldc0de.json' 'Expected the old manifest to go first'
     Assert-Equal (($deleted | Sort-Object) -join ' ') 'aeos-old-x64.exe update-0ldc0de.json update-0ldc0de.json.sig' 'Expected the whole old build to go'
@@ -234,12 +238,12 @@ try {
         if ($message -match 'did not confirm' -and $sent -ccontains (Get-ManifestName $identity)) { throw 'Expected no manifest before its installers' }
     }
     # The tag moved, but the job stopped before removing the old build.
-    Invoke-Publish $nightly (Get-Ref $commit), (Get-Release $files), '', '', '' | Out-Null
-    Assert-Equal (Get-Changes) 'release delete-asset, release delete-asset, release delete-asset' 'Expected a retry to finish the cleanup'
+    Invoke-Publish $nightly (Get-Ref $commit), (Get-Release $files), '', '', '', '' | Out-Null
+    Assert-Equal (Get-Changes) 'release edit, release delete-asset, release delete-asset, release delete-asset' 'Expected a retry to finish the cleanup'
     # The manifest in use describes the first build of this commit, so another one can't replace its installers.
     $live = Get-Release $files
     [IO.File]::WriteAllText($files[0], 'rebuilt')
-    Invoke-Publish $nightly (Get-Ref $commit), $live, '', '', '' | Out-Null
+    Invoke-Publish $nightly (Get-Ref $commit), $live, '', '', '', '' | Out-Null
     Assert-Equal (Get-Uploads).Count 0 'Expected a rebuild to leave the published installers alone'
     $complete = $files
     $files = $files[0..3]
