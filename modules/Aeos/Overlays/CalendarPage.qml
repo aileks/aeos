@@ -70,7 +70,7 @@ Flickable {
                 color: Colors.accent
             }
             Repeater {
-                model: Logic.visibleTasks(Agenda.tasks.contents, "All").filter(task => task.date === Agenda.selectedDay)
+                model: Logic.dayTasks(Agenda.tasks.contents, Agenda.selectedDay)
                 delegate: Segment {
                     required property var modelData
                     width: dayView.width

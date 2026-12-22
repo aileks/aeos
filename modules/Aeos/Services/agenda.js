@@ -28,6 +28,12 @@ function visibleTasks(tasks, filter) {
         return Number(a.done) - Number(b.done) || (left < right ? -1 : left > right ? 1 : rank.indexOf(a.priority) - rank.indexOf(b.priority));
     });
 }
+function dayTasks(tasks, day) {
+    return visibleTasks(tasks.filter(task => task.date === day), "All");
+}
+function taskDates(tasks) {
+    return new Set(tasks.map(task => task.date).filter(Boolean));
+}
 function validNotes(notes) {
     return notes !== null && typeof notes === "object" && !Array.isArray(notes) && Object.keys(notes).every(key => validDate(key) && typeof notes[key] === "string");
 }

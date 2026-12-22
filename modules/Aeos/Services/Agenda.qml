@@ -26,6 +26,7 @@ QtObject {
         validate: Logic.validTasks
     }
     readonly property var active: Logic.visibleTasks(tasks.contents, "Active")
+    readonly property var taskDates: Logic.taskDates(tasks.contents)
     function put(task: var): bool {
         return tasks.update(list => list.some(entry => entry.id === task.id) ? list.map(entry => entry.id === task.id ? task : entry) : list.concat(task));
     }

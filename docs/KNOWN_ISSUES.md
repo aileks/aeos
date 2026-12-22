@@ -28,8 +28,6 @@ Timings are medians of nine local runs of the JavaScript functions in Qt with sy
 
 - **Opening the launcher repeats two Start Menu scans.** Open, close, and reopen the launcher after each scan finishes. `MissedApps` searches both Start Menu trees at startup and again on every show, even if no shortcuts changed. Each pass starts two `cmd.exe` processes.
 
-- **The calendar sorts every task before selecting a day.** With 2,000 tasks spread equally over four dates, the `CalendarPage` expression took 8.4 ms. Selecting the day's 500 tasks before calling `visibleTasks` took 1.7 ms. Separately, each `MonthGrid` cell without a note searches the task list for its date.
-
 ## Repeated and Unused Code
 
 - **Two settings pages decide when to restore a mouse setting.** Compare the focus rows in `TilingSettings` and `WindowsSettings`. Both check whether Windows already had the value, whether the delay was recorded, and whether to apply or revert. They share the delay field and labels, but either page can change the button behavior independently.

@@ -79,6 +79,12 @@ QtObject {
         const list = JSON.parse(tasks);
         return Agenda.validTasks(list) ? Agenda.visibleTasks(list, filter).map(t => t.id).join(",") : "invalid";
     }
+    function dayTasks(tasks: string, day: string): string {
+        return Agenda.dayTasks(JSON.parse(tasks), day).map(t => t.id).join(",");
+    }
+    function taskDates(tasks: string): string {
+        return Array.from(Agenda.taskDates(JSON.parse(tasks))).join(",");
+    }
     function unchangedNotifications(): bool {
         const queue = [];
         const items = [{ id: 2, aumid: "Signal" }, { id: 1, aumid: "Signal" }];
@@ -965,6 +971,17 @@ class WallpaperTests(InstalledShellTests):
 
 
 class AgendaTests(unittest.TestCase):
+    def test_a_day_lists_its_own_tasks_in_order(self):
+        def task(id, date, time="", priority="", done=False):
+            return dict(id=id, title=id, date=date, time=time, priority=priority, done=done)
+        tasks = json.dumps([
+            task("done", "2028-02-29", done=True), task("undated", ""), task("low", "2028-02-29", priority="Low"),
+            task("other", "2028-03-01"), task("high", "2028-02-29", priority="High"), task("early", "2028-02-29", "08:00"),
+        ])
+        self.assertEqual(logic.dayTasks(tasks, "2028-02-29"), "early,high,low,done")
+        self.assertEqual(logic.dayTasks(tasks, "2028-03-02"), "")
+        self.assertEqual(logic.taskDates(tasks), "2028-02-29,2028-03-01")
+
     def test_due_order_and_filters(self):
         tasks = [dict(id=str(i), title="task", done=i == 3, priority=priority,
                       date="2028-02-29" if i else "", time="")

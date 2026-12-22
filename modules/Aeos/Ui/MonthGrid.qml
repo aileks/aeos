@@ -132,7 +132,7 @@ Column {
                         height: width
                         radius: width / 2
                         color: Colors.accent
-                        visible: !!Agenda.notes.contents[cell.dayKey] || Agenda.tasks.contents.some(task => task.date === cell.dayKey)
+                        visible: !!Agenda.notes.contents[cell.dayKey] || Agenda.taskDates.has(cell.dayKey)
                     }
                     Caption {
                         anchors.fill: parent
