@@ -810,11 +810,11 @@ class WeatherTests(unittest.TestCase):
         day = json.loads(logic.forecast(json.dumps(self.response)))
         self.assertNotEqual(day["glyph"], night["glyph"])
 
-    def test_wind_arrow_points_where_the_wind_blows(self):
-        for source, speed, arrow in ((0, 9, "↓"), (270, 9, "→"), (315, 9, "↘"), (359, 9, "↓"), (23, 9, "↙"), (270, 0.4, "")):
+    def test_wind_direction_is_where_the_wind_blows(self):
+        for source, speed, direction in ((0, 9, "S"), (270, 9, "E"), (315, 9, "SE"), (359, 9, "S"), (23, 9, "SW"), (270, 0.4, "")):
             self.response["current"].update(wind_direction_10m=source, wind_speed_10m=speed)
             forecast = json.loads(logic.forecast(json.dumps(self.response)))
-            self.assertEqual(forecast["windArrow"], arrow, source)
+            self.assertEqual(forecast["windDirection"], direction, source)
 
     def test_reject_incomplete_forecasts(self):
         self.response["daily"]["temperature_2m_min"][3] = None

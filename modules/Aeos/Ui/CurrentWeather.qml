@@ -58,7 +58,7 @@ Column {
         }
         Caption {
             readonly property string speed: root.reading ? "Wind " + root.reading.wind + (WeatherFeed.imperial ? " mph" : " km/h") : ""
-            text: root.reading?.windArrow ? speed + " " + root.reading.windArrow : speed
+            text: root.reading?.windDirection ? speed + " " + root.reading.windDirection : speed
             Accessible.name: root.reading?.windToward ? speed + ", blowing " + root.reading.windToward : speed
         }
     }

@@ -67,35 +67,35 @@ function conditions(code, daylight) {
 /** Eight compass directions, clockwise from north. */
 var winds = [
     {
-        arrow: "↑",
+        letters: "N",
         name: "north"
     },
     {
-        arrow: "↗",
+        letters: "NE",
         name: "northeast"
     },
     {
-        arrow: "→",
+        letters: "E",
         name: "east"
     },
     {
-        arrow: "↘",
+        letters: "SE",
         name: "southeast"
     },
     {
-        arrow: "↓",
+        letters: "S",
         name: "south"
     },
     {
-        arrow: "↙",
+        letters: "SW",
         name: "southwest"
     },
     {
-        arrow: "←",
+        letters: "W",
         name: "west"
     },
     {
-        arrow: "↖",
+        letters: "NW",
         name: "northwest"
     }
 ];
@@ -121,7 +121,7 @@ function forecast(response) {
     return Object.assign(conditions(c.weather_code, c.is_day), {
         temperature: Math.round(c.temperature_2m),
         wind: wind,
-        windArrow: wind ? blowing.arrow : "",
+        windDirection: wind ? blowing.letters : "",
         windToward: wind ? blowing.name : "",
         humidity: c.relative_humidity_2m,
         high: Math.round(d.temperature_2m_max[0]),
