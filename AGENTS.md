@@ -136,7 +136,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 | Version tag | Reused from the same commit on `main`, or full | x64 and ARM64 | Draft release |
 | Manual run | Full | x64 and ARM64 | Development artifacts |
 
-- Checks and both builds run in parallel. Nothing is signed or published unless all three succeed.
+- Both builds wait for the checks, then run in parallel. Nothing is signed or published unless all three succeed.
 - A tag reuses only the Checks job of this workflow for the same commit on `main`. It waits for a running job. If that job failed, rerun it on `main` first. If the result is missing or cancelled, the tag runs the checks itself.
 - Keep Nightly publishing off until the [signing key](#update-signing) is set up. The `NIGHTLY_PUBLISHING` repository variable turns it on with the value `enabled`.
 - Only the sign job can read the signing key, and it can't change the repository. The publish job can change releases, but it can't read the key.

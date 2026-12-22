@@ -87,7 +87,10 @@ jobs:
 
   build:
     name: Build ${{ matrix.architecture }}
-    if: github.event_name != 'push' || github.ref_type == 'branch' || github.event.created
+    needs: [tag, checks]
+    if: >-
+      !cancelled() && (needs.checks.result == 'success' ||
+      needs.checks.result == 'skipped' && needs.tag.outputs.checks == 'success')
     strategy:
       matrix:
         architecture: [x64, arm64]
