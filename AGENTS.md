@@ -179,6 +179,7 @@ Update manifests are signed with [minisign](https://jedisct1.github.io/minisign/
 - **US English.** Plain words, short sentences, one idea per sentence.
 - **No em dashes or en dashes.** Use hyphens, commas or new sentences.
 - Don't invent terms or named concepts. Describe things literally.
+- Name an option that doesn't work on a Windows edition only once that's confirmed. Don't list the ones that work or might not.
 - Headings use Title Case and are short titles, not sentences ("Optional Tweaks", not "What changes only if you turn it on").
 - In the README, don't bold words. Use italics only for the few points that really matter.
 - Link waku docs and sources at the pinned tag (`v<WAKU_VERSION>`), not `main`.

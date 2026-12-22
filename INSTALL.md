@@ -54,6 +54,9 @@ Optional changes start unchecked on a new install. [Upgrades](#upgrades) keep yo
 | Code injection (after 1.0) | Load code into Explorer and other programs to hide title bars and change similar details. |
 | Shell replacement (after 1.0) | Run Aeos instead of Explorer as your Windows shell. |
 
+> [!NOTE]
+> Some options may not be supported in Windows 11 Home.
+
 In Settings > Windows > Aeos Panels, enable Aeos notification pop-ups to see messages below the bar. Keep Windows notifications and notification history on. Aeos turns off banners for registered apps and shows messages even from apps whose banners were already off. A new app's first banner can still come from Windows. Click to open, close to dismiss, or let a message time out to keep it in the bell.
 
 The agent restores the previous banner settings when you disable the option, uninstall, use recovery, or lose notification access. If the shell stops responding, restoration can take up to 20 seconds while the agent is running. If the agent also stops, use the recovery steps below.
