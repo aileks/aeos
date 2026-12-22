@@ -52,8 +52,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **An upgrade can restore stale workspace assignments.** Move a window and start upgrade preparation before the one-second save timer fires. `prepare.ps1` copies the last file on disk before requesting window recovery. It writes those bytes back after stopping the agent, even if a newer save finished in between. Needs installed testing.
 
-- **Malformed saved workspaces can stop the window manager at startup.** Load nine workspaces on the primary monitor and ten on a disconnected monitor. A local Rust test reproduced an out-of-bounds panic. `set_displays` moves the tenth workspace before `retain` repairs the saved counts.
-
 - **BSP can leave a window unplaced.** Arrange 22 tiles in a 1920 x 1080 work area with an 8 pixel gap and a 50% split. The last tile had zero width in a local Rust test. `fitted` stops reducing the gap at zero, and `platform::place` skips empty rectangles.
 
 - **Nonadjacent duplicates survive focus history repair.** A Rust test passed `[1, 2, 1]` to `Workspaces::retain` with two valid windows. All three entries remained because `dedup` only removes adjacent repeats. The agent reports this history, but Alt+Tab uses its own list. No duplicate switcher entries were demonstrated.

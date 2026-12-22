@@ -718,8 +718,8 @@ impl Workspaces {
             self.monitors.push(monitor);
         }
         for gone in old {
-            for (index, space) in gone.workspaces.into_iter().enumerate() {
-                let target = &mut self.monitors[0].workspaces[index];
+            // `retain` repairs saved workspace counts after this, so either side can be longer.
+            for (target, space) in self.monitors[0].workspaces.iter_mut().zip(gone.workspaces) {
                 target.tiles.extend(space.tiles);
                 target.floats.extend(space.floats);
                 target.focused = target.focused.or(space.focused);
@@ -1358,5 +1358,21 @@ mod tests {
         }]);
         state.add(1, ID, 0, None, false);
         assert_eq!(state.plan(&tiling())[0].rect.unwrap().left, 12);
+    }
+
+    #[test]
+    fn a_disconnected_monitor_with_too_many_workspaces_is_repaired() {
+        let mut state = two_monitors();
+        state.add(1, ID, 1, Some(8), false);
+        state.add(2, ID, 1, Some(0), false);
+        state.monitors[1].workspaces[0].tiles.clear();
+        state.monitors[1].workspaces.push(Workspace {
+            tiles: vec![2],
+            ..Workspace::default()
+        });
+        state.set_displays(&[display("one", 0)]);
+        state.retain(|_, _| true);
+        assert_eq!(state.locate(1), Some((0, 8)));
+        assert_eq!(state.windows.keys().copied().collect::<Vec<_>>(), [1]);
     }
 }
