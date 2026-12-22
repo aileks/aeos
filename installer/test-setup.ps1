@@ -417,6 +417,7 @@ try {
         '{"change":"overview-key","group":"panels","recorded":true,"applied":true},' +
         '{"change":"notification-popups","group":"panels","recorded":true,"applied":true},' +
         '{"change":"square-corners","group":"theme-sync","recorded":true,"applied":true}]}'
+    $optionalGroups = 'ai','panels'
     $KeepGroups = 'ai,panels'
     Save-KeptChanges
     $configReply = '{"ok":true,"changes":[{"change":"overview-key"},{"change":"square-corners"},{"change":"copilot-app","confirm":true}]}'
@@ -637,6 +638,18 @@ try {
     Finish-Removal
     $DeleteSettings = $false
     Assert-Folder $folder 'settings-notes.txt=' 'Expected every settings copy to go'
+
+    # One list decides which groups exist.
+    $optionalGroups = 'ai', 'panels'
+    $KeepGroups = 'all'
+    if ((Get-KeptGroups) -join ',' -ne 'ai,panels') { throw 'Expected every group to stay' }
+    $KeepGroups = 'panels'
+    if ((Get-KeptGroups) -join ',' -ne 'panels') { throw 'Expected one group to stay' }
+    $KeepGroups = 'panels,unknown'
+    $operations.Clear()
+    $errorMessage = try { Remove-Shell } catch { $_.Exception.Message }
+    if ($errorMessage -notmatch 'unknown') { throw 'Expected an unknown group to fail' }
+    Assert-Operations ''
 
     $downloads = "$root\wallpapers"
     foreach ($name in 'one\listed.png', 'one\stray.png', 'two\listed.png.partial') { Write-File "$downloads\$name" 'x' }

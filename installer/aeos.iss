@@ -647,8 +647,7 @@ begin
     Question := '';
   if (Question <> '') and (MsgBox(Question + #13#10#13#10 + 'Aeos always undoes automatic sign-in.',
     mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES) then
-    Args := Args + ' -KeepSnap -KeepAnimations -KeepWallpaper -KeepGroups ' +
-      'remaps,pointer,window-behavior,panels,ai,ads,web-and-cloud,privacy,theme-sync,sign-in';
+    Args := Args + ' -KeepSnap -KeepAnimations -KeepWallpaper -KeepGroups all';
   if MsgBox('Keep your Aeos settings?', mbConfirmation, MB_YESNO) = IDNO then
     Args := Args + ' -DeleteSettings';
   if RunSetup(Args) <> 0 then

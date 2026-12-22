@@ -8,7 +8,7 @@ param(
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Changes = '',
     [switch]$Clean, [switch]$Rollback, [switch]$ImportSettings,
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Restore = '',
-    [ValidatePattern('^((remaps|pointer|window-behavior|panels|ai|ads|web-and-cloud|privacy|theme-sync|sign-in)(,|$))*$')][string]$KeepGroups = ''
+    [ValidatePattern('^([a-z-]+(,|$))*$')][string]$KeepGroups = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -117,6 +117,15 @@ function Set-Changes([string[]]$Requested) {
 
 function Split-Choices([string]$List) {
     @($List -split ',' | Where-Object { $_ })
+}
+
+function Get-KeptGroups {
+    if ($KeepGroups -eq 'all') { return $optionalGroups }
+    $kept = Split-Choices $KeepGroups
+    foreach ($group in $kept) {
+        if ($group -notin $optionalGroups) { throw "Unknown group $group" }
+    }
+    $kept
 }
 
 function Restore-Choices {
@@ -403,6 +412,7 @@ function Get-ShownWallpapers {
 }
 
 function Remove-Shell {
+    $kept = Get-KeptGroups
     # Try every revert and keep Aeos installed until all succeed so uninstall can retry.
     $failures = [Collections.Generic.List[string]]::new()
     $revert = {
@@ -432,7 +442,6 @@ function Remove-Shell {
     }
     if (!$KeepAnimations) { & $revert revert animations }
     & $revert revert shortcuts
-    $kept = Split-Choices $KeepGroups
     foreach ($group in $optionalGroups) {
         if ($group -notin $kept) { & $revert revert --group $group }
     }
@@ -505,7 +514,7 @@ Saves the applied changes in kept groups, since uninstall deletes the agent's re
 that record, frame and key changes stop and Theme Sync stops following the theme.
 #>
 function Save-KeptChanges {
-    $kept = Split-Choices $KeepGroups
+    $kept = Get-KeptGroups
     if (!$kept) { return }
     $status = & $aeosctl config --json | ConvertFrom-Json
     if ($LASTEXITCODE -or !$status.ok) { throw 'Could not read the changes to keep. Check aeosctl config.' }
