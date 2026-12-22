@@ -4,6 +4,10 @@ Entries describe what the code does, what local tests reproduced, or what users 
 
 Local reproductions use test data. Check installation, recovery, and Windows changes on a restorable desktop.
 
+## Bar Pop-Ups
+
+- **A bar pop-up can seem to play its opening animation twice.** Open and close the tray or another bar pop-up quickly. It happens some of the time. Windows shows a pop-up's last picture until the pop-up draws a new frame, so the open pop-up can flash before the animation starts. Creating the backdrops in `BarPopup` before that frame caused this on every opening. They now wait for `frameSwapped`, and six of six slow openings played once. The remaining cause is unconfirmed. Check whether a late `frameSwapped` from the previous opening sets `isDrawn` too early, or whether the last picture still shows before the first frame.
+
 ## Settings
 
 - **A settings file can show a widget twice.** Put `"clock"` twice in `bar.start`. Qt accepted both entries, and `Settings.widgets` passed both to the repeater. Moving a widget in the editor normally removes duplicates.
