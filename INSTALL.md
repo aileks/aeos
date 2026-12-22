@@ -19,13 +19,13 @@ These happen as part of a normal install:
 - The agent turns off Snap Layouts, Snap Assist, and window minimize and restore animations. Some changes may need a new sign-in.
 - The agent watches all keyboard input to provide Aeos's shortcuts, listed in [docs/KEYS.md](docs/KEYS.md). If you choose Win as the modifier, tapping the Windows key alone no longer opens Start. Ctrl+Esc still opens Start.
 - Windows shows app banners by default. The Aeos bell reads Windows notification history.
-- The default changes affect your account only. Some optional changes affect every account on the PC. The agent creates a System Restore point before the first of those. If System Protection is off, setup and Settings ask before turning it on for your Windows drive. If you say no, Aeos skips those changes. Aeos never turns System Protection off again, because that deletes your restore points.
+- The default changes affect your account only. Some optional changes affect every account on the PC. The agent creates a System Restore point before the first of those. If System Protection is off, setup and Settings ask before turning it on for your Windows drive. If you say no, Aeos skips those changes. Silent setup never turns it on. Aeos never turns System Protection off again, because that deletes your restore points.
 
 ### Wallpaper and Weather
 
-In Settings > Wallpaper, "Apply" sets an image on every virtual desktop. With wallpaper sync enabled, switching themes applies the new theme's wallpaper even if the colors match. Aeos skips sync if it can't read a desktop's wallpaper. All desktops must start with the same picture or a solid color. Keep the original picture available for recovery.
+In Settings > Wallpaper, "Apply" sets an image on every virtual desktop. With wallpaper sync enabled, switching themes applies the new theme's wallpaper even if the colors match. Aeos skips sync if it can't read a desktop's wallpaper. All desktops must start with the same picture or a solid color. "Restore original" brings either one back. Keep the original picture available for recovery.
 
-"Sync lock screen with wallpaper" requires Windows Spotlight or a local picture Aeos can restore. Keep the original picture available. Windows applies the lock screen separately. After sync, use "Lock screen settings" to check the result in Windows Settings.
+"Sync lock screen with wallpaper" requires Windows Spotlight or a local picture Aeos can restore. Otherwise, Aeos changes only the wallpaper and leaves the lock screen alone. Keep the original picture available. Windows applies the lock screen separately. After sync, use "Lock screen settings" to check the result in Windows Settings.
 
 Weather is off until you choose a location. Submitting a search sends the city or postal code to Open-Meteo. Forecasts use the selected coordinates every 30 minutes. Clear the location to stop them.
 
@@ -136,6 +136,8 @@ If `%LOCALAPPDATA%\aeos\settings.json` exists from an earlier installation, setu
 
 Setup lists each step while it runs. Click "View log" on the last page to open the full log. It stays in your temporary folder as `Setup Log <date> #<number>.txt`.
 
+If a Windows option you chose fails, setup finishes anyway and lists what failed and why. You can try it again in Settings > Windows. If the installation itself fails, setup undoes its changes, and you can run it again.
+
 ## Upgrades
 
 Run the installer as the account that installed Aeos. Leave the agent and shell running so setup can read your current choices and restore wallpaper. Setup restarts both during the upgrade.
@@ -155,7 +157,7 @@ Upgrades keep files you added under `%LOCALAPPDATA%\Programs\aeos`. If you edite
 
 Clean installation starts with your current choices checked. It reads wallpaper and lock screen sync from your preferences. For other Windows options, it checks only changes Aeos recorded that are still in effect. If setup cannot read your choices, start the agent and try again or choose Keep my settings.
 
-Uncheck an option to restore its original value where possible. New removals ask for confirmation. Restoring an app may require the Microsoft Store. Aeos cannot reinstall OneDrive. Changes outside the installer, including automatic sign-in, stay as they are. Setup makes these changes to Windows only after the new version works, so a failed upgrade never makes them. If setup reports that it could not finish some changes, check `%LOCALAPPDATA%\aeos\setup.log`.
+Uncheck an option to restore its original value where possible. New removals ask for confirmation. Restoring an app may require the Microsoft Store. Aeos cannot reinstall OneDrive. Changes outside the installer, including automatic sign-in, stay as they are. Setup makes these changes to Windows only after the new version works, so a failed upgrade never makes them. If some of them fail, setup lists what failed and why.
 
 Upgrades from the first version also remove the obsolete `keys.unavailable` setting, undo the Explorer shortcut changes, and remove `keys.conf` and its `wakukeys` task.
 
