@@ -84,10 +84,6 @@ Timings are medians of nine local runs of the JavaScript functions in Qt with sy
 
 - **No agent command reaches the `surface show` check.** `waku::send` checks that prefix before granting foreground activation. Both surface commands in `Action::wakuc_args` use `surface toggle`. Recovery sends `taskbar show`, which is a different command.
 
-## Security and Privacy
-
-- **Local builds can package unverified wallpapers.** `Get-VerifiedFile` in `build.ps1` checks the listed downloads. The recursive `build\wallpapers\*` rule in `aeos.iss` also includes leftover files in a reused build folder. Published installers were not inspected.
-
 ## Optional Agent Elevation
 
 Consider starting the agent with normal user permissions and offering "Restart as administrator" and "Always run as administrator", as [PowerToys does](https://learn.microsoft.com/en-us/windows/powertoys/administrator). This would limit how long Aeos runs with administrator rights. Setup currently registers the agent at the highest run level, and `pipe::serve` exits without elevation.

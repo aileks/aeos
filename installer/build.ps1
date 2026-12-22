@@ -55,6 +55,13 @@ function Get-VerifiedFile([string]$Url, [string]$Name, [string]$Hash, [string]$F
     if ((Get-FileHash -LiteralPath $path).Hash -ne $Hash) { throw "Invalid checksum for $Name" }
 }
 
+# aeos.iss packages every file in the wallpapers folder.
+function Remove-UnlistedFiles([string]$Folder, [string[]]$Listed) {
+    foreach ($file in Get-ChildItem -LiteralPath $Folder -Recurse -File) {
+        if ($file.FullName.Substring($Folder.Length + 1) -notin $Listed) { Remove-Item -LiteralPath $file.FullName }
+    }
+}
+
 $wakuRelease = "https://github.com/JanDeDobbeleer/waku/releases/download/v$version"
 $sums = (Invoke-WebRequest -Uri "$wakuRelease/checksums.txt" -UseBasicParsing).Content
 if ($sums -is [byte[]]) { $sums = [Text.Encoding]::UTF8.GetString($sums) }
@@ -68,7 +75,7 @@ Invoke-WebRequest "https://raw.githubusercontent.com/JanDeDobbeleer/waku/v$versi
 
 $wallpapers = Join-Path $PSScriptRoot 'build\wallpapers'
 $raw = 'https://raw.githubusercontent.com'
-foreach ($image in @(
+$images = @(
     @('catppuccin\catppuccin-mocha.png', "$raw/zhichaoh/catppuccin-wallpapers/1023077979591cdeca76aae94e0359da1707a60e/minimalistic/catppuccin_triangle.png", 'd90fb89f6aa1c744ec8979ae6012a4017ace1c0502be2905f537a1a967fbdadd'),
     @('catppuccin\catppuccin-latte.png', "$raw/zhichaoh/catppuccin-wallpapers/1023077979591cdeca76aae94e0359da1707a60e/mandelbrot/mandelbrot_gap_lavender.png", 'b8941c5fd2404ee6d424600b75a4f2d011344d9a4f8ba53811df3b8ff0386531'),
     @('gruvbox\gruvbox-dark.png', "$raw/AngelJumbo/gruvbox-wallpapers/a403bfce623a28ee3c2ead4e33f2f747a6bdaedc/wallpapers/minimalistic/gruv-abstract-maze.png", '551667be7e34e449c0bf5cdae1ea05febcaf1a7f5b3250b8bf1f7aeb6a8d48ee'),
@@ -78,9 +85,9 @@ foreach ($image in @(
     @('rose-pine\rose-pine-dawn.png', "$raw/rose-pine/wallpapers/5231136a4c03c027bad61f9a9d775f23feb1e5d9/illustration/block-wave-dawn.png", '1bbe32f45349c64700cb60e28925d977d8db31b891bbd163f9c8bbbf453bcf62'),
     @('tokyo-night\tokyo-night.png', "$raw/tokyo-night/wallpapers/9a72582d7505da9a28b2fd77c155fbf140f6c8f0/night/abstract/lockscreen_00_3840x2160.png", 'b3112974e0822baca43f0d01af37ec9c574b08b9bee4b1744b5f0750b346377a'),
     @('tokyo-night\tokyo-night-day.png', "$raw/tokyo-night/wallpapers/9a72582d7505da9a28b2fd77c155fbf140f6c8f0/light/abstract/lockscreen_00_3840x2160.png", '991e781fbc8e26b0aa4660756d73ebb8bd194233e339e4769986498c120f7303')
-)) {
-    Get-VerifiedFile $image[1] $image[0] $image[2] $wallpapers
-}
+)
+foreach ($image in $images) { Get-VerifiedFile $image[1] $image[0] $image[2] $wallpapers }
+Remove-UnlistedFiles $wallpapers ($images | ForEach-Object { $_[0] })
 
 cargo build --locked --manifest-path "$root\agent\Cargo.toml" --release --target $target
 if ($LASTEXITCODE) { throw 'Agent build failed' }

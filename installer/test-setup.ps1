@@ -638,6 +638,10 @@ try {
     $DeleteSettings = $false
     Assert-Folder $folder 'settings-notes.txt=' 'Expected every settings copy to go'
 
+    $downloads = "$root\wallpapers"
+    foreach ($name in 'one\listed.png', 'one\stray.png', 'two\listed.png.partial') { Write-File "$downloads\$name" 'x' }
+    Remove-UnlistedFiles $downloads 'one\listed.png'
+    Assert-Folder $downloads 'one\listed.png=x' 'Expected only listed wallpapers in the package'
     'Installer cleanup checks passed.'
 } finally {
     if (Test-Path $testKey) { Remove-Item $testKey -Recurse -Force }
