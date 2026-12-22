@@ -353,22 +353,23 @@ pub fn desktop() -> HWND {
 }
 
 /// Join both input queues to transfer focus. Joining only the foreground queue
-/// can trap focus in Terminal, whose windows share a UI thread.
+/// can trap focus in Terminal, whose windows share a UI thread. Joining a hung
+/// queue would hang the agent too, so a hung foreground app is left out.
 pub fn activate(target: HWND) -> bool {
     unsafe {
         let source = GetForegroundWindow();
         if source == target {
             return true;
         }
-        if IsHungAppWindow(target).as_bool()
-            || (!source.is_invalid() && IsHungAppWindow(source).as_bool())
-        {
+        if IsHungAppWindow(target).as_bool() {
             return false;
         }
+        let is_source_hung = !source.is_invalid() && IsHungAppWindow(source).as_bool();
         let own = GetCurrentThreadId();
         let from = GetWindowThreadProcessId(source, None);
         let to = GetWindowThreadProcessId(target, None);
-        let joined_from = from != 0 && AttachThreadInput(own, from, true).as_bool();
+        let joined_from =
+            from != 0 && !is_source_hung && AttachThreadInput(own, from, true).as_bool();
         let joined_to = to != from && AttachThreadInput(own, to, true).as_bool();
         let _ = SetForegroundWindow(target);
         if joined_to {

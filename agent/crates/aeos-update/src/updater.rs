@@ -73,6 +73,10 @@ struct State {
     failed: Option<Failure>,
     checked: Option<Check>,
     has_stable: bool,
+    /// The commit of the installed build, to notice when another one replaces it.
+    installed: Option<String>,
+    /// The commit of the build it replaced.
+    previous: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -143,22 +147,42 @@ impl Updater {
         Ok(status(&session, update))
     }
 
-    /// What changed in the update, in Markdown. Empty if GitHub has no notes.
+    /// What changed in the last update found, or in the installed build without one. In Markdown, and
+    /// empty if GitHub has no notes.
     pub fn notes(&self) -> Result<String, Error> {
-        let mut session = self.begin()?;
-        let manifest = match self.known(&session) {
-            Some(manifest) => manifest,
-            None => match self.find(&mut session)? {
-                Some(found) => found.manifest,
-                None => return Ok(String::new()),
-            },
+        let session = self.begin()?;
+        let source = &*self.source;
+        let Some(update) = self.known(&session) else {
+            return self.installed_notes(&session);
         };
-        if manifest.channel != Channel::Nightly {
-            return source::release_notes(&*self.source, &manifest.version);
+        if update.channel != Channel::Nightly {
+            return source::release_notes(source, &update.version);
         }
-        let from = &session.installed.commit;
-        let changes = source::changes(&*self.source, from, &manifest.commit)?;
+        let changes = source::changes(source, &session.installed.commit, &update.commit)?;
         Ok(notes::from_commits(&changes))
+    }
+
+    /// A Nightly lists the changes since the build it replaced. If that isn't known, or GitHub doesn't
+    /// have it, they start at the last release.
+    fn installed_notes(&self, session: &Session) -> Result<String, Error> {
+        let source = &*self.source;
+        let installed = &session.installed;
+        if installed.channel == Channel::Nightly {
+            if let Some(previous) = &session.state.previous {
+                match source::changes(source, previous, &installed.commit) {
+                    Ok(changes) if !changes.is_empty() => return Ok(notes::from_commits(&changes)),
+                    Ok(_) | Err(Error::Refused(404)) => {}
+                    Err(error) => return Err(error),
+                }
+            }
+            if let Some(release) = source::last_release(source, &installed.version)? {
+                let changes = source::changes(source, &format!("v{release}"), &installed.commit)?;
+                if !changes.is_empty() {
+                    return Ok(notes::from_commits(&changes));
+                }
+            }
+        }
+        source::release_notes(source, &installed.version)
     }
 
     /// Looks for an update without downloading its installer.
@@ -284,24 +308,33 @@ impl Updater {
         Ok(session)
     }
 
-    /// Records how the last attempt ended.
+    /// Records how the last attempt ended and which build the installed one replaced.
     fn settle(&self, session: &mut Session) -> Result<(), Error> {
         // Until the recovery task undoes an interrupted upgrade, the result isn't known.
         if self.app.join("upgrade").join("state.txt").exists() {
             return Ok(());
         }
-        let Some(attempt) = session.state.installing.take() else {
-            return Ok(());
-        };
-        if attempt.commit == session.installed.commit {
-            session.state.failed = None;
-        } else if let Some(reason) = self.rollback_reason(&attempt) {
-            session.state.failed = Some(Failure {
-                commit: attempt.commit,
-                reason,
-            });
+        let commit = &session.installed.commit;
+        let state = &mut session.state;
+        let is_replaced = state.installed.as_ref() != Some(commit);
+        if is_replaced {
+            state.previous = state.installed.replace(commit.clone());
         }
-        self.save_state(&session.state)
+        let attempt = state.installing.take();
+        if !is_replaced && attempt.is_none() {
+            return Ok(());
+        }
+        if let Some(attempt) = attempt {
+            if attempt.commit == *commit {
+                state.failed = None;
+            } else if let Some(reason) = self.rollback_reason(&attempt) {
+                state.failed = Some(Failure {
+                    commit: attempt.commit,
+                    reason,
+                });
+            }
+        }
+        self.save_state(state)
     }
 
     /// setup.ps1 logs a rollback. Without one, setup stopped before it changed anything.

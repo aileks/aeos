@@ -124,6 +124,24 @@ impl Fixture {
         fixture
     }
 
+    fn set_nightly(&self, commit: &str) {
+        let json = format!(
+            r#"{{"channel":"nightly","version":"1.0.0-beta.11","display":"Nightly","commit":"{commit}",
+            "order":50,"architecture":"x64","waku":"0.13.4"}}"#
+        );
+        fs::write(self.updater.app.join("build.json"), json).unwrap();
+    }
+
+    fn set_changes(&self, from: &str, to: &str, message: &str) {
+        let url = "https://api.github.com/repos/aileks/aeos/compare";
+        let entry = format!(r#"{{"commit":{{"message":"{message}"}},"parents":[{{}}]}}"#);
+        let entries = if message.is_empty() { "" } else { &entry };
+        self.answers.set(
+            &format!("{url}/{from}...{to}?per_page=100&page=1"),
+            &format!(r#"{{"commits":[{entries}]}}"#),
+        );
+    }
+
     fn set_installed(&self, commit: &str, order: u32) {
         let number = if commit == COMMIT { 10 } else { 9 };
         let json = format!(
@@ -416,6 +434,7 @@ fn a_final_release_makes_stable_available_on_every_channel() {
 #[test]
 fn notes_come_from_the_release_and_are_optional() {
     let fixture = Fixture::new();
+    fixture.check().unwrap();
     assert_eq!(fixture.updater.notes().unwrap(), "");
     let url = "https://api.github.com/repos/aileks/aeos/releases/tags/v1.0.0-beta.10";
     fixture
@@ -425,6 +444,35 @@ fn notes_come_from_the_release_and_are_optional() {
     fixture.answers.set(url, "offline");
     assert!(fixture.updater.notes().is_err());
     assert!(fixture.check().is_some());
+}
+
+#[test]
+fn without_an_update_notes_describe_the_installed_release() {
+    let fixture = Fixture::new();
+    let url = "https://api.github.com/repos/aileks/aeos/releases/tags/v1.0.0-beta.9";
+    fixture.answers.set(url, r#"{"body":"Nine"}"#);
+    assert_eq!(fixture.updater.notes().unwrap(), "Nine");
+}
+
+#[test]
+fn an_installed_nightly_lists_the_changes_since_the_build_it_replaced() {
+    let fixture = Fixture::new();
+    let notes = || fixture.updater.notes().unwrap();
+    // Beta 11 is still a draft.
+    fixture.set_changes("v1.0.0-beta.10", "one", "fix: since beta 10");
+    fixture.set_nightly("one");
+    assert_eq!(notes(), "### Fixes\n\n- Since beta 10");
+    fixture.set_changes("one", "two", "feat: since one");
+    fixture.set_nightly("two");
+    assert_eq!(notes(), "### New Features\n\n- Since one");
+    assert_eq!(notes(), "### New Features\n\n- Since one");
+    // Going back to an older build adds nothing to the one it replaced.
+    fixture.set_changes("two", "one", "");
+    fixture.set_nightly("one");
+    assert_eq!(notes(), "### Fixes\n\n- Since beta 10");
+    let page = "https://api.github.com/repos/aileks/aeos/compare/two...one?per_page=100&page=1";
+    fixture.answers.set(page, "offline");
+    assert!(fixture.updater.notes().unwrap_err().is_temporary());
 }
 
 #[test]

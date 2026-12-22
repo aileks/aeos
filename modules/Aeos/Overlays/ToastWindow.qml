@@ -86,12 +86,6 @@ CornerOverlay {
 
     implicitHeight: summary.implicitHeight + 2 * Tokens.padding
     visible: current !== null
-    Rectangle {
-        anchors.fill: parent
-        color: "transparent"
-        border.color: Colors.border
-        radius: Tokens.radius
-    }
 
     function updateQueue(): void {
         const items = Array.from(S.NotificationFeed.notifications.values);

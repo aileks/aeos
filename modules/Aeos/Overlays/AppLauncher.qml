@@ -86,12 +86,6 @@ ShellOverlay {
     }
     onVisibleChanged: if (!visible)
         S.ControlCenter.cancelAction()
-    Rectangle {
-        anchors.fill: parent
-        color: "transparent"
-        border.color: Colors.border
-        radius: Tokens.radius
-    }
     Item {
         anchors.fill: parent
         anchors.margins: Tokens.spacing

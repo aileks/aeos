@@ -121,12 +121,6 @@ ShellOverlay {
         onClicked: root.run(modelData)
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: "transparent"
-        border.color: Colors.border
-        radius: Tokens.radius
-    }
     Flickable {
         anchors.fill: parent
         anchors.margins: Tokens.spacing

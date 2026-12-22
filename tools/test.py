@@ -699,10 +699,17 @@ class BarPopupTests(InstalledShellTests):
         QTest.mouseClick(window, button, Qt.KeyboardModifier.NoModifier, QPoint(x, y))
         app.processEvents()
 
+    def wait_until_closed(self):
+        for _ in range(100):
+            if not self.visible_windows():
+                return
+            QTest.qWait(10)
+        self.fail("The pop-up stayed open")
+
     def click_outside(self, popup):
         backdrop = next(w for w in self.visible_windows() if w is not popup)
         self.click(backdrop, 5, 5)
-        self.assertEqual(self.visible_windows(), [])
+        self.wait_until_closed()
 
     def focus_another_window(self, popup):
         other = QWindow()
@@ -722,8 +729,24 @@ class BarPopupTests(InstalledShellTests):
     def test_escape_closes_a_popup_wherever_its_focus_is(self):
         popup = self.open_plain()
         QTest.keyClick(popup, Qt.Key.Key_Escape)
-        app.processEvents()
-        self.assertEqual(self.visible_windows(), [])
+        self.wait_until_closed()
+
+    def test_a_popup_is_drawn_empty_before_it_hides(self):
+        popup = self.open_plain()
+        drawn = []
+        popup.frameSwapped.connect(lambda: drawn.append(popup.contentItem().opacity()))
+        popup.visibleChanged.connect(lambda: drawn.append("hidden"))
+        for _ in range(2):  # A second click while it closes changes nothing.
+            QMetaObject.invokeMethod(popup, "toggle")
+        self.assertTrue(popup.isVisible())
+        self.wait_until_closed()
+        self.assertGreaterEqual(drawn.index("hidden"), 2)
+        self.assertEqual({opacity for opacity in drawn if opacity != "hidden"}, {0})
+        QTest.qWait(260)  # waku ignores a click this soon after closing.
+        QMetaObject.invokeMethod(popup, "toggle")
+        self.assertEqual((popup.isVisible(), popup.contentItem().opacity()), (True, 1))
+        QMetaObject.invokeMethod(popup, "close")
+        self.wait_until_closed()
 
     def test_the_backdrop_covers_each_screen_below_the_bar(self):
         popup = self.open_plain()
@@ -878,6 +901,42 @@ class LauncherListTests(InstalledShellTests):
         self.assertEqual(len(scans), 4)
 
 
+class WorkspaceStateTests(InstalledShellTests):
+    def test_a_switch_shows_at_once_and_an_older_reply_cannot_undo_it(self):
+        state = self.shell.create("""
+            import QtQml
+            import Aeos.Services
+            QtObject {
+                readonly property string shown: WorkspaceState.monitors.map(monitor => monitor.active).join()
+                function show(shown: string): void { WorkspaceState.show(shown); }
+                function refresh(): void { WorkspaceState.refresh(); }
+            }
+        """)
+        app.processEvents()
+
+        def answer(active):
+            monitors = [{"handle": 7, "active": active, "workspaces": []}, {"handle": 9, "active": 2, "workspaces": []}]
+            query = next(p for p in self.shell.host.processes if p.property("running") and "windows" in str(command(p)))
+            query.finish(json.dumps({"ok": True, "active": True, "current": 7, "monitors": monitors}), 0)
+            app.processEvents()
+
+        def command(process):
+            value = process.property("command")
+            return value.toVariant() if hasattr(value, "toVariant") else value
+
+        answer(1)
+        self.assertEqual(state.property("shown"), "1,2")
+        state.show("7:4,9:2")
+        self.assertEqual(state.property("shown"), "4,2")
+        state.refresh()
+        state.show("7:5,9:2")
+        answer(4)
+        self.assertEqual(state.property("shown"), "5,2")
+        state.refresh()
+        answer(3)
+        self.assertEqual(state.property("shown"), "3,2")
+
+
 class UpdateTests(InstalledShellTests):
     COMMIT = "0123456789abcdef0123456789abcdef01234567"
 
@@ -891,6 +950,7 @@ class UpdateTests(InstalledShellTests):
                 id: root
                 readonly property string prompt: Updates.prompt
                 readonly property string problem: Updates.problem
+                readonly property string notesFor: Updates.notesBuild?.display ?? ""
                 property var announcements: []
                 function advance(): void { Updates.advance(); }
                 function call(name: string, value: var): void {
@@ -937,7 +997,7 @@ class UpdateTests(InstalledShellTests):
         found = None if downloaded is None else {
             "display": "Beta 10", "commit": commit, "size": 4000000, "isDownloaded": downloaded,
             "failure": None, "needsWaku": None, **update}
-        return {"installed": {"display": "Beta 9"}, "channel": channel, "update": found, "hasStable": False,
+        return {"installed": {"display": "Beta 9", "commit": "a" * 40}, "channel": channel, "update": found, "hasStable": False,
                 "signedIn": 5, "checked": None if checked is None else int(self.now) - checked}
 
     def set_mode(self, mode, **others):
@@ -1084,6 +1144,29 @@ class UpdateTests(InstalledShellTests):
         self.updates.call("run", "status")
         self.answer("status", error="Only installed official builds can update.", temporary=False)
         self.assertFalse(shown("Check now"))
+
+    def test_whats_new_describes_the_installed_build_until_an_update_is_found(self):
+        window = self.shell.create("""
+            import QtQuick
+            import Aeos.Overlays
+            Window {
+                width: 800; height: 800
+                UpdatesSettings { width: 800 }
+            }
+        """)
+        window.show()
+        self.answer("status", **self.status())
+        self.assertTrue(any(item.isVisible() for item in find_items(window.contentItem(), "text", "What's new")))
+        self.updates.call("loadNotes", None)
+        self.answer("notes", notes="### Fixes\n\n- Nine")
+        self.updates.call("loadNotes", None)
+        self.assertIsNone(self.running())
+        self.assertEqual(self.updates.property("notesFor"), "Beta 9")
+        self.updates.call("run", "check")
+        self.answer("check", **self.status(False))
+        self.updates.call("loadNotes", None)
+        self.answer("notes", notes="### Fixes\n\n- Ten")
+        self.assertEqual(self.updates.property("notesFor"), "Beta 10")
 
     def test_notes_are_plain_text(self):
         lines = self.shell.create("""

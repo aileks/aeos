@@ -6,7 +6,7 @@ import Aeos.Theme
 import Aeos.Ui
 import "../Services/updates.js" as Schedule
 
-/** What changed in the available update. Scrolls when it's taller than `maximumHeight`. */
+/** What changed in the available update or the installed build. Scrolls when it's taller than `maximumHeight`. */
 Flickable {
     id: root
     property real maximumHeight: Tokens.overlayHeight

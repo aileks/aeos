@@ -1,6 +1,7 @@
 pragma Singleton
 import QtQuick
 import Aeos.Settings
+import "../Bar/workspaces.js" as Workspaces
 
 QtObject {
     id: root
@@ -15,6 +16,8 @@ QtObject {
     readonly property string error: commandProcess.failure || statusError
     property string statusError: ""
     property bool refreshPending: false
+    /** Shown workspaces the agent sent during a query, whose reply can be older. */
+    property string shownSince: ""
     property var queued: []
 
     function refresh(): void {
@@ -22,7 +25,15 @@ QtObject {
             refreshPending = true;
             return;
         }
+        shownSince = "";
         query.request(["windows"]);
+    }
+
+    /** Takes the shown workspace of each monitor, such as "65537:4,65539:1", without waiting for a query. */
+    function show(shown: string): void {
+        if (query.running)
+            shownSince = shown;
+        monitors = Workspaces.withShown(monitors, shown);
     }
 
     /** Runs `aeosctl windows` with arguments, one request at a time. */
@@ -56,7 +67,7 @@ QtObject {
         const connected = reply?.ok === true && reply.active === true;
         // monitorsChanged handlers need the new current monitor.
         current = connected ? reply.current ?? 0 : 0;
-        monitors = connected ? reply.monitors : [];
+        monitors = connected ? Workspaces.withShown(reply.monitors, shownSince) : [];
         statusError = reply?.ok === true ? reply.suspended ?? reply.settingsError ?? reply.reason ?? "" : "";
     }
 

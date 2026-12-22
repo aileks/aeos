@@ -18,5 +18,6 @@ PanelWindow {
         anchors.fill: parent
         radius: Tokens.radius
         color: Colors.surface
+        border.color: Colors.border
     }
 }

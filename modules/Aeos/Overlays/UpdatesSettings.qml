@@ -157,7 +157,7 @@ Column {
                 onClicked: Updates.confirm()
             }
             Segment {
-                visible: root.update !== null
+                visible: Updates.notesBuild !== null
                 text: "What's new"
                 onClicked: Surfaces.toggle("whats-new")
             }

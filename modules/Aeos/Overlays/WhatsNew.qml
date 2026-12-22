@@ -22,7 +22,7 @@ ShellOverlay {
             width: parent.width
             font.bold: true
             font.pixelSize: Tokens.titleFontPixelSize
-            text: "What's new in " + (Updates.update?.display ?? "Aeos")
+            text: "What's new in " + (Updates.notesBuild?.display ?? "Aeos")
         }
         UpdateNotes {
             width: parent.width
