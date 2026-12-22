@@ -1,4 +1,6 @@
 $ErrorActionPreference = 'Stop'
+# Without the type, a missing error is an empty list, and -notmatch on that is false.
+[string]$errorMessage = ''
 
 # Loads functions without running setup.
 $installer = $PSScriptRoot
@@ -40,7 +42,9 @@ function New-ScheduledTaskPrincipal($UserId, $LogonType, $RunLevel) { 'test' }
 function Register-ScheduledTask($TaskName, $Action, $Principal, $Settings) { }
 function Start-ScheduledTask($TaskName) {
     $script:operations.Add('start')
-    if ($null -ne $script:exitCode) { Set-Content -LiteralPath $userResult -Value $script:exitCode }
+    $id = [regex]::Match($script:setupArguments, ' -ResultId (\S+)').Groups[1].Value
+    if ($script:staleId) { $id = $script:staleId }
+    if ($null -ne $script:exitCode) { Set-Content -LiteralPath $userResult -Value "$id $($script:exitCode)" }
 }
 function Stop-ScheduledTask($TaskName) { $script:operations.Add('stop') }
 function Unregister-ScheduledTask($TaskName, [switch]$Confirm) {
@@ -71,7 +75,7 @@ function Reset-Fixture($Samples, $States, $ExitCode = 0) {
     $script:samples = [Collections.Queue]::new($Samples)
     $script:states = [Collections.Queue]::new($States)
     $script:operations = [Collections.Generic.List[string]]::new()
-    $script:failCleanup = $script:timeOut = $script:waited = $false
+    $script:failCleanup = $script:timeOut = $script:waited = $script:staleId = $false
 }
 
 function Assert-Operations([string]$Expected) {
@@ -108,6 +112,12 @@ Assert-Operations 'start,unregister'
 Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready') $null
 $errorMessage = try { Invoke-UserSetup } catch { $_.Exception.Message }
 if ($errorMessage -notmatch 'ended without a result') { throw "Expected a missing result to fail. Got $errorMessage." }
+
+# A success left by an earlier step says nothing about this one.
+Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready')
+$script:staleId = [guid]::NewGuid().ToString('N')
+$errorMessage = try { Invoke-UserSetup } catch { $_.Exception.Message }
+if ($errorMessage -notmatch 'ended without a result') { throw "Expected another step's result to fail. Got $errorMessage." }
 
 Reset-Fixture @(@($before, 0), @($run, 0), @($run, 1)) @('Ready')
 $errorMessage = try { Invoke-UserSetup } catch { $_.Exception.Message }
@@ -255,6 +265,13 @@ foreach ($receiptText in $validReceipt, $validReceipt.Replace('"test"','{"value"
     Finish-Removal
     Assert-Operations "$mandatory,revert shortcuts,revert --group ai,--config-home shell startup disable,config,remove installation.json"
 }
+foreach ($other in 'shell-other', '"shell other"', 'C:\shell', '') {
+    function Get-ScheduledTask($TaskName) { @{Actions=@{Arguments="--config-home $other --no-keys --log-file shell\waku.log"}} }
+    $errorMessage = try { Remove-Shell } catch { $_.Exception.Message }
+    if ($errorMessage -notmatch 'Another waku configuration owns startup') { throw "Expected the startup task for '$other' to stay" }
+}
+function Get-ScheduledTask($TaskName) { @{Actions=@{Arguments="--config-home `"$config`" --no-keys"}} }
+Remove-Shell
 'Installer recovery checks passed.'
 
 $version = '0.13.4.0'
@@ -454,8 +471,8 @@ $testKey = "HKCU:\Software\aeos-test-$([IO.Path]::GetRandomFileName())"
 $installer = "$root\app"
 $folder = "$root\local\aeos"
 $config = "$root\local\Programs\aeos"
-$staged = "$config.new"
-$previous = "$config.old"
+$staged = "$config-test.new"
+$previous = "$config-test.old"
 $receipt = "$folder\installation.json"
 $settings = "$folder\settings.json"
 $keptChanges = "$folder\kept-changes.json"
@@ -582,6 +599,29 @@ try {
     Assert-Folder $config 'shell.qml=2, wallpapers\a.png=a2, wallpapers\c.png=c, wallpapers\mine.png=mine' 'Expected the new shell with the added picture'
     Assert-Folder "$folder\shell-backup" 'shell.qml=edited, wallpapers\c.png=my c' 'Expected backups of the edited files'
     if ((Test-Path $staged) -or (Test-Path $previous)) { throw 'Expected no leftover shell folders' }
+
+    # A second upgrade keeps the first backup.
+    foreach ($text in 'edited again', 'edited') {
+        Write-File "$config\shell.qml" $text
+        Update-Shell
+    }
+    Assert-Folder "$folder\shell-backup" 'shell.qml.2=edited again, shell.qml=edited, wallpapers\c.png=my c' 'Expected one backup for each edit'
+
+    # Only this installation's copies, or a shell an earlier version moved away, can be replaced.
+    foreach ($name in 'aeos.new', 'aeos.old') { Write-File "$root\local\Programs\$name\mine.txt" 'mine' }
+    Update-Shell
+    [IO.Directory]::Move($config, "$root\moved")
+    $errorMessage = try { Restore-Shell; if (Test-Path $config) { 'moved an unrelated folder' } } catch { $_.Exception.Message }
+    if ($errorMessage) { throw $errorMessage }
+    [IO.Directory]::Move("$root\moved", $config)
+    $Mode = 'Remove'
+    Remove-Shell
+    Assert-Folder "$root\local\Programs" 'aeos.new\mine.txt=mine, aeos.old\mine.txt=mine, aeos\wallpapers\mine.png=mine' 'Expected unrelated folders to stay'
+    Reset-Installation
+    Write-File "$config.old\shell.qml" 'old'
+    Write-File "$config.old\modules\Aeos\Bar\qmldir" 'module'
+    Restore-Shell
+    Assert-Folder $config 'modules\Aeos\Bar\qmldir=module, shell.qml=old' 'Expected the shell an interrupted Beta 7 upgrade moved away'
     'Installer shell checks passed.'
 
     # Uninstall keeps the picture Windows still shows.
@@ -631,13 +671,15 @@ try {
     Assert-Folder $folder "settings.json=$json" 'Expected no settings copy after a failed write'
     Reset-Installation
     Install-Shell
-    foreach ($name in 'settings.json', 'settings-test.bak', 'settings-old.bak.tmp', 'settings-old.bak.absent', 'settings-old.tmp', 'settings-notes.txt') { Write-File "$folder\$name" '' }
+    $earlier = "settings-$([guid]::NewGuid())"
+    foreach ($name in 'settings.json', "$earlier.bak", "$earlier.bak.tmp", "$earlier.bak.absent", "$earlier.tmp") { Write-File "$folder\$name" '' }
+    foreach ($name in 'settings-personal.bak', 'settings-local.tmp', 'settings-notes.txt') { Write-File "$folder\$name" '' }
     $Mode = 'Remove'
     $DeleteSettings = $true
     Remove-Shell
     Finish-Removal
     $DeleteSettings = $false
-    Assert-Folder $folder 'settings-notes.txt=' 'Expected every settings copy to go'
+    Assert-Folder $folder 'settings-local.tmp=, settings-notes.txt=, settings-personal.bak=' 'Expected only settings copies to go'
 
     # One list decides which groups exist.
     $optionalGroups = 'ai', 'panels'

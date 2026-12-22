@@ -129,7 +129,7 @@ If `%LOCALAPPDATA%\aeos\settings.json` exists from an earlier installation, setu
 
 Run the installer as the account that installed Aeos. Leave the agent and shell running so setup can read your current choices and restore wallpaper. Setup restarts both during the upgrade.
 
-Upgrades keep files you added under `%LOCALAPPDATA%\Programs\aeos`. If you edited a bundled file or added a file that conflicts with the new version, check `%LOCALAPPDATA%\aeos\shell-backup` for your copy before making further changes.
+Upgrades keep files you added under `%LOCALAPPDATA%\Programs\aeos`. If you edited a bundled file or added a file that conflicts with the new version, check `%LOCALAPPDATA%\aeos\shell-backup` for your copy before making further changes. Later backups of the same file get a number, such as `shell.qml.2`.
 
 - Keep my settings is the default. It skips the modifier, layout, font, theme, and Windows options. Silent upgrades always use this path.
 - Clean installation resets all Aeos preferences, including the theme, shortcuts, and tiling rules. It keeps tasks, day notes, and timer data. You can choose the modifier, layout, font, theme, and Windows options again.

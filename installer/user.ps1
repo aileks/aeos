@@ -8,7 +8,8 @@ param(
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Changes = '',
     [switch]$Clean, [switch]$Rollback, [switch]$ImportSettings,
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Restore = '',
-    [ValidatePattern('^([a-z-]+(,|$))*$')][string]$KeepGroups = ''
+    [ValidatePattern('^([a-z-]+(,|$))*$')][string]$KeepGroups = '',
+    [ValidatePattern('^[0-9a-f]{32}$')][string]$ResultId
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,9 +20,6 @@ if ([Security.Principal.WindowsPrincipal]::new($account).IsInRole([Security.Prin
 }
 $folder = "$env:LOCALAPPDATA\aeos"
 $config = "$env:LOCALAPPDATA\Programs\aeos"
-# New and replaced copies of the installed shell.
-$staged = "$config.new"
-$previous = "$config.old"
 $settings = "$folder\settings.json"
 $receipt = "$folder\installation.json"
 # Names of the Windows changes the user kept at uninstall. Importing settings applies them again.
@@ -38,6 +36,9 @@ $version = (Get-Content -LiteralPath "$PSScriptRoot\WAKU_VERSION" -Raw).Trim() +
 $utf8 = [Text.UTF8Encoding]::new($false)
 # Plain string: Get-Content adds file properties that ConvertTo-Json would save in the receipt.
 $installId = [string](Get-Content -LiteralPath "$PSScriptRoot\owner.txt" -Tail 1)
+# New and replaced copies of the installed shell. The id keeps them apart from folders Aeos didn't make.
+$staged = "$config-$installId.new"
+$previous = "$config-$installId.old"
 
 function Save-Receipt {
     [IO.File]::WriteAllText("$receipt.tmp", ($state | ConvertTo-Json), $utf8)
@@ -231,7 +232,11 @@ function New-Shell {
         $hasReplacement = Test-Path -LiteralPath $replacement
         if ($hasReplacement -and $hash -eq (Get-FileHash -LiteralPath $replacement).Hash) { continue }
         if ($hasReplacement -or $shipped[$name]) {
-            $destination = "$folder\shell-backup\$name"
+            $destination = $backup = "$folder\shell-backup\$name"
+            # Keep the backups from earlier upgrades.
+            for ($copy = 2; (Test-Path -LiteralPath $destination) -and (Get-FileHash -LiteralPath $destination).Hash -ne $hash; $copy++) {
+                $destination = "$backup.$copy"
+            }
         } else {
             $destination = $replacement
         }
@@ -263,6 +268,13 @@ function Switch-Shell {
 Finishes or undoes a Switch-Shell that was interrupted.
 #>
 function Restore-Shell {
+    # Versions through Beta 7 moved the shell to a folder anything could have made.
+    $earlier = "$config.old"
+    if (!(Test-Path -LiteralPath $previous) -and !(Test-Path -LiteralPath $config) -and
+        (Test-Path -LiteralPath "$earlier\shell.qml") -and (Test-Path -LiteralPath "$earlier\modules\Aeos")) {
+        [IO.Directory]::Move($earlier, $config)
+        return
+    }
     if (!(Test-Path -LiteralPath $previous)) { return }
     if (Test-Path -LiteralPath $config) {
         Remove-Item -LiteralPath $previous -Recurse -Force
@@ -414,6 +426,11 @@ function Get-ShownWallpapers {
     }
 }
 
+# waku v0.13.4 src/features/startup/startup_service.cpp quotes a path only if it needs to.
+function Test-StartupOwner([string]$Arguments) {
+    $Arguments -match '--config-home\s+(?:"([^"]+)"|(\S+))' -and "$($Matches[1])$($Matches[2])" -eq $config
+}
+
 function Remove-Shell {
     $kept = Get-KeptGroups
     # Try every revert and keep Aeos installed until all succeed so uninstall can retry.
@@ -451,7 +468,7 @@ function Remove-Shell {
     if ($failures.Count) { throw ($failures -join "`n") }
     if ($installed.startup) {
         foreach ($task in Get-ScheduledTask -TaskName 'waku','waku keys' -ErrorAction SilentlyContinue) {
-            if ($task.Actions.Arguments -notlike "*$config*") { throw 'Another waku configuration owns startup' }
+            if (!(Test-StartupOwner $task.Actions.Arguments)) { throw 'Another waku configuration owns startup' }
         }
         & $client --config-home $config startup disable
         if ($LASTEXITCODE) { throw 'Could not disable startup' }
@@ -496,7 +513,7 @@ function Remove-Shell {
         Restore-Preferences
     } elseif ($DeleteSettings) {
         foreach ($file in Get-ChildItem -LiteralPath $folder -File) {
-            if ($file.FullName -in $settings, $keptChanges -or $file.Name -match '^settings-.+\.(bak|bak\.tmp|bak\.absent|tmp)$') {
+            if ($file.FullName -in $settings, $keptChanges -or $file.Name -match '^settings-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(bak|bak\.tmp|bak\.absent|tmp)$') {
                 Remove-Item -LiteralPath $file.FullName
             }
         }
@@ -571,5 +588,5 @@ try {
     $exitCode = 1
 }
 # The task runs through conhost, which drops the exit code, so setup.ps1 reads this file.
-Set-Content -LiteralPath "$folder\setup-result.txt" -Value $exitCode
+Set-Content -LiteralPath "$folder\setup-result.txt" -Value "$ResultId $exitCode"
 exit $exitCode

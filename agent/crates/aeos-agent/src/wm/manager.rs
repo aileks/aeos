@@ -588,6 +588,9 @@ impl Manager {
     }
 
     fn monitor_by_number(&self, number: i64) -> Option<usize> {
+        if self.state.monitors.is_empty() {
+            return None;
+        }
         if number < 0 {
             return Some(self.current_monitor());
         }
@@ -1222,6 +1225,8 @@ impl Manager {
         self.apply();
         if self.paused.is_none() {
             self.resume_wait = RESUME_MS;
+        }
+        if self.paused.is_none() && !self.state.monitors.is_empty() {
             self.refocus(self.state.focus_on(self.current_monitor()));
         }
     }
@@ -1305,6 +1310,10 @@ impl Manager {
     }
 
     fn key(&mut self, action: Action) {
+        // Windows can report no displays at startup.
+        if self.state.monitors.is_empty() {
+            return;
+        }
         let foreground = platform::foreground();
         let id = platform::id(foreground);
         let managed = self.is_managed(id).then_some(id);
@@ -1515,6 +1524,7 @@ impl Manager {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use aeos_agent_core::keys::{Direction, Size};
     use cloak::fake::Explorer;
 
     #[test]
@@ -1747,6 +1757,30 @@ mod tests {
                 let _ = fs::remove_file(path);
             }
         }
+    }
+
+    #[test]
+    fn commands_do_nothing_while_windows_reports_no_displays() -> Result<()> {
+        let mut scene = Scene::new("no-displays")?;
+        scene.manager.state = Workspaces::default();
+        for action in [
+            Action::Goto(1),
+            Action::MoveTo(1),
+            Action::Focus(Direction::Left),
+            Action::Move(Direction::Left),
+            Action::Float,
+            Action::CycleLayout(Order::Next),
+            Action::Resize(Size::Grow),
+            Action::FocusCycle(Order::Next),
+            Action::Swap(Order::Next),
+        ] {
+            scene.manager.key(action);
+        }
+        assert!(scene.manager.ask(Ask::CycleLayout(-1)).is_err());
+        scene.manager.suspend("test");
+        scene.manager.resume();
+        assert!(scene.manager.paused.is_none());
+        Ok(())
     }
 
     /// An empty tool window that Windows counts as visible but can't cloak.

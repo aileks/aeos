@@ -43,17 +43,18 @@ function Confirm-Owner($Controller = "$PSScriptRoot\aeosctl.exe") {
     return $true
 }
 
-function Read-UserResult {
-    $code = 0
+# The id tells this step's result from one an earlier step left behind.
+function Read-UserResult([string]$Id) {
     $text = Get-Content -LiteralPath $userResult -Raw -ErrorAction SilentlyContinue
-    if ($text -is [string] -and [int]::TryParse($text.Trim(), [ref]$code)) { return $code }
+    if ($text -match "^$Id (\d+)\s*$") { return [int]$Matches[1] }
     return $null
 }
 
 # One step makes many agent requests, and the agent can take ANSWER_WAIT in pipe.rs to answer each.
 function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(30), [string]$Step = $Mode) {
+    $resultId = [guid]::NewGuid().ToString('N')
     # The undocumented conhost --headless flag prevents Windows Terminal opening on build 26300.
-    $argsList = "--headless ""$PSHOME\powershell.exe"" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ""$PSScriptRoot\user.ps1"" -Mode $Step -Modifier $Modifier -Font ""$Font"" -Theme $Theme -Layout $Layout"
+    $argsList = "--headless ""$PSHOME\powershell.exe"" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ""$PSScriptRoot\user.ps1"" -Mode $Step -Modifier $Modifier -Font ""$Font"" -Theme $Theme -Layout $Layout -ResultId $resultId"
     foreach ($option in 'KeepSnap','KeepAnimations','KeepWallpaper','DeleteSettings','Clean','Rollback','ImportSettings') {
         if (Get-Variable -Name $option -ValueOnly) { $argsList += " -$option" }
     }
@@ -106,7 +107,7 @@ function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(30), [str
             throw 'User setup timed out'
         }
         if ($info.LastTaskResult -ne 0) { throw "User setup could not run (task result $($info.LastTaskResult))" }
-        $result = Read-UserResult
+        $result = Read-UserResult $resultId
         if ($null -eq $result) { throw 'User setup ended without a result. See %LOCALAPPDATA%\aeos\setup.log.' }
         if ($result -ne 0 -and !($Clean -and $result -eq 2)) {
             throw "User setup failed (exit code $result). See %LOCALAPPDATA%\aeos\setup.log."

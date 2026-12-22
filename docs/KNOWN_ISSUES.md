@@ -8,23 +8,11 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **The elevated agent accepts changes from other programs running as the same user.** `pipe::handle` checks the client's account. For machine-wide settings, `execute_change` accepts the request without checking which program sent it. Removal confirmation is a field in the request. Review the authorization checks for these commands separately from automatic sign-in, which requires a Windows prompt.
 
-- **The installer trusts a result file the user can change.** In `setup.ps1`, `Invoke-UserSetup` checks for a zero task exit code, then reads `%LOCALAPPDATA%\aeos\setup-result.txt`. Every step uses the same file, and setup ignores errors deleting the old one. A stale or replaced success result could let uninstall delete recovery records. Test a failed user step with a mock task that returns zero.
-
-- **The CLI does not verify which program answered the agent pipe.** `pipe::ask` connects by name and accepts the reply. `pipe::server` reads a process ID for status only. Check how setup handles a reply from an unexpected process, especially when deciding whether recovery succeeded.
-
-- **The pipe reader can accept a message larger than its limit.** `pipe::read` checks the size before reading up to 16 KiB. It returns immediately on a final newline. Test a final chunk that takes a request past 64 KiB or a reply past 8 MiB.
+- **The installer trusts a result file the user can change.** `Invoke-UserSetup` in `setup.ps1` reads `%LOCALAPPDATA%\aeos\setup-result.txt` after a zero task exit code. Each step now needs a result with its own random ID, so a stale result fails. Another program running as the same user can still read the ID from the task and write a success, which could let uninstall delete recovery records.
 
 ## Installation and Recovery
 
-- **Setup can remove unrelated folders.** In a temporary profile, put marker files in `Programs\aeos.new` and `Programs\aeos.old`. `New-Shell`, `Restore-Shell`, and `Remove-Shell` in `user.ps1` treat those names as installer copies without checking ownership. They can delete entire folders or move an unrelated folder into place.
-
-- **Deleting preferences can delete unrelated backups.** The filename pattern in `Remove-Shell` matched both `settings-personal.bak` and `settings-local.tmp` in a local PowerShell check. It accepts any text in place of the installation ID under `%LOCALAPPDATA%\aeos`.
-
 - **An interrupted install can leave changes out of the receipt.** In a setup fixture, stop after installing waku, copying the font, or enabling startup, before the next `Save-Receipt`. `Install-Shell` records each of these after the change. Rollback uses the older receipt and can skip cleanup.
-
-- **A later upgrade can overwrite an earlier backup.** Edit the same shipped file before two upgrades. `New-Shell` copies both versions to the same relative path under `shell-backup` with `-Force`. Only the last copy survives.
-
-- **Uninstall can mistake another waku startup task for its own.** `Remove-Shell` checks whether the task arguments contain the Aeos folder name before disabling startup. In a local PowerShell check, the same pattern accepted a config path ending in `Programs\aeos-other`. Check which task would be disabled using a mock startup command.
 
 - **Recovery can report success with a window still hidden.** The Rust test `a_window_its_app_hid_stays_recorded_without_failing_recovery` passes with one entry left in the journal. `Hidden::restore_all` expects a later window event to finish recovery. Uninstall stops the agent and deletes the journal. Check an app that hides a window on an inactive workspace and shows it again after uninstall.
 
@@ -43,8 +31,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 - **The overview can lose the keyboard selection.** Open the overview and press an arrow key before the workspace query returns. `WorkspaceOverview.refresh` runs again when the monitor list arrives and resets the selection to the last focused window or active workspace. Check which window Enter selects.
 
 - **A timed-out command can still change workspaces.** Delay the window manager for more than five seconds in a test. `wm::request` stops waiting for the reply, but the posted command stays queued. Retrying a layout change can cycle twice.
-
-- **Workspaces can stop if Windows returns no displays at startup.** Start with no saved workspaces and simulate an empty display list. `Manager::read_displays` leaves the list empty, but `current_monitor` falls back to index 0. Cycling the layout before the next display update can panic in `Workspaces::cycle_layout` and stop the window manager.
 
 - **An unchanged percentage can alter a saved split.** With `tiling.ratio` set to `0.456`, Settings > Tiling shows 46. Finishing the edit without typing saved `0.46` in offscreen Qt. `TilingSettings.qml` compares the rounded percentage with the original fraction.
 

@@ -7,8 +7,10 @@ use interprocess::{
 use serde_json::{Value, json};
 use std::{
     error::Error,
+    fs,
     io::{self, Read, Write},
     os::windows::io::{AsHandle, AsRawHandle},
+    path::PathBuf,
     thread,
     time::{Duration, Instant},
 };
@@ -46,6 +48,9 @@ fn read(stream: &mut Stream, wait: Duration, limit: usize) -> Result<Vec<u8>> {
             break;
         }
         bytes.extend_from_slice(&buffer[..n]);
+        if bytes.len() > limit {
+            break;
+        }
         if bytes.ends_with(b"\n") {
             return Ok(bytes);
         }
@@ -100,7 +105,32 @@ fn listener(name: String) -> Result<interprocess::local_socket::Listener> {
 }
 
 fn connect() -> Result<Stream> {
-    Ok(Stream::connect(name()?.to_ns_name::<GenericNamespaced>()?)?)
+    let stream = Stream::connect(name()?.to_ns_name::<GenericNamespaced>()?)?;
+    let pid = stream.peer_creds()?.pid().ok_or("Missing agent PID")?;
+    check_server(pid, &agent_paths()?)?;
+    Ok(stream)
+}
+
+/// The agent beside this program, or the installed one for a development build of aeosctl.
+fn agent_paths() -> Result<[PathBuf; 2]> {
+    let installed = PathBuf::from(std::env::var("ProgramFiles")?).join(r"aeos\aeos-agent.exe");
+    Ok([
+        std::env::current_exe()?.with_file_name("aeos-agent.exe"),
+        installed,
+    ])
+}
+
+/// Any program can open the pipe name while the agent is stopped.
+fn check_server(pid: u32, agents: &[PathBuf]) -> Result<()> {
+    let path = identity::image_path(pid)?;
+    let server = fs::canonicalize(&path)?;
+    if agents
+        .iter()
+        .any(|agent| fs::canonicalize(agent).is_ok_and(|agent| agent == server))
+    {
+        return Ok(());
+    }
+    Err(format!("Another program answered instead of the Aeos agent: {path}").into())
 }
 
 /// Nothing has opened the pipe, so its program isn't running.
@@ -169,6 +199,37 @@ mod tests {
             .into();
         assert!(is_missing(&*error));
         assert!(!is_missing(&*Box::<dyn Error>::from("Wrong account")));
+        Ok(())
+    }
+
+    #[test]
+    fn a_message_past_its_limit_is_refused_even_when_its_last_chunk_ends_it() -> Result<()> {
+        let name = format!("aeos-test-limit-{}", std::process::id());
+        let listener = listener(name.clone())?;
+        let read_message = |length: usize| -> Result<Result<Vec<u8>>> {
+            let name = name.clone();
+            let client = thread::spawn(move || {
+                let mut stream =
+                    Stream::connect(name.to_ns_name::<GenericNamespaced>().unwrap()).unwrap();
+                stream.write_all(&vec![b'x'; length - 1]).unwrap();
+                stream.write_all(b"\n").unwrap();
+                stream
+            });
+            let mut stream = listener.accept()?;
+            let _client = client.join().unwrap();
+            Ok(read(&mut stream, REQUEST_WAIT, 100))
+        };
+        assert_eq!(read_message(100)??.len(), 100);
+        assert!(read_message(101)?.is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn only_the_agent_program_can_answer_the_cli() -> Result<()> {
+        let own = std::env::current_exe()?;
+        assert!(check_server(std::process::id(), std::slice::from_ref(&own)).is_ok());
+        let error = check_server(std::process::id(), &[own.with_file_name("aeos-agent.exe")]);
+        assert!(!is_missing(&*error.unwrap_err()));
         Ok(())
     }
 

@@ -5,7 +5,7 @@ function Assert-Equal($Actual, $Expected, [string]$Message) {
     if ("$Actual" -cne "$Expected") { throw "$Message. Expected $Expected. Got $Actual." }
 }
 function Assert-Fails([scriptblock]$Action, [string]$Pattern) {
-    $message = try { & $Action | Out-Null } catch { $_.Exception.Message }
+    [string]$message = try { & $Action | Out-Null } catch { $_.Exception.Message }
     if ($message -notmatch $Pattern) { throw "Expected an error matching $Pattern. Got $message." }
 }
 
@@ -175,7 +175,7 @@ try {
 
     foreach ($answers in @('fail'), @((Get-Ref $first), (Get-Assets), 'fail'), @((Get-Ref $first), (Get-Assets), '', '', (Get-Assets $files[0])),
         @((Get-Ref $first), (Get-Assets), '', '', (Get-Assets $files 'starter'))) {
-        $message = Invoke-Publish $answers
+        [string]$message = Invoke-Publish $answers
         if ($message -notmatch 'failed|did not confirm' -or (Get-Changes) -match 'edit|--method|delete') { throw "Expected the old Nightly to stay. Got $message." }
     }
     # The tag moved, but the job stopped before removing the old installer.
