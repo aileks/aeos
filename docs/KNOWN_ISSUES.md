@@ -30,8 +30,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **An unrelated window can take focus after an app shortcut.** Focus an app that reuses its window, use its shortcut, then open another app within five seconds. Windows reports no focus change, so `Manager::add` gives the first new managed window focus. waku starts the app, so the agent doesn't know its process.
 
-- **The shortcut prompt can stay open if the recorder fails to start.** After the Keys page loads, simulate a missing `aeosctl.exe` and start recording. The recorder uses `AgentProcess.NoTimeout`. Only `onExited` clears the prompt. In waku 0.13.4, `QsProcess` emits `runningChanged` without `exited` on `FailedToStart`.
-
 ## Themes and Wallpaper
 
 - **A solid band appears behind some title bar controls.** On the installed beta on Windows 11 x64, enable themed title bars and the focus border with Dustveil. Screenshots of Notepad and Task Manager show a `#171717` band behind the tabs and search box. The rest of each window keeps its own colors (`#202020` to `#2c2c2c`). The `#d6c99a` focus border appears along the top and, in Task Manager, the left edge. `frames::frame` sets caption and border colors separately. Test each option alone to isolate the cause.

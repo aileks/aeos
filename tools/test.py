@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QPoint, QUrl
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtQml import QQmlComponent, QQmlEngine
+from PySide6.QtQml import QQmlComponent, QQmlEngine, QQmlProperty
 from PySide6.QtTest import QTest
 
 from fake_waku import Installation, find_item, find_items
@@ -604,6 +604,48 @@ class SavedSettingsTests(InstalledShellTests):
         add.clicked.emit()
         self.assertEqual([name.property("text"), address.property("text")], ["", ""])
         self.assertEqual(self.saved()["dashboard"]["shortcuts"][-1]["name"], "Aeos")
+
+
+class KeysPageTests(InstalledShellTests):
+    def setUp(self):
+        super().setUp()
+        self.keys = self.shell.create("""
+            import QtQuick
+            import Aeos.Overlays
+            import Aeos.Services
+            KeysSettings {
+                id: page
+                keyList: HotkeyStatus {}
+                readonly property bool prompts: recording !== null
+                function start(): void { record({ id: "close", action: "Close window" }); }
+            }
+        """)
+        app.processEvents()
+
+    def fail_to_start(self):
+        """Runs out the start timer without waiting for it."""
+        process = self.shell.host.processes[-1]
+        self.assertTrue(QQmlProperty.write(process, "requestTimeout.interval", 1, self.shell.engine))
+        process.failToStart()
+        QTest.qWait(50)
+
+    def test_the_prompt_closes_if_the_recorder_cannot_start(self):
+        self.keys.start()
+        self.assertTrue(self.keys.property("prompts"))
+        self.fail_to_start()
+        self.assertFalse(self.keys.property("prompts"))
+        self.assertIn("aeosctl", self.keys.property("failure"))
+        self.keys.start()
+        self.assertEqual(self.keys.property("failure"), "")
+        self.shell.host.processes[-1].finish('{"ok": true, "keys": "Win+Y"}', 0)
+        self.assertEqual(self.saved()["keys"]["bindings"], {"close": "Win+Y"})
+        self.assertFalse(self.keys.property("prompts"))
+
+    def test_the_modifier_stays_if_its_check_cannot_start(self):
+        self.keys.chooseModifier("alt")
+        self.fail_to_start()
+        self.assertIn("aeosctl", self.keys.property("failure"))
+        self.assertEqual(self.current()["keys"]["modifier"], "win")
 
 
 class HoverHintTests(InstalledShellTests):

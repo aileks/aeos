@@ -129,11 +129,22 @@ Column {
     }
     AgentProcess {
         id: recorder
+        timeoutMode: AgentProcess.Start
+        onStartFailed: message => {
+            running = false;
+            root.recording = null;
+            root.failure = message;
+        }
         onExited: root.recorded(reply)
     }
     AgentProcess {
         id: modifierCheck
         property string choice: ""
+        timeoutMode: AgentProcess.Start
+        onStartFailed: message => {
+            running = false;
+            root.failure = message;
+        }
         onExited: {
             // If the agent is offline, it will check the modifier when it loads settings.
             if (reply && !reply.ok) {
