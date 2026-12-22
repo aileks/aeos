@@ -243,6 +243,10 @@ function resolve(defaults, overrides) {
     const t = settings.tiling;
     if (!layouts.concat(retiredLayouts).includes(t.layout) || !Number.isInteger(t.gap) || t.gap < 0 || t.gap > 200 || !(t.ratio > 0 && t.ratio < 1))
         throw new Error("Invalid tiling settings");
+    // The agent's RATIO_MIN and RATIO_MAX.
+    settings.tiling = Object.assign({}, t, {
+        ratio: Math.min(0.9, Math.max(0.1, t.ratio))
+    });
     const look = settings.look;
     if (!Object.prototype.hasOwnProperty.call(Themes.themes, look.theme) && !Object.prototype.hasOwnProperty.call(look.customThemes, look.theme))
         throw new Error("Unknown theme " + look.theme);

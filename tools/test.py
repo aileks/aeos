@@ -248,6 +248,10 @@ class SettingsTests(unittest.TestCase):
         bar = self.resolved({"bar": {"start": ["clock", "tasks", "clock"], "center": ["clock"], "end": ["tasks", "power"]}})["bar"]
         self.assertEqual([bar["start"], bar["center"], bar["end"]], [["clock", "tasks"], [], ["power"]])
 
+    def test_the_split_stays_in_the_range_the_agent_applies(self):
+        for saved, applied in ((0.01, 0.1), (0.3, 0.3), (0.99, 0.9)):
+            self.assertEqual(self.resolved({"tiling": {"ratio": saved}})["tiling"]["ratio"], applied)
+
     def test_revert_all_requires_a_successful_exit_and_reply(self):
         success = json.dumps({"ok": True})
         self.assertEqual(logic.revertFailure(success, 0, True), "")

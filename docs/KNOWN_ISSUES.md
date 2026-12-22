@@ -16,8 +16,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **The bar can highlight the previous workspace after an app shortcut switches workspaces.** Open an app, switch workspaces, and use its shortcut to focus the existing window. Compare the highlight with `aeosctl windows` before switching again. `Manager::foreground` does call `apply` on a switch. The notifier ignores delivery failures, and the bar uses the last snapshot. Needs installed testing to identify where the update is lost.
 
-- **A manually saved split can differ from the applied split.** Set `tiling.ratio` to `0.01` in the settings file for Main + Stack. Qt accepted 1% and Rust applied 10%. The editor already restricts input to 10% through 90%.
-
 ## Shortcuts
 
 - **An unrelated window can take focus after an app shortcut.** Focus an app that reuses its window, use its shortcut, then open another app within five seconds. Windows reports no focus change, so `Manager::add` gives the first new managed window focus. waku starts the app, so the agent doesn't know its process.
