@@ -30,8 +30,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **An unrelated window can take focus after an app shortcut.** Use a shortcut for an app that reuses its existing window. Open another window within five seconds. `Manager::add` gives the first new managed window focus without checking which app started it.
 
-- **Concurrent CLI shortcut recordings can cancel each other.** Start `aeosctl keys record close` in two terminals before pressing a key. `keys::record` replaces the first sender. The disconnected first request then clears the second sender. Both can report that no key was pressed.
-
 - **The shortcut prompt can stay open if the recorder fails to start.** After the Keys page loads, simulate a missing `aeosctl.exe` and start recording. The recorder uses `AgentProcess.NoTimeout`. Only `onExited` clears the prompt. In waku 0.13.4, `QsProcess` emits `runningChanged` without `exited` on `FailedToStart`.
 
 ## Themes and Wallpaper

@@ -318,6 +318,29 @@ pub fn status() -> Value {
         "recovery":"Win+Ctrl+Alt+Backspace", "actions":actions, "extras":extras})
 }
 
+/// Next shortcut the hook sees, Some(None) for Esc, or None if nothing is pressed in time.
+fn wait_for_chord(wait: Duration) -> Result<Option<Option<Chord>>> {
+    let (sender, recorded) = channel();
+    {
+        let mut recording = RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        if recording.is_some() {
+            return Err("Another shortcut is being recorded".into());
+        }
+        *recording = Some(sender);
+    }
+    if let Ok(chord) = recorded.recv_timeout(wait) {
+        return Ok(Some(chord));
+    }
+    // The hook takes the sender and uses it under this lock, so the slot is either still ours or
+    // the key just arrived.
+    let mut recording = RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+    let late = recorded.try_recv().ok();
+    if late.is_none() {
+        *recording = None;
+    }
+    Ok(late)
+}
+
 /// Validate without saving so Settings can confirm Windows shortcut overrides.
 pub fn record(id: &str) -> Result<Value> {
     if !is_active() {
@@ -326,14 +349,10 @@ pub fn record(id: &str) -> Result<Value> {
     if with_bindings(|b| b.list.iter().any(|binding| binding.id == id)) != Some(true) {
         return Err(format!("Unknown action {id:?}").into());
     }
-    let (sender, recorded) = channel();
-    *RECORDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(sender);
-    let result = recorded.recv_timeout(RECORD_WAIT);
-    *RECORDING.lock().unwrap_or_else(|e| e.into_inner()) = None;
-    let chord = match result {
-        Ok(Some(chord)) => chord,
-        Ok(None) => return Ok(json!({"ok":false, "canceled":true})),
-        Err(_) => return Ok(json!({"ok":false, "error":"No shortcut was pressed"})),
+    let chord = match wait_for_chord(RECORD_WAIT)? {
+        Some(Some(chord)) => chord,
+        Some(None) => return Ok(json!({"ok":false, "canceled":true})),
+        None => return Ok(json!({"ok":false, "error":"No shortcut was pressed"})),
     };
     let name = chord.name();
     let checked =
@@ -1160,6 +1179,20 @@ mod tests {
         let (sender, actions) = channel();
         HookState::new(sender, channel().0).press(u16::from(key), WIN);
         actions.try_recv().ok().map(|(_, action)| action)
+    }
+
+    #[test]
+    fn a_second_recording_is_refused_and_the_first_gets_its_key() {
+        let _shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+        let first = thread::spawn(|| wait_for_chord(Duration::from_secs(5)).unwrap());
+        while RECORDING.lock().unwrap().is_none() {
+            thread::sleep(Duration::from_millis(1));
+        }
+        assert!(wait_for_chord(Duration::ZERO).is_err());
+        assert_eq!(pressed(b'D'), None);
+        assert_eq!(first.join().unwrap(), Some(Chord::parse("Win+D").ok()));
+        assert_eq!(wait_for_chord(Duration::ZERO).unwrap(), None);
+        assert!(RECORDING.lock().unwrap().is_none());
     }
 
     #[test]
