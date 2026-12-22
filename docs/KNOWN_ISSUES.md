@@ -12,8 +12,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Settings
 
-- **The shell and agent can disagree after a settings error.** Start with custom shortcuts, break the JSON, and reload the agent. `Preferences.accept` keeps the last valid settings. The agent's `read_file` treats unreadable or malformed JSON like a missing file and uses defaults.
-
 - **A settings file can show a widget twice.** Put `"clock"` twice in `bar.start`. Qt accepted both entries, and `Settings.widgets` passed both to the repeater. Moving a widget in the editor normally removes duplicates.
 
 - **Windows settings search can show a blank list.** Select Alt as the modifier and search for `Win+A`. `WindowsSettings` hides Win shortcuts in the rows but checks all changes before showing "No matches". The hidden match suppresses the message.

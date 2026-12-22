@@ -5,19 +5,34 @@ use aeos_agent_core::{
     tiling::{Tiling, TilingSettings},
 };
 use serde_json::Value;
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    io::ErrorKind,
+    path::{Path, PathBuf},
+};
 
 /// Bound memory use for IDs from untrusted settings.
 const MAX_ID_LENGTH: usize = 64;
 
-fn read_file() -> Value {
-    let Some(folder) = std::env::var_os("LOCALAPPDATA") else {
-        return Value::Null;
+/// The user's settings. A missing file means the defaults.
+fn read_file() -> Result<Value, String> {
+    match std::env::var_os("LOCALAPPDATA") {
+        Some(folder) => read_from(&PathBuf::from(folder).join(r"aeos\settings.json")),
+        None => Ok(Value::Null),
+    }
+}
+
+fn read_from(path: &Path) -> Result<Value, String> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Value::Null),
+        Err(e) => return Err(format!("Can't read settings.json: {e}")),
     };
-    fs::read(PathBuf::from(folder).join(r"aeos\settings.json"))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or(Value::Null)
+    match serde_json::from_slice::<Value>(&bytes) {
+        Ok(settings) if settings.is_object() => Ok(settings),
+        Ok(_) => Err("settings.json must hold an object".into()),
+        Err(e) => Err(format!("settings.json is invalid: {e}")),
+    }
 }
 
 pub struct Keys {
@@ -51,11 +66,12 @@ fn shell_ids(settings: &Value) -> Result<Vec<String>, String> {
 }
 
 pub fn is_app(id: &str) -> bool {
-    read_file()["shellActions"][id]["type"] == "app"
+    read_file().is_ok_and(|settings| settings["shellActions"][id]["type"] == "app")
 }
 
-pub fn keys() -> Keys {
-    let settings = read_file();
+/// Shortcut settings. Fails only if the whole file can't be read.
+pub fn keys() -> Result<Keys, String> {
+    let settings = read_file()?;
     let section = &settings["keys"];
     let modifier = serde_json::from_value(section["modifier"].clone()).unwrap_or_default();
     let mut error = None;
@@ -70,17 +86,21 @@ pub fn keys() -> Keys {
         error = Some(e);
         vec![]
     });
-    Keys {
+    Ok(Keys {
         modifier,
         overrides,
         shell,
         error,
-    }
+    })
 }
 
-/// Tiling settings, or the defaults and why the file's settings were refused.
-pub fn tiling() -> (Tiling, Option<String>) {
-    let settings = read_file();
+/// Tiling settings, or the defaults and why the file's settings were refused. Fails only if the
+/// whole file can't be read.
+pub fn tiling() -> Result<(Tiling, Option<String>), String> {
+    Ok(tiling_from(&read_file()?))
+}
+
+fn tiling_from(settings: &Value) -> (Tiling, Option<String>) {
     let Some(section) = settings.get("tiling") else {
         return (Tiling::default(), None);
     };
@@ -100,5 +120,32 @@ pub fn tiling() -> (Tiling, Option<String>) {
             Tiling::default(),
             Some(format!("Tiling settings are invalid: {e}")),
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_missing_file_means_the_defaults() -> crate::Result<()> {
+        let folder = std::env::temp_dir().join(format!("aeos-settings-{}", std::process::id()));
+        fs::create_dir(&folder)?;
+        let path = folder.join("settings.json");
+        let missing = read_from(&path);
+        let folder_instead = read_from(&folder);
+        fs::write(&path, r#"{"keys":{"modifier":"alt"}}"#)?;
+        let valid = read_from(&path);
+        let mut refused = vec![];
+        for text in ["", "{\"keys\":", "[]", "null"] {
+            fs::write(&path, text)?;
+            refused.push(read_from(&path));
+        }
+        fs::remove_dir_all(&folder)?;
+        assert_eq!(missing, Ok(Value::Null));
+        assert!(folder_instead.is_err());
+        assert_eq!(valid?["keys"]["modifier"], "alt");
+        assert!(refused.iter().all(Result::is_err), "{refused:?}");
+        Ok(())
     }
 }

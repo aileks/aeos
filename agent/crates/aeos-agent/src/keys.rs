@@ -124,10 +124,9 @@ fn use_bindings(
             keys::resolve(modifier, features(), &Overrides::new(), &shell)
                 .or_else(|_| keys::resolve(modifier, features(), &Overrides::new(), &[]))
                 .unwrap_or_default(),
-            Some(e),
+            Some(custom_shortcuts_disabled(&e)),
         ),
     };
-    let error = error.map(|e| format!("Custom shortcuts are disabled: {e}"));
     let mut bindings = BINDINGS.lock().unwrap_or_else(|e| e.into_inner());
     let shell_since = match bindings.as_ref() {
         Some(old) if old.shell == shell => old.shell_since,
@@ -142,6 +141,10 @@ fn use_bindings(
         list,
         error,
     });
+}
+
+fn custom_shortcuts_disabled(error: &str) -> String {
+    format!("Custom shortcuts are disabled: {error}")
 }
 
 fn with_bindings<T>(read: impl FnOnce(&Bindings) -> T) -> Option<T> {
@@ -247,10 +250,33 @@ pub(crate) fn modifier() -> Modifier {
 }
 
 pub fn reload() -> Value {
-    let read = settings::keys();
-    use_bindings(read.modifier, read.overrides, read.shell, read.error);
+    use_settings(settings::keys());
     wm::reload();
     status()
+}
+
+/// Keeps the current shortcuts when the settings file can't be read, as the shell does.
+fn use_settings(read: std::result::Result<settings::Keys, String>) {
+    match read {
+        Ok(read) => use_bindings(
+            read.modifier,
+            read.overrides,
+            read.shell,
+            read.error.as_deref().map(custom_shortcuts_disabled),
+        ),
+        Err(error) => match with_bindings(|b| (b.modifier, b.overrides.clone(), b.shell.clone())) {
+            Some((modifier, overrides, shell)) => {
+                let error = format!("Shortcut changes weren't loaded: {error}");
+                use_bindings(modifier, overrides, shell, Some(error));
+            }
+            None => use_bindings(
+                Modifier::default(),
+                Overrides::new(),
+                vec![],
+                Some(custom_shortcuts_disabled(&error)),
+            ),
+        },
+    }
 }
 
 pub fn status() -> Value {
@@ -1095,6 +1121,39 @@ mod tests {
         );
         assert!(RECORDING.lock().unwrap().is_none());
         assert_eq!(actions.try_iter().count(), 0);
+    }
+
+    fn saved_keys(key: &str, error: Option<&str>) -> settings::Keys {
+        settings::Keys {
+            modifier: Modifier::Win,
+            overrides: [("close".to_owned(), Some(key.to_owned()))].into(),
+            shell: vec![],
+            error: error.map(Into::into),
+        }
+    }
+
+    fn pressed(key: u8) -> Option<Action> {
+        let (sender, actions) = channel();
+        HookState::new(sender, channel().0).press(u16::from(key), WIN);
+        actions.try_recv().ok().map(|(_, action)| action)
+    }
+
+    #[test]
+    fn an_unreadable_settings_file_keeps_the_current_shortcuts() {
+        let _shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+        *BINDINGS.lock().unwrap() = None;
+        use_settings(Err("unreadable".into()));
+        assert_eq!(pressed(b'Y'), None);
+        assert!(status()["bindingError"].is_string());
+        use_settings(Ok(saved_keys("Win+Y", None)));
+        assert_eq!(pressed(b'Y'), Some(Action::Close));
+        assert!(status()["bindingError"].is_null());
+        use_settings(Err("unreadable".into()));
+        assert_eq!(pressed(b'Y'), Some(Action::Close));
+        assert!(status()["bindingError"].is_string());
+        use_settings(Ok(saved_keys("Win+U", None)));
+        assert_eq!(pressed(b'Y'), None);
+        assert!(status()["bindingError"].is_null());
     }
 
     #[test]

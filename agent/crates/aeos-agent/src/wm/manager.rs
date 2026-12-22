@@ -395,7 +395,7 @@ impl Manager {
             Pins::load()?,
             notifier(),
         );
-        (manager.tiling, manager.tiling_error) = settings::tiling();
+        manager.use_tiling(settings::tiling());
         manager.pins.restore()?;
         let previously_hidden = manager.hidden.restore_at_start(&mut manager.cloaker)?;
         manager.read_displays();
@@ -1259,6 +1259,16 @@ impl Manager {
         platform::place(window, rect);
     }
 
+    /// Keeps the current tiling when the settings file can't be read, as the shell does.
+    fn use_tiling(&mut self, read: std::result::Result<(Tiling, Option<String>), String>) {
+        match read {
+            Ok((tiling, error)) => (self.tiling, self.tiling_error) = (tiling, error),
+            Err(error) => {
+                self.tiling_error = Some(format!("Tiling changes weren't loaded: {error}"));
+            }
+        }
+    }
+
     fn command(&mut self, command: Command) {
         match command {
             Command::Ask(ask, reply) => {
@@ -1277,7 +1287,7 @@ impl Manager {
                 self.apply();
             }
             Command::Reload => {
-                (self.tiling, self.tiling_error) = settings::tiling();
+                self.use_tiling(settings::tiling());
                 self.apply();
             }
             Command::Launching(started) => {
@@ -1991,6 +2001,23 @@ mod tests {
     }
 
     /// Windows takes a moment to record a new window, about 11 ms on build 26300.
+    #[test]
+    fn an_unreadable_settings_file_keeps_the_current_tiling() -> Result<()> {
+        let mut scene = Scene::new("unreadable-settings")?;
+        let wide = Tiling {
+            gap: 40,
+            ..Tiling::default()
+        };
+        scene.manager.use_tiling(Ok((wide, None)));
+        scene.manager.use_tiling(Err("unreadable".into()));
+        assert_eq!(scene.manager.tiling.gap, 40);
+        assert!(scene.manager.tiling_error.is_some());
+        scene.manager.use_tiling(Ok((Tiling::default(), None)));
+        assert_eq!(scene.manager.tiling.gap, Tiling::default().gap);
+        assert!(scene.manager.tiling_error.is_none());
+        Ok(())
+    }
+
     #[test]
     fn a_window_too_new_to_hide_is_hidden_on_the_next_try() -> Result<()> {
         let mut scene = Scene::new("new-window")?;
