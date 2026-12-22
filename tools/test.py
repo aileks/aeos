@@ -695,6 +695,21 @@ class WallpaperTests(InstalledShellTests):
         self.answer(ok=False, error="Choose a picture in Settings > Lock screen first")
         self.assertTrue(self.wallpaper.property("offersLockScreenSettings"))
 
+    def test_a_theme_switch_changes_the_wallpaper_once(self):
+        colors = {"accent": "#111111", "border": "#222222", "bar": "#333333", "text": "#444444"}
+        custom = {"One": {"base": "dustveil", "colors": colors}, "Two": {"base": "dracula", "colors": colors}}
+        self.shell.host.shown_wallpaper = "C:/Programs/aeos/wallpapers"
+        self.settings.change("look", json.dumps({"customThemes": custom, "theme": "One"}))
+        self.settle()
+        self.settings.change("look", '{"wallpaperSync": true}')
+        self.settle()
+        for theme, image in (("Two", "dracula.png"), ("gruvbox-dark", "gruvbox-dark.png")):
+            self.answer(ok=False, error="")
+            before = len(self.requests())
+            self.settings.change("look", json.dumps({"theme": theme}))
+            self.settle()
+            self.assertEqual([request[1].split("/")[-1] for request in self.requests()[before:]], [image])
+
 class AgendaTests(unittest.TestCase):
     def test_due_order_and_filters(self):
         tasks = [dict(id=str(i), title="task", done=i == 3, priority=priority,

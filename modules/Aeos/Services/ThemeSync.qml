@@ -16,6 +16,9 @@ QtObject {
     property bool sendAgain: false
     readonly property string colors: look ? [builtIn.light, hex(Colors.accent), hex(Colors.border), hex(Colors.bar), hex(Colors.text)].join() : ""
     onColorsChanged: Qt.callLater(sync)
+    // Custom themes can share colors but not a wallpaper.
+    readonly property string theme: look?.theme ?? ""
+    onThemeChanged: Qt.callLater(sync)
     readonly property bool wallpaperSync: look?.wallpaperSync ?? false
     onWallpaperSyncChanged: if (wallpaperSync && sentTheme)
         WallpaperChoice.apply(wallpaper)
