@@ -44,6 +44,8 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Workspaces and Tiling
 
+- **Closing one window can turn off workspace switching.** Assign an app to workspace 9, open it from workspace 2, and close it. On the installed build, closing OpenRGB this way gathered every window on workspace 2. `aeosctl windows` reported `Workspace switching disabled: Element not found. (0x8002802B)` until the agent restarted. Windows drops its record of a closing window before the window is gone. `Manager::hide` then fails and calls `suspend`, which stops switching for every window. `Manager::forget` can fail the same way. The bug depends on timing.
+
 - **The bar can highlight the previous workspace after an app shortcut switches workspaces.** Open an app, switch workspaces, and use its shortcut to focus the existing window. Compare the highlight with `aeosctl windows` before switching again. `Manager::foreground` does call `apply` on a switch. The notifier ignores delivery failures, and the bar uses the last snapshot. Needs installed testing to identify where the update is lost.
 
 - **An unreadable workspace file can be overwritten.** Simulate a read or JSON error in `Manager::load`, then allow writes. The manager starts with defaults and schedules a save after applying the layout. That save can replace the previous assignments and layouts. `Manager::save` also ignores write failures. Hidden windows and pins have separate recovery files.
