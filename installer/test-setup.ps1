@@ -1,19 +1,24 @@
 $ErrorActionPreference = 'Stop'
 
-# Load functions without running setup.
-foreach ($file in 'setup.ps1','user.ps1','receipt.ps1') {
-    $parseErrors = $null
-    $script = [System.Management.Automation.Language.Parser]::ParseFile(
-        (Join-Path $PSScriptRoot $file), [ref]$null, [ref]$parseErrors
-    )
-    if ($parseErrors) { throw ($parseErrors | Out-String) }
-    foreach ($definition in $script.FindAll({
-        param($node)
-        $node -is [System.Management.Automation.Language.FunctionDefinitionAst]
-    }, $false)) {
-        . ([scriptblock]::Create($definition.Extent.Text))
+# Loads functions without running setup.
+$installer = $PSScriptRoot
+$loadFunctions = {
+    param([string[]]$Files)
+    foreach ($file in $Files) {
+        $parseErrors = $null
+        $script = [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PSScriptRoot $file), [ref]$null, [ref]$parseErrors
+        )
+        if ($parseErrors) { throw ($parseErrors | Out-String) }
+        foreach ($definition in $script.FindAll({
+            param($node)
+            $node -is [System.Management.Automation.Language.FunctionDefinitionAst]
+        }, $false)) {
+            . ([scriptblock]::Create($definition.Extent.Text.Replace('$PSScriptRoot', '$installer')))
+        }
     }
 }
+. $loadFunctions 'setup.ps1','user.ps1','receipt.ps1','build.ps1'
 
 $Mode = 'Upgrade'
 $Modifier = 'Win'
@@ -426,3 +431,86 @@ try {
     [IO.Directory]::Delete($folder, $true)
 }
 'Installer settings checks passed.'
+
+# The rest runs the real functions in temporary folders.
+Microsoft.PowerShell.Management\Remove-Item -Path function:Remove-Item
+. $loadFunctions 'user.ps1','receipt.ps1'
+$root = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
+$testKey = "HKCU:\Software\aeos-test-$([IO.Path]::GetRandomFileName())"
+$installer = "$root\app"
+$folder = "$root\local\aeos"
+$config = "$root\local\Programs\aeos"
+$staged = "$config.new"
+$previous = "$config.old"
+$receipt = "$folder\installation.json"
+$settings = "$folder\settings.json"
+$keptChanges = "$folder\kept-changes.json"
+$desktopKey = "$testKey\Desktop"
+$virtualDesktops = "$testKey\Desktops"
+$aliases = "$root\aliases"
+$fontFile = "$root\font.ttf"
+$installId = 'test'
+$installedWaku = $version
+$KeepGroups = $Changes = $Restore = ''
+$KeepSnap = $KeepAnimations = $KeepWallpaper = $DeleteSettings = $Clean = $Rollback = $ImportSettings = $false
+$client = {
+    if ('quit' -in $args) { $script:shellRuns = $false }
+    $script:LASTEXITCODE = if ('status' -in $args -and !$shellRuns) { 2 } else { 0 }
+    if ('status' -in $args -and $shellRuns) { 'running; pid=1; error=none' }
+}
+function Start-Process { $script:shellRuns = $true; @{HasExited = $false} }
+function Get-ScheduledTask { }
+function Get-Process { }
+function Start-ScheduledTask { }
+$failedCommands.Clear()
+
+function Write-File([string]$Path, [string]$Text) {
+    New-Item -ItemType Directory -Path (Split-Path $Path) -Force | Out-Null
+    [IO.File]::WriteAllText($Path, $Text)
+}
+function Read-Folder([string]$Path) {
+    (Get-ChildItem -LiteralPath $Path -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
+        $_.FullName.Substring($Path.Length + 1) + '=' + [IO.File]::ReadAllText($_.FullName)
+    } | Sort-Object) -join ', '
+}
+function Assert-Folder([string]$Path, [string]$Expected, [string]$Message) {
+    $actual = Read-Folder $Path
+    if ($actual -ne $Expected) { throw "$Message. Expected $Expected. Got $actual." }
+}
+function Set-Package([hashtable]$Files) {
+    if (Test-Path "$installer\shell") { Remove-Item "$installer\shell" -Recurse }
+    foreach ($name in $Files.Keys) { Write-File "$installer\shell\$name" $Files[$name] }
+}
+function Reset-Installation {
+    foreach ($path in $installer, "$root\local") { if (Test-Path $path) { Remove-Item $path -Recurse -Force } }
+    New-Item -ItemType Directory -Path $folder, (Split-Path $config) -Force | Out-Null
+    Set-ItemProperty -Path $desktopKey -Name Wallpaper -Value 'C:\Pictures\mine.png'
+    New-ItemProperty -Path "$virtualDesktops\one" -Name Wallpaper -PropertyType String -Value '' -Force | Out-Null
+    $script:state = @{id=$installId; package=$null; font=$false; shell=$false; startup=$false}
+    Set-Package @{'shell.qml'='1'; 'wallpapers\a.png'='a'; 'wallpapers\b.png'='b'}
+    $script:Mode = 'Install'
+}
+
+try {
+    New-Item -Path $desktopKey, "$virtualDesktops\one" -Force | Out-Null
+    [IO.Directory]::CreateDirectory($root) | Out-Null
+    [IO.File]::WriteAllText($fontFile, '')
+
+    # A write that fails partway keeps the old receipt.
+    Reset-Installation
+    Save-Receipt
+    $state.shell = $true
+    [IO.Directory]::CreateDirectory("$receipt.tmp") | Out-Null
+    $lock = [IO.File]::Open($receipt, 'Open', 'Read', 'ReadWrite')
+    try { Save-Receipt } catch { } finally { $lock.Dispose() }
+    if ((Get-Receipt).shell) { throw 'Expected a failed receipt write to keep the old receipt' }
+    [IO.Directory]::Delete("$receipt.tmp")
+    Save-Receipt
+    if (!(Get-Receipt).shell) { throw 'Expected the new receipt' }
+
+    'Installer receipt checks passed.'
+
+} finally {
+    if (Test-Path $testKey) { Remove-Item $testKey -Recurse -Force }
+    if (Test-Path $root) { [IO.Directory]::Delete($root, $true) }
+}

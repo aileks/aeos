@@ -35,7 +35,12 @@ $utf8 = [Text.UTF8Encoding]::new($false)
 $installId = [string](Get-Content -LiteralPath "$PSScriptRoot\owner.txt" -Tail 1)
 
 function Save-Receipt {
-    [IO.File]::WriteAllText($receipt, ($state | ConvertTo-Json), $utf8)
+    [IO.File]::WriteAllText("$receipt.tmp", ($state | ConvertTo-Json), $utf8)
+    if (Test-Path -LiteralPath $receipt) {
+        [IO.File]::Replace("$receipt.tmp", $receipt, [NullString]::Value)
+    } else {
+        [IO.File]::Move("$receipt.tmp", $receipt)
+    }
 }
 
 $optionalGroups = 'remaps','pointer','window-behavior','panels','ai','ads','web-and-cloud','privacy','theme-sync','sign-in'
