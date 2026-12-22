@@ -2,8 +2,9 @@
 
 use crate::{
     geometry::Rect,
+    keys::Direction,
     layout::{Axis, fitted, share_at, split},
-    workspaces::{RATIO_MAX, RATIO_MIN, WindowId},
+    workspaces::{RATIO_MAX, RATIO_MIN, WindowId, distance},
 };
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +29,16 @@ struct Parent {
     place: usize,
     /// Whether the node is in the second part.
     second: bool,
+}
+
+/// What moving a window in a direction means for its workspace.
+#[derive(Debug, PartialEq)]
+pub enum Step {
+    Swap(WindowId),
+    /// The tree changed.
+    Rearranged,
+    /// The window already fills that side.
+    Edge,
 }
 
 impl Tree {
@@ -93,6 +104,24 @@ impl Tree {
             .collect()
     }
 
+    /// Where the part that starts at a place ends.
+    fn end(&self, live: &[usize], start: usize) -> usize {
+        let mut missing = 1;
+        let mut end = start;
+        while missing > 0 {
+            match self.0[live[end]] {
+                Node::Window(_) => missing -= 1,
+                Node::Split { .. } => missing += 1,
+            }
+            end += 1;
+        }
+        end
+    }
+
+    fn splits(&self, node: usize, along: Axis) -> bool {
+        matches!(self.0[node], Node::Split { axis, .. } if axis == along)
+    }
+
     fn place(&self, live: &[usize], id: WindowId) -> Option<usize> {
         live.iter()
             .position(|&node| self.0[node] == Node::Window(id))
@@ -143,6 +172,102 @@ impl Tree {
                 _ => {}
             }
         }
+    }
+
+    /// Moves a window one step. A window that fills its side trades places with whatever fills the
+    /// side next to it. One that shares its side swaps with the nearest window across. With nothing
+    /// that way, it leaves the split it shares and fills that side, like i3's `move`.
+    pub fn step(
+        &mut self,
+        id: WindowId,
+        direction: Direction,
+        area: Rect,
+        keep: impl Fn(WindowId) -> bool,
+    ) -> Step {
+        let axis = match direction {
+            Direction::Left | Direction::Right => Axis::Width,
+            Direction::Up | Direction::Down => Axis::Height,
+        };
+        let forward = matches!(direction, Direction::Right | Direction::Down);
+        let live = self.live(keep);
+        let Some(place) = self.place(&live, id) else {
+            return Step::Edge;
+        };
+        let parents = self.parents(&live, place);
+        let along = |parent: &Parent| self.splits(live[parent.place], axis);
+        let Some(across) = parents
+            .iter()
+            .rposition(|parent| along(parent) && parent.second != forward)
+        else {
+            let Some(shared) = parents.iter().rfind(|parent| !along(parent)) else {
+                return Step::Edge;
+            };
+            let start = live[shared.place];
+            self.pull_out(start, id, axis, forward);
+            return Step::Rearranged;
+        };
+        let first = parents[across].place + 1;
+        let second = self.end(&live, first);
+        let mut other = if forward { second } else { first };
+        if !parents[across..].iter().all(along) {
+            let areas = self.areas(&live, area, 0);
+            let from = areas[place].center();
+            let nearest = (other..self.end(&live, other))
+                .filter_map(|at| match self.0[live[at]] {
+                    Node::Window(id) => Some((distance(from, areas[at].center(), direction)?, id)),
+                    Node::Split { .. } => None,
+                })
+                .min();
+            return nearest.map_or(Step::Edge, |(_, id)| Step::Swap(id));
+        }
+        while self.splits(live[other], axis) {
+            other = if forward {
+                other + 1
+            } else {
+                self.end(&live, other + 1)
+            };
+        }
+        if let Node::Window(id) = self.0[live[other]] {
+            return Step::Swap(id);
+        }
+        self.trade(live[place], live[other]);
+        Step::Rearranged
+    }
+
+    fn part(&self, start: usize) -> std::ops::Range<usize> {
+        let all: Vec<usize> = (0..self.0.len()).collect();
+        start..self.end(&all, start)
+    }
+
+    /// Exchanges a window with a part that doesn't contain it. The splits around them stay put.
+    fn trade(&mut self, window: usize, start: usize) {
+        let part = self.part(start);
+        let nodes = self.0[part.clone()].to_vec();
+        let window_node = self.0[window];
+        // The later one goes first, so the earlier one's place stays right.
+        if window < start {
+            self.0.splice(part, [window_node]);
+            self.0.splice(window..=window, nodes);
+        } else {
+            self.0.splice(window..=window, nodes);
+            self.0.splice(part, [window_node]);
+        }
+    }
+
+    /// Takes a window out of a part and gives it one side of that part's area.
+    fn pull_out(&mut self, start: usize, id: WindowId, axis: Axis, forward: bool) {
+        let part = self.part(start);
+        let mut rest = Tree(self.0[part.clone()].to_vec());
+        rest.retain(|other| other != id);
+        let mut nodes = vec![Node::Split { axis, share: EVEN }];
+        if forward {
+            nodes.extend(rest.0);
+            nodes.push(Node::Window(id));
+        } else {
+            nodes.push(Node::Window(id));
+            nodes.extend(rest.0);
+        }
+        self.0.splice(part, nodes);
     }
 
     pub fn even_out(&mut self) {
@@ -382,6 +507,37 @@ mod tests {
         // With its neighbor minimized, the tile's edge is the split between left and right.
         tree.grow(2, 0.1, |id| id != 4);
         assert!(tile(&tree, 2).width() > tile(&tree, 1).width());
+    }
+
+    #[test]
+    fn moves_never_lose_a_window_or_leave_a_hole() {
+        let mut tree = tree(&[(1, 0), (2, 1), (3, 1), (4, 2), (5, 3), (6, 2), (7, 6)]);
+        let ways = [
+            Direction::Left,
+            Direction::Down,
+            Direction::Up,
+            Direction::Right,
+        ];
+        let mut seed = 1_u32;
+        for _ in 0..5000 {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let id = (seed >> 8) as WindowId % 7 + 1;
+            let hidden = (seed >> 16) as WindowId % 14;
+            let way = ways[(seed >> 24) as usize % 4];
+            if let Step::Swap(other) = tree.step(id, way, AREA, |tile| tile != hidden) {
+                assert!(other != id && other != hidden);
+                tree.swap(id, other);
+            }
+            let mut checked = tree.clone();
+            checked.repair();
+            assert_eq!(checked, tree);
+            let tiles = tree.arrange(AREA, 0, all);
+            let mut windows: Vec<_> = tiles.iter().map(|tile| tile.0).collect();
+            windows.sort();
+            assert_eq!(windows, [1, 2, 3, 4, 5, 6, 7]);
+            let covered: i32 = tiles.iter().map(|t| t.1.width() * t.1.height()).sum();
+            assert_eq!(covered, AREA.width() * AREA.height());
+        }
     }
 
     #[test]

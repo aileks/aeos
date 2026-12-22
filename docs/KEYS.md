@@ -29,6 +29,12 @@ Mod+Shift+C, Mod+Shift+N, Mod+Shift+E, and Mod+Shift+R use Shift because Windows
 
 Focus and swaps follow the layout's order: in Main + Stack the main window, then the stack from top to bottom; in BSP the first part of each split (left or top), then the second; in monocle and float the order the windows were added; in columns left to right. The order wraps at both ends. A swap keeps the focus on the moved window.
 
+In BSP, Mod+Shift+arrows also rearrange the splits:
+
+- A window that fills its side trades places with everything beside it. With one window on the right and two on the left, moving the right one left gives it the whole left side.
+- A window that shares its side swaps with the nearest window in that direction.
+- With nothing in that direction, the window leaves its split and takes that side. With one window above another, moving either one left or right puts them side by side. Repeat to take more of the side, then to move to the next monitor.
+
 Each monitor has nine workspaces. Opening an app that a rule assigns to a workspace shows that workspace. Focusing a window on a hidden workspace, for example from the taskbar or Alt+Tab, shows its workspace.
 
 ## Custom Shortcuts

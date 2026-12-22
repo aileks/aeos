@@ -1,7 +1,7 @@
 //! Each monitor shows one of its nine workspaces. The agent applies the placements from `plan`.
 
 use crate::{
-    bsp::Tree,
+    bsp::{Step, Tree},
     geometry::{Point, Rect},
     keys::{Direction, Order, Size},
     layout::{self, Layout, Sizes},
@@ -210,6 +210,13 @@ pub enum Neighbor {
     Monitor(usize),
 }
 
+/// Monitor a moved window is on. Only a float that changed monitors has bounds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Moved {
+    pub monitor: usize,
+    pub bounds: Option<Rect>,
+}
+
 /// Where a window should be. `rect` is None for windows the tiler doesn't place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Placement {
@@ -237,7 +244,7 @@ fn step(index: usize, count: usize, order: Order) -> usize {
 }
 
 /// Like waku, count lateral distance twice and ignore candidates in the wrong direction.
-fn distance(from: Point, to: Point, direction: Direction) -> Option<i64> {
+pub(crate) fn distance(from: Point, to: Point, direction: Direction) -> Option<i64> {
     let dx = i64::from(to.x) - i64::from(from.x);
     let dy = i64::from(to.y) - i64::from(from.y);
     let (ahead, sideways) = match direction {
@@ -732,48 +739,71 @@ impl Workspaces {
             .filter(|&(id, _)| Some(id) != exclude)
             .filter_map(|(id, rect)| Some((distance(center, rect.center(), direction)?, id)))
             .min();
-        if let Some((_, id)) = nearest_tile {
-            return Some(Neighbor::Window(id));
+        match nearest_tile {
+            Some((_, id)) => Some(Neighbor::Window(id)),
+            None => self
+                .next_monitor(monitor, center, direction)
+                .map(Neighbor::Monitor),
         }
+    }
+
+    fn next_monitor(&self, monitor: usize, center: Point, direction: Direction) -> Option<usize> {
         self.monitors
             .iter()
             .enumerate()
             .filter(|&(index, _)| index != monitor)
             .filter_map(|(index, m)| Some((distance(center, m.bounds.center(), direction)?, index)))
             .min()
-            .map(|(_, index)| Neighbor::Monitor(index))
+            .map(|(_, index)| index)
     }
 
-    /// Swap tiles on the same monitor or move to the next monitor's shown workspace.
-    /// Only floats need explicit bounds on the destination monitor.
+    /// Swap tiles on the same monitor or move to the next monitor's shown workspace. In BSP, a tile
+    /// can also change the splits around it.
     pub fn move_direction(
         &mut self,
         id: WindowId,
         from: Rect,
         direction: Direction,
         tiling: &Tiling,
-    ) -> Option<(Neighbor, Option<Rect>)> {
-        let (monitor, workspace) = self.locate(id)?;
-        let neighbor = self.neighbor(monitor, from, Some(id), direction, tiling)?;
-        let mut bounds = None;
+    ) -> Option<Moved> {
+        let place @ (monitor, workspace) = self.locate(id)?;
+        let stays = Moved {
+            monitor,
+            bounds: None,
+        };
+        let is_tile = self.space(place).tiles.contains(&id);
+        let neighbor = if is_tile && self.layout(monitor, tiling) == Layout::Bsp {
+            let area = self.monitors[monitor].work;
+            let tree = &mut self.monitors[monitor].workspaces[workspace].tree;
+            match tree.step(id, direction, area, |tile| takes_tile(&self.windows, tile)) {
+                Step::Swap(other) => Neighbor::Window(other),
+                Step::Rearranged => return Some(stays),
+                Step::Edge => {
+                    Neighbor::Monitor(self.next_monitor(monitor, from.center(), direction)?)
+                }
+            }
+        } else {
+            self.neighbor(monitor, from, Some(id), direction, tiling)?
+        };
         match neighbor {
             Neighbor::Window(other) => {
-                if !self.space((monitor, workspace)).tiles.contains(&id) {
+                if !is_tile {
                     return None;
                 }
-                self.swap_tiles((monitor, workspace), id, other);
+                self.swap_tiles(place, id, other);
+                Some(stays)
             }
             Neighbor::Monitor(target) => {
                 let active = self.monitors[target].active;
                 self.send(id, Some(target), active);
-                if !self.is_tiled(id, tiling) {
-                    bounds = Some(
-                        from.moved_between(self.monitors[monitor].work, self.monitors[target].work),
-                    );
-                }
+                let works = (self.monitors[monitor].work, self.monitors[target].work);
+                Some(Moved {
+                    monitor: target,
+                    bounds: (!self.is_tiled(id, tiling))
+                        .then(|| from.moved_between(works.0, works.1)),
+                })
             }
         }
-        Some((neighbor, bounds))
     }
 
     /// Disconnected displays leave their windows on the same workspace numbers on the primary.
@@ -1256,6 +1286,100 @@ mod tests {
         assert_eq!(read.plan(&bsp()).len(), 4);
     }
 
+    /// Windows in tree order with their rects after moving one, on one 1000 x 800 monitor.
+    fn moved(state: &mut Workspaces, id: WindowId, way: Direction) -> Vec<(WindowId, Rect)> {
+        let from = slot(state, id);
+        state.move_direction(id, from, way, &bsp());
+        state.slots(0, &bsp())
+    }
+
+    fn windows_on_one_monitor(opened: &[(WindowId, WindowId)]) -> Workspaces {
+        let mut state = Workspaces::default();
+        state.set_displays(&[display("one", 0)]);
+        for &(id, beside) in opened {
+            state.focused(beside);
+            state.add(id, ID, 0, None, false);
+        }
+        state
+    }
+
+    #[test]
+    fn moving_a_tall_bsp_window_trades_sides_with_the_windows_beside_it() {
+        // Window 2 fills the right side. Windows 1 and 3 share the left.
+        let mut state = windows_on_one_monitor(&[(1, 0), (2, 1), (3, 1)]);
+        let before = state.slots(0, &bsp());
+        let after = moved(&mut state, 2, Direction::Left);
+        assert_eq!(after.iter().map(|t| t.0).collect::<Vec<_>>(), [2, 1, 3]);
+        assert_eq!(after[0].1.height(), before[2].1.height());
+        assert!(after[0].1.right < after[1].1.left);
+        assert_eq!(after[1].1.left, after[2].1.left);
+        assert_eq!(moved(&mut state, 2, Direction::Right), before);
+    }
+
+    #[test]
+    fn moving_a_stacked_bsp_window_sideways_puts_it_beside_the_other() {
+        let mut state = windows_on_one_monitor(&[(1, 0), (2, 1), (3, 1)]);
+        state.remove(2);
+        let stacked = state.slots(0, &bsp());
+        assert!(stacked[0].1.bottom < stacked[1].1.top);
+        let beside = moved(&mut state, 1, Direction::Right);
+        assert_eq!(beside.iter().map(|t| t.0).collect::<Vec<_>>(), [3, 1]);
+        assert!(beside[0].1.right < beside[1].1.left);
+        assert_eq!(beside[0].1.height(), beside[1].1.height());
+        assert_eq!(moved(&mut state, 1, Direction::Up), stacked);
+    }
+
+    #[test]
+    fn a_bsp_window_that_shares_a_side_swaps_with_the_nearest_across() {
+        let mut state = windows_on_one_monitor(&[(1, 0), (2, 1), (3, 1), (4, 2)]);
+        let order = |tiles: Vec<(WindowId, Rect)>| tiles.iter().map(|t| t.0).collect::<Vec<_>>();
+        assert_eq!(order(state.slots(0, &bsp())), [1, 3, 2, 4]);
+        assert_eq!(order(moved(&mut state, 3, Direction::Right)), [1, 4, 2, 3]);
+        // At the right edge, the next moves take it out of its column, then stop.
+        let column = moved(&mut state, 3, Direction::Right);
+        assert_eq!(order(column.clone()), [1, 4, 2, 3]);
+        assert_eq!(column[2].1.height(), column[3].1.height());
+        assert_eq!(moved(&mut state, 3, Direction::Right), column);
+    }
+
+    #[test]
+    fn a_bsp_window_passes_one_column_at_a_time() {
+        let mut state = windows_on_one_monitor(&[(1, 0), (2, 1), (3, 2)]);
+        moved(&mut state, 3, Direction::Right);
+        let mut order =
+            |id, way| -> Vec<WindowId> { moved(&mut state, id, way).iter().map(|t| t.0).collect() };
+        assert_eq!(order(1, Direction::Right), [2, 1, 3]);
+        assert_eq!(order(1, Direction::Right), [2, 3, 1]);
+        assert_eq!(order(1, Direction::Left), [2, 1, 3]);
+    }
+
+    #[test]
+    fn a_bsp_window_moves_past_minimized_ones() {
+        let mut state = windows_on_one_monitor(&[(1, 0), (2, 1), (3, 1), (4, 2)]);
+        state.set_minimized(4, true);
+        let order = |tiles: Vec<(WindowId, Rect)>| tiles.iter().map(|t| t.0).collect::<Vec<_>>();
+        assert_eq!(order(moved(&mut state, 2, Direction::Left)), [2, 1, 3]);
+        state.set_minimized(4, false);
+        let mut all = order(state.slots(0, &bsp()));
+        all.sort();
+        assert_eq!(all, [1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn a_bsp_window_fills_a_side_before_it_leaves_for_the_next_monitor() {
+        let mut state = two_monitors();
+        for id in 1..=2 {
+            state.add(id, ID, 0, None, false);
+            state.focused(id);
+        }
+        state.move_direction(2, slot(&state, 2), Direction::Down, &bsp());
+        state.move_direction(2, slot(&state, 2), Direction::Right, &bsp());
+        assert_eq!(state.locate(2), Some((0, 0)));
+        assert_eq!(slot(&state, 2).height(), slot(&state, 1).height());
+        state.move_direction(2, slot(&state, 2), Direction::Right, &bsp());
+        assert_eq!(state.locate(2), Some((1, 0)));
+    }
+
     #[test]
     fn bsp_places_windows_saved_without_splits() {
         let mut state = two_monitors();
@@ -1373,12 +1497,18 @@ mod tests {
         assert_eq!(state.neighbor(0, main, Some(1), Direction::Left, &t), None);
         assert_eq!(
             state.move_direction(1, main, Direction::Right, &t),
-            Some((Neighbor::Window(3), None))
+            Some(Moved {
+                monitor: 0,
+                bounds: None
+            })
         );
         assert_eq!(state.monitors[0].workspaces[0].tiles, [3, 2, 1]);
         assert_eq!(
             state.move_direction(3, lower, Direction::Right, &t),
-            Some((Neighbor::Monitor(1), None))
+            Some(Moved {
+                monitor: 1,
+                bounds: None
+            })
         );
         assert_eq!(state.monitors[1].workspaces[0].tiles, [4, 3]);
 
@@ -1393,7 +1523,10 @@ mod tests {
         let moved = float.moved_between(work, state.monitors[1].work);
         assert_eq!(
             state.move_direction(5, float, Direction::Right, &t),
-            Some((Neighbor::Monitor(1), Some(moved)))
+            Some(Moved {
+                monitor: 1,
+                bounds: Some(moved)
+            })
         );
         assert!(state.monitors[1].work.contains(moved.center()));
     }
