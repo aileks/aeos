@@ -7,8 +7,8 @@ use aeos_agent_core::{Change, Value};
 use std::{cell::Cell, sync::Mutex, thread};
 use windows::{
     Win32::{
-        Foundation::{HWND, LPARAM, WPARAM},
-        Graphics::Dwm::*,
+        Foundation::{HWND, LPARAM, POINT, RECT, WPARAM},
+        Graphics::{Dwm::*, Gdi::ClientToScreen},
         System::LibraryLoader::GetModuleHandleW,
         UI::{Accessibility::*, HiDpi::*, WindowsAndMessaging::*},
     },
@@ -75,6 +75,26 @@ impl Touch {
     }
 }
 
+/// Whether the app's content covers the title bar, as in Task Manager. DWM would paint
+/// the color behind the top part of the app's taller bar.
+fn draws_own_title_bar(window: HWND) -> bool {
+    let mut outer = RECT::default();
+    let mut content = POINT::default();
+    unsafe {
+        GetWindowRect(window, &mut outer).is_ok()
+            && ClientToScreen(window, &mut content).as_bool()
+            && content.y - outer.top < GetSystemMetrics(SM_CYCAPTION)
+    }
+}
+
+/// Title bar and title text colors as DWM takes them.
+fn title_colors(window: HWND, colors: Option<(u32, u32)>) -> (u32, u32) {
+    match colors {
+        Some((bar, text)) if !draws_own_title_bar(window) => (colorref(bar), colorref(text)),
+        _ => (DWMWA_COLOR_DEFAULT, DWMWA_COLOR_DEFAULT),
+    }
+}
+
 fn frame(window: HWND, frames: Frames, focused: bool, touch: Touch) {
     let default = DWMWA_COLOR_DEFAULT;
     if touch.border {
@@ -88,9 +108,7 @@ fn frame(window: HWND, frames: Frames, focused: bool, touch: Touch) {
         );
     }
     if touch.title {
-        let (bar, text) = frames.title.map_or((default, default), |(bar, text)| {
-            (colorref(bar), colorref(text))
-        });
+        let (bar, text) = title_colors(window, frames.title);
         set_attribute(window, DWMWA_CAPTION_COLOR, bar);
         set_attribute(window, DWMWA_TEXT_COLOR, text);
     }
@@ -360,9 +378,70 @@ pub fn start(journal: &aeos_agent_core::Journal) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::{Win32::Foundation::LRESULT, core::w};
 
     #[test]
     fn colors_become_colorrefs() {
         assert_eq!(colorref(0xD6C99A), 0x9AC9D6);
+    }
+
+    unsafe extern "system" fn has_standard_bar(
+        window: HWND,
+        message: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        unsafe { DefWindowProcW(window, message, wparam, lparam) }
+    }
+
+    /// Like Task Manager, its content covers the area Windows reserves for the title bar.
+    unsafe extern "system" fn draws_own_bar(
+        window: HWND,
+        message: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        match message {
+            WM_NCCALCSIZE => LRESULT(0),
+            _ => unsafe { DefWindowProcW(window, message, wparam, lparam) },
+        }
+    }
+
+    #[test]
+    fn only_a_standard_title_bar_takes_the_theme_colors() {
+        let create = |class: PCWSTR, procedure: WNDPROC| unsafe {
+            let instance = GetModuleHandleW(None).unwrap();
+            RegisterClassW(&WNDCLASSW {
+                lpfnWndProc: procedure,
+                hInstance: instance.into(),
+                lpszClassName: class,
+                ..Default::default()
+            });
+            CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                class,
+                class,
+                WS_OVERLAPPEDWINDOW,
+                100,
+                100,
+                400,
+                300,
+                None,
+                None,
+                Some(instance.into()),
+                None,
+            )
+            .unwrap()
+        };
+        let standard = create(w!("AeosStandardBarTest"), Some(has_standard_bar));
+        let own = create(w!("AeosOwnBarTest"), Some(draws_own_bar));
+        let colors = Some((0x171717, 0xD6C99A));
+        let default = (DWMWA_COLOR_DEFAULT, DWMWA_COLOR_DEFAULT);
+        assert_eq!(title_colors(standard, colors), (0x171717, 0x9AC9D6));
+        assert_eq!(title_colors(standard, None), default);
+        assert_eq!(title_colors(own, colors), default);
+        for window in [standard, own] {
+            unsafe { DestroyWindow(window) }.unwrap();
+        }
     }
 }

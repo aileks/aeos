@@ -16,10 +16,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **An unrelated window can take focus after an app shortcut.** With an app already focused, use its shortcut to reuse that window. Open another app within five seconds. Windows reports no focus change, so Aeos can focus the new window. Switching focus to an existing window now clears the pending request.
 
-## Themes and Wallpaper
-
-- **A solid band appears behind some title bar controls.** On the installed beta on Windows 11 x64, enable themed title bars and the focus border with Dustveil. Screenshots of Notepad and Task Manager show a `#171717` band behind the tabs and search box. The rest of each window keeps its own colors (`#202020` to `#2c2c2c`). The `#d6c99a` focus border appears along the top and, in Task Manager, the left edge. `frames::frame` sets caption and border colors separately. Test each option alone to isolate the cause.
-
 ## Optional Agent Elevation
 
 Consider starting the agent with normal user permissions and offering "Restart as administrator" and "Always run as administrator", as [PowerToys does](https://learn.microsoft.com/en-us/windows/powertoys/administrator). This would limit how long Aeos runs with administrator rights. Setup currently registers the agent at the highest run level, and `pipe::serve` exits without elevation.
