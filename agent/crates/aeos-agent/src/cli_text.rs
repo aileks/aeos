@@ -162,8 +162,8 @@ fn status(reply: &Value) -> String {
 
 fn keys(reply: &Value) -> String {
     let summary = format!(
-        "Shortcuts are {}. Modifier: {}. Recovery: {}.",
-        if reply["active"] == true { "on" } else { "off" },
+        "Shortcuts: {}. Modifier: {}. Recovery: {}.",
+        state(&reply["active"]),
         word(&reply["modifier"]),
         word(&reply["recovery"])
     );
@@ -187,7 +187,7 @@ fn keys(reply: &Value) -> String {
 
 fn diagnostics(reply: &Value) -> String {
     let summary = format!(
-        "Diagnostics are on. Matched {}, dropped {}, hook attempts {}.",
+        "Diagnostics: Enabled. Matched {}, dropped {}, hook attempts {}.",
         reply["matched"], reply["dropped"], reply["hookAttempts"]
     );
     let mut text = lines([summary], problems(reply));
@@ -226,7 +226,7 @@ fn windows(reply: &Value) -> String {
     for monitor in list(&reply["monitors"]) {
         let device = word(&monitor["device"]);
         text.push(format!(
-            "{} (monitor {})",
+            "{}, monitor {}",
             device.trim_start_matches(r"\\.\"),
             monitor["handle"]
         ));
@@ -298,15 +298,15 @@ fn results(done: &str, nothing: &str, reply: &Value) -> String {
 
 fn outcomes(done: &str, reply: &Value) -> Vec<String> {
     let finished: Vec<_> = list(&reply["done"]).iter().map(word).collect();
-    let skipped: Vec<_> = list(&reply["skipped"])
-        .iter()
-        .map(|skip| format!("{} ({})", word(&skip["change"]), word(&skip["reason"])))
-        .collect();
-    [(done, finished), ("Skipped", skipped)]
-        .into_iter()
-        .filter(|(_, names)| !names.is_empty())
-        .map(|(label, names)| format!("{label}: {}", names.join(", ")))
-        .collect()
+    let finished = (!finished.is_empty()).then(|| format!("{done}: {}", finished.join(", ")));
+    let skipped = list(&reply["skipped"]).iter().map(|skip| {
+        format!(
+            "Skipped {}: {}",
+            word(&skip["change"]),
+            word(&skip["reason"])
+        )
+    });
+    finished.into_iter().chain(skipped).collect()
 }
 
 #[cfg(test)]
@@ -334,7 +334,7 @@ mod tests {
         assert_eq!(
             text("windows", reply),
             "\
-DISPLAY1 (monitor 65537)
+DISPLAY1, monitor 65537
   1  bsp
      459492  Inbox[31m
   2  columns, shown
@@ -368,7 +368,7 @@ DISPLAY1 (monitor 65537)
         assert_eq!(
             text("keys", reply.clone()),
             "\
-Shortcuts are on. Modifier: win. Recovery: Win+Ctrl+Alt+Backspace.
+Shortcuts: Enabled. Modifier: win. Recovery: Win+Ctrl+Alt+Backspace.
 Unknown shortcut: Win+Foo
 
 apps
@@ -429,7 +429,7 @@ pointer
             "skipped":[{"change":"recall", "reason":"Not installed"}], "failed":[]});
         assert_eq!(
             text("apply --group ai", reply),
-            "Applied: copilot-app\nSkipped: recall (Not installed)"
+            "Applied: copilot-app\nSkipped recall: Not installed"
         );
         let failed = json!({"ok":false, "error":"recall: Access denied", "done":["copilot-app"],
             "skipped":[], "failed":[{"change":"recall", "error":"Access denied"}]});
