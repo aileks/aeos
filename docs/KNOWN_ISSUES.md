@@ -28,7 +28,7 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Shortcuts
 
-- **An unrelated window can take focus after an app shortcut.** Use a shortcut for an app that reuses its existing window. Open another window within five seconds. `Manager::add` gives the first new managed window focus without checking which app started it.
+- **An unrelated window can take focus after an app shortcut.** Focus an app that reuses its window, use its shortcut, then open another app within five seconds. Windows reports no focus change, so `Manager::add` gives the first new managed window focus. waku starts the app, so the agent doesn't know its process.
 
 - **The shortcut prompt can stay open if the recorder fails to start.** After the Keys page loads, simulate a missing `aeosctl.exe` and start recording. The recorder uses `AgentProcess.NoTimeout`. Only `onExited` clears the prompt. In waku 0.13.4, `QsProcess` emits `runningChanged` without `exited` on `FailedToStart`.
 

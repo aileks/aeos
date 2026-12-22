@@ -896,13 +896,18 @@ impl Manager {
             self.add(window);
             return;
         }
-        if platform::foreground() != window {
-            return;
+        if platform::foreground() == window {
+            self.came_to_front(id);
         }
+    }
+
+    fn came_to_front(&mut self, id: WindowId) {
         let shown = self.state.is_shown(id);
         if !shown && Instant::now() < self.quiet_until {
             return;
         }
+        // The launched app may have reused this window, so the next new one isn't its.
+        self.launch_until = None;
         if self.state.focused(id) {
             self.apply();
         }
@@ -2001,6 +2006,18 @@ mod tests {
     }
 
     /// Windows takes a moment to record a new window, about 11 ms on build 26300.
+    #[test]
+    fn a_launch_that_reuses_a_window_leaves_the_next_one_alone() -> Result<()> {
+        let mut scene = Scene::new("reused-window")?;
+        let reused = visible_window()?;
+        let id = scene.assign(&reused, 0);
+        scene.manager.command(Command::Launching(true));
+        assert!(scene.manager.launch_until.is_some());
+        scene.manager.came_to_front(id);
+        assert!(scene.manager.launch_until.is_none());
+        Ok(())
+    }
+
     #[test]
     fn an_unreadable_settings_file_keeps_the_current_tiling() -> Result<()> {
         let mut scene = Scene::new("unreadable-settings")?;
