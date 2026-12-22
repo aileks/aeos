@@ -1,8 +1,8 @@
-This update adds automatic workspace recovery and readable `aeosctl` output, and fixes problems with saving settings, upgrading, and uninstalling.
+This update adds automatic workspace recovery and readable `aeosctl` output, and fixes problems with wallpaper and lock screen sync, saving settings, upgrading, and uninstalling.
 
 ## New Features
 
-- The bar's media widget is wider and scrolls titles that don't fit. Choose "Always" or "On hover" under "Media Scrolling" in the Settings > Bar.
+- The bar's media widget is wider. Titles that don't fit start scrolling after 0.6 seconds. Choose "Always" or "On hover" under "Media Scrolling" in Settings > Bar.
 - The window title and media widgets now share the same maximum width.
 - If workspace switching fails, Aeos automatically retries and restores your window assignments without restarting the agent.
 - `aeosctl` now prints plain text by default. Add `--json` to commands in scripts that read JSON.
@@ -14,6 +14,7 @@ This update adds automatic workspace recovery and readable `aeosctl` output, and
 - Aeos now ignores File Explorer progress windows by default when you copy, move, delete, or recycle files.
 - Fixed a bug where certain settings wouldn't display until after a delay.
 - Notification banners now have a border to differentiate them a bit better in the UI.
+- Hover pop-ups now follow the "Square window corners" setting.
 - Trial shells now use temporary storage so developers can test changes without affecting their installed settings or data.
 - Fixed a bug where window management wouldn't start after a monitor with a corrupted workspace list was disconnected.
 - Fixed a bug where closing or hiding one window could disable workspace switching for every app.
@@ -23,6 +24,13 @@ This update adds automatic workspace recovery and readable `aeosctl` output, and
 - Fixed a bug where changing two settings in quick succession could undo the first change.
 - Settings now shows save errors beside the affected control and keeps unsaved drafts of tiling rules and custom commands.
 - Fixed a bug where custom theme names that differed only in capitalization could block an upgrade or settings import. "Save as custom theme" now ignores capitalization when checking for duplicate names.
+- Fixed a bug where switching between themes with the same colors could leave the previous theme's wallpaper in place.
+- Aeos now skips wallpaper sync if it can't read the wallpaper on any one of your virtual desktops.
+- Fixed a bug where "Revert all" could turn off wallpaper sync even when the request never reached the agent.
+- Fixed a bug where a slow wallpaper change could prevent Aeos from restoring your original lock screen.
+- Aeos now syncs the lock screen only if it can restore your original picture or Windows Spotlight.
+- Fixed a bug where Aeos could remove your Windows Spotlight setting if it couldn't read it during sync.
+- After applying a wallpaper with lock screen sync enabled, Aeos now prompts you to check the result in Windows Settings.
 - Upgrades now keep files you added to the shell folder and back up modified files in `%LOCALAPPDATA%\aeos\shell-backup`.
 - Fixed a bug where a failed first install could leave files behind that blocked the next attempt.
 - Setup now allows more time for Windows to create a restore point or remove apps.
