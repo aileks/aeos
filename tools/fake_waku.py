@@ -16,6 +16,12 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSION = (ROOT / "installer" / "WAKU_VERSION").read_text(encoding="utf-8").strip()
 SUCCESS, UNKNOWN, FILE_NOT_FOUND, PERMISSION_DENIED = range(4)
 
+
+def waku_source(name):
+    """Returns waku's own QML for a type whose behavior Aeos builds on."""
+    return (Path.home() / ".cache" / "aeos" / f"waku-{VERSION}" / "waku" / f"{name}.qml").read_text(encoding="utf-8")
+
+
 WAKU = {
     "FloatingWindow": """
 import QtQuick
@@ -69,7 +75,19 @@ QtObject {
     "WlrKeyboardFocus": "import QtQml\nQtObject { enum Mode { None, OnDemand } }",
     "WlrLayer": "import QtQml\nQtObject { enum Layer { Top, Overlay } }",
     # The real one, because HoverHint changes a part of it that waku doesn't document.
-    "Tooltip": (Path.home() / ".cache" / "aeos" / f"waku-{VERSION}" / "waku" / "Tooltip.qml").read_text(encoding="utf-8"),
+    "Tooltip": waku_source("Tooltip"),
+    "PopupWindow": waku_source("PopupWindow"),
+    "PopupWindowBase": waku_source("PopupWindowBase"),
+    "PopupAnchor": """
+import QtQuick
+QtObject {
+    property Item item
+    property rect rect
+    property bool hasRect
+    signal updateRequested
+    function placementEdge(edge: int): int { return edge; }
+}
+""",
     "DockEdge": "import QtQml\nQtObject { enum Edge { None } }",
     "PopupPlacement": """
 pragma Singleton
@@ -77,7 +95,7 @@ import QtQuick
 QtObject {
     function edgeForDock(edge: int): int { return edge; }
     function anchorRect(item: rect, window: rect, vertical: bool): rect { return item; }
-    function position(anchor: rect, size: size, screen: rect, edge: int, gap: real, margin: real): point { return Qt.point(0, 0); }
+    function position(anchor: rect, size: size, screen: rect, edge: int, gap: real, margin: real): point { return Qt.point(200, 200); }
 }
 """,
     "Theme": """
@@ -88,6 +106,11 @@ QtObject {
     property color popupBorder
     property color text
     property string fontFamily
+    property int padding
+    property int popupGap
+    property int popupRadius
+    property int popupBorderWidth
+    property int popupFadeMs
 }
 """,
 }
@@ -190,6 +213,19 @@ QtObject {
 pragma Singleton
 import QtQml
 QtObject { function env(name: string): string { return host.env(name); } }
+""",
+    "IdleInhibitor": "import QtQml\nQtObject { property bool enabled; property var window }",
+    "Systray": """
+pragma Singleton
+import QtQml
+import QtQml.Models
+QtObject {
+    property bool available: true
+    readonly property ListModel icons: ListModel {}
+    Component.onCompleted: icons.append({ id: "localsend", hidden: false, iconUrl: "", tooltip: "LocalSend" })
+    function click(id: var, button: int): void {}
+    function doubleClick(id: var): void {}
+}
 """,
     "AppsService": "pragma Singleton\nimport QtQml\nQtObject { property bool ready }",
     "Cpu": "import QtQml\nQtObject { property int interval }",

@@ -6,8 +6,8 @@ import re
 import unittest
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QUrl
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import QEvent, QMetaObject, QPoint, Qt, QUrl
+from PySide6.QtGui import QGuiApplication, QWindow
 from PySide6.QtQml import QQmlComponent, QQmlEngine, QQmlProperty
 from PySide6.QtTest import QTest
 
@@ -604,6 +604,100 @@ class SavedSettingsTests(InstalledShellTests):
         add.clicked.emit()
         self.assertEqual([name.property("text"), address.property("text")], ["", ""])
         self.assertEqual(self.saved()["dashboard"]["shortcuts"][-1]["name"], "Aeos")
+
+
+class BarPopupTests(InstalledShellTests):
+    def setUp(self):
+        super().setUp()
+        self.shell.window.show()
+
+    def visible_windows(self):
+        app.sendPostedEvents(None, QEvent.Type.DeferredDelete)  # Closing deletes the backdrops.
+        return [w for w in app.topLevelWindows() if w.isVisible() and w is not self.shell.window]
+
+    def open(self, source):
+        item = self.shell.create(source)
+        QMetaObject.invokeMethod(item, "clicked")
+        # Windows shows the pop-up's last picture until it draws, so nothing may delay that.
+        self.assertEqual(len(self.visible_windows()), 1)
+        popup = self.visible_windows()[0]
+        for _ in range(100):
+            if len(self.visible_windows()) > 1:
+                break
+            QTest.qWait(10)
+        popup.requestActivate()
+        self.assertTrue(QTest.qWaitForWindowActive(popup))
+        return popup
+
+    def open_plain(self):
+        return self.open("""
+            import QtQuick
+            import Aeos.Ui
+            Item {
+                id: root
+                signal clicked
+                onClicked: popup.toggle()
+                BarPopup {
+                    id: popup
+                    anchor.item: root
+                    onOpened: field.forceActiveFocus()
+                    Item {
+                        id: field
+                        width: 80
+                        height: 80
+                    }
+                }
+            }
+        """)
+
+    def click(self, window, x, y, button=Qt.MouseButton.LeftButton):
+        QTest.mouseClick(window, button, Qt.KeyboardModifier.NoModifier, QPoint(x, y))
+        app.processEvents()
+
+    def click_outside(self, popup):
+        backdrop = next(w for w in self.visible_windows() if w is not popup)
+        self.click(backdrop, 5, 5)
+        self.assertEqual(self.visible_windows(), [])
+
+    def focus_another_window(self, popup):
+        other = QWindow()
+        other.show()
+        other.requestActivate()
+        self.assertTrue(QTest.qWaitForWindowActive(other))
+        self.assertFalse(popup.isActive())
+        other.destroy()
+
+    def test_a_popup_stays_open_when_the_focus_moves_and_closes_on_an_outside_click(self):
+        popup = self.open_plain()
+        self.focus_another_window(popup)
+        self.click(popup, 40, 40)
+        self.assertTrue(popup.isVisible())
+        self.click_outside(popup)
+
+    def test_escape_closes_a_popup_wherever_its_focus_is(self):
+        popup = self.open_plain()
+        QTest.keyClick(popup, Qt.Key.Key_Escape)
+        app.processEvents()
+        self.assertEqual(self.visible_windows(), [])
+
+    def test_the_backdrop_covers_each_screen_below_the_bar(self):
+        popup = self.open_plain()
+        backdrops = [w.geometry() for w in self.visible_windows() if w is not popup]
+        expected = []
+        for screen in app.screens():
+            area = screen.geometry()
+            area.setTop(area.bottom() + 1 - screen.availableGeometry().height())
+            expected.append(area)
+        self.assertEqual(backdrops, expected)
+        self.click_outside(popup)
+
+    def test_the_tray_stays_open_for_a_menu_and_closes_on_an_outside_click(self):
+        popup = self.open("import Aeos.Bar\nBarTray {}")
+        self.click(popup, popup.width() // 2, popup.height() // 2, Qt.MouseButton.RightButton)
+        self.focus_another_window(popup)
+        self.assertTrue(popup.isVisible())
+        self.click_outside(popup)
+
 
 
 class KeysPageTests(InstalledShellTests):

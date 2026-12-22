@@ -4,12 +4,6 @@ Entries describe what the code does, what local tests reproduced, or what users 
 
 Local reproductions use test data. Check installation, recovery, and Windows changes on a restorable desktop.
 
-## System Tray
-
-- **The tray stays open when it loses focus.** Open the tray, then click another window. The tray should close. Keep the existing behavior of tray icons' right-click menus unchanged.
-
-  Needs installed testing. waku 0.13.4's `PopupWindowBase` already closes a popup that became active and then lost focus. Check whether it ever became active. Also try dismissing a native menu first. `BarTray` clears `wasActive` on right-click, and waku sets it again on activation.
-
 ## Settings
 
 - **A settings file can show a widget twice.** Put `"clock"` twice in `bar.start`. Qt accepted both entries, and `Settings.widgets` passed both to the repeater. Moving a widget in the editor normally removes duplicates.

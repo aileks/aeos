@@ -55,9 +55,6 @@ Segment {
                         onTapped: (point, button) => {
                             if (button === Qt.LeftButton && tapCount === 2)
                                 S.Systray.doubleClick(icon.model.id);
-                            // waku closes an active popup on blur. Let the native menu take focus.
-                            if (button === Qt.RightButton)
-                                popup.wasActive = false;
                             S.Systray.click(icon.model.id, button);
                             if (button === Qt.MiddleButton)
                                 popup.close();

@@ -59,7 +59,6 @@ BarPopup {
             objectProp: "id"
             values: root.visible && S.Notifications.available ? S.Notifications.items : []
         }
-        Keys.onEscapePressed: root.close()
         delegate: Rectangle {
             id: row
             required property var modelData
