@@ -54,8 +54,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **BSP can leave a window unplaced.** Arrange 22 tiles in a 1920 x 1080 work area with an 8 pixel gap and a 50% split. The last tile had zero width in a local Rust test. `fitted` stops reducing the gap at zero, and `platform::place` skips empty rectangles.
 
-- **Nonadjacent duplicates survive focus history repair.** A Rust test passed `[1, 2, 1]` to `Workspaces::retain` with two valid windows. All three entries remained because `dedup` only removes adjacent repeats. The agent reports this history, but Alt+Tab uses its own list. No duplicate switcher entries were demonstrated.
-
 - **A manually saved split can differ from the applied split.** Set `tiling.ratio` to `0.01` in the settings file for Main + Stack. Qt accepted 1% and Rust applied 10%. The editor already restricts input to 10% through 90%.
 
 ## Shortcuts

@@ -767,8 +767,8 @@ impl Workspaces {
             }
         }
         self.windows.retain(|id, _| seen.contains(id));
-        self.recent.retain(|id| seen.contains(id));
-        self.recent.dedup();
+        // Removing from `seen` also drops repeats.
+        self.recent.retain(|id| seen.remove(id));
     }
 
     pub fn plan(&self, tiling: &Tiling) -> Vec<Placement> {
@@ -1374,5 +1374,15 @@ mod tests {
         state.retain(|_, _| true);
         assert_eq!(state.locate(1), Some((0, 8)));
         assert_eq!(state.windows.keys().copied().collect::<Vec<_>>(), [1]);
+    }
+
+    #[test]
+    fn repairing_focus_history_keeps_the_latest_entry_of_each_window() {
+        let mut state = two_monitors();
+        state.add(1, ID, 0, None, false);
+        state.add(2, ID, 0, None, false);
+        state.recent = vec![1, 2, 1, 3];
+        state.retain(|_, _| true);
+        assert_eq!(state.recent, [1, 2]);
     }
 }
