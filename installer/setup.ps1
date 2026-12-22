@@ -50,7 +50,8 @@ function Read-UserResult {
     return $null
 }
 
-function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(4), [string]$Step = $Mode) {
+# One step makes many agent requests, and the agent can take ANSWER_WAIT in pipe.rs to answer each.
+function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(30), [string]$Step = $Mode) {
     # The undocumented conhost --headless flag prevents Windows Terminal opening on build 26300.
     $argsList = "--headless ""$PSHOME\powershell.exe"" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ""$PSScriptRoot\user.ps1"" -Mode $Step -Modifier $Modifier -Font ""$Font"" -Theme $Theme -Layout $Layout"
     foreach ($option in 'KeepSnap','KeepAnimations','KeepWallpaper','DeleteSettings','Clean','Rollback','ImportSettings') {

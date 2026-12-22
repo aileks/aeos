@@ -432,6 +432,12 @@ try {
 }
 'Installer settings checks passed.'
 
+$stepLimit = (Get-Command Invoke-UserSetup).ScriptBlock.Ast.Parameters[0].DefaultValue.Extent.Text
+$answerWait = Select-String -LiteralPath "$PSScriptRoot\..\agent\crates\aeos-agent\src\pipe.rs" -Pattern 'ANSWER_WAIT: Duration = Duration::from_secs\((\d+)\)'
+if ((& ([scriptblock]::Create($stepLimit))).TotalSeconds -le [int]$answerWait.Matches[0].Groups[1].Value) {
+    throw 'Expected a setup step to outlast one agent request'
+}
+
 # The rest runs the real functions in temporary folders.
 Microsoft.PowerShell.Management\Remove-Item -Path function:Remove-Item
 . $loadFunctions 'user.ps1','receipt.ps1'
