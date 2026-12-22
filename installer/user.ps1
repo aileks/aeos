@@ -40,10 +40,10 @@ function Save-Receipt {
 
 $optionalGroups = 'remaps','pointer','window-behavior','panels','ai','ads','web-and-cloud','privacy','theme-sync','sign-in'
 
-function Get-AgentStatus {
-    $status = & $aeosctl status --json | ConvertFrom-Json
-    if ($LASTEXITCODE) { throw 'Could not read the agent status' }
-    $status
+function Get-WindowsSettings {
+    $listed = & $aeosctl config --json | ConvertFrom-Json
+    if ($LASTEXITCODE) { throw 'Could not read the Windows settings' }
+    $listed
 }
 
 <#
@@ -66,7 +66,7 @@ function Invoke-Agent {
         if ($LASTEXITCODE -and !$answer.ok -and $args[0] -eq 'revert' -and $args[1] -eq '--group' -and
             (Test-PackageFailures $answer.failed)) { return }
     }
-    throw "Could not $($args -join ' '). Check aeosctl status."
+    throw "Could not $($args -join ' '). Check aeosctl config."
 }
 
 <#
@@ -92,7 +92,7 @@ Applies the changes the installer picked. Skips missing apps and features. The i
 removals and leaves them out of silent installs.
 #>
 function Set-Changes([string[]]$Requested) {
-    $status = Get-AgentStatus
+    $status = Get-WindowsSettings
     foreach ($change in $Requested) {
         if ($ImportSettings -and $change -eq 'onedrive-uninstall') { continue }
         if ($change -eq 'onedrive-uninstall') { Uninstall-OneDrive; continue }
@@ -118,7 +118,7 @@ function Restore-Choices {
         }
         foreach ($target in $targets) {
             try { Invoke-Agent revert $target }
-            catch { "Could not restore $target. Check aeosctl status." }
+            catch { "Could not restore $target. Check aeosctl config." }
         }
     }
 }
@@ -389,8 +389,8 @@ that record, frame and key changes stop and Theme Sync stops following the theme
 function Save-KeptChanges {
     $kept = Split-Choices $KeepGroups
     if (!$kept) { return }
-    $status = & $aeosctl status --json | ConvertFrom-Json
-    if ($LASTEXITCODE -or !$status.ok) { throw 'Could not read the changes to keep. Check aeosctl status.' }
+    $status = & $aeosctl config --json | ConvertFrom-Json
+    if ($LASTEXITCODE -or !$status.ok) { throw 'Could not read the changes to keep. Check aeosctl config.' }
     # Focus delay needs its value, and uninstall always undoes the others.
     $names = @($status.changes | Where-Object {
         !$_.confirm -and $_.recorded -and $_.applied -and $_.group -in $kept -and
@@ -406,7 +406,7 @@ Changes saved at uninstall that this agent still offers, when the user imports s
 function Get-KeptChanges {
     if (!$ImportSettings -or !(Test-Path -LiteralPath $keptChanges)) { return }
     $names = Get-Content -Raw -Encoding UTF8 -LiteralPath $keptChanges | ConvertFrom-Json
-    $status = Get-AgentStatus
+    $status = Get-WindowsSettings
     $offered = @($status.changes | Where-Object { !$_.confirm } | ForEach-Object { $_.change })
     @($names) | Where-Object { $_ -is [string] -and $_ -in $offered }
 }

@@ -17,8 +17,10 @@ struct Cli {
 
 #[derive(Clone, Subcommand)]
 enum Command {
-    /// Show recorded Windows settings and their current state.
+    /// Show whether the agent and the shell are running, and any problems.
     Status,
+    /// Show the Windows settings Aeos can change and their current state.
+    Config,
     #[command(hide = true)]
     SquareCorners,
     #[command(hide = true)]
@@ -186,7 +188,8 @@ fn run(command: Command) -> aeos_agent::Result<Value> {
         }
         Command::ConfirmWallpaper => aeos_agent::send(Request::ConfirmWallpaper),
         Command::FocusDelay { ms } => aeos_agent::send(Request::FocusDelay(ms)),
-        Command::Status => aeos_agent::send(Request::Status),
+        Command::Status => Ok(aeos_agent::status()),
+        Command::Config => aeos_agent::send(Request::Config),
         Command::SquareCorners => aeos_agent::send(Request::SquareCorners),
         Command::ConfigureSignIn => aeos_agent::send(Request::ConfigureSignIn),
         Command::Notifications { listener } => aeos_agent::send(match listener {
@@ -254,7 +257,7 @@ fn main() -> ExitCode {
     let ok = reply["ok"] == true;
     if cli.json {
         println!("{reply}");
-    } else if ok {
+    } else if ok || matches!(cli.command, Command::Status) {
         println!("{}", cli_text::answer(&cli.command, &reply));
     } else {
         eprintln!("{}", cli_text::failure(&reply));

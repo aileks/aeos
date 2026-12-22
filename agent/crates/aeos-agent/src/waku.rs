@@ -165,14 +165,36 @@ pub fn focus_window(id: aeos_agent_core::workspaces::WindowId) {
     ]);
 }
 
+/// Where the installer puts the shell.
+pub fn shell_folder() -> Result<String> {
+    let home = std::env::var("LOCALAPPDATA")?;
+    Ok(format!(
+        r"{}\Programs\aeos",
+        home.trim_end_matches(['\\', '/'])
+    ))
+}
+
+/// Process ID of the running shell, and its error if it couldn't load the QML files.
+pub fn status() -> Result<(u32, Option<String>)> {
+    parse_status(&send(&["status".into()])?)
+}
+
+// waku v0.13.4 src/host/qml/control_handler.cpp puts the error last.
+fn parse_status(reply: &str) -> Result<(u32, Option<String>)> {
+    let (state, error) = reply
+        .split_once("; error=")
+        .ok_or("Invalid shell response.")?;
+    let pid = state
+        .split("; ")
+        .find_map(|field| field.strip_prefix("pid="))
+        .ok_or("Invalid shell response.")?;
+    Ok((pid.parse()?, (error != "none").then(|| error.to_owned())))
+}
+
 pub fn send(args: &[String]) -> Result<String> {
     let deadline = Instant::now() + TIMEOUT;
     let line = command(args)?;
-    let home = std::env::var("LOCALAPPDATA")?;
-    let pipe = connect(&pipe_name(&format!(
-        r"{}\Programs\aeos",
-        home.trim_end_matches(['\\', '/'])
-    ))?)?;
+    let pipe = connect(&pipe_name(&shell_folder()?)?)?;
     let mut pid = 0;
     unsafe { GetNamedPipeServerProcessId(HANDLE(pipe.as_raw_handle()), &mut pid)? };
     let _server = verify_server(pid)?;
@@ -214,6 +236,20 @@ mod tests {
         assert!(command(&["x\nreload".into()]).is_err());
         assert!(command(&["é".repeat(513)]).is_err());
         assert!(verify_server(std::process::id()).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_shell_that_failed_to_load_reports_its_whole_error() -> Result<()> {
+        assert_eq!(
+            parse_status("running; pid=8724; windows=1; safe=no; error=none")?,
+            (8724, None)
+        );
+        assert_eq!(
+            parse_status("running; pid=1; windows=0; safe=yes; error=shell.qml:3; error=x")?,
+            (1, Some("shell.qml:3; error=x".into()))
+        );
+        assert!(parse_status("ok").is_err());
         Ok(())
     }
 

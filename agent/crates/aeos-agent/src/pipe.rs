@@ -6,7 +6,8 @@ use interprocess::{
 };
 use serde_json::{Value, json};
 use std::{
-    io::{Read, Write},
+    error::Error,
+    io::{self, Read, Write},
     os::windows::io::{AsHandle, AsRawHandle},
     thread,
     time::{Duration, Instant},
@@ -98,12 +99,37 @@ fn listener(name: String) -> Result<interprocess::local_socket::Listener> {
         .create_sync()?)
 }
 
+fn connect() -> Result<Stream> {
+    Ok(Stream::connect(name()?.to_ns_name::<GenericNamespaced>()?)?)
+}
+
+/// Nothing has opened the pipe, so its program isn't running.
+pub fn is_missing(error: &(dyn Error + 'static)) -> bool {
+    let error = error.downcast_ref::<io::Error>();
+    error.is_some_and(|error| error.kind() == io::ErrorKind::NotFound)
+}
+
+/// Process ID of the running agent.
+pub fn server() -> Result<u32> {
+    let pid = connect()?.peer_creds()?.pid();
+    pid.ok_or_else(|| "Missing agent PID".into())
+}
+
 pub fn send(request: Request) -> Result<Value> {
-    let mut stream = Stream::connect(name()?.to_ns_name::<GenericNamespaced>()?)?;
+    ask(request, ANSWER_WAIT).map_err(|error| {
+        if is_missing(&*error) {
+            return "The Aeos agent isn't running".into();
+        }
+        error
+    })
+}
+
+pub fn ask(request: Request, wait: Duration) -> Result<Value> {
+    let mut stream = connect()?;
     writeln!(stream, "{}", serde_json::to_string(&request)?)?;
     Ok(serde_json::from_slice(&read(
         &mut stream,
-        ANSWER_WAIT,
+        wait,
         MAX_ANSWER_BYTES,
     )?)?)
 }
@@ -119,19 +145,30 @@ mod tests {
         let client = thread::spawn(move || {
             let mut stream =
                 Stream::connect(name.to_ns_name::<GenericNamespaced>().unwrap()).unwrap();
-            writeln!(stream, "\"status\"").unwrap();
+            writeln!(stream, "\"config\"").unwrap();
             serde_json::from_slice::<Value>(
                 &read(&mut stream, ANSWER_WAIT, MAX_ANSWER_BYTES).unwrap(),
             )
             .unwrap()
         });
         let mut stream = listener.accept()?;
-        let status = handle(&mut stream)?;
-        writeln!(stream, "{status}")?;
+        let config = handle(&mut stream)?;
+        writeln!(stream, "{config}")?;
         assert_eq!(
             client.join().unwrap()["changes"].as_array().unwrap().len(),
             aeos_agent_core::CATALOG.len()
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_pipe_nobody_opened_counts_as_not_running() -> Result<()> {
+        let name = format!("aeos-test-missing-{}", std::process::id());
+        let error: Box<dyn Error> = Stream::connect(name.to_ns_name::<GenericNamespaced>()?)
+            .unwrap_err()
+            .into();
+        assert!(is_missing(&*error));
+        assert!(!is_missing(&*Box::<dyn Error>::from("Wrong account")));
         Ok(())
     }
 

@@ -148,7 +148,7 @@ $aeosctl = {
         return $failedCommands[$command]
     }
     $script:LASTEXITCODE = 0
-    if ($command -eq 'status' -and $statusReply) { return $statusReply }
+    if ($command -eq 'config' -and $configReply) { return $configReply }
     '{"ok":true}'
 }
 $client = {
@@ -246,9 +246,9 @@ $failedCommands['revert --group ai'] = '{"ok":false,"failed":[{"change":"copilot
 foreach ($receiptText in $validReceipt, $validReceipt.Replace('"test"','{"value":"test"}')) {
     $operations.Clear()
     Remove-Shell
-    Assert-Operations "$mandatory,revert shortcuts,revert --group ai,--config-home shell startup disable,status"
+    Assert-Operations "$mandatory,revert shortcuts,revert --group ai,--config-home shell startup disable,config"
     Finish-Removal
-    Assert-Operations "$mandatory,revert shortcuts,revert --group ai,--config-home shell startup disable,status,remove installation.json"
+    Assert-Operations "$mandatory,revert shortcuts,revert --group ai,--config-home shell startup disable,config,remove installation.json"
 }
 'Installer recovery checks passed.'
 
@@ -320,6 +320,19 @@ try {
         Microsoft.PowerShell.Management\Remove-Item -Path function:Get-Process, function:Wait-Process -ErrorAction SilentlyContinue
         function Stop-ScheduledTask($TaskName) { $script:operations.Add('stop') }
     }
+    # Versions through Beta 6 list the Windows settings in status. Later ones list them in config.
+    Set-Content -LiteralPath "$programs\options.ps1" -Value ([IO.File]::ReadAllText("$PSScriptRoot\options.ps1").Replace('aeosctl.exe', 'aeosctl.cmd'))
+    $changes = '"changes":[{"change":"animations","recorded":true,"applied":true},{"change":"recall","recorded":false,"applied":false}]'
+    foreach ($command in 'status','config') {
+        Set-Content -LiteralPath "$programs\aeos\aeosctl.cmd" -Value @(
+            "@if `"%1`"==`"$command`" (echo {`"ok`":true,`"wallpaperRecorded`":true,$changes}& exit /b 0)",
+            '@if "%1"=="status" (echo {"ok":false,"agent":{"running":true}}& exit /b 1)', '@exit /b 2'
+        )
+        $env:LOCALAPPDATA = $programs
+        try { $picked = & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$programs\options.ps1" }
+        finally { $env:LOCALAPPDATA = $savedLocal }
+        if ($LASTEXITCODE -or "$picked" -ne 'wallpaper animations') { throw "Expected current choices from aeosctl $command. Got $LASTEXITCODE, $picked." }
+    }
     [IO.File]::Delete("$programs\aeos\owner.txt")
     $installedWaku = '0.13.3.0'
     $operations.Clear()
@@ -386,7 +399,7 @@ try {
     }
 
     $keptChanges = "$folder\kept-changes.json"
-    $statusReply = '{"ok":true,"changes":[' +
+    $configReply = '{"ok":true,"changes":[' +
         '{"change":"copilot-app","group":"ai","recorded":true,"applied":true},' +
         '{"change":"recall","group":"ai","recorded":true,"applied":false},' +
         '{"change":"overview-key","group":"panels","recorded":true,"applied":true},' +
@@ -394,10 +407,10 @@ try {
         '{"change":"square-corners","group":"theme-sync","recorded":true,"applied":true}]}'
     $KeepGroups = 'ai,panels'
     Save-KeptChanges
-    $statusReply = '{"ok":true,"changes":[{"change":"overview-key"},{"change":"square-corners"},{"change":"copilot-app","confirm":true}]}'
+    $configReply = '{"ok":true,"changes":[{"change":"overview-key"},{"change":"square-corners"},{"change":"copilot-app","confirm":true}]}'
     $operations.Clear()
     Set-Changes @('copilot-app','onedrive-uninstall','overview-key')
-    Assert-Operations 'status,apply overview-key'
+    Assert-Operations 'config,apply overview-key'
     $kept = @(Get-KeptChanges)
     if ($kept -join ',' -ne 'overview-key') { throw "Expected only applied, kept changes this agent offers. Got $($kept -join ',')." }
     $ImportSettings = $false

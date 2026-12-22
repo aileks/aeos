@@ -42,12 +42,12 @@ FloatingWindow {
         id: windowsStatus
         onSettingsChanged: root.hotkeys.check()
         Component.onCompleted: if (Preferences.installed)
-            run(["status"])
+            run(["config"])
     }
     readonly property bool settingsVisible: visible && section === "settings"
     onSettingsVisibleChanged: if (settingsVisible) {
         hotkeys.check();
-        windowsStatus.run(["status"]);
+        windowsStatus.run(["config"]);
     }
 
     function openPage(destination: string): void {

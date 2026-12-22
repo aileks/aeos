@@ -10,7 +10,7 @@ AgentProcess {
     signal settingsChanged
 
     function run(args: var): void {
-        if (running || (!Preferences.installed && args[0] !== "status"))
+        if (running || (!Preferences.installed && args[0] !== "config"))
             return;
         error = "";
         request(args);
@@ -25,21 +25,21 @@ AgentProcess {
         if (command[1] === "revert-all")
             ThemeSync.stopWallpaperSync();
         const isGroupChange = command.includes("--group") || command[1] === "revert-all";
-        if (command[1] !== "status" && (result?.ok || isGroupChange)) {
+        if (command[1] !== "config" && (result?.ok || isGroupChange)) {
             Surfaces.notificationSettingsChanged();
             settingsChanged();
         }
         if (!result?.ok) {
-            if (command[1] === "status") {
+            if (command[1] === "config") {
                 changes = [];
             } else if (isGroupChange) {
                 // Some changes may have succeeded. Keep the error while refreshing the rows.
-                run(["status"]);
+                run(["config"]);
             }
             error = result?.error ?? "Agent unavailable";
             return;
         }
-        if (command[1] === "status") {
+        if (command[1] === "config") {
             if (JSON.stringify(changes) !== JSON.stringify(result.changes))
                 changes = result.changes;
             diagnosticDataOff = result.diagnosticDataOff;
@@ -47,7 +47,7 @@ AgentProcess {
         } else {
             if (command[1] === "apply")
                 ThemeSync.send();
-            run(["status"]);
+            run(["config"]);
         }
     }
 }

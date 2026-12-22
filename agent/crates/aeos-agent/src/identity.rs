@@ -1,4 +1,5 @@
 use crate::Result;
+use std::time::{Duration, UNIX_EPOCH};
 use windows::{
     Win32::{
         Foundation::*,
@@ -70,6 +71,21 @@ pub fn check_client(pid: u32) -> Result<()> {
         return Err("Wrong account".into());
     }
     Ok(())
+}
+
+/// Start time of a process in 100 ns steps since 1601.
+pub fn started(pid: u32) -> Result<u64> {
+    let process = Owned(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)? });
+    let mut times = [FILETIME::default(); 4];
+    let [created, exited, kernel, user] = &mut times;
+    unsafe { GetProcessTimes(process.0, created, exited, kernel, user)? };
+    Ok((u64::from(times[0].dwHighDateTime) << 32) | u64::from(times[0].dwLowDateTime))
+}
+
+pub fn uptime(pid: u32) -> Result<Duration> {
+    const FROM_1601_TO_1970: u64 = 11_644_473_600 * 10_000_000;
+    let since_1970 = started(pid)?.saturating_sub(FROM_1601_TO_1970);
+    Ok((UNIX_EPOCH + Duration::from_nanos(since_1970 * 100)).elapsed()?)
 }
 
 pub fn image_path(pid: u32) -> Result<String> {

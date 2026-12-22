@@ -15,8 +15,7 @@ QtObject {
     }
 
     function check(): void {
-        // A trial shell can be talking to an older installed agent.
-        status.request([Preferences.installed ? "square-corners" : "status"]);
+        status.request(["square-corners"]);
     }
     Component.onCompleted: check()
 
@@ -37,12 +36,8 @@ QtObject {
             // Settings may have supplied a newer value while this request was running.
             if (root.loaded || !reply?.ok)
                 return;
-            if (typeof reply.square === "boolean") {
-                root.square = reply.square;
-                root.loaded = true;
-            } else if (Array.isArray(reply.changes)) {
-                root.update(reply.changes);
-            }
+            root.square = reply.square;
+            root.loaded = true;
         }
     }
 }

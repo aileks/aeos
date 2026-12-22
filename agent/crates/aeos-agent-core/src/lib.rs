@@ -416,7 +416,8 @@ pub type Journal = BTreeMap<Change, Entry>;
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Request {
-    Status,
+    /// Every Windows setting in the catalog and its current state.
+    Config,
     SquareCorners,
     Notifications,
     NotificationListener {

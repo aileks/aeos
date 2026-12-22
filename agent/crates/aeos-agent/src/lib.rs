@@ -13,6 +13,7 @@ mod pipe;
 mod restore;
 mod settings;
 mod sign_in;
+mod status;
 mod waku;
 mod wallpaper;
 mod wm;
@@ -32,6 +33,7 @@ static CHANGING: Mutex<()> = Mutex::new(());
 static THEME: Mutex<Option<theme::Theme>> = Mutex::new(None);
 
 pub use pipe::{send, serve};
+pub use status::status;
 
 fn execute(request: Request, client: Option<u32>) -> Result<Value> {
     match request {
@@ -52,11 +54,11 @@ fn execute(request: Request, client: Option<u32>) -> Result<Value> {
         Request::RestartKeys => keys::restart(),
         Request::DiagnoseKeys => Ok(keys::diagnostics(true)),
         Request::StopKeyDiagnostics => Ok(keys::diagnostics(false)),
-        Request::Status => {
+        Request::Config => {
             join_multithreaded_apartment()?;
-            status(&journal::State::load()?)
+            config(&journal::State::load()?)
         }
-        // The shell needs its radii at sign-in, before a full status query can finish.
+        // The shell needs its radii at sign-in, before a full config query can finish.
         Request::SquareCorners => Ok(json!({"ok":true,"square":frames::square_corners()})),
         request @ (Request::PrepareWallpaper { .. }
         | Request::ConfirmWallpaper
@@ -230,7 +232,7 @@ fn join_multithreaded_apartment() -> Result<()> {
         .map_err(Into::into)
 }
 
-fn status(state: &journal::State) -> Result<Value> {
+fn config(state: &journal::State) -> Result<Value> {
     let found = found::found();
     let mut changes = vec![];
     for &change in CATALOG {

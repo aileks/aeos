@@ -3,8 +3,10 @@ $programs = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFile
 $folder = "$programs\aeos"
 $owner = Get-Content -LiteralPath "$folder\owner.txt" -First 1
 if ($owner -ne [Security.Principal.WindowsIdentity]::GetCurrent().User.Value) { exit 1 }
-$status = & "$folder\aeosctl.exe" status --json | ConvertFrom-Json
-if ($LASTEXITCODE -or !$status.ok -or !$status.changes) { exit 1 }
+# Versions through Beta 6 have no config command and list the Windows settings in status.
+$config = & "$folder\aeosctl.exe" status --json | ConvertFrom-Json
+if (!$config.changes) { $config = & "$folder\aeosctl.exe" config --json | ConvertFrom-Json }
+if ($LASTEXITCODE -or !$config.ok -or !$config.changes) { exit 1 }
 $settings = "$env:LOCALAPPDATA\aeos\settings.json"
 if (Test-Path -LiteralPath $settings) {
     $saved = Get-Content -Raw -Encoding UTF8 -LiteralPath $settings | ConvertFrom-Json
@@ -18,9 +20,9 @@ if (Test-Path -LiteralPath $settings) {
     if ($saved.look.wallpaperSync -is [bool] -and $saved.look.wallpaperSync) { 'wallpaper-sync' }
     if ($saved.look.lockScreenSync -is [bool] -and $saved.look.lockScreenSync) { 'lock-screen-sync' }
 }
-if ($status.wallpaperRecorded) { 'wallpaper' }
-if ($status.allDesktopsWallpaperRecorded) { 'all-desktops-wallpaper' }
-if ($status.lockScreenRecorded) { 'lock-screen' }
-foreach ($entry in $status.changes) {
+if ($config.wallpaperRecorded) { 'wallpaper' }
+if ($config.allDesktopsWallpaperRecorded) { 'all-desktops-wallpaper' }
+if ($config.lockScreenRecorded) { 'lock-screen' }
+foreach ($entry in $config.changes) {
     if ($entry.recorded -and $entry.applied) { $entry.change }
 }

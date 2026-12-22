@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 pub fn answer(command: &Command, reply: &Value) -> String {
     match command {
         Command::Status => status(reply),
+        Command::Config => config(reply),
         Command::SquareCorners => format!("Square corners: {}", state(&reply["square"])),
         Command::ConfigureSignIn => "Automatic sign-in is set up.".into(),
         Command::PrepareWallpaper { .. } => "Recorded the current wallpaper.".into(),
@@ -140,6 +141,91 @@ fn problems(reply: &Value) -> Vec<String> {
 }
 
 fn status(reply: &Value) -> String {
+    let (agent, shell) = (&reply["agent"], &reply["shell"]);
+    let mut rows = vec![
+        vec!["  Agent".to_owned(), process(agent)],
+        vec!["  Shell".to_owned(), process(shell)],
+    ];
+    if let Some(shortcuts) = reply.get("shortcuts") {
+        let state = match (shortcuts["error"].is_string(), shortcuts["active"] == true) {
+            (true, _) => "Unknown".into(),
+            (false, true) => format!("Enabled, modifier {}", word(&shortcuts["modifier"])),
+            (false, false) => "Disabled".into(),
+        };
+        rows.push(vec!["  Shortcuts".to_owned(), state]);
+    }
+    if let Some(workspaces) = reply.get("workspaces") {
+        let count = match workspaces["windows"].as_u64().unwrap_or(0) {
+            1 => "1 window".to_owned(),
+            count => format!("{count} windows"),
+        };
+        let state = if workspaces["error"].is_string() {
+            "Unknown".into()
+        } else if workspaces["suspended"].is_string() {
+            format!("Paused, {count}")
+        } else if workspaces["active"] == true {
+            format!("Enabled, {count}")
+        } else {
+            "Disabled".into()
+        };
+        rows.push(vec!["  Workspaces".to_owned(), state]);
+    }
+    let mut found = vec![];
+    if agent["running"] == false {
+        found.push("Check \"Aeos agent\" in Task Scheduler.".into());
+    }
+    if shell == &json!({"running":false}) {
+        found.push("Check \"waku\" in Task Scheduler.".into());
+    }
+    found.extend(messages(agent, &["error"]));
+    found.extend(messages(shell, &["error"]));
+    found.extend(messages(&reply["shortcuts"], &["error"]));
+    found.extend(problems(&reply["shortcuts"]));
+    found.extend(messages(
+        &reply["workspaces"],
+        &[
+            "error",
+            "suspended",
+            "reason",
+            "settingsError",
+            "stateError",
+        ],
+    ));
+    let title = format!("Aeos {}", word(&reply["version"]))
+        .trim_end()
+        .to_owned();
+    let summary = lines([title], align(&rows));
+    if found.is_empty() {
+        return summary;
+    }
+    format!("{summary}\n\n{}", found.join("\n"))
+}
+
+fn process(process: &Value) -> String {
+    if process["running"] == true {
+        let uptime = process["uptimeSeconds"].as_u64();
+        let running = uptime.map_or("Running".into(), |uptime| {
+            format!("Running for {}", duration(uptime))
+        });
+        return format!("{running}, PID {}", process["pid"]);
+    }
+    if process["error"].is_string() {
+        return "Not answering".into();
+    }
+    "Not running".into()
+}
+
+fn duration(seconds: u64) -> String {
+    let (minutes, hours, days) = (seconds / 60, seconds / 3600, seconds / 86_400);
+    match (days, hours, minutes) {
+        (0, 0, 0) => format!("{seconds} s"),
+        (0, 0, _) => format!("{minutes} min"),
+        (0, _, _) => format!("{hours} h {} min", minutes % 60),
+        _ => format!("{days} d {} h", hours % 24),
+    }
+}
+
+fn config(reply: &Value) -> String {
     let rows = list(&reply["changes"]).iter().map(|change| {
         let state = if change["value"].is_number() {
             format!("{} ms", change["value"])
@@ -388,7 +474,61 @@ optional
     }
 
     #[test]
-    fn status_tells_aeos_changes_apart_from_windows_settings() {
+    fn status_reports_the_agent_and_the_shell() {
+        let reply = json!({"ok":true, "version":"DEV 2612ed5",
+            "agent":{"running":true, "pid":12132, "uptimeSeconds":11530},
+            "shell":{"running":true, "pid":8724, "uptimeSeconds":42, "error":null},
+            "shortcuts":{"active":true, "modifier":"win", "bindingError":"Unknown shortcut: Win+Foo"},
+            "workspaces":{"active":true, "suspended":null, "windows":1}});
+        assert_eq!(
+            text("status", reply),
+            "\
+Aeos DEV 2612ed5
+  Agent       Running for 3 h 12 min, PID 12132
+  Shell       Running for 42 s, PID 8724
+  Shortcuts   Enabled, modifier win
+  Workspaces  Enabled, 1 window
+
+Unknown shortcut: Win+Foo"
+        );
+    }
+
+    #[test]
+    fn status_says_what_is_down_and_why() {
+        let down = json!({"ok":false, "version":null, "agent":{"running":false},
+            "shell":{"running":false, "error":"Shell command timed out."}});
+        assert_eq!(
+            text("status", down),
+            "\
+Aeos
+  Agent  Not running
+  Shell  Not answering
+
+Check \"Aeos agent\" in Task Scheduler.
+Shell command timed out."
+        );
+        let paused = json!({"ok":true, "version":"1.0.0",
+            "agent":{"running":true, "pid":1, "uptimeSeconds":60},
+            "shell":{"running":true, "pid":2, "uptimeSeconds":90_000, "error":"shell.qml:3 failed"},
+            "shortcuts":{"active":false, "modifier":"alt", "disabledReason":"Recovery disabled hotkeys."},
+            "workspaces":{"active":true, "suspended":"Workspaces paused, retrying: Refused", "windows":3}});
+        assert_eq!(
+            text("status", paused),
+            "\
+Aeos 1.0.0
+  Agent       Running for 1 min, PID 1
+  Shell       Running for 1 d 1 h, PID 2
+  Shortcuts   Disabled
+  Workspaces  Paused, 3 windows
+
+shell.qml:3 failed
+Recovery disabled hotkeys.
+Workspaces paused, retrying: Refused"
+        );
+    }
+
+    #[test]
+    fn config_tells_aeos_changes_apart_from_windows_settings() {
         let change = |name: &str, group: Value, recorded: bool, applied: bool| {
             json!({"change":name, "group":group, "recorded":recorded, "applied":applied,
                 "unavailable":null})
@@ -405,7 +545,7 @@ optional
             change("taskbar-ads", json!("ads"), false, false),
             delay]});
         assert_eq!(
-            text("status", reply),
+            text("config", reply),
             "\
 other
   snap-bar     Enabled in Windows

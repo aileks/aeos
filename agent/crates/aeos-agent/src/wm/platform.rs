@@ -7,12 +7,9 @@ use aeos_agent_core::{
 };
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, FILETIME, HWND, LPARAM, POINT, RECT, WPARAM},
+        Foundation::{HWND, LPARAM, POINT, RECT, WPARAM},
         Graphics::{Dwm::*, Gdi::*},
-        System::Threading::{
-            AttachThreadInput, GetCurrentThreadId, GetProcessTimes, OpenProcess,
-            PROCESS_QUERY_LIMITED_INFORMATION,
-        },
+        System::Threading::{AttachThreadInput, GetCurrentThreadId},
         UI::{HiDpi::*, WindowsAndMessaging::*},
     },
     core::BOOL,
@@ -196,17 +193,9 @@ pub fn identity(window: HWND) -> Option<Identity> {
     if pid == 0 {
         return None;
     }
-    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
-    let mut times = [FILETIME::default(); 4];
-    let [created, exited, kernel, user] = &mut times;
-    let read = unsafe { GetProcessTimes(process, created, exited, kernel, user) };
-    unsafe {
-        let _ = CloseHandle(process);
-    }
-    read.ok()?;
     Some(Identity {
         pid,
-        started: (u64::from(times[0].dwHighDateTime) << 32) | u64::from(times[0].dwLowDateTime),
+        started: identity::started(pid).ok()?,
     })
 }
 
