@@ -5,7 +5,7 @@
 > [!CAUTION]
 > Aeos changes how Windows works. It replaces parts of the desktop, runs a helper with administrator rights, and can change system settings, remove built-in apps, and create System Restore points. Code injection and replacing Explorer are planned for after 1.0. Read this section before installing. Use Aeos at your own risk.
 
-This guide covers the current source tree. Check [unreleased changes](docs/release-notes/unreleased.md) before relying on a feature or fix in the Beta 6 installer.
+This guide covers the current source tree. Check [unreleased changes](docs/release-notes/unreleased.md) before relying on a feature or fix in the Beta 7 installer.
 
 ### Default Changes
 
@@ -65,7 +65,7 @@ The agent restores the previous banner settings when you disable the option, uni
 
 ### Undoing Changes
 
-- On builds after Beta 6, Aeos tries to show hidden windows and resume switching automatically after a workspace failure. Run `& "$env:ProgramFiles\aeos\aeosctl.exe" status` in PowerShell to check the agent and shell. Use `config` for Windows settings. Beta 6 lists Windows settings under `status`.
+- Since Beta 7, Aeos tries to show hidden windows and resume switching automatically after a workspace failure. Run `& "$env:ProgramFiles\aeos\aeosctl.exe" status` in PowerShell to check the agent and shell. Use `config` for Windows settings. Beta 6 and earlier list Windows settings under `status`.
 - For immediate recovery while the agent is running, press Win+Ctrl+Alt+Backspace. The agent turns off Aeos shortcuts, tiling, and workspace switching for this sign-in. It tries to show hidden windows and the Windows taskbar.
 - To bring windows back without undoing other Windows settings, run `& "$env:ProgramFiles\aeos\aeosctl.exe" windows restore` in PowerShell. This gathers windows on the visible workspaces and pauses switching until the agent restarts.
 - To undo recorded changes as well, run `& "$env:ProgramFiles\aeos\aeosctl.exe" revert-all`. With the agent stopped, open PowerShell as administrator under the installing account and append `--offline`. Safe Mode recovery is untested.

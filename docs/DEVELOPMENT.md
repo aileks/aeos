@@ -4,7 +4,7 @@ This document tracks development progress and the roadmap to 1.0.
 
 ## Status
 
-Phase 9 is finished. Aeos is [in beta](#releases). [Beta 6](release-notes/1.0.0-beta.6.md) is the latest release. The [unreleased changes](release-notes/unreleased.md) include BSP controls, automatic workspace recovery, and changes to `aeosctl`.
+Phase 9 is finished. Aeos is [in beta](#releases). [Beta 7](release-notes/1.0.0-beta.7.md) is the latest release. It adds BSP controls, automatic workspace recovery, and changes to `aeosctl`. See the [unreleased changes](release-notes/unreleased.md) for what comes next.
 
 Aeos targets the waku release in [`installer/WAKU_VERSION`](../installer/WAKU_VERSION). Use [Keys](KEYS.md), the [disclaimer](../INSTALL.md#disclaimer), and the [upgrade instructions](../INSTALL.md#upgrades) for current behavior.
 

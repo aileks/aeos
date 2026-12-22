@@ -1,6 +1,6 @@
 # Known Issues
 
-Entries describe what the code does, what local tests reproduced, or what users reported. Reports marked "Needs installed testing" still need confirmation on Windows. See [unreleased changes](release-notes/unreleased.md) for fixes since Beta 6 and the [Beta 6 release notes](release-notes/1.0.0-beta.6.md) for shipped fixes.
+Entries describe what the code does, what local tests reproduced, or what users reported. Reports marked "Needs installed testing" still need confirmation on Windows. See [unreleased changes](release-notes/unreleased.md) for fixes since Beta 7 and the [Beta 7 release notes](release-notes/1.0.0-beta.7.md) for shipped fixes.
 
 Local reproductions use test data. Check installation, recovery, and Windows changes on a restorable desktop.
 
