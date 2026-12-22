@@ -46,11 +46,7 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **Wallpaper success does not confirm lock screen success.** Enable both sync options and simulate a failed lock screen update. waku queues that work separately and logs failures. `WallpaperChoice` reports "Wallpaper applied." and the agent considers the lock screen change complete based on the desktop alone. The user gets no warning about the failed step.
 
-- **Lock screen sync can start without a restorable picture.** With Spotlight off, simulate Windows returning a non-file image URI. `lock_screen::current` records an empty path. Restoration later rejects that same record, which can block uninstall with restoration selected.
-
 - **An unreadable desktop setting can hide a different wallpaper.** Give a second virtual desktop a different picture and simulate a registry read error for that desktop. `desktops_agree` skips the failed read. Sync can then replace both images with only one original recorded.
-
-- **A failed Spotlight read can be mistaken for a missing setting.** Simulate an access error reading `RotatingLockScreenEnabled` before sync. `spotlight()` records `None` for every read error. If access returns, `restore` tries to delete the value. A second read error also looks like a successful restoration of an absent value.
 
 - **A failed recovery request can turn off wallpaper sync.** Enable sync, stop the agent, and use "Revert all" while the CLI is still available. Both the Windows page and the power-user menu call `stopWallpaperSync` when the process exits, even if the agent never received the request.
 

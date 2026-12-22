@@ -135,7 +135,7 @@ Column {
             }
         }
         Segment {
-            visible: WallpaperChoice.lockScreenHelp
+            visible: WallpaperChoice.offersLockScreenSettings
             text: "Lock screen settings"
             onClicked: S.Shell.open("ms-settings:lockscreen")
         }

@@ -11,8 +11,8 @@ QtObject {
     property string selected: ""
     readonly property bool busy: agent.running || picker.running || appliedCheck.running
     property string message: ""
-    /** Last lock-screen revert failed, so Settings > Lock screen must finish it. */
-    property bool lockScreenHelp: false
+    /** The lock screen needs the user, so the page links to its Windows settings. */
+    property bool offersLockScreenSettings: false
     /** A restore failed, so the next restore step keeps its message. */
     property bool restoreFailed: false
     property string applying: ""
@@ -26,6 +26,7 @@ QtObject {
         }
         selected = path.replace(/\\/g, "/");
         message = "";
+        offersLockScreenSettings = false;
     }
     function browse(): void {
         picker.running = true;
@@ -54,11 +55,12 @@ QtObject {
         if (!supported || !Settings.localImage(path))
             return;
         message = "";
-        lockScreenHelp = false;
+        offersLockScreenSettings = false;
         run(["prepare-wallpaper", path.replace(/\\/g, "/")].concat(look?.lockScreenSync ? ["--lock-screen"] : []));
     }
     function restore(): void {
         message = "";
+        offersLockScreenSettings = false;
         restoreFailed = false;
         // Older records cover only one desktop.
         run(["revert", "all-desktops-wallpaper"]);
@@ -66,7 +68,7 @@ QtObject {
     }
     function restoreLockScreen(): void {
         message = "";
-        lockScreenHelp = false;
+        offersLockScreenSettings = false;
         run(["revert", "lock-screen"]);
     }
     readonly property S.Process picker: S.Process {
@@ -100,7 +102,7 @@ QtObject {
             const args = command.slice(1, -1);
             if (!reply?.ok) {
                 root.message = reply?.error ?? "Agent unavailable";
-                root.lockScreenHelp = args[1] === "lock-screen";
+                root.offersLockScreenSettings = args[1] === "lock-screen" || root.message.includes("Settings > Lock screen");
                 root.restoreFailed = args[0] === "revert" && args[1] !== "lock-screen";
             } else if (reply.current !== undefined) {
                 root.queue = [["confirm-wallpaper"]].concat(root.queue);

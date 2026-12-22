@@ -112,7 +112,7 @@ const CLASSIC_MENU: &str = r"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c
 const CLASSIC_MENU_SERVER: &str =
     r"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32";
 
-fn is_not_found(error: &windows::core::Error) -> bool {
+pub(crate) fn is_not_found(error: &windows::core::Error) -> bool {
     error.code() == ERROR_FILE_NOT_FOUND.to_hresult()
 }
 

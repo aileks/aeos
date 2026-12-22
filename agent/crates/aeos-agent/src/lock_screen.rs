@@ -2,7 +2,7 @@
 //! restores the original unconditionally. Spotlight also needs the undocumented
 //! `RotatingLockScreenEnabled` value restored.
 
-use crate::Result;
+use crate::{Result, catalog::is_not_found};
 use aeos_agent_core::Value;
 use std::path::Path;
 use windows::{
@@ -13,11 +13,21 @@ use windows_registry::CURRENT_USER;
 const CONTENT: &str = r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
 const SPOTLIGHT: &str = "RotatingLockScreenEnabled";
 
-fn spotlight() -> Option<u32> {
-    CURRENT_USER
-        .open(CONTENT)
+/// Spotlight's value under this key. None if Windows hasn't set it.
+fn spotlight(content: &str) -> Result<Option<u32>> {
+    match CURRENT_USER
+        .open(content)
         .and_then(|key| key.get_u32(SPOTLIGHT))
-        .ok()
+    {
+        Ok(value) => Ok(Some(value)),
+        Err(e) if is_not_found(&e) => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Whether `restore` can bring this lock screen back.
+fn is_restorable(image: &str, spotlight: Option<u32>) -> bool {
+    spotlight == Some(1) || Path::new(image).is_file()
 }
 
 /// Lock screen's current picture as a local path, or empty when not a local file.
@@ -31,9 +41,13 @@ fn image() -> Result<String> {
 }
 
 pub fn current() -> Result<Value> {
+    let (lock_image, spotlight) = (image()?, spotlight(CONTENT)?);
+    if !is_restorable(&lock_image, spotlight) {
+        return Err("Choose a picture in Settings > Lock screen first".into());
+    }
     Ok(Value::LockScreen {
-        lock_image: image()?,
-        spotlight: spotlight(),
+        lock_image,
+        spotlight,
     })
 }
 
@@ -45,8 +59,7 @@ pub fn restore(value: &Value) -> Result<()> {
     else {
         return Err("Expected a lock screen".into());
     };
-    let picture = !lock_image.is_empty() && Path::new(lock_image).is_file();
-    if picture {
+    if Path::new(lock_image).is_file() {
         let file =
             StorageFile::GetFileFromPathAsync(&HSTRING::from(lock_image.as_str()))?.join()?;
         LockScreen::SetImageFileAsync(&file)?.join()?;
@@ -54,17 +67,53 @@ pub fn restore(value: &Value) -> Result<()> {
     let key = CURRENT_USER.create(CONTENT)?;
     match original {
         Some(n) => key.set_u32(SPOTLIGHT, *n)?,
-        None => {
-            let _ = key.remove_value(SPOTLIGHT);
-        }
+        None => match key.remove_value(SPOTLIGHT) {
+            Err(e) if !is_not_found(&e) => return Err(e.into()),
+            _ => (),
+        },
     }
-    if spotlight() != *original {
+    if spotlight(CONTENT)? != *original {
         return Err("Windows did not restore Spotlight. Open Settings > Lock screen".into());
     }
-    if !picture && *original != Some(1) {
+    if !is_restorable(lock_image, *original) {
         return Err(
             "The original lock screen picture is missing. Open Settings > Lock screen".into(),
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lock_screen_needs_a_local_picture_or_spotlight() -> Result<()> {
+        let picture = std::env::current_exe()?;
+        let picture = picture.to_str().ok_or("Expected a Unicode path")?;
+        for spotlight in [None, Some(0)] {
+            assert!(is_restorable(picture, spotlight));
+            assert!(!is_restorable("", spotlight));
+            assert!(!is_restorable(r"C:\missing\picture.jpg", spotlight));
+        }
+        assert!(is_restorable("", Some(1)));
+        Ok(())
+    }
+
+    #[test]
+    fn an_unreadable_spotlight_value_is_an_error() -> Result<()> {
+        let path = format!(r"Software\aeos-test-spotlight-{}", std::process::id());
+        assert_eq!(spotlight(&path)?, None);
+        let key = CURRENT_USER.create(&path)?;
+        let missing = spotlight(&path);
+        key.set_u32(SPOTLIGHT, 1)?;
+        let enabled = spotlight(&path);
+        key.set_string(SPOTLIGHT, "1")?;
+        let unreadable = spotlight(&path);
+        CURRENT_USER.remove_tree(&path)?;
+        assert_eq!(missing?, None);
+        assert_eq!(enabled?, Some(1));
+        assert!(unreadable.is_err());
+        Ok(())
+    }
 }

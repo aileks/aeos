@@ -617,6 +617,7 @@ class WallpaperTests(InstalledShellTests):
             Item {
                 readonly property string message: WallpaperChoice.message
                 readonly property bool busy: WallpaperChoice.busy
+                readonly property bool offersLockScreenSettings: WallpaperChoice.offersLockScreenSettings
                 property var themeSync: ThemeSync
                 function apply(path: string): void { WallpaperChoice.apply(path); }
             }
@@ -671,6 +672,13 @@ class WallpaperTests(InstalledShellTests):
         self.wallpaper.apply("C:/new.png")
         self.answer(ok=True, current="C:\\old.png")
         self.assertEqual(self.requests()[1:], [["confirm-wallpaper"]])
+
+    def test_a_lock_screen_without_a_picture_offers_its_settings(self):
+        self.settings.change("look", '{"lockScreenSync": true}')
+        app.processEvents()
+        self.wallpaper.apply("C:/new.png")
+        self.answer(ok=False, error="Choose a picture in Settings > Lock screen first")
+        self.assertTrue(self.wallpaper.property("offersLockScreenSettings"))
 
 class AgendaTests(unittest.TestCase):
     def test_due_order_and_filters(self):
