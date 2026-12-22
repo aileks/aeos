@@ -55,7 +55,8 @@ pub fn is_paused() -> bool {
 }
 
 pub fn pause() {
-    if is_paused() || !crate::keys::is_active() {
+    // Tests move windows too, and would leave the developer's own setting off when they exit.
+    if cfg!(test) || is_paused() || !crate::keys::is_active() {
         return;
     }
     let _changing = lock();
