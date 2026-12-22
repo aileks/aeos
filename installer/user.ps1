@@ -29,6 +29,8 @@ $keptChanges = "$folder\kept-changes.json"
 $fontKey = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts'
 $fontName = 'Iosevka NF Regular (TrueType)'
 $fontFile = "$env:LOCALAPPDATA\Microsoft\Windows\Fonts\IosevkaNerdFont-Regular.ttf"
+$desktopKey = 'HKCU:\Control Panel\Desktop'
+$virtualDesktops = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops\Desktops'
 $aliases = "$env:LOCALAPPDATA\Microsoft\WindowsApps"
 $client = "$aliases\wakuc.exe"
 $aeosctl = "$PSScriptRoot\aeosctl.exe"
@@ -373,6 +375,23 @@ function Update-Shell {
     if ($Clean -and $Changes) { Set-Changes (Split-Choices $Changes) }
 }
 
+<#
+.SYNOPSIS
+Pictures Windows shows on any virtual desktop. Fails if Windows doesn't say which.
+#>
+function Get-ShownWallpapers {
+    $keys = @($desktopKey)
+    if (Test-Path -LiteralPath $virtualDesktops) {
+        $keys += @(Get-ChildItem -LiteralPath $virtualDesktops -ErrorAction Stop | ForEach-Object { $_.PSPath })
+    }
+    foreach ($key in $keys) {
+        $path = (Get-Item -LiteralPath $key -ErrorAction Stop).GetValue('Wallpaper')
+        if ($null -eq $path -or $path -eq '') { continue }
+        if ($path -isnot [string]) { throw 'Unexpected wallpaper value' }
+        [IO.Path]::GetFullPath($path)
+    }
+}
+
 function Remove-Shell {
     # Try every revert and keep Aeos installed until all succeed so uninstall can retry.
     $failures = [Collections.Generic.List[string]]::new()
@@ -422,9 +441,14 @@ function Remove-Shell {
         Stop-Shell
         foreach ($log in Get-ChildItem -Path "$folder\waku.log*" -File -ErrorAction SilentlyContinue) { Remove-Item -LiteralPath $log.FullName }
         Remove-Keys
+        $shown = @()
+        if ($KeepWallpaper -or $Rollback) {
+            try { $shown = @(Get-ShownWallpapers) }
+            catch { $shown = @(Get-ChildItem -LiteralPath "$config\wallpapers" -Recurse -File | ForEach-Object { $_.FullName }) }
+        }
         foreach ($source in Get-ChildItem -LiteralPath "$PSScriptRoot\shell" -Recurse -File) {
             $path = Join-Path $config $source.FullName.Substring("$PSScriptRoot\shell\".Length)
-            if ((Test-Path -LiteralPath $path) -and (Get-FileHash -LiteralPath $source.FullName).Hash -eq (Get-FileHash -LiteralPath $path).Hash) {
+            if ($path -notin $shown -and (Test-Path -LiteralPath $path) -and (Get-FileHash -LiteralPath $source.FullName).Hash -eq (Get-FileHash -LiteralPath $path).Hash) {
                 Remove-Item -LiteralPath $path
             }
         }

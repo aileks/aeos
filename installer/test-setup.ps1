@@ -582,6 +582,28 @@ try {
     if ((Test-Path $staged) -or (Test-Path $previous)) { throw 'Expected no leftover shell folders' }
     'Installer shell checks passed.'
 
+    # Uninstall keeps the picture Windows still shows.
+    foreach ($desktop in 'desktop', 'virtual desktop', 'unreadable') {
+        Reset-Installation
+        Install-Shell
+        $path = "$config\wallpapers\a.png"
+        if ($desktop -eq 'desktop') { Set-ItemProperty -Path $desktopKey -Name Wallpaper -Value $path.Replace('\', '/') }
+        if ($desktop -eq 'virtual desktop') { Set-ItemProperty -Path "$virtualDesktops\one" -Name Wallpaper -Value $path }
+        if ($desktop -eq 'unreadable') { New-ItemProperty -Path "$virtualDesktops\one" -Name Wallpaper -PropertyType Binary -Value ([byte[]](1, 2)) -Force | Out-Null }
+        $Mode = 'Remove'
+        $KeepWallpaper = $true
+        Remove-Shell
+        Finish-Removal
+        $expected = if ($desktop -eq 'unreadable') { 'wallpapers\a.png=a, wallpapers\b.png=b' } else { 'wallpapers\a.png=a' }
+        Assert-Folder $config $expected "Expected the picture on the $desktop to stay"
+        $KeepWallpaper = $false
+        $Mode = 'Install'
+        Prepare-Install
+        Install-Shell
+        Assert-Folder $config 'shell.qml=1, wallpapers\a.png=a, wallpapers\b.png=b' 'Expected a reinstall over the kept picture'
+    }
+
+    'Installer cleanup checks passed.'
 } finally {
     if (Test-Path $testKey) { Remove-Item $testKey -Recurse -Force }
     if (Test-Path $root) { [IO.Directory]::Delete($root, $true) }

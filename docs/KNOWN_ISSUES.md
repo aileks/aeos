@@ -8,8 +8,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **Uninstall deletes unrelated files whose names start with `waku.log`.** In a temporary settings folder, `Remove-Shell` selected `waku.log.notes` for deletion even with settings kept. It removes every file matching `waku.log*` without checking which logs waku created.
 
-- **Keeping the wallpaper on uninstall can delete its source image.** Select a bundled wallpaper and keep Windows changes on uninstall. In a simulated uninstall, `Remove-Shell` skipped restoration but still requested deletion of the image because it matched the package. Check the source path even if Windows still shows a cached copy.
-
 - **Theme names that differ only in case can block import or upgrade.** Save custom themes named `Ocean` and `ocean` and keep the settings. Qt accepted both names locally. Windows PowerShell rejected the same JSON as duplicate keys in the parser used by `Update-Settings`.
 
 ## System Tray
