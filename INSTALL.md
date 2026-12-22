@@ -19,7 +19,7 @@ These happen as part of a normal install:
 - The agent turns off Snap Layouts, Snap Assist, and window minimize and restore animations. Some changes may need a new sign-in.
 - The agent watches all keyboard input to provide Aeos's shortcuts, listed in [docs/KEYS.md](docs/KEYS.md). If you choose Win as the modifier, tapping the Windows key alone no longer opens Start. Ctrl+Esc still opens Start.
 - Windows shows app banners by default. The Aeos bell reads Windows notification history.
-- The default changes affect your account only. Some optional changes affect every account on the PC. The agent creates a System Restore point before the first of those. If System Protection is off, the agent pauses that change.
+- The default changes affect your account only. Some optional changes affect every account on the PC. The agent creates a System Restore point before the first of those. If System Protection is off, setup and Settings ask before turning it on for your Windows drive. If you say no, Aeos skips those changes. Aeos never turns System Protection off again, because that deletes your restore points.
 
 ### Wallpaper and Weather
 
@@ -88,7 +88,7 @@ The agent restores the previous banner settings when you disable the option, uni
 > [!TIP]
 > - Try Aeos in a virtual machine first.
 > - Back up your files. Aeos creates restore points, but a restore point is not a backup of your files.
-> - Check that System Protection is on for your system drive, so the restore points Aeos creates can actually be made.
+> - Turn on System Protection for your Windows drive if you want your own restore point first. New Windows installations often have it off.
 > - Turn on only the changes you understand. Every group is off by default.
 
 ## First Run

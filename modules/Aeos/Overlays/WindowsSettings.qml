@@ -153,6 +153,14 @@ Column {
         onClicked: S.Shell.open(windows.storePage)
     }
     ConfirmationBox {
+        visible: windows.agent.needsProtection !== null
+        message: "Turn on System Protection?"
+        detail: "Aeos needs a restore point before it changes settings for all accounts."
+        action: "Turn on"
+        onCanceled: windows.agent.needsProtection = null
+        onConfirmed: windows.agent.enableProtection()
+    }
+    ConfirmationBox {
         visible: windows.confirming !== null
         border.color: Colors.error
         message: "Remove: " + (windows.confirming?.names.join(", ") ?? "")

@@ -26,7 +26,7 @@ $Mode = 'Upgrade'
 $Modifier = 'Win'
 $UpdateMode = $UpdateChannel = $UpdateFrequency = ''
 $Font = 'Iosevka NF'
-$KeepSnap = $KeepAnimations = $KeepWallpaper = $DeleteSettings = $Clean = $Rollback = $ImportSettings = $false
+$KeepSnap = $KeepAnimations = $KeepWallpaper = $DeleteSettings = $Clean = $Rollback = $ImportSettings = $EnableSystemProtection = $false
 $Changes = $Restore = $KeepGroups = ''
 $sid = 'test'
 $policy = 'test'
@@ -96,6 +96,11 @@ if ((Invoke-UserSetup) -ne 0 -or $setupArguments -notmatch ' -ImportSettings\b')
 if ($setupArguments -notmatch ' -UpdateMode download\b' -or $setupArguments -match '-UpdateChannel') { throw 'Expected only the chosen update preferences' }
 $UpdateMode = ''
 $ImportSettings = $false
+Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready') 2
+if ((Invoke-UserSetup) -ne 2) { throw 'Expected a new installation to finish without some changes' }
+Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready') 2
+$errorMessage = try { Invoke-UserSetup -Step Prepare } catch { $_.Exception.Message }
+if ($errorMessage -notmatch 'User setup failed') { throw 'Expected a warning to fail the preparation' }
 $Mode = 'Upgrade'
 
 Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready') 2
@@ -538,6 +543,20 @@ try {
     $operations.Clear()
     Set-Changes @('copilot-app','onedrive-uninstall','overview-key')
     Assert-Operations 'config,apply overview-key'
+    $configReply = '{"ok":true,"changes":[{"change":"paint-ai"},{"change":"overview-key"}]}'
+    $failedCommands['apply paint-ai'] = '{"ok":false,"error":"Change paused. Check System Protection and retry."}'
+    $operations.Clear()
+    $failures = @(Set-Changes @('paint-ai','missing','overview-key'))
+    Assert-Operations 'config,apply paint-ai,apply overview-key'
+    if ($failures.Count -ne 2 -or $failures[0] -ne 'Could not apply paint-ai. Change paused. Check System Protection and retry.' -or
+        $failures[1] -ne 'Unknown change missing') { throw "Expected the reason for each failed change. Got $($failures -join '; ')." }
+    $failedCommands.Clear()
+    $EnableSystemProtection = $true
+    $operations.Clear()
+    if (@(Set-Changes @('paint-ai')).Count) { throw 'Expected no failures' }
+    Assert-Operations 'config,enable-system-protection,apply paint-ai'
+    $EnableSystemProtection = $false
+    $configReply = '{"ok":true,"changes":[{"change":"overview-key"},{"change":"square-corners"},{"change":"copilot-app","confirm":true}]}'
     $kept = @(Get-KeptChanges)
     if ($kept -join ',' -ne 'overview-key') { throw "Expected only applied, kept changes this agent offers. Got $($kept -join ',')." }
     $ImportSettings = $false

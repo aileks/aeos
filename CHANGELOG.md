@@ -31,6 +31,7 @@ In addition to the above, the following changes were also made:
 - Setup now needs 500 MB of free space to back up Aeos before an upgrade. It keeps the backup until the new version starts.
 - If an upgrade fails, setup restores your previous version and settings. If your PC restarts during the upgrade, Aeos restores them at your next sign-in.
 - After setup restores a previous version, Aeos won't try to install that update again on its own. Open Settings > Updates to see why it failed or choose "Try again".
+- If System Protection is off, setup and Settings now offer to turn it on before changing settings for all accounts. If you choose "No" during setup, those options are unchecked.
 
 ### Fixes
 
@@ -55,6 +56,7 @@ In addition to the above, the following changes were also made:
 - Fixed a bug where Aeos couldn't change the wallpaper on a new Windows account or over a solid color background. "Restore original" now brings back a solid color too.
 - Fixed a bug where Aeos could say your virtual desktops had different wallpapers when only one was open.
 - If Aeos can't sync the lock screen, it now still sets the wallpaper. Settings > Wallpaper explains why the lock screen didn't change.
+- Fixed a bug where one failed Windows setting could undo a new installation. Setup now finishes and tells you what failed and why.
 
 ## 1.0.0-beta.7
 

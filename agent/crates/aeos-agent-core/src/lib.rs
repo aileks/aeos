@@ -450,6 +450,8 @@ pub enum Request {
     CycleLayout(i64),
     RestoreWindows,
     ConfigureSignIn,
+    /// Turn on System Protection for the Windows drive, once the user agreed.
+    EnableSystemProtection,
     PrepareWallpaper {
         path: String,
         lock_screen: bool,

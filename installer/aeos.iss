@@ -176,6 +176,7 @@ var
   FailureHeading, FailureMessage: String;
   OptionsLoaded, TasksInitialized: Boolean;
   WasOn: array [0..TaskCount - 1] of Boolean;
+  EnableSystemProtection: Boolean;
 
 function InitializeSetup(): Boolean;
 var
@@ -555,11 +556,14 @@ end;
 function Configure(Args: String): Boolean;
 var
   Code: Integer;
+  Reason: String;
 begin
   Code := RunSetup(Args);
-  Result := (Code = 0) or (Upgrade and (Code = 2));
-  if Result and (Code = 2) then
-    SuppressibleMsgBox('Aeos was upgraded, but setup could not finish some changes. Check setup.log in %LOCALAPPDATA%\aeos.', mbInformation, MB_OK, IDOK);
+  Result := (Code = 0) or (Code = 2);
+  if Code <> 2 then exit;
+  Reason := SetupErrors();
+  if Reason = '' then ReadSetupLog(ExpandConstant('{localappdata}\aeos\setup.log'), Reason);
+  SuppressibleMsgBox('Aeos was installed, but setup could not finish some changes:' + #13#10 + Reason, mbInformation, MB_OK, IDOK);
 end;
 
 #define I
@@ -726,6 +730,41 @@ begin
       Result := Result + #13#10 + '- ' + ChangeName(I);
 end;
 
+function IsNewForAllAccounts(Index: Integer): Boolean;
+begin
+  Result := not WasOn[Index] and WizardIsTaskSelected(TaskName(Index)) and
+    (Pos('for all accounts', ChangeLabel(ChangeName(Index))) > 0);
+end;
+
+// Windows keeps 1 here while System Protection is on. This is undocumented, checked on build 26300. If it is
+// wrong, the agent still refuses to change settings for all accounts without a restore point.
+function SystemProtectionIsOn(): Boolean;
+var
+  Interval: Cardinal;
+begin
+  Result := RegQueryDWordValue(HKLM64, 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore', 'RPSessionInterval', Interval) and
+    (Interval <> 0);
+end;
+
+// Unchecks the changes that need a restore point if the user doesn't want System Protection.
+procedure AskForSystemProtection();
+var
+  I: Integer;
+  Names, Tasks: String;
+begin
+  EnableSystemProtection := False;
+  if SystemProtectionIsOn() then exit;
+  for I := 0 to TaskCount - 1 do
+    if IsNewForAllAccounts(I) then begin
+      Names := Names + #13#10 + '- ' + ChangeLabel(ChangeName(I));
+      Tasks := Tasks + ',!' + TaskName(I);
+    end;
+  if Names = '' then exit;
+  EnableSystemProtection := MsgBox('System Protection is off. Aeos needs a restore point before it changes settings for all accounts.' + #13#10#13#10 +
+    'Turn on System Protection? If you choose No, setup skips:' + Names, mbConfirmation, MB_YESNO) = IDYES;
+  if not EnableSystemProtection then WizardSelectTasks(Copy(Tasks, 2, Length(Tasks)));
+end;
+
 function NextButtonClick(CurPageID: Integer): Boolean;
 begin
   Result := True;
@@ -740,6 +779,7 @@ begin
       'Uninstalling OneDrive can interrupt sync and access to files that are only online. ' +
       'Apps can be registered again or reinstalled from the Microsoft Store later.' + #13#10#13#10 +
       'Continue with these removals?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+  if (CurPageID = wpSelectTasks) and Result and not WizardSilent then AskForSystemProtection();
 end;
 
 function SelectedChanges(): String;
@@ -761,6 +801,7 @@ begin
   end;
   if ApplyList <> '' then Result := ' -Changes ' + Copy(ApplyList, 2, Length(ApplyList));
   if RestoreList <> '' then Result := Result + ' -Restore ' + Copy(RestoreList, 2, Length(RestoreList));
+  if EnableSystemProtection then Result := Result + ' -EnableSystemProtection';
 end;
 
 // The scripts can't report progress, so keep the bar moving while they run.

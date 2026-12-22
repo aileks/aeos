@@ -1368,6 +1368,44 @@ class WallpaperTests(InstalledShellTests):
                     app.processEvents()
 
 
+    def test_a_change_repeats_after_turning_on_system_protection(self):
+        page = self.shell.create("""
+            import QtQuick
+            import Aeos.Services
+            Item {
+                readonly property bool offered: status.needsProtection !== null
+                function applyChange(): void { status.run(["apply", "--group", "ai"]); }
+                function turnOn(): void { status.enableProtection(); }
+                WindowsStatus { id: status }
+            }
+        """)
+        off = '{"ok": false, "error": "paint-ai: System Protection is off. Turn it on and try again.", "failed": []}'
+
+        def finish(command, reply):
+            process = [process for process, started in self.started() if started == command and process.property("running")][-1]
+            process.finish(reply, 0 if json.loads(reply)["ok"] else 1)
+            app.processEvents()
+
+        for answer in '{"ok": true}', '{"ok": false, "error": "Could not turn on System Protection"}':
+            with self.subTest(answer=answer):
+                page.applyChange()
+                finish(["apply", "--group", "ai"], off)
+                self.assertTrue(page.property("offered"))
+                finish(["config"], '{"ok": true, "changes": [], "diagnosticDataOff": true}')
+                self.assertTrue(page.property("offered"))
+                before = len(self.started())
+                page.turnOn()
+                finish(["enable-system-protection"], answer)
+                commands = [command for _, command in self.started()[before:]]
+                self.assertFalse(page.property("offered"))
+                if json.loads(answer)["ok"]:
+                    self.assertEqual(commands, [["enable-system-protection"], ["apply", "--group", "ai"]])
+                    finish(["apply", "--group", "ai"], '{"ok": true}')
+                    finish(["config"], '{"ok": true, "changes": [], "diagnosticDataOff": true}')
+                else:
+                    self.assertEqual(commands, [["enable-system-protection"]])
+
+
 class AgendaTests(unittest.TestCase):
     def test_a_day_lists_its_own_tasks_in_order(self):
         def task(id, date, time="", priority="", done=False):

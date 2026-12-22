@@ -208,6 +208,8 @@ Check these before proposing a change to them. Reasons for narrower choices are 
 - **The shell decides when to update, and the updater does it.** `Updates.qml` runs `aeos-update.exe` with `--json`, one command at a time. It keeps skipped versions, reminders, and shown notifications in `update\prompts.json`. Everything else about updates belongs to the updater.
 - **Fullscreen apps come from the agent's workspace reply.** `SHQueryUserNotificationState` returns nothing useful while Aeos hides the taskbar, and waku's `screenFullscreen` also counts maximized windows.
 - **The next update command records how the last one ended.** Setup replaces the updater, so the updater can't wait for the result. It compares the installed commit, then looks for a rollback in the setup logs. It also remembers which build the installed one replaced, so "What's new" can list the changes since then. Keep the "Setup restored Aeos" line in `setup.ps1` in sync with `updater.rs`.
+- **System Protection is turned on only after the user agrees.** The agent refuses changes for all accounts without a restore point. Setup and Settings offer to turn it on, and `aeosctl enable-system-protection` does it. Silent setup never does. It stays on after uninstall, because turning it off deletes every restore point.
+- **A failed optional change never undoes an installation.** Setup finishes and lists what failed and why.
 - **No duplicate system panels.** Startup apps, Windows Update, power, and default apps open Windows Settings.
 - **No scratchpad**, including after 1.0.
 - **GitHub Actions runs only for pushes to `main`, version tags, and manual runs.** Run the checks locally before pushing `dev`.

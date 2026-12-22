@@ -10,7 +10,7 @@ param(
     [ValidateSet('','stable','beta','nightly')][string]$UpdateChannel = '',
     [ValidateSet('','daily','weekly','monthly')][string]$UpdateFrequency = '',
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Changes = '',
-    [switch]$Clean, [switch]$Rollback, [switch]$ImportSettings,
+    [switch]$Clean, [switch]$Rollback, [switch]$ImportSettings, [switch]$EnableSystemProtection,
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Restore = '',
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$KeepGroups = '',
     [ValidatePattern('^[0-9a-f]{32}$')][string]$ResultId
@@ -85,7 +85,8 @@ function Invoke-Agent {
         if ($LASTEXITCODE -and !$answer.ok -and $args[0] -eq 'revert' -and $args[1] -eq '--group' -and
             (Test-PackageFailures $answer.failed)) { return }
     }
-    throw "Could not $($args -join ' '). Check aeosctl config."
+    $reason = if ($answer.error) { $answer.error } else { 'Check aeosctl config.' }
+    throw "Could not $($args -join ' '). $reason"
 }
 
 <#
@@ -107,20 +108,25 @@ function Uninstall-OneDrive {
 
 <#
 .SYNOPSIS
-Applies the changes the installer picked. Skips missing apps and features. The installer confirmed
-removals and leaves them out of silent installs.
+Applies the changes the installer picked and returns a message for each one that failed. Skips missing
+apps and features. The installer confirmed removals and leaves them out of silent installs.
 #>
 function Set-Changes([string[]]$Requested) {
     $status = Get-WindowsSettings
+    if ($EnableSystemProtection) {
+        try { Invoke-Agent enable-system-protection } catch { $_.Exception.Message }
+    }
     foreach ($change in $Requested) {
         if ($ImportSettings -and $change -eq 'onedrive-uninstall') { continue }
-        if ($change -eq 'onedrive-uninstall') { Uninstall-OneDrive; continue }
         if ($change -in 'wallpaper-sync','lock-screen-sync') { continue }
         if ($change -eq 'onedrive-startup' -and 'onedrive-uninstall' -in $Requested) { continue }
-        $entry = $status.changes | Where-Object { $_.change -eq $change }
-        if (!$entry) { throw "Unknown change $change" }
-        if ($entry.unavailable -or ($ImportSettings -and $entry.confirm)) { continue }
-        if ($entry.confirm) { Invoke-Agent apply $change --confirm-removal } else { Invoke-Agent apply $change }
+        try {
+            if ($change -eq 'onedrive-uninstall') { Uninstall-OneDrive; continue }
+            $entry = $status.changes | Where-Object { $_.change -eq $change }
+            if (!$entry) { throw "Unknown change $change" }
+            if ($entry.unavailable -or ($ImportSettings -and $entry.confirm)) { continue }
+            if ($entry.confirm) { Invoke-Agent apply $change --confirm-removal } else { Invoke-Agent apply $change }
+        } catch { $_.Exception.Message }
     }
 }
 
@@ -743,7 +749,7 @@ try {
         'Install' {
             Install-Shell
             $requested = if ($ImportSettings) { Get-KeptChanges } else { Split-Choices $Changes }
-            if ($requested) { Set-Changes ($requested | Select-Object -Unique) }
+            if ($requested) { $warnings = @(Set-Changes ($requested | Select-Object -Unique)) }
             Start-ScheduledTask -TaskName 'waku'
             foreach ($path in $keptChanges, "$folder\settings-$installId.bak", "$folder\settings-$installId.bak.absent") {
                 Remove-Item -LiteralPath $path -ErrorAction SilentlyContinue

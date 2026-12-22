@@ -12,7 +12,7 @@ param(
     [ValidateSet('','daily','weekly','monthly')][string]$UpdateFrequency = '',
     # user.ps1 checks the names.
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Changes = '',
-    [switch]$Clean, [switch]$Rollback, [switch]$ImportSettings,
+    [switch]$Clean, [switch]$Rollback, [switch]$ImportSettings, [switch]$EnableSystemProtection,
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Restore = '',
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$KeepGroups = ''
 )
@@ -62,7 +62,7 @@ function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(30), [str
     $resultId = [guid]::NewGuid().ToString('N')
     # The undocumented conhost --headless flag prevents Windows Terminal opening on build 26300.
     $argsList = "--headless ""$PSHOME\powershell.exe"" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ""$PSScriptRoot\user.ps1"" -Mode $Step -Modifier $Modifier -Font ""$Font"" -Theme $Theme -Layout $Layout -ResultId $resultId"
-    foreach ($option in 'KeepSnap','KeepAnimations','KeepWallpaper','DeleteSettings','Clean','Rollback','ImportSettings') {
+    foreach ($option in 'KeepSnap','KeepAnimations','KeepWallpaper','DeleteSettings','Clean','Rollback','ImportSettings','EnableSystemProtection') {
         if (Get-Variable -Name $option -ValueOnly) { $argsList += " -$option" }
     }
     foreach ($option in 'Changes','Restore','KeepGroups','UpdateMode','UpdateChannel','UpdateFrequency') {
@@ -116,7 +116,7 @@ function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(30), [str
         if ($info.LastTaskResult -ne 0) { throw "User setup could not run (task result $($info.LastTaskResult))" }
         $result = Read-UserResult $resultId
         if ($null -eq $result) { throw 'User setup ended without a result. See %LOCALAPPDATA%\aeos\setup.log.' }
-        if ($result -ne 0 -and !($result -eq 2 -and $Step -in 'FinishUpgrade', 'UndoUpgrade')) {
+        if ($result -ne 0 -and !($result -eq 2 -and $Step -in 'Install', 'FinishUpgrade', 'UndoUpgrade')) {
             throw "User setup failed (exit code $result). See %LOCALAPPDATA%\aeos\setup.log."
         }
     } catch {
@@ -256,7 +256,8 @@ try {
         if ($resume) {
             Invoke-UserSetup -Step Recover | Out-Null
         } else {
-            Invoke-UserSetup | Out-Null
+            $result = Invoke-UserSetup
+            if ($Mode -eq 'Install') { exit $result }
             if ($Mode -eq 'Upgrade') {
                 [IO.File]::Delete("$app\shell-files.txt")
                 [IO.File]::Delete($log)
