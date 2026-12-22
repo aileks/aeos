@@ -26,14 +26,14 @@ try {
     }
     if (!$upgrade) { exit 0 }
 
-    # Recovery gathers all windows on the active workspace. Restore the saved assignments
-    # after the agent stops so it can't overwrite them.
+    # The agent saves its workspaces before it gathers the windows. Versions through Beta 6 can
+    # save the gathered windows afterward, so write the assignments back once the agent stops.
     $layout = "$folder\workspaces-$owner.json"
     $assignments = $null
     if (Get-Process aeos-agent -ErrorAction SilentlyContinue) {
-        if (Test-Path -LiteralPath $layout) { $assignments = [IO.File]::ReadAllBytes($layout) }
         $answer = & "$folder\aeosctl.exe" windows restore --json | ConvertFrom-Json
         if ($LASTEXITCODE -or !$answer.ok) { exit 4 }
+        if (Test-Path -LiteralPath $layout) { $assignments = [IO.File]::ReadAllBytes($layout) }
     }
 
     Stop-ScheduledTask -TaskName 'Aeos agent'

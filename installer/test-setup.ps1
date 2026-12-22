@@ -293,6 +293,33 @@ try {
     } finally {
         $env:LOCALAPPDATA = $savedLocal
     }
+    $savedLocal = $env:LOCALAPPDATA
+    try {
+        $env:LOCALAPPDATA = $programs
+        $account = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        $workspaces = "$programs\aeos\workspaces-$account.json"
+        Set-Content -LiteralPath "$programs\aeos\owner.txt" -Value @($account,'test')
+        Set-Content -LiteralPath $workspaces -Value 'before the last move' -NoNewline
+        Set-Content -LiteralPath "$programs\aeos\aeosctl.cmd" -Value @(
+            "@<nul set /p =`"after the last move`"> `"$workspaces`"", '@echo {"ok":true}'
+        )
+        $agentChecks = 0
+        function Get-Process($Name) { if (++$script:agentChecks -eq 1) { 'aeos-agent' } }
+        function Wait-Process($Name, $Timeout) { }
+        # Agents through Beta 6 can save the gathered windows after recovery.
+        function Stop-ScheduledTask($TaskName) { Set-Content -LiteralPath $workspaces -Value 'gathered' -NoNewline }
+        $installedWaku = '0.13.4.0'
+        Copy-Item -LiteralPath "$PSScriptRoot\receipt.ps1" -Destination $programs
+        Set-Content -LiteralPath "$programs\prepare.ps1" -Value ([IO.File]::ReadAllText("$PSScriptRoot\prepare.ps1").Replace('aeosctl.exe', 'aeosctl.cmd'))
+        & "$programs\prepare.ps1" -WakuVersion 0.13.4
+        if ($LASTEXITCODE) { throw "Expected the upgrade to continue. Got $LASTEXITCODE." }
+        $kept = [IO.File]::ReadAllText($workspaces)
+        if ($kept -ne 'after the last move') { throw "Expected the agent's last workspace save to survive an upgrade. Got $kept." }
+    } finally {
+        $env:LOCALAPPDATA = $savedLocal
+        Microsoft.PowerShell.Management\Remove-Item -Path function:Get-Process, function:Wait-Process -ErrorAction SilentlyContinue
+        function Stop-ScheduledTask($TaskName) { $script:operations.Add('stop') }
+    }
     [IO.File]::Delete("$programs\aeos\owner.txt")
     $installedWaku = '0.13.3.0'
     $operations.Clear()

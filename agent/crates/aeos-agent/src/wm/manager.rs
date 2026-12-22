@@ -472,7 +472,6 @@ impl Manager {
     fn stop(&mut self) {
         let fullscreen = self.state.windows.values().any(|window| window.fullscreen);
         self.forget_fullscreen();
-        // Preserve workspace assignments before recovery gathers the windows.
         self.save();
         if fullscreen {
             self.suspended = Some("Window management stopped.".into());
@@ -517,6 +516,10 @@ impl Manager {
     }
 
     fn save(&mut self) {
+        // Recovery gathers every window, which must not replace the real assignments.
+        if self.suspended.is_some() {
+            return;
+        }
         let Some(path) = &self.path else {
             return;
         };
@@ -1100,6 +1103,7 @@ impl Manager {
 
     /// After a visibility failure, keep tiling but disable switching until restart.
     fn suspend(&mut self, reason: &str) {
+        self.save();
         self.suspended = Some(format!("Workspace switching disabled: {reason}"));
         self.apply();
         if let Err(error) = self.recover_windows() {
@@ -1307,11 +1311,12 @@ impl Manager {
                 self.apply();
             }
             Ask::Restore => {
+                // A forced stop would leave fullscreen windows above other apps.
+                self.forget_fullscreen();
+                self.save();
                 // Uninstall and revert-all stop the agent or expect every window to stay shown.
                 self.suspended =
                     Some("Workspace switching is disabled until the agent restarts.".into());
-                // A forced stop would leave fullscreen windows above other apps.
-                self.forget_fullscreen();
                 self.apply();
                 self.recover_windows().map_err(|e| e.to_string())?;
             }
@@ -1646,6 +1651,24 @@ mod tests {
         drop(window);
         scene.manager.event(EVENT_OBJECT_DESTROY, handle);
         assert!(scene.journaled().is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn recovery_saves_the_latest_workspaces_and_not_the_gathered_ones() -> Result<()> {
+        let mut scene = Scene::new("late-save")?;
+        scene
+            .manager
+            .state
+            .add(1, Default::default(), 0, Some(2), false);
+        scene.manager.state.switch(0, 0);
+        scene.manager.save();
+        scene.manager.state.send(1, None, 5);
+        scene.manager.ask(Ask::Restore)?;
+        assert_eq!(scene.manager.state.locate(1), Some((0, 0)));
+        assert_eq!(scene.saved().locate(1), Some((0, 5)));
+        scene.manager.save();
+        assert_eq!(scene.saved().locate(1), Some((0, 5)));
         Ok(())
     }
 
