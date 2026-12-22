@@ -94,7 +94,8 @@ Rectangle {
                     id: scroll
                     loops: Animation.Infinite
                     PauseAnimation {
-                        duration: 2000
+                        // waku's delay before it shows hover text.
+                        duration: 600
                     }
                     NumberAnimation {
                         target: label
