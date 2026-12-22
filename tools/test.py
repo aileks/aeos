@@ -673,6 +673,21 @@ class WallpaperTests(InstalledShellTests):
         self.answer(ok=True, current="C:\\old.png")
         self.assertEqual(self.requests()[1:], [["confirm-wallpaper"]])
 
+    def test_lock_screen_sync_asks_to_check_the_lock_screen(self):
+        self.settings.change("look", '{"lockScreenSync": true}')
+        app.processEvents()
+        self.wallpaper.apply("C:/new.png")
+        self.assertEqual(self.requests(), [["prepare-wallpaper", "C:/new.png", "--lock-screen"]])
+        self.shell.host.shown_wallpaper = "C:/new.png"
+        self.answer(ok=True, current="C:/new.png")
+        self.answer(ok=True)
+        self.assertEqual(self.wallpaper.property("message"), "Wallpaper applied. Check the lock screen in Windows Settings.")
+        self.assertTrue(self.wallpaper.property("offersLockScreenSettings"))
+        self.settings.change("look", '{"lockScreenSync": false}')
+        app.processEvents()
+        self.answer(ok=True)
+        self.assertFalse(self.wallpaper.property("offersLockScreenSettings"))
+
     def test_a_lock_screen_without_a_picture_offers_its_settings(self):
         self.settings.change("look", '{"lockScreenSync": true}')
         app.processEvents()

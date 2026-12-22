@@ -15,6 +15,8 @@ QtObject {
     property bool offersLockScreenSettings: false
     /** A restore failed, so the next restore step keeps its message. */
     property bool restoreFailed: false
+    /** The wallpaper being applied also goes on the lock screen. */
+    property bool includesLockScreen: false
     property string applying: ""
     property int checksLeft: 0
     property var queue: []
@@ -107,7 +109,8 @@ QtObject {
             } else if (reply.current !== undefined) {
                 root.queue = [["confirm-wallpaper"]].concat(root.queue);
                 if (root.shows(reply.current)) {
-                    S.Wallpapers.setLockScreen = args.includes("--lock-screen");
+                    root.includesLockScreen = args.includes("--lock-screen");
+                    S.Wallpapers.setLockScreen = root.includesLockScreen;
                     if (!S.Wallpapers.setWallpaperAllDesktops(args[1]))
                         root.message = "Couldn't set the wallpaper on all desktops.";
                     else if (!root.shows(args[1]))
@@ -115,7 +118,9 @@ QtObject {
                 }
             } else if (args[0] === "confirm-wallpaper") {
                 S.Wallpapers.refresh();
-                root.message = "Wallpaper applied.";
+                // waku only logs a failed lock screen change.
+                root.message = root.includesLockScreen ? "Wallpaper applied. Check the lock screen in Windows Settings." : "Wallpaper applied.";
+                root.offersLockScreenSettings = root.includesLockScreen;
             } else if (args[0] === "revert") {
                 S.Wallpapers.refresh();
                 if (!root.restoreFailed || args[1] === "lock-screen")
