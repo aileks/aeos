@@ -194,6 +194,7 @@ QtObject {
     property bool running
     property bool elevated
     property QtObject stdout
+    property string workingDirectory
     signal started
     signal exited(int code, int status)
     onRunningChanged: if (running)

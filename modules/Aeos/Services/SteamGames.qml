@@ -8,16 +8,21 @@ import "steam.js" as Steam
 /** Steam writes .url shortcuts. Remove once waku lists them. */
 QtObject {
     id: root
-    property var byPath: ({})
-    readonly property var games: Object.values(byPath).filter(entry => entry).sort((a, b) => a.name.localeCompare(b.name))
+    property var games: []
+
+    /** Every shortcut read so far. Large libraries load many at once, so they show together. */
+    readonly property var found: ({})
 
     function store(path: string, entry: var): void {
-        const next = Object.assign({}, byPath);
         if (entry)
-            next[path] = entry;
+            found[path] = entry;
         else
-            delete next[path];
-        byPath = next;
+            delete found[path];
+        Qt.callLater(publish);
+    }
+
+    function publish(): void {
+        games = Object.values(found).sort((a, b) => a.name.localeCompare(b.name));
     }
 
     readonly property FolderListModel folder: FolderListModel {

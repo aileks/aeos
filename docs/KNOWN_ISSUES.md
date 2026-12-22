@@ -24,8 +24,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 Timings are medians of nine local runs of the JavaScript functions in Qt with synthetic inputs. They exclude rendering, file access, and Windows calls.
 
-- **Large Steam libraries cause repeated copies and sorts.** Start the launcher with many Steam shortcuts. Each file load copies the growing table in `SteamGames.store` and invalidates the sorted games list. Batch the initial updates and measure startup time.
-
 - **Opening the launcher repeats two Start Menu scans.** Open, close, and reopen the launcher after each scan finishes. `MissedApps` searches both Start Menu trees at startup and again on every show, even if no shortcuts changed. Each pass starts two `cmd.exe` processes.
 
 ## Repeated and Unused Code

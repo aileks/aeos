@@ -802,6 +802,37 @@ class WindowsSearchTests(InstalledShellTests):
         self.assertEqual(self.texts("win", "Win+A"), {"Win+A quick settings"})
 
 
+class LauncherListTests(InstalledShellTests):
+    def test_steam_games_load_once_and_follow_later_changes(self):
+        folder = self.shell.host.home / "APPDATA" / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Steam"
+        folder.mkdir(parents=True)
+        for number in range(100):
+            (folder / f"Game {number:02}.url").write_text(f"URL=steam://rungameid/{number + 1}\n", encoding="utf-8")
+        watcher = self.shell.create("""
+            import QtQuick
+            import Aeos.Services
+            Item {
+                property int updates: 0
+                readonly property var games: SteamGames.games
+                onGamesChanged: if (games.length) updates++
+                readonly property string names: games.map(game => game.name).join()
+            }
+        """)
+        self.wait_for(lambda: watcher.property("names").count(",") == 99)
+        self.assertEqual(watcher.property("updates"), 1)
+        (folder / "Another.url").write_text("URL=steam://rungameid/500\n", encoding="utf-8")
+        self.wait_for(lambda: watcher.property("names").startswith("Another,"))
+        (folder / "Another.url").unlink()
+        self.wait_for(lambda: watcher.property("names").startswith("Game 00,"))
+
+    def wait_for(self, condition):
+        for _ in range(200):
+            if condition():
+                return
+            QTest.qWait(20)
+        self.fail("Timed out")
+
+
 class HoverHintTests(InstalledShellTests):
     def test_hints_follow_the_window_corner_setting(self):
         self.shell.window.show()
