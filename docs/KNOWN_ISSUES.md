@@ -6,8 +6,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Installation and Builds
 
-- **Uninstall deletes unrelated files whose names start with `waku.log`.** In a temporary settings folder, `Remove-Shell` selected `waku.log.notes` for deletion even with settings kept. It removes every file matching `waku.log*` without checking which logs waku created.
-
 - **Theme names that differ only in case can block import or upgrade.** Save custom themes named `Ocean` and `ocean` and keep the settings. Qt accepted both names locally. Windows PowerShell rejected the same JSON as duplicate keys in the parser used by `Update-Settings`.
 
 ## System Tray

@@ -439,7 +439,7 @@ function Remove-Shell {
     }
     if ($installed.shell -and (Test-Path -LiteralPath $config)) {
         Stop-Shell
-        foreach ($log in Get-ChildItem -Path "$folder\waku.log*" -File -ErrorAction SilentlyContinue) { Remove-Item -LiteralPath $log.FullName }
+        foreach ($log in Get-ChildItem -LiteralPath $folder -File | Where-Object Name -Match '^waku\.log(\.[1-3])?$') { Remove-Item -LiteralPath $log.FullName }
         Remove-Keys
         $shown = @()
         if ($KeepWallpaper -or $Rollback) {

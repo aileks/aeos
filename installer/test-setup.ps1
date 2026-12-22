@@ -590,12 +590,14 @@ try {
         if ($desktop -eq 'desktop') { Set-ItemProperty -Path $desktopKey -Name Wallpaper -Value $path.Replace('\', '/') }
         if ($desktop -eq 'virtual desktop') { Set-ItemProperty -Path "$virtualDesktops\one" -Name Wallpaper -Value $path }
         if ($desktop -eq 'unreadable') { New-ItemProperty -Path "$virtualDesktops\one" -Name Wallpaper -PropertyType Binary -Value ([byte[]](1, 2)) -Force | Out-Null }
+        foreach ($name in 'waku.log', 'waku.log.1', 'waku.log.notes') { Write-File "$folder\$name" '' }
         $Mode = 'Remove'
         $KeepWallpaper = $true
         Remove-Shell
         Finish-Removal
         $expected = if ($desktop -eq 'unreadable') { 'wallpapers\a.png=a, wallpapers\b.png=b' } else { 'wallpapers\a.png=a' }
         Assert-Folder $config $expected "Expected the picture on the $desktop to stay"
+        Assert-Folder $folder 'waku.log.notes=' 'Expected only waku''s logs to go'
         $KeepWallpaper = $false
         $Mode = 'Install'
         Prepare-Install
