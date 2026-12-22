@@ -1,12 +1,12 @@
 # Known Issues
 
-Entries describe what the code does, what local tests reproduced, or what users reported. Reports marked "Needs installed testing" still need confirmation on Windows. See the [Beta 6 release notes](release-notes/1.0.0-beta.6.md) for shipped fixes.
+Entries describe what the code does, what local tests reproduced, or what users reported. Reports marked "Needs installed testing" still need confirmation on Windows. See [unreleased changes](release-notes/unreleased.md) for fixes since Beta 6 and the [Beta 6 release notes](release-notes/1.0.0-beta.6.md) for shipped fixes.
 
 Local reproductions use test data. Check installation, recovery, and Windows changes on a restorable desktop.
 
 ## Bar Pop-Ups
 
-- **A bar pop-up can seem to play its opening animation twice.** Open and close the tray or another bar pop-up quickly. It happens some of the time. Windows shows a pop-up's last picture until the pop-up draws a new frame, so the open pop-up can flash before the animation starts. Creating the backdrops in `BarPopup` before that frame caused this on every opening. They now wait for `frameSwapped`, and six of six slow openings played once. The remaining cause is unconfirmed. Check whether a late `frameSwapped` from the previous opening sets `isDrawn` too early, or whether the last picture still shows before the first frame.
+- **A bar pop-up can appear to open twice.** Open and close the tray or another bar pop-up quickly. The previous image can flash before the opening animation. Waiting for `frameSwapped` before creating the backdrops prevented the flash in six slower tests, but the maintainer still sees it during rapid openings. Check whether a late frame from the previous opening sets `isDrawn` too early.
 
 ## Workspaces and Tiling
 
@@ -14,7 +14,7 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Shortcuts
 
-- **An unrelated window can take focus after an app shortcut.** Focus an app that reuses its window, use its shortcut, then open another app within five seconds. Windows reports no focus change, so `Manager::add` gives the first new managed window focus. waku starts the app, so the agent doesn't know its process.
+- **An unrelated window can take focus after an app shortcut.** With an app already focused, use its shortcut to reuse that window. Open another app within five seconds. Windows reports no focus change, so Aeos can focus the new window. Switching focus to an existing window now clears the pending request.
 
 ## Themes and Wallpaper
 

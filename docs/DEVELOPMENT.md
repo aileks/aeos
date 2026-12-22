@@ -4,9 +4,15 @@ This document tracks development progress and the roadmap to 1.0.
 
 ## Status
 
-Phase 9 is finished. Aeos is [in beta](#releases). [Beta 6](release-notes/1.0.0-beta.6.md) fixes bugs across setup and uninstall, window recovery, tiling, shortcuts, notifications, and Aeos Settings.
+Phase 9 is finished. Aeos is [in beta](#releases). [Beta 6](release-notes/1.0.0-beta.6.md) is the latest release. The [unreleased changes](release-notes/unreleased.md) include BSP controls, automatic workspace recovery, and changes to `aeosctl`.
 
 Aeos targets the waku release in [`installer/WAKU_VERSION`](../installer/WAKU_VERSION). Use [Keys](KEYS.md), the [disclaimer](../INSTALL.md#disclaimer), and the [upgrade instructions](../INSTALL.md#upgrades) for current behavior.
+
+## Local Checks
+
+Run `tools/dev.sh check` from Git Bash or MSYS2. See [Verification](../AGENTS.md#verification) for dependencies. Record local results and pending installed tests in `docs/CHECKS.md`. Git ignores that file.
+
+On a development build, use `aeosctl status` to check the agent, shell, shortcuts, and workspaces. Use `aeosctl config` for Windows settings. Scripts that read JSON need `--json`. Beta 6 lists Windows settings under `status` and prints JSON by default.
 
 ## Phases
 
@@ -22,7 +28,7 @@ Aeos targets the waku release in [`installer/WAKU_VERSION`](../installer/WAKU_VE
 | Phase 6: Theme Sync, Focus Border, and Wallpapers | ✓ Finished | Square corners and themed title bars moved here from code injection. Hiding title bars still waits for injection. |
 | Phase 7: Sign-In, Hotkeys, and UI Cleanup | ✓ Finished | Automatic sign-in is available only in Settings for local accounts with passwords. |
 | Phase 8: Aeos Workspaces and Tiler | Built | Windows are placed with `SetWindowPos` alone, without `DeferWindowPos`. The launcher also lists Steam games and Start Menu apps waku hides. |
-| Phase 9: Hardening | ✓ Finished | Open issues moved to the beta week. |
+| Phase 9: Hardening | ✓ Finished | Remaining reports are tracked in [Known Issues](KNOWN_ISSUES.md). |
 | After 1.0 | Planned | Code injection with Aeos's own Rust injector, hidden title bars, focus follows mouse run by Aeos instead of Windows' setting, shell mode (Aeos instead of Explorer), hiding Windows' volume and brightness flyout, and research into the cursor theme, sound scheme, and system font. |
 
 The agent's foundations were built with phase 1, the keyboard hook with phase 2, the mouse hook and optional groups with phase 4, and the window manager with phase 8.
@@ -34,7 +40,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 To cut a new version:
 
 1. Set the version in the `[workspace.package]` table of `agent/Cargo.toml`, then run `cargo update --workspace` in `agent/`.
-2. Rename `docs/release-notes/unreleased.md` to `docs/release-notes/<version>.md` and check it against the changes since the previous release. Run `tools/dev.sh check` and commit.
+2. Rename `docs/release-notes/unreleased.md` to `docs/release-notes/<version>.md` and check it against the changes since the previous release. Start a fresh `unreleased.md` for the next release. Run `tools/dev.sh check` and commit.
 3. Push the commit to main. Tag it with `git tag -m "release beta <number>" v<version>` and push the tag. Use `release rc` for the RC and `release <version>` for a final release.
 4. Wait for [Windows build](../.github/workflows/build.yml) to create the draft release with both installers. Its title is "Aeos Beta <number>", "Aeos RC", or "Aeos <version>" for a final release. Check it, then publish it.
 

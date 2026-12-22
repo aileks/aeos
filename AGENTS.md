@@ -46,7 +46,7 @@ tools/dev.sh               development tasks: trial run, checks, installer build
 tools/test.py              PySide6 tests for settings, themes, notifications, agenda, timer, weather, calendar, launcher, workspace, and key logic
 tools/lint.sh              qmlformat and qmllint against waku's type files
 tools/icon.py              renders icons/aeos.svg to icons/aeos.ico with PySide6
-agent/                     Rust workspace for aeos-agent-core, aeos-agent and aeosctl; the window manager is in aeos-agent's src/wm/
+agent/                     Rust workspace for aeos-agent-core, aeos-agent, and aeosctl. Layouts, BSP splits, and workspaces live in aeos-agent-core/src/{layout,bsp,workspaces}.rs. Windows operations live in aeos-agent/src/wm/.
 installer/                 Inno Setup, build script, the waku release Aeos targets (WAKU_VERSION), current choices (options.ps1), shared receipt validation (receipt.ps1), elevated setup, and per-user setup
 .github/workflows/build.yml  runs only for version tags and manual runs: Windows checks and both installers; a tag also drafts a GitHub release
 ```
@@ -147,6 +147,8 @@ Check these before proposing a change to them. Reasons for narrower choices are 
 - **The elevated agent talks directly to the installed waku control pipe.** Never start a per-user executable from the elevated agent. Check pipe naming, command quoting, limits, and foreground activation against `src/control/control.cpp` and `src/app/wakuc/main.cpp` at the pinned tag when changing waku versions.
 - **The agent's keyboard hook owns every binding**, and waku runs with `--no-keys`. `RegisterHotKey` can't take Windows' own Win shortcuts. Aeos writes its own hook because win-hotkeys lacks remaps, Super+drag, and the recovery hotkey, and two hooks in one process compete.
 - **One agent thread owns every window operation**, and layout and workspace logic lives in `aeos-agent-core`. Windows' window calls are not safe to mix across threads, and the logic stays testable without Windows.
+- **BSP splits the last focused tile.** Keep the split order, directional moves, and resizing in sync with [Keys](docs/KEYS.md#bindings). The workspace saves its splits across restarts.
+- **aeosctl prints plain text by default.** Pass `--json` from the shell, installer, and scripts that parse replies. Use `status` for agent and shell health and `config` for Windows settings. Keep setup compatible with Beta 6 and earlier, which list Windows settings under `status`.
 - **Floating windows use native Always on Top** while sharing a workspace with visible tiles. Keep pins through focus changes, yield to fullscreen on that monitor, and leave the Float layout alone. Record only pins Aeos sets in `pins-<sid>.json` beside the agent. Recover them alongside hidden windows.
 - **Settings are defaults plus overrides.** `defaults.json` ships in the repo. The installed shell saves changes in `%LOCALAPPDATA%\aeos\settings.json`. Reset deletes the overrides. Import on reinstall keeps the existing file unless an obsolete setting needs to be removed. Starting with new settings replaces the overrides.
 - **Trials use memory only.** Keep trial settings, tasks, notes, and timer state in waku's `PersistentProperties` across QML reloads. Start fresh on each run. Never read, write, or delete the installed shell's copies.

@@ -16,10 +16,10 @@
 </p>
 
 > [!WARNING]
-> Aeos is in beta and under active development. Expect bugs and changes between releases. Check the [known issues](docs/KNOWN_ISSUES.md) before installing.
+> Aeos is in beta and under active development. Expect bugs and changes between releases. Check the [known issues](docs/KNOWN_ISSUES.md) before installing. See [unreleased changes](docs/release-notes/unreleased.md) for differences between the latest release and this branch.
 
 > [!CAUTION]
-> Aeos customizes the Windows desktop with window tiling, taskbar management, and its own keyboard shortcuts. An elevated helper applies reversible system settings, with optional changes disabled by default. Review [INSTALL.md](INSTALL.md) before installing.
+> Aeos hides the Windows taskbar, tiles windows, and handles keyboard shortcuts. An agent runs with administrator rights at sign-in. Optional changes start disabled and can include removing built-in apps. Review [INSTALL.md](INSTALL.md) before installing.
 
 ## Install
 
@@ -27,7 +27,7 @@ Download the installer for your PC from the [releases page](https://github.com/a
 
 ## Undoing Changes
 
-Press <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Backspace</kbd> to disable Aeos. Uninstall reverses recorded changes. See [Undoing Changes](INSTALL.md#undoing-changes) for other options.
+Press <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Backspace</kbd> to disable Aeos shortcuts, tiling, and workspace switching for this sign-in. The agent tries to show hidden windows and the Windows taskbar. See [Undoing Changes](INSTALL.md#undoing-changes) for recovery and uninstall options.
 
 ## License
 

@@ -27,19 +27,26 @@ Mod+Shift+C, Mod+Shift+N, Mod+Shift+E, and Mod+Shift+R use Shift because Windows
 | Mod+J, Mod+K | focus the next or previous tiled window | `focus-next`, `focus-previous` |
 | Mod+Shift+J, Mod+Shift+K | swap with the next or previous tiled window | `swap-next`, `swap-previous` |
 
-Focus and swaps follow the layout's order: in Main + Stack the main window, then the stack from top to bottom; in BSP the first part of each split (left or top), then the second; in monocle and float the order the windows were added; in columns left to right. The order wraps at both ends. A swap keeps the focus on the moved window.
+Focus and swaps wrap at both ends. A swap keeps focus on the moved window.
 
-In BSP, Mod+Shift+arrows also rearrange the splits:
+- Main + Stack starts with the main window, then follows the stack from top to bottom.
+- BSP visits the left or top part of each split first, then the right or bottom part.
+- Monocle and Float follow the order in which windows were added.
+- Columns goes from left to right.
+
+In BSP, a new window splits the last tile you focused along its longer side. The new window takes the right or bottom part. Drag a shared edge to resize the split. Closing a window gives its space to the other side of the split.
+
+Use Mod+Shift+arrows to rearrange BSP windows.
 
 - A window that fills its side trades places with everything beside it. With one window on the right and two on the left, moving the right one left gives it the whole left side.
 - A window that shares its side swaps with the nearest window in that direction.
-- With nothing in that direction, the window leaves its split and takes that side. With one window above another, moving either one left or right puts them side by side. Repeat to take more of the side, then to move to the next monitor.
+- If there is no window in that direction, the focused window leaves its split and takes that side. For example, moving the top window left puts two stacked windows side by side. Repeat to take more of that side. Once the window fills the side, the next move takes it to the adjacent monitor if there is one.
 
 Each monitor has nine workspaces. Opening an app that a rule assigns to a workspace shows that workspace. Focusing a window on a hidden workspace, for example from the taskbar or Alt+Tab, shows its workspace.
 
 ## Custom Shortcuts
 
-Use Settings > Keys to change, clear, or reset an action's shortcut, or to add an app or command. Each action has one shortcut. Defaults follow Mod. A saved override stays literal. Recording the current default removes the override, so that shortcut follows Mod too.
+Use Settings > Keys to change, clear, or reset an action's shortcut, or to add an app or command. Each action has one shortcut. Defaults follow Mod. A saved override stays literal. Recording the current default removes the override, so that shortcut follows Mod too. Only one shortcut can be recorded at a time. Press Esc to cancel.
 
 Settings saves custom shortcuts in `keys.bindings` in `%LOCALAPPDATA%\aeos\settings.json`, by the IDs above. A missing ID keeps its default, and `null` turns the action off. Apps and commands live in `shellActions` by their own IDs.
 
@@ -96,7 +103,7 @@ If the shell fails to start 3 times in a row at sign-in, the agent leaves the ke
 
 ## Troubleshooting
 
-If the agent falls back to defaults, check Settings > Keys. Resetting a shortcut can restore a combination another action uses. A new action named Terminal, Settings, or Workspace 1 can also reuse a built-in ID. See the [known shortcut issues](KNOWN_ISSUES.md#shortcuts).
+Check Settings > Keys or run `aeosctl keys` to see why custom shortcuts were rejected. If the agent can't read or parse `settings.json` during a reload, it keeps the current shortcuts and tiling settings. At startup it uses defaults if it can't read the file. See the [known shortcut issues](KNOWN_ISSUES.md#shortcuts).
 
 For intermittent shortcuts, run `aeosctl keys diagnose`, try the shortcut, then run the command again. Compare the number of matches and dropped actions. The last 32 actions include queue time, command duration, and errors. The counters cover the agent's lifetime. Action history starts on request and stays in memory. Run `aeosctl keys stop-diagnostics` to clear it and stop recording.
 

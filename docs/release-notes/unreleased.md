@@ -1,6 +1,10 @@
-This update adds automatic workspace recovery, wind direction, and readable `aeosctl` output. It also fixes problems with bar pop-ups, shortcuts, settings, wallpaper and lock screen sync, upgrades, and uninstalling.
+This update adds BSP window controls, automatic workspace recovery, wind direction, and readable `aeosctl` output. It also improves performance, settings, wallpaper sync, and setup.
 
 ## New Features
+
+- In BSP, use <kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>Arrow</kbd> to rearrange splits. You can move a window beside a stack or trade places with the whole stack.
+- In BSP, <kbd>Mod</kbd>+<kbd>Minus</kbd> and <kbd>Mod</kbd>+<kbd>Equals</kbd> now shrink and grow the focused tile within its split. Aeos remembers your splits after a restart.
+- BSP focus and swap shortcuts now visit the left or top half of each split first.
 
 - The bar's media widget is wider. Titles that don't fit start scrolling after 0.6 seconds. Choose "Always" or "On hover" under "Media Scrolling" in Settings > Bar.
 - The window title and media widgets now share the same maximum width.
@@ -8,12 +12,22 @@ This update adds automatic workspace recovery, wind direction, and readable `aeo
 - If workspace switching fails, Aeos automatically retries and restores your window assignments without restarting the agent.
 - `aeosctl` now prints plain text by default. Add `--json` to commands in scripts that read JSON.
 - `aeosctl status` now shows whether the agent and shell are running and reports problems with shortcuts and workspaces.
-- Moved the old `status` option to `aeosctl config`, which lists Windows settings and their current values as before.
+- Use `aeosctl config` for the Windows settings previously listed by `aeosctl status`.
 
 ## Fixes
 
+- Fixed a bug where BSP always split the last tile. New windows now split the last tile you focused.
+- Fixed a bug where BSP could leave a window unplaced when many windows were open.
+- Settings > Tiling still warns about removed layouts. `aeosctl windows --json` no longer includes `layoutNotice`.
 - Aeos now ignores File Explorer progress windows by default when you copy, move, delete, or recycle files.
 - Fixed a bug where certain settings wouldn't display until after a delay.
+- Fixed a bug where a widget could appear more than once if the settings file listed it twice.
+- Settings > Tiling now shows the percentage Main + Stack uses when a saved value falls outside the 10% to 90% range.
+- Fixed a bug where Settings > Windows showed a blank list instead of "No matches" when only hidden settings matched a search.
+- The launcher loads large Steam libraries and searches long app lists faster.
+- The launcher now checks for Start Menu shortcuts that waku misses at most once every five minutes. Reopen the launcher after that interval to see new shortcuts.
+- Switching days in the calendar is faster with a long task list.
+- Checking for new notification pop-ups is faster with a long notification history.
 - Notification banners now have a border to differentiate them a bit better in the UI.
 - Hover pop-ups now follow the "Square window corners" setting.
 - Bar pop-ups now stay open when focus moves to another window. Click outside the pop-up or press <kbd>Esc</kbd> to close it.
