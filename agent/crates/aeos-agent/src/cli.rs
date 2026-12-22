@@ -1,18 +1,21 @@
+mod cli_text;
+
 use aeos_agent_core::{Change, Group, Request, keys::Modifier, theme::Theme};
 use clap::{Parser, Subcommand};
 use serde::de::DeserializeOwned;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::process::ExitCode;
 
 #[derive(Parser)]
 struct Cli {
-    #[arg(long, global = true, help = "Return JSON by default")]
+    /// Print one line of JSON for scripts.
+    #[arg(long, global = true)]
     json: bool,
     #[command(subcommand)]
     command: Command,
 }
 
-#[derive(Subcommand)]
+#[derive(Clone, Subcommand)]
 enum Command {
     /// Show recorded Windows settings and their current state.
     Status,
@@ -85,7 +88,7 @@ enum Command {
     },
 }
 
-#[derive(Subcommand)]
+#[derive(Clone, Subcommand)]
 enum KeyVerb {
     /// Wait for the next shortcut for an action and check it, without saving.
     Record { id: String },
@@ -104,7 +107,7 @@ enum KeyVerb {
 
 /// MONITOR is a handle from `aeosctl windows`. Defaults to the focused window's monitor, else the
 /// pointer's.
-#[derive(Subcommand)]
+#[derive(Clone, Subcommand)]
 enum WindowVerb {
     /// Show a workspace, 1 to 9.
     Workspace {
@@ -130,7 +133,7 @@ enum WindowVerb {
     Restore,
 }
 
-#[derive(clap::Args)]
+#[derive(Clone, clap::Args)]
 #[group(required = true, multiple = false)]
 struct Target {
     #[arg(value_parser=parse_name::<Change>)]
@@ -176,8 +179,8 @@ fn apply_request(target: Target, confirmed: Option<Vec<Change>>) -> Result<Reque
     })
 }
 
-fn main() -> ExitCode {
-    let result = match Cli::parse().command {
+fn run(command: Command) -> aeos_agent::Result<Value> {
+    match command {
         Command::PrepareWallpaper { path, lock_screen } => {
             aeos_agent::send(Request::PrepareWallpaper { path, lock_screen })
         }
@@ -242,9 +245,21 @@ fn main() -> ExitCode {
         Command::RevertAll { offline: false } => aeos_agent::send(Request::RevertAll),
         Command::RevertAll { offline: true } => aeos_agent::offline_revert(),
     }
-    .unwrap_or_else(|e| json!({"ok":false,"error":e.to_string()}));
-    println!("{result}");
-    if result["ok"] == true {
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let reply =
+        run(cli.command.clone()).unwrap_or_else(|e| json!({"ok":false,"error":e.to_string()}));
+    let ok = reply["ok"] == true;
+    if cli.json {
+        println!("{reply}");
+    } else if ok {
+        println!("{}", cli_text::answer(&cli.command, &reply));
+    } else {
+        eprintln!("{}", cli_text::failure(&reply));
+    }
+    if ok {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
@@ -266,6 +281,14 @@ mod tests {
             unreachable!()
         };
         apply_request(target, confirm_removal)
+    }
+
+    #[test]
+    fn json_is_opt_in_before_or_after_the_command() {
+        let json = |args: &[&str]| Cli::try_parse_from(args).unwrap().json;
+        assert!(!json(&["aeosctl", "windows"]));
+        assert!(json(&["aeosctl", "windows", "--json"]));
+        assert!(json(&["aeosctl", "--json", "windows", "restore"]));
     }
 
     #[test]

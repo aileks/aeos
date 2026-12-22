@@ -102,8 +102,6 @@ Timings are medians of nine local runs of the JavaScript functions in Qt with sy
 
 - **The shell duplicates the retired layout warning.** Load `grid` as the saved layout. The agent returns `layoutNotice`, but `WorkspaceState.read` ignores it. `settings.js` repeats the four retired names from `layout.rs`, and `TilingSettings` builds its own warning. The CLI still exposes the agent's message.
 
-- **The CLI ignores the value of `--json`.** `cli.rs` parses the flag, reads only `Cli::parse().command`, and always prints JSON for command results. Keep accepting the flag for existing shell and installer calls.
-
 - **No agent command reaches the `surface show` check.** `waku::send` checks that prefix before granting foreground activation. Both surface commands in `Action::wakuc_args` use `surface toggle`. Recovery sends `taskbar show`, which is a different command.
 
 ## Security and Privacy
