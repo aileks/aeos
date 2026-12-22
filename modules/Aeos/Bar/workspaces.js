@@ -10,6 +10,15 @@ function pills(monitor) {
             }));
 }
 
+/** The monitors with the shown workspaces from "handle:number,...". Keeps the same list if nothing changed. */
+function withShown(monitors, shown) {
+    const numbers = new Map(shown.split(",").filter(Boolean).map(entry => entry.split(":").map(Number)));
+    const isCurrent = monitor => (numbers.get(monitor.handle) ?? monitor.active) === monitor.active;
+    return monitors.every(isCurrent) ? monitors : monitors.map(monitor => isCurrent(monitor) ? monitor : Object.assign({}, monitor, {
+            active: numbers.get(monitor.handle)
+        }));
+}
+
 /** Workspace the wheel goes to: next or previous pill, wrapping at both ends. */
 function wheelTarget(monitor, delta) {
     const listed = pills(monitor);

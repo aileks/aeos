@@ -901,6 +901,42 @@ class LauncherListTests(InstalledShellTests):
         self.assertEqual(len(scans), 4)
 
 
+class WorkspaceStateTests(InstalledShellTests):
+    def test_a_switch_shows_at_once_and_an_older_reply_cannot_undo_it(self):
+        state = self.shell.create("""
+            import QtQml
+            import Aeos.Services
+            QtObject {
+                readonly property string shown: WorkspaceState.monitors.map(monitor => monitor.active).join()
+                function show(shown: string): void { WorkspaceState.show(shown); }
+                function refresh(): void { WorkspaceState.refresh(); }
+            }
+        """)
+        app.processEvents()
+
+        def answer(active):
+            monitors = [{"handle": 7, "active": active, "workspaces": []}, {"handle": 9, "active": 2, "workspaces": []}]
+            query = next(p for p in self.shell.host.processes if p.property("running") and "windows" in str(command(p)))
+            query.finish(json.dumps({"ok": True, "active": True, "current": 7, "monitors": monitors}), 0)
+            app.processEvents()
+
+        def command(process):
+            value = process.property("command")
+            return value.toVariant() if hasattr(value, "toVariant") else value
+
+        answer(1)
+        self.assertEqual(state.property("shown"), "1,2")
+        state.show("7:4,9:2")
+        self.assertEqual(state.property("shown"), "4,2")
+        state.refresh()
+        state.show("7:5,9:2")
+        answer(4)
+        self.assertEqual(state.property("shown"), "5,2")
+        state.refresh()
+        answer(3)
+        self.assertEqual(state.property("shown"), "3,2")
+
+
 class UpdateTests(InstalledShellTests):
     COMMIT = "0123456789abcdef0123456789abcdef01234567"
 

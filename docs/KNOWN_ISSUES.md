@@ -16,11 +16,7 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **Recovery can report success with a window still hidden.** The Rust test `a_window_its_app_hid_stays_recorded_without_failing_recovery` passes with one entry left in the journal. `Hidden::restore_all` expects a later window event to finish recovery. Uninstall stops the agent and deletes the journal. Check an app that hides a window on an inactive workspace and shows it again after uninstall.
 
-## Bar Pop-Ups
-
 ## Workspaces and Tiling
-
-- **The bar can briefly highlight the previous workspace after a switch.** Switch workspaces, or use an app shortcut that switches to a window on another workspace. The maintainer reports that the highlight catches up after a short delay. The agent waits for `NOTIFY_WAIT` before telling the shell, and the shell then runs `aeosctl windows` to read the new state. Measure each step before changing it.
 
 - **A fullscreen app can keep the focus after a workspace switch.** Switch away from a workspace with a fullscreen app. The maintainer reports that the app sometimes keeps the focus until another window is clicked. This may be related to the highlight delay, since both follow a switch. Check whether `Manager::focus` runs and whether Windows refuses `platform::activate`.
 

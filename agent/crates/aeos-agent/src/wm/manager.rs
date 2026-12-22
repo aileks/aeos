@@ -239,14 +239,40 @@ impl Drop for Hooks {
     }
 }
 
-/// Notify on a separate thread because the shell can take seconds to reply.
-fn notifier() -> Sender<()> {
-    let (sender, changes) = channel::<()>();
+/// What to tell the shell after a change.
+#[derive(Debug, PartialEq)]
+struct Notice {
+    /// The shown workspace of each monitor, such as `65537:4,65539:1`.
+    shown: String,
+    /// Whether the shell should also read the windows again.
+    is_settled: bool,
+}
+
+impl Notice {
+    /// Adds the notices that arrived since, so the shell gets one message.
+    fn merge(self, later: impl Iterator<Item = Self>) -> Self {
+        later.fold(self, |merged, next| Self {
+            is_settled: merged.is_settled || next.is_settled,
+            ..next
+        })
+    }
+}
+
+/// Notify on a separate thread because the shell can take seconds to reply. The first change goes out
+/// at once, and later ones wait for each other.
+fn notifier() -> Sender<Notice> {
+    let (sender, changes) = channel::<Notice>();
     thread::spawn(move || {
-        while changes.recv().is_ok() {
+        while let Ok(first) = changes.recv() {
+            let notice = first.merge(changes.try_iter());
+            let function = if notice.is_settled {
+                "workspacesChanged"
+            } else {
+                "workspacesShown"
+            };
+            let _ =
+                crate::waku::send(&["call".into(), "aeos".into(), function.into(), notice.shown]);
             thread::sleep(NOTIFY_WAIT);
-            changes.try_iter().count();
-            let _ = crate::waku::send(&["call".into(), "aeos".into(), "workspacesChanged".into()]);
         }
     });
     sender
@@ -334,7 +360,9 @@ struct Manager {
     moving: Option<(WindowId, Rect)>,
     /// Until when the next new window takes the focus, after a shortcut started an app.
     launch_until: Option<Instant>,
-    notify: Sender<()>,
+    notify: Sender<Notice>,
+    /// The shown workspaces the shell last heard about.
+    told: String,
 }
 
 impl Manager {
@@ -343,7 +371,7 @@ impl Manager {
         path: PathBuf,
         hidden: hidden::Hidden,
         pins: Pins,
-        notify: Sender<()>,
+        notify: Sender<Notice>,
     ) -> Self {
         let (state, load_error, path) = match journal::read(&path) {
             Ok(state) => (state, None, Some(path)),
@@ -380,6 +408,7 @@ impl Manager {
             moving: None,
             launch_until: None,
             notify,
+            told: String::new(),
         }
     }
 
@@ -550,8 +579,29 @@ impl Manager {
             .map(|e| format!("Couldn't save workspaces: {e}"));
     }
 
-    fn changed(&self) {
-        let _ = self.notify.send(());
+    fn tell(&mut self, is_settled: bool) {
+        let shown: Vec<_> = self
+            .handles
+            .iter()
+            .zip(&self.state.monitors)
+            .map(|(&handle, monitor)| {
+                format!(
+                    "{}:{}",
+                    platform::monitor_number(handle),
+                    monitor.active + 1
+                )
+            })
+            .collect();
+        let shown = shown.join(",");
+        // Showing and moving windows can take a while, so the bar hears about a switch first.
+        if is_settled || shown != self.told {
+            self.told.clone_from(&shown);
+            let _ = self.notify.send(Notice { shown, is_settled });
+        }
+    }
+
+    fn changed(&mut self) {
+        self.tell(true);
         self.window.start_timer(SAVE_TIMER, SAVE_MS);
     }
 
@@ -947,7 +997,7 @@ impl Manager {
                 .insert(monitor, platform::id(foreground));
         }
         if before != self.fullscreen_apps {
-            let _ = self.notify.send(());
+            self.tell(true);
         }
         let wanted = self
             .state
@@ -1086,6 +1136,7 @@ impl Manager {
         if self.paused.is_some() {
             self.state.gather();
         }
+        self.tell(false);
         if let Err(e) = self.hide_others() {
             self.suspend(&e.to_string());
             return;
@@ -1765,6 +1816,32 @@ mod tests {
                 let _ = fs::remove_file(path);
             }
         }
+    }
+
+    #[test]
+    fn the_shell_hears_about_a_switch_before_the_windows_move() -> Result<()> {
+        let mut scene = Scene::new("notices")?;
+        let (sender, notices) = channel();
+        scene.manager.notify = sender;
+        scene.manager.handles = vec![HMONITOR(7 as _)];
+        let notice = |shown: &str, is_settled| Notice {
+            shown: shown.into(),
+            is_settled,
+        };
+        scene.show_workspace(2);
+        assert!(
+            notices
+                .try_iter()
+                .eq([notice("7:3", false), notice("7:3", true)])
+        );
+        scene.manager.apply();
+        assert!(notices.try_iter().eq([notice("7:3", true)]));
+        let later = [notice("7:4", true), notice("7:5", false)];
+        assert_eq!(
+            notice("7:3", false).merge(later.into_iter()),
+            notice("7:5", true)
+        );
+        Ok(())
     }
 
     #[test]

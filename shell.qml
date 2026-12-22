@@ -44,7 +44,12 @@ ShellRoot {
         function stopWallpaperSync(): void {
             ThemeSync.stopWallpaperSync();
         }
-        function workspacesChanged(): void {
+        /** The agent sends the shown workspaces with both calls. Only the second one means it's done. */
+        function workspacesShown(shown: string): void {
+            WorkspaceState.show(shown);
+        }
+        function workspacesChanged(shown: string): void {
+            WorkspaceState.show(shown);
             WorkspaceState.refresh();
         }
         /** Launch as the user because the agent runs elevated. */
