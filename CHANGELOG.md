@@ -1,5 +1,65 @@
 # Changelog
 
+## 1.0.0-beta.8
+
+Automatic updates are here!
+
+### Automatic Updates
+
+If you're on Beta 7 or earlier, download and run the Beta 8 installer from GitHub. Choose how to get future updates during setup or in Settings > Updates.
+
+- "Disabled" is the default. Use "Check now" to look for updates yourself.
+- "Download only" downloads updates in the background and tells you when they're ready to install.
+- "Automatic install" downloads each update and asks before installing it. Choose "Install now", "Remind me later", or "Skip this version". The prompt waits while Do Not Disturb is on or a fullscreen app is active.
+
+On the "Beta" channel, Aeos can check daily, weekly, or monthly for betas and release candidates. "Nightly" checks daily for the latest build from `main`. Switching channels never downgrades Aeos. When the first stable release is available, Aeos will ask once if you want to switch to "Stable".
+
+Aeos checks the download against the signed list of installers. Windows asks for administrator rights before setup starts. Aeos restarts and keeps your settings.
+
+---
+
+In addition to the above, the following changes were also made:
+
+### New Features
+
+- "What's new" in Settings > Updates shows the release notes for the available update. If there's no update, it shows the notes for your installed version.
+- If you skip an update, you can still install it from Settings > Updates.
+- The "Aeos Nightly" release on GitHub tracks the latest successful build of `main`. Installing it switches you to the "Nightly" channel. These builds can have more bugs than betas.
+- To update from a terminal, run `aeosctl update check`, `aeosctl update download`, and `aeosctl update install`. These commands share downloads with Settings.
+- For manual upgrades, use the installer with `update` in its name. It's about 4 MB instead of 39 MB on x64. Setup tells you if you need the full installer.
+- Updates from Settings and the terminal use the smaller installer whenever Aeos can reuse waku, the font, and the wallpapers.
+- Setup now needs 500 MB of free space to back up Aeos before an upgrade. It keeps the backup until the new version starts.
+- If an upgrade fails, setup restores your previous version and settings. If your PC restarts during the upgrade, Aeos restores them at your next sign-in.
+- After setup restores a previous version, Aeos won't try to install that update again on its own. Open Settings > Updates to see why it failed or choose "Try again".
+- If System Protection is off, setup and Settings now offer to turn it on before changing settings for all accounts. If you choose "No" during setup, those options are unchecked.
+- Setup now lists each step while it installs Aeos. Click "View log" on the last page to see the full log.
+
+### Fixes
+
+- Fixed a bug where resizing a BSP tile could make new windows open in narrow columns. Splits now alternate between side by side and stacked, even after you resize a tile or close a window.
+- Fixed a bug where a fullscreen app could keep keyboard focus after you switched to another workspace.
+- The bar now highlights the new workspace as soon as you switch.
+- Fixed a bug where window management could stop if Windows reported no displays at startup.
+- Fixed a bug where default window rules were sometimes lost upon saving user-defined rules.
+- Fixed a bug where bar pop-ups could flash or appear to open twice when you reopened them.
+- The power menu, window switcher, workspace overview, and volume and brightness pop-up now have the same border as the launcher.
+- Settings and `aeosctl status` now show the same short version name as setup, such as "Beta 8".
+- `aeosctl` now checks that it's talking to the Aeos agent before sending a command.
+- Fixed a bug where the agent and `aeosctl` could accept messages larger than their size limits.
+- If an installation or upgrade fails, the last page of setup now explains why.
+- You can no longer run two copies of setup at once.
+- When you choose "Clean installation" during an upgrade, setup now waits for the new version to start before changing Windows settings.
+- Fixed a bug where a second upgrade could overwrite the backup of a shell file you edited.
+- Fixed a bug where setup could delete folders named `aeos.new` or `aeos.old` that it didn't create.
+- Fixed a bug where uninstalling without keeping your settings could delete your own files with names like `settings-personal.bak`.
+- Fixed a bug where uninstalling Aeos could remove another waku setup's startup task if the folder names were similar.
+- Fixed a bug where setup could report success after a step failed because it read an earlier step's result.
+- Fixed a bug where Aeos couldn't change the wallpaper on a new Windows account or over a solid color background. "Restore original" now brings back a solid color too.
+- Fixed a bug where Aeos could say your virtual desktops had different wallpapers when only one was open.
+- If Aeos can't sync the lock screen, it now still sets the wallpaper. Settings > Wallpaper explains why the lock screen didn't change.
+- Fixed a bug where one failed Windows setting could undo a new installation. Setup now finishes and tells you what failed and why.
+- Fixed a bug where setup refused to run again after a failed installation.
+
 ## 1.0.0-beta.7
 
 This update adds BSP window controls, automatic workspace recovery, wind direction, and readable `aeosctl` output. It also improves performance, settings, wallpaper sync, and setup.

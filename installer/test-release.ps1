@@ -28,7 +28,7 @@ function Add-Commit([string]$Message) {
 }
 
 try {
-    foreach ($version in '1.0.0-beta', '1.0.0-beta.2', '1.0.0-beta.3', '1.0.0-beta.4', '1.0.0-beta.5', '1.0.0-beta.6', '1.0.0-beta.7') {
+    foreach ($version in '1.0.0-beta', '1.0.0-beta.2', '1.0.0-beta.3', '1.0.0-beta.4', '1.0.0-beta.5', '1.0.0-beta.6', '1.0.0-beta.7', '1.0.0-beta.8') {
         Get-ReleaseNotes $project $version | Out-Null
     }
     $valid = "# Changelog`r`n`r`n## 1.0.0-rc`r`n`r`nSummary.`r`n`r`n### Fixes`r`n`r`n- One`r`n`r`n## 1.0.0-beta.10`r`n`r`nTen`r`n`r`n## 1.0.0-beta.1`r`n`r`nOne`r`n"
@@ -146,12 +146,18 @@ try {
     }
     function Start-Sleep { $script:waits++ }
     function Get-Run([string]$Status = 'completed', [string]$Branch = 'main') { "{`"workflow_runs`":[{`"id`":5,`"head_sha`":`"abc`",`"head_branch`":`"$Branch`",`"event`":`"push`",`"status`":`"$Status`"}]}" }
-    function Get-Job([string]$Status, [string]$Conclusion) { "{`"jobs`":[{`"name`":`"Build x64`",`"status`":`"completed`",`"conclusion`":`"success`"},{`"name`":`"Checks`",`"status`":`"$Status`",`"conclusion`":`"$Conclusion`"}]}" }
+    function Get-Job([string]$Status, [string]$Conclusion, [string[]]$Finished = @('shell', 'installer')) {
+        $jobs = @(@{name = 'Build x64'; status = 'completed'; conclusion = 'success'}, @{name = 'Checks agent'; status = $Status; conclusion = $Conclusion})
+        foreach ($part in $Finished) { $jobs += @{name = "Checks $part"; status = 'completed'; conclusion = 'success'} }
+        @{jobs = $jobs} | ConvertTo-Json -Depth 3 -Compress
+    }
     foreach ($case in @(
         @('success', 0, (Get-Run), (Get-Job completed success)),
         @('success', 2, (Get-Run in_progress), '{"jobs":[]}', (Get-Run in_progress), (Get-Job in_progress), (Get-Run in_progress), (Get-Job completed success)),
         @('failure', 0, (Get-Run), (Get-Job completed failure)),
+        @('failure', 0, (Get-Run in_progress), (Get-Job completed failure @())),
         @('none', 0, (Get-Run), (Get-Job completed cancelled)),
+        @('none', 0, (Get-Run), (Get-Job completed success @('shell'))),
         @('none', 0, (Get-Run), '{"jobs":[]}'),
         @('none', 0, '{"workflow_runs":[]}'),
         @('none', 0, (Get-Run completed v1.0.0)),

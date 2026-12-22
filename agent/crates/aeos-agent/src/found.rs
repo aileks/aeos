@@ -1,10 +1,7 @@
-use crate::Result;
+use crate::{Result, wmi};
 use aeos_agent_core::debloat::Found;
 use std::{env, path::Path, sync::OnceLock};
-use windows::{
-    Win32::System::{Com::*, Rpc::*, Wmi::*},
-    core::BSTR,
-};
+use windows::{Win32::System::Wmi::*, core::BSTR};
 use windows_registry::LOCAL_MACHINE;
 
 pub fn found() -> Found {
@@ -39,26 +36,7 @@ fn has_recall() -> bool {
 
 fn query_recall() -> Result<bool> {
     unsafe {
-        let locator: IWbemLocator = CoCreateInstance(&WbemLocator, None, CLSCTX_INPROC_SERVER)?;
-        let services = locator.ConnectServer(
-            &BSTR::from(r"ROOT\CIMV2"),
-            &BSTR::new(),
-            &BSTR::new(),
-            &BSTR::new(),
-            0,
-            &BSTR::new(),
-            None,
-        )?;
-        CoSetProxyBlanket(
-            &services,
-            RPC_C_AUTHN_WINNT,
-            RPC_C_AUTHZ_NONE,
-            None,
-            RPC_C_AUTHN_LEVEL_CALL,
-            RPC_C_IMP_LEVEL_IMPERSONATE,
-            None,
-            EOAC_NONE,
-        )?;
+        let services = wmi::connect(r"ROOT\CIMV2")?;
         let rows = services.ExecQuery(
             &BSTR::from("WQL"),
             &BSTR::from("SELECT Name FROM Win32_OptionalFeature WHERE Name = 'Recall'"),

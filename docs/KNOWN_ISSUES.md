@@ -12,6 +12,8 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Installation and Recovery
 
+- **A hard reset can lose part of an upgrade backup.** `Save-UserState` in `user.ps1` backs up the user's settings, receipt, and startup tasks without writing them to disk right away, because that needs elevation. If the PC loses power within about a minute, the copies could be incomplete. This comes from reading the code. A reset while setup copied files restored Beta 7 in a VM.
+
 - **An interrupted install can leave changes out of the receipt.** In a setup fixture, stop after installing waku, copying the font, or enabling startup, before the next `Save-Receipt`. `Install-Shell` records each of these after the change. Rollback uses the older receipt and can skip cleanup.
 
 - **Recovery can report success with a window still hidden.** The Rust test `a_window_its_app_hid_stays_recorded_without_failing_recovery` passes with one entry left in the journal. `Hidden::restore_all` expects a later window event to finish recovery. Uninstall stops the agent and deletes the journal. Check an app that hides a window on an inactive workspace and shows it again after uninstall.
@@ -33,6 +35,8 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 - **An older shortcut list can replace a newer one.** Run a settings reload while changing an optional shortcut. `keys::set_feature` copies the bindings, releases the lock, and calls `use_bindings` later. A reload can finish between those steps. Compare `aeosctl keys` with the saved bindings.
 
 - **A slow shell command can discard a later window shortcut.** Delay a shell reply until `waku::TIMEOUT`, then press a workspace shortcut during the wait. In `keys::run_actions`, the cutoff drops every queued action pressed before the timeout ended, including ones the agent handles locally.
+
+- **A failed shell command can show "failed to write whole buffer".** After installing Beta 7 in a Windows 11 Home VM, Settings > Keys showed this under "Agent" while the agent was running. The text is Rust's error for a write that sent nothing. `waku::connect` sets the pipe to `PIPE_NOWAIT`, so `write_all` in `waku::exchange` can fail this way if waku isn't ready to read. The shortcut or command is lost, and the message doesn't say so. The current code is the same.
 
 ## Settings and Notifications
 

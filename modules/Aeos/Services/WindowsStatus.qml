@@ -8,13 +8,25 @@ AgentProcess {
     property var changes: []
     property bool diagnosticDataOff: true
     property string error: ""
+    /** The request that failed because System Protection is off. */
+    property var needsProtection: null
+    property var afterProtection: null
     signal settingsChanged
 
     function run(args: var): void {
         if (running || (!Preferences.installed && args[0] !== "config"))
             return;
         error = "";
+        if (args[0] !== "config")
+            needsProtection = null;
         request(args);
+    }
+
+    /** Turns on System Protection, then repeats the request that needed it. */
+    function enableProtection(): void {
+        const next = needsProtection;
+        run(["enable-system-protection"]);
+        afterProtection = next;
     }
 
     onStartFailed: message => {
@@ -23,6 +35,11 @@ AgentProcess {
     }
     onExited: {
         const result = reply;
+        const next = command[1] === "enable-system-protection" ? afterProtection : null;
+        if (next && result?.ok) {
+            run(next);
+            return;
+        }
         if (command[1] === "revert-all" && WindowsTools.agentReverted(result))
             ThemeSync.stopWallpaperSync();
         const isGroupChange = command.includes("--group") || command[1] === "revert-all";
@@ -31,6 +48,7 @@ AgentProcess {
             settingsChanged();
         }
         if (!result?.ok) {
+            const failed = command.slice(1, -1);
             if (command[1] === "config") {
                 changes = [];
             } else if (isGroupChange) {
@@ -38,6 +56,9 @@ AgentProcess {
                 run(["config"]);
             }
             error = result?.error ?? "Agent unavailable";
+            // Keep this text in sync with restore.rs.
+            if (failed[0] !== "config" && error.includes("System Protection is off"))
+                needsProtection = failed;
             return;
         }
         if (command[1] === "config") {

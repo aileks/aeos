@@ -28,6 +28,8 @@ enum Command {
     SquareCorners,
     #[command(hide = true)]
     ConfigureSignIn,
+    /// Turn on System Protection for the Windows drive, so Aeos can create restore points.
+    EnableSystemProtection,
     /// Record the current wallpaper before replacing it on all desktops.
     PrepareWallpaper {
         path: String,
@@ -207,6 +209,7 @@ fn run(command: Command) -> aeos_agent::Result<Value> {
         Command::Config => Request::Config,
         Command::SquareCorners => Request::SquareCorners,
         Command::ConfigureSignIn => Request::ConfigureSignIn,
+        Command::EnableSystemProtection => Request::EnableSystemProtection,
         Command::Notifications { listener } => match listener {
             Some(available) => Request::NotificationListener { available },
             None => Request::Notifications,

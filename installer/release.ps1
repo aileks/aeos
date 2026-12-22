@@ -196,10 +196,11 @@ function Get-ChecksResult([string]$Repository, [string]$Commit, [TimeSpan]$Timeo
         } catch {
             return 'none'
         }
-        $checks = $jobs.jobs | Where-Object name -CEQ 'Checks' | Select-Object -First 1
-        if ($checks.status -eq 'completed') {
-            if ($checks.conclusion -in 'success', 'failure') { return $checks.conclusion }
-            return 'none'
+        $checks = @($jobs.jobs | Where-Object name -CIn 'Checks shell', 'Checks installer', 'Checks agent')
+        if ($checks.conclusion -ccontains 'failure') { return 'failure' }
+        if ($checks.Count -eq 3 -and !($checks | Where-Object status -NE 'completed')) {
+            if ($checks | Where-Object conclusion -NE 'success') { return 'none' }
+            return 'success'
         }
         if ($run.status -eq 'completed') { return 'none' }
         Start-Sleep -Seconds 15

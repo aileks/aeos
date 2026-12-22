@@ -141,7 +141,12 @@ impl State {
     }
 
     /// Save the originals before waku changes the wallpaper and optional lock screen.
-    pub fn prepare_wallpaper(&mut self, path: &str, lock_screen: bool) -> Result<String> {
+    /// Returns the wallpaper Windows shows now, and why the lock screen can't follow if it was asked to.
+    pub fn prepare_wallpaper(
+        &mut self,
+        path: &str,
+        lock_screen: bool,
+    ) -> Result<(String, Option<String>)> {
         if self.entries.contains_key(&Change::Wallpaper) {
             return Err("Restore the original wallpaper in Settings > Wallpaper first".into());
         }
@@ -158,31 +163,50 @@ impl State {
             return Err("The wallpaper changed outside Aeos, left untouched".into());
         };
         if let Value::AllDesktops { all_desktops } = &entry.original
+            && !all_desktops.is_empty()
             && !Path::new(all_desktops).is_file()
         {
             return Err("The original wallpaper is missing".into());
         }
         self.entries.insert(change, entry);
-        if lock_screen && !self.entries.contains_key(&Change::LockScreen) {
-            let original = crate::lock_screen::current()?;
-            self.entries.insert(
-                Change::LockScreen,
-                aeos_agent_core::Entry {
-                    // Marks the record pending until the wallpaper is confirmed.
-                    previous: Some(original.clone()),
-                    original,
-                    applied: Value::LockScreen {
-                        lock_image: target,
-                        spotlight: None,
-                    },
-                },
-            );
-        }
+        let lock_screen_error = if lock_screen && !self.entries.contains_key(&Change::LockScreen) {
+            self.record_lock_screen(crate::lock_screen::current(), target.clone())
+        } else {
+            None
+        };
         self.save()?;
         let Value::AllDesktops { all_desktops } = current else {
             unreachable!()
         };
-        Ok(all_desktops)
+        if !all_desktops.is_empty() {
+            return Ok((all_desktops, lock_screen_error));
+        }
+        // Windows ignores an image for all desktops while the background is a solid color (seen on
+        // Windows 11 Home), so show the image on this desktop first.
+        crate::wallpaper::set_user_wallpaper(&target)?;
+        Ok((target, lock_screen_error))
+    }
+
+    /// Without a record of the original, the lock screen stays as it is and only the wallpaper
+    /// changes. Returns why.
+    fn record_lock_screen(&mut self, original: Result<Value>, target: String) -> Option<String> {
+        let original = match original {
+            Ok(original) => original,
+            Err(error) => return Some(error.to_string()),
+        };
+        self.entries.insert(
+            Change::LockScreen,
+            aeos_agent_core::Entry {
+                // Marks the record pending until the wallpaper is confirmed.
+                previous: Some(original.clone()),
+                original,
+                applied: Value::LockScreen {
+                    lock_image: target,
+                    spotlight: None,
+                },
+            },
+        );
+        None
     }
 
     pub fn confirm_wallpaper(&mut self) -> Result<()> {
@@ -350,6 +374,25 @@ mod tests {
             assert_eq!(entry.previous.is_none(), confirmed, "{shown}");
         }
         Ok(())
+    }
+
+    #[test]
+    fn an_unreadable_lock_screen_is_left_alone() {
+        let mut state = State {
+            user_path: None,
+            machine_path: None,
+            entries: Journal::new(),
+        };
+        let error = state.record_lock_screen(Err("not found".into()), "new".into());
+        assert_eq!(error.as_deref(), Some("not found"));
+        assert!(state.entries.is_empty());
+        let original = Value::LockScreen {
+            lock_image: "mine".into(),
+            spotlight: None,
+        };
+        let error = state.record_lock_screen(Ok(original.clone()), "new".into());
+        assert_eq!(error, None);
+        assert_eq!(state.entries[&Change::LockScreen].original, original);
     }
 
     #[test]

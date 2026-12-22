@@ -17,6 +17,7 @@ mod status;
 mod waku;
 mod wallpaper;
 mod wm;
+mod wmi;
 
 use aeos_agent_core::{CATALOG, Change, FOCUS_DELAY_MAX_MS, Group, Request, debloat, theme};
 use serde_json::{Value, json};
@@ -66,6 +67,7 @@ fn execute(request: Request, client: Option<u32>) -> Result<Value> {
         request @ (Request::PrepareWallpaper { .. }
         | Request::ConfirmWallpaper
         | Request::ConfigureSignIn
+        | Request::EnableSystemProtection
         | Request::FocusDelay(_)
         | Request::Apply(_)
         | Request::Theme(_)
@@ -127,13 +129,17 @@ fn execute_change(request: Request) -> Result<Value> {
             return Ok(json!({"ok":true}));
         }
         Request::RevertGroup(group) => return Ok(undo_changes(group_changes(group))),
+        Request::EnableSystemProtection => {
+            restore::enable_protection()?;
+            return Ok(json!({"ok":true}));
+        }
         _ => {}
     }
     let mut state = journal::State::load()?;
     match request {
         Request::PrepareWallpaper { path, lock_screen } => {
-            let current = state.prepare_wallpaper(&path, lock_screen)?;
-            return Ok(json!({"ok":true,"current":current}));
+            let (current, lock_screen_error) = state.prepare_wallpaper(&path, lock_screen)?;
+            return Ok(json!({"ok":true,"current":current,"lockScreenError":lock_screen_error}));
         }
         Request::ConfirmWallpaper => state.confirm_wallpaper()?,
         Request::ConfigureSignIn => state.enable_sign_in(setup.ok_or("Sign-in setup canceled")?)?,

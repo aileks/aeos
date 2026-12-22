@@ -1260,6 +1260,15 @@ class WallpaperTests(InstalledShellTests):
         self.assertEqual(self.wallpaper.property("message"), "Wallpaper applied.")
         self.assertFalse(self.wallpaper.property("busy"))
 
+    def test_applies_over_a_solid_color(self):
+        self.shell.host.shown_wallpaper = ""
+        self.wallpaper.apply("C:/new.png")
+        self.answer(ok=True, current="")
+        self.assertTrue(self.wallpaper.property("busy"))
+        self.shell.host.shown_wallpaper = "C:/new.png"
+        QTest.qWait(300)
+        self.assertEqual(self.requests()[1:], [["confirm-wallpaper"]])
+
     def test_confirms_after_waku_stops_waiting_for_windows(self):
         self.wallpaper.apply("C:/new.png")
         self.answer(ok=True, current="C:\\old.png")
@@ -1273,6 +1282,17 @@ class WallpaperTests(InstalledShellTests):
         self.wallpaper.apply("C:/new.png")
         self.answer(ok=True, current="C:\\old.png")
         self.assertEqual(self.requests()[1:], [["confirm-wallpaper"]])
+
+    def test_the_wallpaper_applies_without_a_lock_screen_to_restore(self):
+        self.settings.change("look", '{"lockScreenSync": true}')
+        app.processEvents()
+        self.shell.host.shown_wallpaper = "C:/new.png"
+        for error in "Not found", None:
+            self.wallpaper.apply("C:/new.png")
+            self.answer(ok=True, current="C:/new.png", lockScreenError=error)
+            self.answer(ok=True)
+            self.assertEqual("unchanged: Not found" in self.wallpaper.property("message"), error is not None)
+            self.assertTrue(self.wallpaper.property("offersLockScreenSettings"))
 
     def test_lock_screen_sync_asks_to_check_the_lock_screen(self):
         self.settings.change("look", '{"lockScreenSync": true}')
@@ -1346,6 +1366,44 @@ class WallpaperTests(InstalledShellTests):
                         if other.property("running"):
                             other.finish('{"ok": false, "error": "x"}', 1)
                     app.processEvents()
+
+
+    def test_a_change_repeats_after_turning_on_system_protection(self):
+        page = self.shell.create("""
+            import QtQuick
+            import Aeos.Services
+            Item {
+                readonly property bool offered: status.needsProtection !== null
+                function applyChange(): void { status.run(["apply", "--group", "ai"]); }
+                function turnOn(): void { status.enableProtection(); }
+                WindowsStatus { id: status }
+            }
+        """)
+        off = '{"ok": false, "error": "paint-ai: System Protection is off. Turn it on and try again.", "failed": []}'
+
+        def finish(command, reply):
+            process = [process for process, started in self.started() if started == command and process.property("running")][-1]
+            process.finish(reply, 0 if json.loads(reply)["ok"] else 1)
+            app.processEvents()
+
+        for answer in '{"ok": true}', '{"ok": false, "error": "Could not turn on System Protection"}':
+            with self.subTest(answer=answer):
+                page.applyChange()
+                finish(["apply", "--group", "ai"], off)
+                self.assertTrue(page.property("offered"))
+                finish(["config"], '{"ok": true, "changes": [], "diagnosticDataOff": true}')
+                self.assertTrue(page.property("offered"))
+                before = len(self.started())
+                page.turnOn()
+                finish(["enable-system-protection"], answer)
+                commands = [command for _, command in self.started()[before:]]
+                self.assertFalse(page.property("offered"))
+                if json.loads(answer)["ok"]:
+                    self.assertEqual(commands, [["enable-system-protection"], ["apply", "--group", "ai"]])
+                    finish(["apply", "--group", "ai"], '{"ok": true}')
+                    finish(["config"], '{"ok": true, "changes": [], "diagnosticDataOff": true}')
+                else:
+                    self.assertEqual(commands, [["enable-system-protection"]])
 
 
 class AgendaTests(unittest.TestCase):

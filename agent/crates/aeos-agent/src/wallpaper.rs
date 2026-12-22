@@ -1,11 +1,25 @@
 use crate::{Result, catalog};
 use aeos_agent_core::Value;
-use std::path::Path;
+use std::{path::Path, thread, time::Duration};
 use windows::{
-    Win32::{System::Com::*, UI::Shell::*},
-    core::{HSTRING, PCWSTR},
+    Win32::{
+        System::Com::*,
+        UI::{
+            Shell::*,
+            WindowsAndMessaging::{
+                SPI_GETDESKWALLPAPER, SPI_SETDESKWALLPAPER, SPIF_SENDCHANGE, SPIF_UPDATEINIFILE,
+                SystemParametersInfoW,
+            },
+        },
+    },
+    core::{GUID, HSTRING, PCWSTR},
 };
 use windows_registry::CURRENT_USER;
+
+const VIRTUAL_DESKTOPS: &str =
+    r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops";
+const DESKTOPS: &str =
+    r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops\Desktops";
 
 fn with_desktop<T>(action: impl FnOnce(&IDesktopWallpaper) -> Result<T>) -> Result<T> {
     unsafe {
@@ -43,16 +57,37 @@ pub fn local_image(path: &str) -> Result<String> {
     Ok(path)
 }
 
-fn desktop_id() -> Result<[u8; 16]> {
-    let key =
-        CURRENT_USER.open(r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops")?;
-    key.get_bytes("CurrentVirtualDesktop")?
-        .try_into()
+/// The current virtual desktop, or zeros if Windows hasn't recorded one. A new account has no
+/// `CurrentVirtualDesktop` value until it uses virtual desktops.
+fn desktop_id(key: &str) -> Result<[u8; 16]> {
+    let id = CURRENT_USER
+        .open(key)
+        .and_then(|key| key.get_bytes("CurrentVirtualDesktop"));
+    let Some(id) = catalog::optional(id)? else {
+        return Ok([0; 16]);
+    };
+    id.try_into()
         .map_err(|_| "Cannot identify this virtual desktop".into())
 }
 
+/// Windows has no wallpaper path for a solid color. It also has none for different pictures on each
+/// monitor when asked for one path, so this asks for the user's setting instead.
+fn is_solid_color() -> Result<bool> {
+    let mut path = [0u16; 260];
+    unsafe {
+        SystemParametersInfoW(
+            SPI_GETDESKWALLPAPER,
+            path.len() as u32,
+            Some(path.as_mut_ptr().cast()),
+            Default::default(),
+        )?;
+    }
+    Ok(path[0] == 0)
+}
+
+/// The wallpaper on this virtual desktop. An empty path is a solid color.
 pub fn current() -> Result<Value> {
-    let id = desktop_id()?;
+    let id = desktop_id(VIRTUAL_DESKTOPS)?;
     with_desktop(|desktop| unsafe {
         let status = desktop.GetStatus()?;
         if status.contains(DSS_SLIDESHOW) || status.contains(DSS_DISABLED_BY_REMOTE_SESSION) {
@@ -65,32 +100,61 @@ pub fn current() -> Result<Value> {
         }
         let text = raw.to_string();
         CoTaskMemFree(Some(raw.0.cast()));
-        let path = local_image(&text?)
-            .map_err(|_| "The current background must be one local image across all monitors")?;
-        if !Path::new(&path).is_file() {
+        let text = text?;
+        let path = if text.is_empty() && is_solid_color()? {
+            text
+        } else {
+            local_image(&text).map_err(
+                |_| "The current background must be a solid color or one local image across all monitors",
+            )?
+        };
+        if !path.is_empty() && !Path::new(&path).is_file() {
             return Err("The current wallpaper file is missing".into());
         }
-        if desktop_id()? != id {
+        if desktop_id(VIRTUAL_DESKTOPS)? != id {
             return Err("Virtual desktop changed".into());
         }
         Ok(Value::Wallpaper { desktop: id, path })
     })
 }
 
-const DESKTOPS: &str =
-    r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops\Desktops";
+/// The registry names of the virtual desktops besides the current one. The registry can also hold
+/// desktops the user closed. A new account has no list until it uses virtual desktops.
+fn other_desktops(key: &str) -> Result<Vec<String>> {
+    let ids = CURRENT_USER
+        .open(key)
+        .and_then(|key| key.get_bytes("VirtualDesktopIDs"));
+    let ids = catalog::optional(ids)?.unwrap_or_default();
+    let (ids, _) = ids.as_chunks::<16>();
+    if ids.len() < 2 {
+        return Ok(Vec::new());
+    }
+    let current = desktop_id(key)?;
+    Ok(ids
+        .iter()
+        .filter(|id| **id != current)
+        .map(|id| {
+            let [a, b, c, d, e, f, g, h, rest @ ..] = *id;
+            let id = GUID::from_values(
+                u32::from_le_bytes([a, b, c, d]),
+                u16::from_le_bytes([e, f]),
+                u16::from_le_bytes([g, h]),
+                rest,
+            );
+            format!("{{{id:?}}}")
+        })
+        .collect())
+}
 
-/// Checks no virtual desktop under `key` has its own image other than `path`. A desktop with its own
-/// image has an undocumented `Wallpaper` value under its key (build 26300).
+/// Checks no other virtual desktop has its own image other than `path`. A desktop with its own image
+/// has an undocumented `Wallpaper` value under its key (build 26300). The current desktop's value
+/// can differ from the picture Windows shows, so it doesn't count.
 fn desktops_agree(key: &str, path: &str) -> Result<()> {
-    let Some(desktops) = catalog::optional(CURRENT_USER.open(key))? else {
-        return Ok(());
-    };
-    for name in desktops.keys()? {
-        let image = match desktops
-            .open(&name)
-            .and_then(|key| key.get_string("Wallpaper"))
-        {
+    for name in other_desktops(key)? {
+        let image = CURRENT_USER
+            .open(format!(r"{key}\Desktops\{name}"))
+            .and_then(|key| key.get_string("Wallpaper"));
+        let image = match image {
             Ok(image) => image,
             Err(e) if catalog::is_not_found(&e) => continue,
             Err(e) => return Err(format!("Cannot read a virtual desktop's wallpaper: {e}").into()),
@@ -108,12 +172,58 @@ pub fn current_synced() -> Result<Value> {
     let Value::Wallpaper { path, .. } = current()? else {
         unreachable!()
     };
-    desktops_agree(DESKTOPS, &path)?;
+    // Windows uses a solid color on every virtual desktop.
+    if !path.is_empty() {
+        desktops_agree(VIRTUAL_DESKTOPS, &path)?;
+    }
     Ok(Value::AllDesktops { all_desktops: path })
+}
+
+/// Forgets the images of the virtual desktops under `key`.
+fn clear_desktops(key: &str) -> Result<()> {
+    let Some(desktops) = catalog::optional(CURRENT_USER.open(key))? else {
+        return Ok(());
+    };
+    for name in desktops.keys()? {
+        let desktop = CURRENT_USER.create(format!(r"{key}\{name}"))?;
+        if catalog::optional(desktop.get_string("Wallpaper"))?.is_some() {
+            desktop.set_string("Wallpaper", "")?;
+        }
+    }
+    Ok(())
+}
+
+/// Sets the user's wallpaper and waits for Windows to report it. An empty path leaves the solid color
+/// Windows kept.
+pub fn set_user_wallpaper(path: &str) -> Result<()> {
+    let text = HSTRING::from(path);
+    unsafe {
+        SystemParametersInfoW(
+            SPI_SETDESKWALLPAPER,
+            0,
+            Some(text.as_ptr().cast_mut().cast()),
+            SPIF_UPDATEINIFILE | SPIF_SENDCHANGE,
+        )?;
+    }
+    for _ in 0..20 {
+        if matches!(current(), Ok(Value::Wallpaper { path: shown, .. }) if shown == path) {
+            return Ok(());
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    Err("Windows did not change the background".into())
+}
+
+fn restore_solid_color() -> Result<()> {
+    clear_desktops(DESKTOPS)?;
+    set_user_wallpaper("")
 }
 
 /// The current desktop alone cannot confirm an all-desktops restore.
 fn restore_synced(path: &str) -> Result<()> {
+    if path.is_empty() {
+        return restore_solid_color();
+    }
     let path = local_image(path)?;
     if !Path::new(&path).is_file() {
         return Err("The original wallpaper file is missing".into());
@@ -147,7 +257,7 @@ pub fn restore(value: &Value) -> Result<()> {
     let Value::Wallpaper { desktop, path } = value else {
         return Err("Expected a wallpaper".into());
     };
-    if desktop_id()? != *desktop {
+    if desktop_id(VIRTUAL_DESKTOPS)? != *desktop {
         return Err("Return to the virtual desktop where you applied the wallpaper".into());
     }
     let path = local_image(path)?;
@@ -186,12 +296,75 @@ mod tests {
     }
 
     #[test]
-    fn an_unreadable_desktop_wallpaper_is_an_error() -> Result<()> {
+    fn a_solid_color_clears_the_image_of_every_desktop() -> Result<()> {
+        let root = format!(r"Software\aeos-test-solid-{}", std::process::id());
+        assert!(clear_desktops(&root).is_ok());
+        CURRENT_USER.create(format!(r"{root}\none"))?;
+        let image = CURRENT_USER.create(format!(r"{root}\image"))?;
+        image.set_string("Wallpaper", r"C:\wallpaper.png")?;
+        let cleared = clear_desktops(&root);
+        let value = image.get_string("Wallpaper");
+        CURRENT_USER.remove_tree(&root)?;
+        cleared?;
+        assert_eq!(value?, "");
+        Ok(())
+    }
+
+    #[test]
+    fn a_new_account_has_no_current_desktop() -> Result<()> {
+        let root = format!(r"Software\aeos-test-desktop-id-{}", std::process::id());
+        let no_key = desktop_id(&root);
+        let key = CURRENT_USER.create(&root)?;
+        let no_value = desktop_id(&root);
+        key.set_bytes(
+            "CurrentVirtualDesktop",
+            windows_registry::Type::Bytes,
+            &[7; 16],
+        )?;
+        let recorded = desktop_id(&root);
+        key.set_bytes(
+            "CurrentVirtualDesktop",
+            windows_registry::Type::Bytes,
+            &[7; 3],
+        )?;
+        let invalid = desktop_id(&root);
+        CURRENT_USER.remove_tree(&root)?;
+        assert_eq!(no_key?, [0; 16]);
+        assert_eq!(no_value?, [0; 16]);
+        assert_eq!(recorded?, [7; 16]);
+        assert!(invalid.is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn only_other_open_desktops_have_to_agree() -> Result<()> {
         let root = format!(r"Software\aeos-test-desktops-{}", std::process::id());
         let path = r"C:\wallpaper.png";
         assert!(desktops_agree(&root, path).is_ok());
-        CURRENT_USER.create(format!(r"{root}\default"))?;
-        let same = CURRENT_USER.create(format!(r"{root}\same"))?;
+        let name = |n: u8| {
+            let part = format!("{n:02X}").repeat(2);
+            format!("{{{part}{part}-{part}-{part}-{part}-{part}{part}{part}}}")
+        };
+        let key = CURRENT_USER.create(&root)?;
+        let list = |ids: &[u8]| {
+            let ids: Vec<u8> = ids.iter().flat_map(|id| [*id; 16]).collect();
+            key.set_bytes("VirtualDesktopIDs", windows_registry::Type::Bytes, &ids)
+        };
+        for closed_or_current in [1, 9] {
+            CURRENT_USER
+                .create(format!(r"{root}\Desktops\{}", name(closed_or_current)))?
+                .set_string("Wallpaper", r"C:\leftover.png")?;
+        }
+        let no_list = desktops_agree(&root, path);
+        list(&[1])?;
+        let one = desktops_agree(&root, path);
+        key.set_bytes(
+            "CurrentVirtualDesktop",
+            windows_registry::Type::Bytes,
+            &[1; 16],
+        )?;
+        list(&[1, 2, 3])?;
+        let same = CURRENT_USER.create(format!(r"{root}\Desktops\{}", name(2)))?;
         same.set_string("Wallpaper", "c:/Wallpaper.png")?;
         let agreed = desktops_agree(&root, path);
         same.set_string("Wallpaper", r"C:\other.png")?;
@@ -199,6 +372,8 @@ mod tests {
         same.set_u32("Wallpaper", 1)?;
         let unreadable = desktops_agree(&root, path);
         CURRENT_USER.remove_tree(&root)?;
+        assert!(no_list.is_ok());
+        assert!(one.is_ok());
         assert!(agreed.is_ok());
         assert!(other.is_err());
         assert!(unreadable.is_err());

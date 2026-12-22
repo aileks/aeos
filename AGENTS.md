@@ -20,7 +20,7 @@ Use the [trial flags](INSTALL.md#first-run), reserve bar space to keep window ti
 | File | What it holds |
 | --- | --- |
 | [README.md](README.md) | What Aeos is, short warnings, and the release badge. |
-| [INSTALL.md](INSTALL.md) | The full **disclaimer** about the changes Aeos makes to Windows, risks, recovery, the manual first run, installer builds, and upgrades. |
+| [INSTALL.md](INSTALL.md) | The full **disclaimer** about the changes Aeos makes to Windows, risks, recovery, the manual first run, installer builds, upgrades, and updates. |
 | [CHANGELOG.md](CHANGELOG.md) | One entry per released version, newest first. Release builds and GitHub releases read their notes from it. |
 | `docs/unreleased.md` | Draft notes for the next release. Git ignores this file. Create it if missing. Use short bullets under New Features and Fixes. |
 | `docs/CHECKS.md` | Local check results and pending tests. Git ignores this file. Create it if missing. |
@@ -43,7 +43,8 @@ defaults.json              shipped settings
 wallpapers/<family>/       wallpapers that ship with Aeos (Dustveil's lives here; the rest are downloaded at build time)
 icons/                     the Aeos icon: aeos.svg is the source, and tools/icon.py generates aeos.ico from it
 tools/dev.sh               development tasks: trial run, checks, installer build
-tools/test.py              PySide6 tests for settings, themes, notifications, agenda, timer, weather, calendar, launcher, workspace, and key logic
+tools/test.py              PySide6 tests for settings, themes, notifications, agenda, timer, weather, calendar, launcher, workspace, pop-up, update, and key logic
+tools/fake_waku.py         stand-ins for waku, so tools/test.py can load the real modules without it
 tools/lint.sh              qmlformat and qmllint against waku's type files
 tools/icon.py              renders icons/aeos.svg to icons/aeos.ico with PySide6
 agent/                     Rust workspace for aeos-agent-core, aeos-agent, aeosctl, and aeos-update. aeos-update finds, checks, downloads, and starts updates. aeosctl update runs it. Its trusted keys are in aeos-update/update-keys.txt. Layouts, BSP splits, and workspaces live in aeos-agent-core/src/{layout,bsp,workspaces}.rs. Windows operations live in aeos-agent/src/wm/.
@@ -71,6 +72,7 @@ The repo root is the waku config home. waku puts `<config home>/modules` on the 
 - **No QML property names that start with `on` followed by a capital letter.** QML reads them as signal handlers. That is why `theme.qml` doesn't set ThemeSpec's `onAccent`.
 - **Pure logic goes in `.js` libraries** (`.pragma library`) or in QML files that don't import waku, so it can be tested without waku running.
 - A singleton needs `pragma Singleton` and a `singleton` line in its module's `qmldir`.
+- **Build overlay windows on `ShellOverlay` and bar pop-ups on `BarPopup`.** `ShellOverlay` draws the background and border. Close a `BarPopup` with `close()`, which draws it empty before it hides. Otherwise its old picture flashes when it reopens.
 - Files with delegates or inline components use `pragma ComponentBehavior: Bound`, and delegates take `modelData` through `required property`.
 - Sizes are waku's own defaults unless a doc says otherwise. Don't invent values. Use a sourced default and say where it came from.
 - **Keep foreign module folders out of the repo.** waku checks every `qmldir` under the config home before a reload, so waku's type files stay in `~/.cache/aeos/`.
@@ -83,14 +85,14 @@ These apply to every change Aeos makes to Windows and to the agent.
 - **Record and reverse Windows changes.** New installations start with optional groups unchecked. Upgrades keep settings by default. Only an explicit clean installation resets preferences and offers current options again. Keep tasks, notes, and timer data. Development runs never apply the installer changes.
 - **Uninstall** must attempt window recovery, banner restoration, and automatic sign-in reversal. Keep the agent and remaining journals if any step fails or the installation receipt cannot be verified. Only rollback of a failed new install may proceed without a matching receipt.
 - **Every upgrade can be undone** until the new agent and shell pass their startup check. `prepare.ps1` backs up the package in `%ProgramFiles%\aeos\upgrade` and marks it `started`. `user.ps1` backs up the user's files and tasks. The "Aeos recovery" task undoes an unfinished upgrade at sign-in. The rollback runs the new version's scripts from the backup folder, because earlier versions can't undo an upgrade.
-- **Changes a rollback can't take back** go in the `FinishUpgrade` step, after the upgrade is marked `complete`. If an upgrade changes another file, task, or registry value, back it up and restore it too, and add it to `installer/test-upgrade.ps1`. That test stops the upgrade and the rollback at every change.
+- **Changes a rollback can't take back** go in the `FinishUpgrade` step, after the upgrade is marked `complete`. If an upgrade changes another file, task, or registry value, back it up and restore it too, and add it to `installer/test-upgrade.ps1`. That test stops the upgrade and the rollback at every change. `Save-ToDisk` keeps the backup and recovery task through a power loss.
 - **Updates run without elevation.** `aeos-update.exe` runs on demand as the user. Only setup is elevated, through a UAC prompt, and only after the user confirms. `--json` never counts as confirmation. The agent takes no part in updates.
 - **Verify an update before using it.** Check the manifest's signature before reading it. Accept installers only from this repo's GitHub releases, with the size and checksum the manifest lists. Check again right before setup, and keep the file locked until setup starts. If a check fails, stop. Never fall back to an unverified download.
 - **Never offer an older build.** Compare builds by order, commit, and version, including after a channel change. Only a rollback goes back. Development builds and trials never update.
 - **Notification pop-ups** are optional. Only the installed shell can ask the agent to suppress per-app banners. Keep Windows notification history, honor Do Not Disturb, and restore banner preferences on loss of access, recovery, disable, and uninstall. Test live delivery on a restorable desktop.
 - Automatic sign-in requires an explicit Windows prompt in the agent. Never send passwords through the shell, CLI, or pipe. Keep them out of the journal, settings, and logs. Test sign-in changes on a disposable local account.
 - **Changes go through the agent's fixed catalog.** The agent never runs arbitrary commands, writes arbitrary paths, or launches the user's apps. Launches go through waku.
-- **Wallpaper changes** use the agent's prepare and confirm commands. waku's lock-screen sync is on only when the agent recorded the lock screen. Preview only in development.
+- **Wallpaper changes** use the agent's prepare and confirm commands. Over a solid color, the agent shows the picture on the current desktop first, because waku's call for all desktops keeps the color. waku's lock-screen sync is on only when the agent recorded the lock screen. Preview only in development.
 - **Code injection only after 1.0**, with aeos's own Rust injector. Prefer documented APIs and settings, then undocumented ones listed with the Windows build they were verified on.
 - **Prior art is for ideas only.** GlazeWM can be read freely. komorebi is read only: never copy it, translate it line by line, or depend on it, because its license forbids works based on it.
 - **Keep the [disclaimer](INSTALL.md#disclaimer) current.** If you add, remove or change what Aeos does to Windows, update it in the same change. Keep the README's caution summary accurate too.
@@ -101,7 +103,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 
 - The `[workspace.package]` version in `agent/Cargo.toml` is the single Aeos version for the shell, agent, and installer. After changing it, run `cargo update --workspace` in `agent/`.
 - Breaking changes bump the major version, new features the minor version, and fixes the patch version. A final release's tag never moves, and its version is never reused.
-- The published `1.0.0-beta` counts as Beta 1. The current version is `1.0.0-beta.7`. Increment the beta number for each new beta. Every release has its own permanent version, tag, notes, and installers.
+- The published `1.0.0-beta` counts as Beta 1. The current version is `1.0.0-beta.8`. Increment the beta number for each new beta. Every release has its own permanent version, tag, notes, and installers.
 - Publish one `1.0.0-rc`. Track all RC reports in [KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md). The maintainer fixes and tests on local branches and promotes `dev` to `main` only after verifying the fixes. Release `1.0.0` once all reported bugs are fixed and verified locally.
 - The installer wizard shows `Beta 3` for `-beta.3`, `RC` for `-rc`, and the full version for a final release. Installed apps and file properties show the full version.
 - The Settings sidebar and `aeosctl status` show the same label as the wizard.
@@ -111,10 +113,11 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 - Each architecture has a full installer and an update installer, such as `aeos-1.0.0-update-x64.exe`. Both come from `aeos.iss`. The update installer leaves out waku, the font, and the wallpapers. It must stop before changing anything if the installed ones don't match its `build.json`. If you add another large file, handle it the same way.
 - Every official build has a signed manifest that lists its four installers. A release calls it `update.json`. A Nightly calls it `update-<short hash>.json`, so a new one never replaces the one in use.
 - **Release notes list only changes from the previous release. This rule comes before every other release note rule.** Never list a bug that was introduced and fixed between releases, or a check or behavior added only while fixing another bug. Compare each entry with the previous release's tag. When a fix for a bug that never shipped is verified, remove its known issue without a release note.
-- Each version needs an entry in `CHANGELOG.md` under its exact version, such as `## 1.0.0-beta.8`. Release builds fail if the entry is missing, repeated, or empty, or if any other `##` heading is not a version. Use `###` inside an entry. Never change a published entry. Summarize changes since the previous release in one line, then short bullets under New Features and Fixes.
+- Each version needs an entry in `CHANGELOG.md` under its exact version, such as `## 1.0.0-beta.9`. Release builds fail if the entry is missing, repeated, or empty, or if any other `##` heading is not a version. Use `###` inside an entry. Never change a published entry. Summarize changes since the previous release in one line, then short bullets under New Features and Fixes.
 - Release notes describe what users see, can do, or experience differently. Keep each bullet concise. Name the affected control, setting, or shortcut when it helps locate the change. Put option, setting, and button names in quotes, such as "Save as custom theme" or "Sessions before long break". Avoid implementation details and vague phrases like "works correctly" without saying what changed.
 - Under Fixes, use "Fixed a bug where..." when describing a concrete failure or incorrect behavior. Vary the phrasing when the corrected behavior is clearer, such as "Tiled windows now correctly stay below the bar after sign-in." Use direct descriptions for smaller improvements, such as wording changes and additional warnings.
 - Describe a new feature's final behavior under New Features, including improvements made while developing it. Only list fixes for behavior from earlier releases under Fixes. Improvements to existing features or setup workflows can also go under Fixes. Review the changes since the previous release so no user-visible change is missed.
+- Aeos shows commit messages as the notes for a Nightly. It groups `feat`, `fix`, and `perf` commits. Other commits appear under Maintenance, and only if there are none of those. Write commit messages with that in mind.
 - GitHub releases are titled `Aeos Beta <number>` (such as `Aeos Beta 2`), `Aeos RC`, or `Aeos <version>` for a final release. Tag messages are `release beta <number>`, `release rc`, or `release <version>`.
 - A new `v<version>` tag builds the installers, signs their manifest, and drafts a GitHub release. A retry replaces any draft file that differs. Only the maintainer pushes version tags and publishes the drafts. Never move a version tag or replace a published build. Only the rolling Aeos Nightly prerelease and its `nightly` tag may move.
 
@@ -132,13 +135,13 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 | Trigger | Checks | Installers | Result |
 | --- | --- | --- | --- |
 | Push to `dev` | Run locally | None | None |
-| Push to `main` | Full | x64 and ARM64 | Nightly artifacts, and the Aeos Nightly prerelease once publishing is on |
+| Push to `main` | Full | x64 and ARM64 | Aeos Nightly prerelease |
 | Version tag | Reused from the same commit on `main`, or full | x64 and ARM64 | Draft release |
 | Manual run | Full | x64 and ARM64 | Development artifacts |
 
-- Both builds wait for the checks, then run in parallel. Nothing is signed or published unless all three succeed.
-- A tag reuses only the Checks job of this workflow for the same commit on `main`. It waits for a running job. If that job failed, rerun it on `main` first. If the result is missing or cancelled, the tag runs the checks itself.
-- Keep Nightly publishing off until the [signing key](#update-signing) is set up. The `NIGHTLY_PUBLISHING` repository variable turns it on with the value `enabled`.
+- The shell, installer, and agent checks run in parallel. Both builds wait for them, then run in parallel. Nothing is signed or published unless they all succeed. The repo is public, so extra jobs on GitHub's standard runners are free.
+- A tag reuses only the three Checks jobs of this workflow for the same commit on `main`. It waits for running jobs. If one failed, rerun it on `main` first. If a result is missing or cancelled, the tag runs the checks itself. `Get-ChecksResult` looks for the jobs by name, so change both together.
+- The `NIGHTLY_PUBLISHING` repository variable is `enabled`. With any other value, a push to `main` only builds artifacts.
 - Only the sign job can read the signing key, and it can't change the repository. The publish job can change releases, but it can't read the key.
 - The Nightly release's description is only a full changelog link from the latest version tag to `nightly`. GitHub lists versions first among releases from the same day, so a Nightly can appear below a version released that day.
 - A Nightly's manifest goes up after GitHub confirms its installers. The earlier build stays complete until then. A rebuild of a published commit never replaces its installers.
@@ -155,9 +158,10 @@ Update manifests are signed with [minisign](https://jedisct1.github.io/minisign/
 
 ## Verification
 
-- Run `tools/dev.sh check` from MSYS2 or Git Bash. It must exit 0. It runs `tools/lint.sh`, `tools/test.py`, `installer/test-setup.ps1`, `installer/test-upgrade.ps1`, `installer/test-release.ps1`, and the agent's `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace`. It stops at the first failure.
+- Run `tools/dev.sh check` from MSYS2 or Git Bash. It must exit 0. It runs `tools/lint.sh`, `tools/test.py`, `installer/test-setup.ps1`, `installer/test-upgrade.ps1`, `installer/test-release.ps1`, and the agent's `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace`. It stops at the first failure. `tools/dev.sh check shell`, `installer`, or `agent` runs one part.
 - The full check needs a Python venv at `%LOCALAPPDATA%\aeos-dev\qt` with `PySide6-Essentials==6.12.1`, which matches waku's Qt 6.12. Keep it outside the repo, because its `qmldir` files would be scanned by waku. `tools/lint.sh` finds `qmlformat` and `qmllint` there. `QT_BIN` only selects the lint tools. The agent checks need stable Rust MSVC with rustfmt and Clippy.
 - Record bugs and evidence in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) before fixing them. Once a fix is verified, log it in `docs/unreleased.md` and remove the issue. Keep results and pending checks in `docs/CHECKS.md`. Distinguish local builds, hosted builds, and installed tests.
+- Tests must leave the real Windows settings alone. They run on a desktop with Aeos installed. Skip or replace calls that change Windows under `cfg!(test)`, unless the test is ignored by default.
 - `tools/dev.sh run`, `status` and `stop` start, check and stop a trial bar from the clone.
 - Build installers with `tools/dev.sh installer`, or `tools/dev.sh installer arm64` for ARM64. Add `--release` for an installer labeled with the Aeos version, or `--nightly` for one labeled with the commit. Generated packages and downloaded dependencies stay in the ignored `installer/build/` folder.
 - Run `actionlint` after changing a workflow. `tools/dev.sh check` doesn't run `installer/sign.sh`. After changing it, test it with a temporary key and the minisign version in `build.yml`.
@@ -168,13 +172,14 @@ Update manifests are signed with [minisign](https://jedisct1.github.io/minisign/
 
 ## Docs Style
 
-- In the shell, installer, and CLI, use short labels and plain status text. Avoid restating a selected value or explaining an obvious action. Keep unfamiliar shortcuts, warnings, and recovery steps beside the relevant control.
+- In the shell, installer, and CLI, use short labels and plain status text. Avoid restating a selected value or explaining an obvious action. Add helper text under a control only when the maintainer asks for it. Keep unfamiliar shortcuts, warnings, and recovery steps beside the relevant control.
 - Use Enable and Disable for actions and Enabled and Disabled for states. Reserve parentheses in labels for `(requires reboot)` and `(requires relog)`. Show All accounts separately. Use Not installed when the row already names the app.
 
 - Key docs use all-uppercase file names (`README.md`, `INSTALL.md`, `AGENTS.md`, `CLAUDE.md`, `LICENSE`, `CHANGELOG.md`, `docs/KEYS.md`, `docs/KNOWN_ISSUES.md`). Other docs use lowercase names.
 - **US English.** Plain words, short sentences, one idea per sentence.
 - **No em dashes or en dashes.** Use hyphens, commas or new sentences.
 - Don't invent terms or named concepts. Describe things literally.
+- Name an option that doesn't work on a Windows edition only once that's confirmed. Don't list the ones that work or might not.
 - Headings use Title Case and are short titles, not sentences ("Optional Tweaks", not "What changes only if you turn it on").
 - In the README, don't bold words. Use italics only for the few points that really matter.
 - Link waku docs and sources at the pinned tag (`v<WAKU_VERSION>`), not `main`.
@@ -203,7 +208,10 @@ Check these before proposing a change to them. Reasons for narrower choices are 
 - **The updater is its own program.** It keeps network code out of aeosctl and the elevated agent. It uses Windows' own TLS and proxy settings. The shell and aeosctl share its downloads and state in `%LOCALAPPDATA%\aeos\update`. A lock file there allows one operation at a time.
 - **The shell decides when to update, and the updater does it.** `Updates.qml` runs `aeos-update.exe` with `--json`, one command at a time. It keeps skipped versions, reminders, and shown notifications in `update\prompts.json`. Everything else about updates belongs to the updater.
 - **Fullscreen apps come from the agent's workspace reply.** `SHQueryUserNotificationState` returns nothing useful while Aeos hides the taskbar, and waku's `screenFullscreen` also counts maximized windows.
-- **The next update command records how the last one ended.** Setup replaces the updater, so the updater can't wait for the result. It compares the installed commit, then looks for a rollback in the setup logs. Keep the "Setup restored Aeos" line in `setup.ps1` in sync with `updater.rs`.
+- **The next update command records how the last one ended.** Setup replaces the updater, so the updater can't wait for the result. It compares the installed commit, then looks for a rollback in the setup logs. It also remembers which build the installed one replaced, so "What's new" can list the changes since then. Keep the "Setup restored Aeos" line in `setup.ps1` in sync with `updater.rs`.
+- **System Protection is turned on only after the user agrees.** The agent refuses changes for all accounts without a restore point. Setup and Settings offer to turn it on, and `aeosctl enable-system-protection` does it. Silent setup never does. It stays on after uninstall, because turning it off deletes every restore point.
+- **A failed optional change never undoes an installation.** Setup finishes and lists what failed and why.
+- **Setup shows and logs each step.** Report new steps with `AddStep` in `aeos.iss`, `Show-Step` in `setup.ps1`, or `Write-Step` in `user.ps1`.
 - **No duplicate system panels.** Startup apps, Windows Update, power, and default apps open Windows Settings.
 - **No scratchpad**, including after 1.0.
 - **GitHub Actions runs only for pushes to `main`, version tags, and manual runs.** Run the checks locally before pushing `dev`.

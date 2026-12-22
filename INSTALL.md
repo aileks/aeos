@@ -19,13 +19,13 @@ These happen as part of a normal install:
 - The agent turns off Snap Layouts, Snap Assist, and window minimize and restore animations. Some changes may need a new sign-in.
 - The agent watches all keyboard input to provide Aeos's shortcuts, listed in [docs/KEYS.md](docs/KEYS.md). If you choose Win as the modifier, tapping the Windows key alone no longer opens Start. Ctrl+Esc still opens Start.
 - Windows shows app banners by default. The Aeos bell reads Windows notification history.
-- The default changes affect your account only. Some optional changes affect every account on the PC. The agent creates a System Restore point before the first of those. If System Protection is off, the agent pauses that change.
+- The default changes affect your account only. Some optional changes affect every account on the PC. The agent creates a System Restore point before the first of those. If System Protection is off, setup and Settings ask before turning it on for your Windows drive. If you say no, Aeos skips those changes. Silent setup never turns it on. Aeos never turns System Protection off again, because that deletes your restore points.
 
 ### Wallpaper and Weather
 
-In Settings > Wallpaper, "Apply" sets an image on every virtual desktop. With wallpaper sync enabled, switching themes applies the new theme's wallpaper even if the colors match. Aeos skips sync if it can't read a desktop's wallpaper. All desktops must start with the same picture. Keep the original file available for recovery.
+In Settings > Wallpaper, "Apply" sets an image on every virtual desktop. With wallpaper sync enabled, switching themes applies the new theme's wallpaper even if the colors match. Aeos skips sync if it can't read a desktop's wallpaper. All desktops must start with the same picture or a solid color. "Restore original" brings either one back. Keep the original picture available for recovery.
 
-"Sync lock screen with wallpaper" requires Windows Spotlight or a local picture Aeos can restore. Keep the original picture available. Windows applies the lock screen separately. After sync, use "Lock screen settings" to check the result in Windows Settings.
+"Sync lock screen with wallpaper" requires Windows Spotlight or a local picture Aeos can restore. Otherwise, Aeos changes only the wallpaper and leaves the lock screen alone. Keep the original picture available. Windows applies the lock screen separately. After sync, use "Lock screen settings" to check the result in Windows Settings.
 
 Weather is off until you choose a location. Submitting a search sends the city or postal code to Open-Meteo. Forecasts use the selected coordinates every 30 minutes. Clear the location to stop them.
 
@@ -54,6 +54,9 @@ Optional changes start unchecked on a new install. [Upgrades](#upgrades) keep yo
 | Code injection (after 1.0) | Load code into Explorer and other programs to hide title bars and change similar details. |
 | Shell replacement (after 1.0) | Run Aeos instead of Explorer as your Windows shell. |
 
+> [!NOTE]
+> Some options may not be supported in Windows 11 Home.
+
 In Settings > Windows > Aeos Panels, enable Aeos notification pop-ups to see messages below the bar. Keep Windows notifications and notification history on. Aeos turns off banners for registered apps and shows messages even from apps whose banners were already off. A new app's first banner can still come from Windows. Click to open, close to dismiss, or let a message time out to keep it in the bell.
 
 The agent restores the previous banner settings when you disable the option, uninstall, use recovery, or lose notification access. If the shell stops responding, restoration can take up to 20 seconds while the agent is running. If the agent also stops, use the recovery steps below.
@@ -71,7 +74,7 @@ The agent restores the previous banner settings when you disable the option, uni
 
 ### Undoing Changes
 
-- Since Beta 7, Aeos tries to show hidden windows and resume switching automatically after a workspace failure. Run `& "$env:ProgramFiles\aeos\aeosctl.exe" status` in PowerShell to check the agent and shell. Use `config` for Windows settings. Beta 6 and earlier list Windows settings under `status`.
+- Aeos tries to show hidden windows and resume switching automatically after a workspace failure. Run `& "$env:ProgramFiles\aeos\aeosctl.exe" status` in PowerShell to check the agent and shell. Use `config` for Windows settings.
 - For immediate recovery while the agent is running, press Win+Ctrl+Alt+Backspace. The agent turns off Aeos shortcuts, tiling, and workspace switching for this sign-in. It tries to show hidden windows and the Windows taskbar.
 - To bring windows back without undoing other Windows settings, run `& "$env:ProgramFiles\aeos\aeosctl.exe" windows restore` in PowerShell. This gathers windows on the visible workspaces and pauses switching until the agent restarts.
 - To undo recorded changes as well, run `& "$env:ProgramFiles\aeos\aeosctl.exe" revert-all`. With the agent stopped, open PowerShell as administrator under the installing account and append `--offline`. Safe Mode recovery is untested.
@@ -88,7 +91,7 @@ The agent restores the previous banner settings when you disable the option, uni
 > [!TIP]
 > - Try Aeos in a virtual machine first.
 > - Back up your files. Aeos creates restore points, but a restore point is not a backup of your files.
-> - Check that System Protection is on for your system drive, so the restore points Aeos creates can actually be made.
+> - Turn on System Protection for your Windows drive if you want your own restore point first. New Windows installations often have it off.
 > - Turn on only the changes you understand. Every group is off by default.
 
 ## First Run
@@ -131,6 +134,10 @@ If `%LOCALAPPDATA%\aeos\settings.json` exists from an earlier installation, setu
 - Import my settings keeps your preferences, skips the other setup choices, and reapplies the Windows changes you kept when you uninstalled. Import never removes apps again.
 - Start with new settings replaces your earlier preferences with the new setup choices.
 
+Setup lists each step while it runs. Click "View log" on the last page to open the full log. It stays in your temporary folder as `Setup Log <date> #<number>.txt`.
+
+If a Windows option you chose fails, setup finishes anyway and lists what failed and why. You can try it again in Settings > Windows. If the installation itself fails, setup undoes its changes, and you can run it again.
+
 ## Upgrades
 
 Run the installer as the account that installed Aeos. Leave the agent and shell running so setup can read your current choices and restore wallpaper. Setup restarts both during the upgrade.
@@ -150,7 +157,7 @@ Upgrades keep files you added under `%LOCALAPPDATA%\Programs\aeos`. If you edite
 
 Clean installation starts with your current choices checked. It reads wallpaper and lock screen sync from your preferences. For other Windows options, it checks only changes Aeos recorded that are still in effect. If setup cannot read your choices, start the agent and try again or choose Keep my settings.
 
-Uncheck an option to restore its original value where possible. New removals ask for confirmation. Restoring an app may require the Microsoft Store. Aeos cannot reinstall OneDrive. Changes outside the installer, including automatic sign-in, stay as they are. Setup makes these changes to Windows only after the new version works, so a failed upgrade never makes them. If setup reports that it could not finish some changes, check `%LOCALAPPDATA%\aeos\setup.log`.
+Uncheck an option to restore its original value where possible. New removals ask for confirmation. Restoring an app may require the Microsoft Store. Aeos cannot reinstall OneDrive. Changes outside the installer, including automatic sign-in, stay as they are. Setup makes these changes to Windows only after the new version works, so a failed upgrade never makes them. If some of them fail, setup lists what failed and why.
 
 Upgrades from the first version also remove the obsolete `keys.unavailable` setting, undo the Explorer shortcut changes, and remove `keys.conf` and its `wakukeys` task.
 
@@ -166,6 +173,7 @@ Choose how to update in the installer or in Settings > Updates.
 
 - The Beta channel offers betas and RCs. Nightly offers the newest build of `main` and is always checked daily. A Nightly installer switches you to the Nightly channel.
 - After you change the channel, Aeos waits until that channel is newer than your build. It never offers an older build.
+- "What's new" in Settings > Updates shows the changes in the available update, or in your installed version if there is none.
 - You can delay an update, or skip one version. Skipped versions stay available in Settings > Updates.
 - Pop-ups wait while Do Not Disturb or a fullscreen app is active.
 - If setup restores your previous version, Aeos tells you and leaves that build alone. Settings > Updates shows the reason and lets you try again.
@@ -173,7 +181,7 @@ Choose how to update in the installer or in Settings > Updates.
 
 ### Updating With aeosctl
 
-These commands work even when the shell and agent aren't running. Beta 7 and earlier don't have them, so upgrade those with an installer first.
+These commands work even when the shell and agent aren't running.
 
 | Command | What it does |
 | --- | --- |

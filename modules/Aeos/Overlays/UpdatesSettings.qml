@@ -175,13 +175,6 @@ Column {
             chosen: root.settings.mode
             onPicked: value => root.change("mode", value)
         }
-        Caption {
-            visible: root.settings.mode === "install"
-            width: parent.width
-            wrapMode: Text.Wrap
-            color: Colors.textMuted
-            text: "Aeos asks before it installs an update."
-        }
         SaveNotice {
             settings: ["updates.mode"]
         }

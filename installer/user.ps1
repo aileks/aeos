@@ -10,7 +10,7 @@ param(
     [ValidateSet('','stable','beta','nightly')][string]$UpdateChannel = '',
     [ValidateSet('','daily','weekly','monthly')][string]$UpdateFrequency = '',
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Changes = '',
-    [switch]$Clean, [switch]$Rollback, [switch]$ImportSettings,
+    [switch]$Clean, [switch]$Rollback, [switch]$ImportSettings, [switch]$EnableSystemProtection,
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Restore = '',
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$KeepGroups = '',
     [ValidatePattern('^[0-9a-f]{32}$')][string]$ResultId
@@ -27,6 +27,7 @@ $folder = "$env:LOCALAPPDATA\aeos"
 $config = "$env:LOCALAPPDATA\Programs\aeos"
 $settings = "$folder\settings.json"
 $receipt = "$folder\installation.json"
+$steps = "$folder\setup-steps.txt"
 # Names of the Windows changes the user kept at uninstall. Importing settings applies them again.
 $keptChanges = "$folder\kept-changes.json"
 $fontKey = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts'
@@ -57,6 +58,15 @@ function Save-Receipt {
     }
 }
 
+<#
+.SYNOPSIS
+Reports a step to setup, which shows and logs it. Setup shows "name: result" with the change's label.
+#>
+function Write-Step([string]$Text) {
+    if (!$steps) { return }
+    try { [IO.File]::AppendAllText($steps, "$($Text -replace '\s+', ' ')`n", $utf8) } catch { }
+}
+
 $optionalGroups = 'remaps','pointer','window-behavior','panels','ai','ads','web-and-cloud','privacy','theme-sync','sign-in'
 
 function Get-WindowsSettings {
@@ -85,7 +95,8 @@ function Invoke-Agent {
         if ($LASTEXITCODE -and !$answer.ok -and $args[0] -eq 'revert' -and $args[1] -eq '--group' -and
             (Test-PackageFailures $answer.failed)) { return }
     }
-    throw "Could not $($args -join ' '). Check aeosctl config."
+    $reason = if ($answer.error) { $answer.error } else { 'Check aeosctl config.' }
+    throw "Could not $($args -join ' '). $reason"
 }
 
 <#
@@ -107,20 +118,46 @@ function Uninstall-OneDrive {
 
 <#
 .SYNOPSIS
-Applies the changes the installer picked. Skips missing apps and features. The installer confirmed
-removals and leaves them out of silent installs.
+Applies the changes the installer picked and returns a message for each one that failed. Skips missing
+apps and features. The installer confirmed removals and leaves them out of silent installs.
 #>
 function Set-Changes([string[]]$Requested) {
     $status = Get-WindowsSettings
+    if ($EnableSystemProtection) {
+        try {
+            Invoke-Agent enable-system-protection
+            Write-Step 'Turned on System Protection'
+        } catch {
+            Write-Step $_.Exception.Message
+            $_.Exception.Message
+        }
+    }
     foreach ($change in $Requested) {
         if ($ImportSettings -and $change -eq 'onedrive-uninstall') { continue }
-        if ($change -eq 'onedrive-uninstall') { Uninstall-OneDrive; continue }
         if ($change -in 'wallpaper-sync','lock-screen-sync') { continue }
         if ($change -eq 'onedrive-startup' -and 'onedrive-uninstall' -in $Requested) { continue }
-        $entry = $status.changes | Where-Object { $_.change -eq $change }
-        if (!$entry) { throw "Unknown change $change" }
-        if ($entry.unavailable -or ($ImportSettings -and $entry.confirm)) { continue }
-        if ($entry.confirm) { Invoke-Agent apply $change --confirm-removal } else { Invoke-Agent apply $change }
+        try {
+            if ($change -eq 'onedrive-uninstall') {
+                Uninstall-OneDrive
+                Write-Step "${change}: Done"
+                continue
+            }
+            $entry = $status.changes | Where-Object { $_.change -eq $change }
+            if (!$entry) { throw "Unknown change $change" }
+            if ($entry.unavailable) {
+                Write-Step "${change}: Skipped. $($entry.unavailable)"
+                continue
+            }
+            if ($ImportSettings -and $entry.confirm) {
+                Write-Step "${change}: Skipped. Importing settings never removes apps"
+                continue
+            }
+            if ($entry.confirm) { Invoke-Agent apply $change --confirm-removal } else { Invoke-Agent apply $change }
+            Write-Step "${change}: Done"
+        } catch {
+            Write-Step "${change}: Failed. $($_.Exception.Message)"
+            $_.Exception.Message
+        }
     }
 }
 
@@ -145,8 +182,13 @@ function Restore-Choices {
             default { $choice }
         }
         foreach ($target in $targets) {
-            try { Invoke-Agent revert $target }
-            catch { "Could not restore $target. Check aeosctl config." }
+            try {
+                Invoke-Agent revert $target
+                Write-Step "${target}: Restored"
+            } catch {
+                Write-Step "${target}: Failed. $($_.Exception.Message)"
+                "Could not restore $target. Check aeosctl config."
+            }
         }
     }
 }
@@ -308,6 +350,7 @@ function Get-CompatibleWaku {
 }
 
 function Prepare-Install {
+    Write-Step 'Checking for an earlier installation'
     # Uninstall can leave the wallpaper in use and pictures the user added.
     if (Get-ChildItem -LiteralPath $config -Recurse -File -Force -ErrorAction SilentlyContinue |
         Where-Object { !$_.FullName.StartsWith("$config\wallpapers\", [StringComparison]::OrdinalIgnoreCase) }) {
@@ -317,6 +360,7 @@ function Prepare-Install {
     if (Get-ScheduledTask -TaskName 'waku','waku keys' -ErrorAction SilentlyContinue) { throw 'Existing waku startup tasks found' }
     if (Get-Process waku,wakukeys -ErrorAction SilentlyContinue) { throw 'Close waku and wakukeys before installing' }
     Get-CompatibleWaku | Out-Null
+    Write-Step 'Saving your settings'
     Save-Preferences
     Update-Settings
 }
@@ -328,6 +372,7 @@ function Install-Shell {
     if ((Get-AppxPackage JanDeDobbeleer.Waku).Version -ne $version) { throw 'Unexpected waku version' }
     Add-Type -AssemblyName System.Drawing
     if ('Iosevka NF' -notin [Drawing.Text.InstalledFontCollection]::new().Families.Name -and !(Test-Path -LiteralPath $fontFile)) {
+        Write-Step 'Installing the Iosevka NF font'
         New-Item -ItemType Directory -Force -Path (Split-Path $fontFile) | Out-Null
         Copy-Item -LiteralPath "$app\IosevkaNerdFont-Regular.ttf" -Destination $fontFile
         if (!(Test-Path $fontKey)) { New-Item -Path $fontKey | Out-Null }
@@ -335,11 +380,13 @@ function Install-Shell {
         $state.font = $true
         Save-Receipt
     }
+    Write-Step 'Copying the shell'
     New-Shell
     # Saved first, so rollback removes the shell even if the next step is interrupted.
     $state.shell = $true
     Save-Receipt
     Switch-Shell
+    Write-Step 'Checking that the shell starts'
     $trial = Start-Process -FilePath "$aliases\waku.exe" -ArgumentList "--config-home ""$config"" --keep-taskbar --no-tiling --no-keys --no-hotkeys --no-tray" -PassThru -WindowStyle Hidden
     try {
         for ($i = 0; $i -lt 30; $i++) {
@@ -352,13 +399,18 @@ function Install-Shell {
     } finally {
         & $client --config-home $config quit | Out-Null
     }
-    foreach ($change in 'snap-assist','snap-bar','snap-flyout','animations') { Invoke-Agent apply $change }
+    foreach ($change in 'snap-assist','snap-bar','snap-flyout','animations') {
+        Invoke-Agent apply $change
+        Write-Step "${change}: Done"
+    }
+    Write-Step 'Adding Aeos to startup'
     Enable-Startup
     $state.startup = $true
     Save-Receipt
 }
 
 function Install-Waku {
+    Write-Step "Installing waku $version"
     Add-AppxPackage -Path "$app\waku.msix" @args
     $state.package = (Get-AppxPackage JanDeDobbeleer.Waku).PackageFullName
     Save-Receipt
@@ -409,10 +461,12 @@ function Update-Shell {
     $installed = Get-Receipt
     if (!$installed.shell) { throw 'No Aeos shell to upgrade' }
     foreach ($key in 'package','font','shell','startup') { $state[$key] = $installed.$key }
+    Write-Step 'Backing up your settings and shell'
     Restore-UserState
     Save-UserState
     Save-Receipt
     Restore-Shell
+    Write-Step 'Replacing the shell'
     New-Shell
     Stop-Shell
     Stop-Keys
@@ -427,6 +481,7 @@ function Update-Shell {
         Enable-Startup
         Start-ScheduledTask -TaskName 'waku'
     }
+    Write-Step 'Checking that Aeos starts'
     Wait-Healthy
 }
 
@@ -571,6 +626,7 @@ function Complete-Shell {
 }
 
 function Undo-Shell {
+    Write-Step 'Restoring your settings and shell'
     Restore-UserState
     if ((Get-Receipt).startup) {
         foreach ($name in $startupTasks) {
@@ -603,6 +659,7 @@ function Test-StartupOwner([string]$Arguments) {
 }
 
 function Remove-Shell {
+    Write-Step 'Undoing changes to Windows'
     $kept = Get-KeptGroups
     # Try every revert and keep Aeos installed until all succeed so uninstall can retry.
     $failures = [Collections.Generic.List[string]]::new()
@@ -644,6 +701,7 @@ function Remove-Shell {
         & $client --config-home $config startup disable
         if ($LASTEXITCODE) { throw 'Could not disable startup' }
     }
+    Write-Step 'Removing the shell'
     # An update check can be using its folder.
     Stop-Process -Name aeos-update -Force -ErrorAction SilentlyContinue
     Wait-Process -Name aeos-update -Timeout 5 -ErrorAction SilentlyContinue
@@ -743,7 +801,8 @@ try {
         'Install' {
             Install-Shell
             $requested = if ($ImportSettings) { Get-KeptChanges } else { Split-Choices $Changes }
-            if ($requested) { Set-Changes ($requested | Select-Object -Unique) }
+            if ($requested) { $warnings = @(Set-Changes ($requested | Select-Object -Unique)) }
+            Write-Step 'Starting Aeos'
             Start-ScheduledTask -TaskName 'waku'
             foreach ($path in $keptChanges, "$folder\settings-$installId.bak", "$folder\settings-$installId.bak.absent") {
                 Remove-Item -LiteralPath $path -ErrorAction SilentlyContinue
@@ -761,6 +820,7 @@ try {
         $exitCode = 2
     }
 } catch {
+    Write-Step "Failed: $($_.Exception.Message)"
     Set-Content -LiteralPath "$folder\setup.log" -Value $_.Exception.Message
     $exitCode = 1
 }

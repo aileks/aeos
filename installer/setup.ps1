@@ -12,7 +12,7 @@ param(
     [ValidateSet('','daily','weekly','monthly')][string]$UpdateFrequency = '',
     # user.ps1 checks the names.
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Changes = '',
-    [switch]$Clean, [switch]$Rollback, [switch]$ImportSettings,
+    [switch]$Clean, [switch]$Rollback, [switch]$ImportSettings, [switch]$EnableSystemProtection,
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$Restore = '',
     [ValidatePattern('^([a-z-]+(,|$))*$')][string]$KeepGroups = ''
 )
@@ -29,6 +29,28 @@ $agent = 'Aeos agent'
 $setup = 'Aeos user setup'
 $log = Join-Path $app 'setup.log'
 $userResult = "$env:LOCALAPPDATA\aeos\setup-result.txt"
+$userSteps = "$env:LOCALAPPDATA\aeos\setup-steps.txt"
+# The installer reads the steps as UTF-8. Without a console there is no encoding to set.
+try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { }
+
+# Bypasses the output of the function that calls it, because callers use that as a result.
+function Show-Step([string]$Text) { [Console]::Out.WriteLine($Text) }
+
+<#
+.SYNOPSIS
+Shows the steps user.ps1 reported since the last call.
+#>
+function Show-UserSteps {
+    try {
+        $file = [IO.File]::Open($userSteps, 'Open', 'Read', 'ReadWrite, Delete')
+        try { $text = [IO.StreamReader]::new($file).ReadToEnd() } finally { $file.Dispose() }
+    } catch { return }
+    # The last piece is empty, or a line user.ps1 is still writing.
+    $lines = $text.Split("`n")
+    for (; $script:shownSteps -lt $lines.Count - 1; $script:shownSteps++) {
+        Show-Step ($lines[$script:shownSteps] -replace '[\x00-\x1f]', '')
+    }
+}
 
 function Confirm-Owner($Controller = "$app\aeosctl.exe") {
     if (!(Test-Path -LiteralPath $owner)) {
@@ -62,7 +84,7 @@ function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(30), [str
     $resultId = [guid]::NewGuid().ToString('N')
     # The undocumented conhost --headless flag prevents Windows Terminal opening on build 26300.
     $argsList = "--headless ""$PSHOME\powershell.exe"" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ""$PSScriptRoot\user.ps1"" -Mode $Step -Modifier $Modifier -Font ""$Font"" -Theme $Theme -Layout $Layout -ResultId $resultId"
-    foreach ($option in 'KeepSnap','KeepAnimations','KeepWallpaper','DeleteSettings','Clean','Rollback','ImportSettings') {
+    foreach ($option in 'KeepSnap','KeepAnimations','KeepWallpaper','DeleteSettings','Clean','Rollback','ImportSettings','EnableSystemProtection') {
         if (Get-Variable -Name $option -ValueOnly) { $argsList += " -$option" }
     }
     foreach ($option in 'Changes','Restore','KeepGroups','UpdateMode','UpdateChannel','UpdateFrequency') {
@@ -71,13 +93,15 @@ function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(30), [str
     }
     $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\conhost.exe" -Argument $argsList
     $principal = New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Limited
-    Remove-Item -LiteralPath $userResult -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $userResult, $userSteps -ErrorAction SilentlyContinue
+    $script:shownSteps = 0
     Register-ScheduledTask -TaskName $setup -Action $action -Principal $principal -Settings $policy | Out-Null
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $started = $finished = $false
     $failure = $cleanupError = $lastQueryError = $null
     try {
         while ($clock.Elapsed -lt $Timeout) {
+            Show-UserSteps
             $command = 'Get-ScheduledTaskInfo'
             $info = $null
             try {
@@ -116,12 +140,13 @@ function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(30), [str
         if ($info.LastTaskResult -ne 0) { throw "User setup could not run (task result $($info.LastTaskResult))" }
         $result = Read-UserResult $resultId
         if ($null -eq $result) { throw 'User setup ended without a result. See %LOCALAPPDATA%\aeos\setup.log.' }
-        if ($result -ne 0 -and !($result -eq 2 -and $Step -in 'FinishUpgrade', 'UndoUpgrade')) {
+        if ($result -ne 0 -and !($result -eq 2 -and $Step -in 'Install', 'FinishUpgrade', 'UndoUpgrade')) {
             throw "User setup failed (exit code $result). See %LOCALAPPDATA%\aeos\setup.log."
         }
     } catch {
         $failure = $_.Exception.Message
     } finally {
+        Show-UserSteps
         try {
             if ($started -and !$finished) {
                 $command = 'Stop-ScheduledTask'
@@ -130,7 +155,7 @@ function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(30), [str
             $command = 'Unregister-ScheduledTask'
             Unregister-ScheduledTask -TaskName $setup -Confirm:$false
             $command = 'Remove-Item'
-            Remove-Item -LiteralPath $userResult -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $userResult, $userSteps -ErrorAction SilentlyContinue
         } catch {
             $cleanupError = "${command}: $($_.Exception.Message)"
         }
@@ -142,6 +167,7 @@ function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(30), [str
 }
 
 function Start-Agent {
+    Show-Step 'Starting the agent'
     if ((Get-ScheduledTask -TaskName $agent).State -ne 'Running') { Start-ScheduledTask -TaskName $agent }
     for ($attempt = 0; $attempt -lt 20; $attempt++) {
         if ((Get-ScheduledTask -TaskName $agent).State -eq 'Running') { return }
@@ -221,6 +247,7 @@ try {
     $settings = @{ AllowStartIfOnBatteries = $true; DontStopIfGoingOnBatteries = $true; ExecutionTimeLimit = [TimeSpan]::Zero }
     $policy = New-ScheduledTaskSettingsSet @settings
     if ($Mode -eq 'Install') {
+        Remove-Item -LiteralPath $log -ErrorAction SilentlyContinue
         if (Get-ScheduledTask -TaskName $agent -ErrorAction SilentlyContinue) { throw 'Agent task name already in use' }
     } elseif (!(Confirm-Owner)) {
         return
@@ -237,6 +264,7 @@ try {
         }
     }
     if ($Mode -ne 'Remove') {
+        Show-Step 'Adding the agent to startup'
         $agentPolicy = New-ScheduledTaskSettingsSet @settings -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
         $action = New-ScheduledTaskAction -Execute "$app\aeos-agent.exe"
         $principal = New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Highest
@@ -256,7 +284,8 @@ try {
         if ($resume) {
             Invoke-UserSetup -Step Recover | Out-Null
         } else {
-            Invoke-UserSetup | Out-Null
+            $result = Invoke-UserSetup
+            if ($Mode -eq 'Install') { exit $result }
             if ($Mode -eq 'Upgrade') {
                 [IO.File]::Delete("$app\shell-files.txt")
                 [IO.File]::Delete($log)

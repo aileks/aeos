@@ -54,9 +54,29 @@ function Get-UpgradeState {
     if (Test-Path -LiteralPath "$upgradeFolder\state.txt") { (Get-Content -LiteralPath "$upgradeFolder\state.txt" -Raw).Trim() }
 }
 
+<#
+.SYNOPSIS
+Writes files and scheduled tasks to the disk now. Windows can otherwise lose the last minute or so of
+changes if the PC loses power, including the backup or the recovery task.
+#>
+function Save-ToDisk {
+    try {
+        # Scheduled tasks are in the same registry file as this key. .NET only writes that file out after
+        # a change made through the same object, so set a value to what it already is.
+        $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($uninstallKey.Substring(5), $true)
+        try {
+            $key.SetValue('DisplayName', $key.GetValue('DisplayName'))
+            $key.Flush()
+        } finally { $key.Dispose() }
+    } catch { }
+    try { Write-VolumeCache -DriveLetter $app[0] } catch { }
+}
+
 function Set-UpgradeState([ValidateSet('started', 'complete')][string]$State) {
     [IO.File]::WriteAllText("$upgradeFolder\state.tmp", $State)
+    Save-ToDisk
     Move-Item -LiteralPath "$upgradeFolder\state.tmp" -Destination "$upgradeFolder\state.txt" -Force
+    Save-ToDisk
 }
 
 <#
@@ -97,6 +117,7 @@ function Restore-Package {
 }
 
 function Remove-UpgradeBackup {
+    if (Test-Path -LiteralPath $upgradeFolder) { Save-ToDisk }
     # The recovery task can be running this, so it goes only once nothing is left to undo.
     if (Test-Path -LiteralPath "$upgradeFolder\state.txt") { Remove-Item -LiteralPath "$upgradeFolder\state.txt" }
     if (Get-ScheduledTask -TaskName $recoveryTask -ErrorAction SilentlyContinue) {
