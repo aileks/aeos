@@ -5,7 +5,7 @@
 > [!CAUTION]
 > Aeos changes how Windows works. It replaces parts of the desktop, runs a helper with administrator rights, and can change system settings, remove built-in apps, and create System Restore points. Code injection and replacing Explorer are planned for after 1.0. Read this section before installing. Use Aeos at your own risk.
 
-This guide covers the current source tree. Check [unreleased changes](docs/release-notes/unreleased.md) before relying on a feature or fix in the Beta 7 installer.
+This guide covers the current source tree. The latest installer can be older. Check the [changelog](CHANGELOG.md) for the features and fixes in each release.
 
 ### Default Changes
 
@@ -116,7 +116,7 @@ Use PowerShell to try the shell without installing the agent. References: [waku 
 
 ## Installer Builds
 
-Use a disposable Windows 11 VM for installer tests. Build with stable Rust MSVC, Visual Studio C++ Build Tools, and Inno Setup 6. From the repo root, run `.\installer\build.ps1 -Architecture x64`, or `tools/dev.sh installer` from MSYS2 or Git Bash. For ARM64, add the ARM64 MSVC tools and Rust target and use `-Architecture arm64` (or `tools/dev.sh installer arm64`). The script checks the waku and font downloads and writes the installer under `installer\build\<architecture>`. These builds say DEV. Add `-Release` (or `--release`) to label the installer with the Aeos version from `agent/Cargo.toml`.
+Use a disposable Windows 11 VM for installer tests. Build with stable Rust MSVC, Visual Studio C++ Build Tools, and Inno Setup 6. From the repo root, run `.\installer\build.ps1 -Architecture x64`, or `tools/dev.sh installer` from MSYS2 or Git Bash. For ARM64, add the ARM64 MSVC tools and Rust target and use `-Architecture arm64` (or `tools/dev.sh installer arm64`). The script checks the waku and font downloads and writes the installer under `installer\build\<architecture>`. These builds say DEV. Add `-Type release` (or `--release`) to label the installer with the Aeos version from `agent/Cargo.toml`. Add `-Type nightly` (or `--nightly`) to label it with the commit date and hash. Both need the complete Git history and no uncommitted changes to tracked files.
 
 For a new installation, sign in as an administrator and close waku and wakukeys first. Setup stops if it finds existing waku startup tasks. If you installed a different waku version, setup stops and offers its download page. The shell starts when setup finishes.
 

@@ -1,6 +1,6 @@
 # Known Issues
 
-Entries describe what the code does, what local tests reproduced, or what users reported. Unless an entry gives a test result or a user report, it comes from code review and needs verification. See [unreleased changes](release-notes/unreleased.md) for fixes since Beta 7 and the [Beta 7 release notes](release-notes/1.0.0-beta.7.md) for shipped fixes.
+Entries describe what the code does, what local tests reproduced, or what users reported. Unless an entry gives a test result or a user report, it comes from code review and needs verification. See the [changelog](../CHANGELOG.md) for shipped fixes. An issue leaves this list once its fix is verified, which can be before the fix ships.
 
 Local reproductions use test data. Check installation, recovery, and Windows changes on a restorable desktop.
 
@@ -25,8 +25,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 - **A later upgrade can overwrite an earlier backup.** Edit the same shipped file before two upgrades. `New-Shell` copies both versions to the same relative path under `shell-backup` with `-Force`. Only the last copy survives.
 
 - **Uninstall can mistake another waku startup task for its own.** `Remove-Shell` checks whether the task arguments contain the Aeos folder name before disabling startup. In a local PowerShell check, the same pattern accepted a config path ending in `Programs\aeos-other`. Check which task would be disabled using a mock startup command.
-
-- **A local installer can include extra executables.** Check the package file list after a build with a stale `aeos*.exe` in the target's release directory. The wildcard in `aeos.iss` includes every match alongside the agent and CLI.
 
 - **Recovery can report success with a window still hidden.** The Rust test `a_window_its_app_hid_stays_recorded_without_failing_recovery` passes with one entry left in the journal. `Hidden::restore_all` expects a later window event to finish recovery. Uninstall stops the agent and deletes the journal. Check an app that hides a window on an inactive workspace and shows it again after uninstall.
 

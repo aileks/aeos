@@ -8,8 +8,10 @@ usage: tools/dev.sh <task>
   status                         show whether the trial bar runs; exit code 2 means it doesn't
   stop                           stop the trial bar
   check                          lint, the pure logic tests, and the agent's fmt, clippy and tests
-  installer [arm64] [--release]  build the installer under installer/build/<architecture> (default x64)
-                                 --release names and labels it with the agent version
+  installer [arm64] [--release | --nightly]
+                                 build the installer under installer/build/<architecture> (default x64)
+                                 --release names and labels it with the version in agent/Cargo.toml
+                                 --nightly names and labels it with the commit date and hash
 EOF
     exit 2
 }
@@ -51,6 +53,7 @@ check)
     step tests "$(cygpath -u "$LOCALAPPDATA")/aeos-dev/qt/Scripts/python.exe" "$(cygpath -w "$repo/tools/test.py")"
     unset PSModulePath
     step "installer tests" powershell.exe -NoProfile -File "$(cygpath -w "$repo/installer/test-setup.ps1")"
+    step "release tests" powershell.exe -NoProfile -File "$(cygpath -w "$repo/installer/test-release.ps1")"
     step "cargo fmt" cargo fmt --manifest-path "$manifest" --check
     step "cargo clippy" cargo clippy --manifest-path "$manifest" --workspace --all-targets -- -D warnings
     step "cargo test" cargo test --manifest-path "$manifest" --workspace
@@ -58,17 +61,18 @@ check)
 installer)
     shift
     architecture=x64
-    release=()
+    type=dev
     for arg in "$@"; do
         case $arg in
         x64 | arm64) architecture=$arg ;;
-        --release) release=(-Release) ;;
+        --release) type=release ;;
+        --nightly) type=nightly ;;
         *) usage ;;
         esac
     done
     # Let Windows PowerShell find its own modules when Git Bash inherited PowerShell 7's paths.
     unset PSModulePath
-    exec powershell.exe -NoProfile -File "$(cygpath -w "$repo/installer/build.ps1")" -Architecture "$architecture" "${release[@]}"
+    exec powershell.exe -NoProfile -File "$(cygpath -w "$repo/installer/build.ps1")" -Architecture "$architecture" -Type "$type"
     ;;
 *) usage ;;
 esac

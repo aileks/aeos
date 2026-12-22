@@ -109,7 +109,9 @@ Source: "options.ps1"; DestDir: "{app}"
 Source: "prepare.ps1"; Flags: dontcopy
 Source: "receipt.ps1"; Flags: dontcopy
 Source: "receipt.ps1"; DestDir: "{app}"
-Source: "..\agent\target\{#Target}\release\aeos*.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\agent\target\{#Target}\release\aeos-agent.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\agent\target\{#Target}\release\aeosctl.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Payload}build.json"; DestDir: "{app}"
 Source: "{#Payload}waku-{#Waku}.msix"; DestDir: "{app}"; DestName: "waku.msix"
 Source: "{#Payload}IosevkaNerdFont-Regular.ttf"; DestDir: "{app}"
 Source: "{#Payload}*LICENSE*"; DestDir: "{app}"

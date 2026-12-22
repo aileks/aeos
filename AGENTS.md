@@ -21,12 +21,12 @@ Use the [trial flags](INSTALL.md#first-run), reserve bar space to keep window ti
 | --- | --- |
 | [README.md](README.md) | What Aeos is, short warnings, and the release badge. |
 | [INSTALL.md](INSTALL.md) | The full **disclaimer** about the changes Aeos makes to Windows, risks, recovery, the manual first run, installer builds, and upgrades. |
-| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Development progress and the roadmap to 1.0. Update it when a phase or milestone changes. |
+| [CHANGELOG.md](CHANGELOG.md) | One entry per released version, newest first. Release builds and GitHub releases read their notes from it. |
+| `docs/unreleased.md` | Draft notes for the next release. Git ignores this file. Create it if missing. Use short bullets under New Features and Fixes. |
 | `docs/CHECKS.md` | Local check results and pending tests. Git ignores this file. Create it if missing. |
 | [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | Known issues grouped by topic, with reproduction steps and evidence. Cite report sources only when they are GitHub issues. Keep audit dates out of the list. |
 | [LICENSE](LICENSE) | GPL-3.0, which covers all of Aeos. |
 | [docs/KEYS.md](docs/KEYS.md) | The default key bindings. Update it whenever a binding changes. |
-| [docs/release-notes/](docs/release-notes/) | Draft changes in `unreleased.md`. One file per released version provides the GitHub release text. Use short bullets under New Features and Fixes. |
 
 ### Code
 
@@ -47,8 +47,8 @@ tools/test.py              PySide6 tests for settings, themes, notifications, ag
 tools/lint.sh              qmlformat and qmllint against waku's type files
 tools/icon.py              renders icons/aeos.svg to icons/aeos.ico with PySide6
 agent/                     Rust workspace for aeos-agent-core, aeos-agent, and aeosctl. Layouts, BSP splits, and workspaces live in aeos-agent-core/src/{layout,bsp,workspaces}.rs. Windows operations live in aeos-agent/src/wm/.
-installer/                 Inno Setup, build script, the waku release Aeos targets (WAKU_VERSION), current choices (options.ps1), shared receipt validation (receipt.ps1), elevated setup, and per-user setup
-.github/workflows/build.yml  runs only for version tags and manual runs: Windows checks and both installers; a tag also drafts a GitHub release
+installer/                 Inno Setup, build script, build and release rules shared with CI (release.ps1), the waku release Aeos targets (WAKU_VERSION), current choices (options.ps1), shared receipt validation (receipt.ps1), elevated setup, and per-user setup
+.github/workflows/build.yml  Windows checks and both installers for pushes to main, version tags, and manual runs. See Continuous Integration
 ```
 
 The repo root is the waku config home. waku puts `<config home>/modules` on the QML import path. Aeos uses named modules under `modules/Aeos/<Area>/`, each with a `qmldir`. Use `Preferences.configHome` for paths. On the pinned release `S.Shell.configHome` can ignore the CLI flag.
@@ -92,29 +92,55 @@ These apply to every change Aeos makes to Windows and to the agent.
 
 ## Versioning
 
-Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). See [cutting a release](docs/DEVELOPMENT.md#releases) for the steps.
+Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). See [Cutting a Release](#cutting-a-release) for the steps.
 
 - The `[workspace.package]` version in `agent/Cargo.toml` is the single Aeos version for the shell, agent, and installer. After changing it, run `cargo update --workspace` in `agent/`.
 - Breaking changes bump the major version, new features the minor version, and fixes the patch version. A final release's tag never moves, and its version is never reused.
 - The published `1.0.0-beta` counts as Beta 1. The current version is `1.0.0-beta.7`. Increment the beta number for each new beta. Every release has its own permanent version, tag, notes, and installers.
-- Publish one `1.0.0-rc`. Track all RC reports in [KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md). The maintainer fixes and tests on local branches and pushes to main only after verifying the fixes. Release `1.0.0` once all reported bugs are fixed and verified locally.
+- Publish one `1.0.0-rc`. Track all RC reports in [KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md). The maintainer fixes and tests on local branches and promotes `dev` to `main` only after verifying the fixes. Release `1.0.0` once all reported bugs are fixed and verified locally.
 - The installer wizard shows `Beta 3` for `-beta.3`, `RC` for `-rc`, and the full version for a final release. Installed apps and file properties show the full version.
-- Builds without `--release` are DEV builds and never carry the version.
+- The Settings sidebar and `aeosctl status` show the same label as the wizard.
+- Builds without `--release` or `--nightly` are DEV builds and never carry the version.
+- Nightly builds are named after the UTC commit date and short hash, such as `Nightly 2026.12.22 (b7e921a)`.
+- Every installer includes `build.json` with its channel, version, full commit hash, build order, architecture, waku version, and font and wallpaper hashes. The build order is the number of first-parent commits, so official builds need the complete history of `main`. Compare the full hash before treating two builds as the same commit.
 - **Release notes list only changes from the previous release. This rule comes before every other release note rule.** Never list a bug that was introduced and fixed between releases, or a check or behavior added only while fixing another bug. Compare each entry with the previous release's tag. When a fix for a bug that never shipped is verified, remove its known issue without a release note.
-- Each version needs release notes in `docs/release-notes/<version>.md`, or the release build fails. Summarize changes since the previous release in one line, then short bullets under New Features and Fixes.
+- Each version needs an entry in `CHANGELOG.md` under its exact version, such as `## 1.0.0-beta.8`. Release builds fail if the entry is missing, repeated, or empty, or if any other `##` heading is not a version. Use `###` inside an entry. Never change a published entry. Summarize changes since the previous release in one line, then short bullets under New Features and Fixes.
 - Release notes describe what users see, can do, or experience differently. Keep each bullet concise. Name the affected control, setting, or shortcut when it helps locate the change. Put option, setting, and button names in quotes, such as "Save as custom theme" or "Sessions before long break". Avoid implementation details and vague phrases like "works correctly" without saying what changed.
 - Under Fixes, use "Fixed a bug where..." when describing a concrete failure or incorrect behavior. Vary the phrasing when the corrected behavior is clearer, such as "Tiled windows now correctly stay below the bar after sign-in." Use direct descriptions for smaller improvements, such as wording changes and additional warnings.
 - Describe a new feature's final behavior under New Features, including improvements made while developing it. Only list fixes for behavior from earlier releases under Fixes. Improvements to existing features or setup workflows can also go under Fixes. Review the changes since the previous release so no user-visible change is missed.
 - GitHub releases are titled `Aeos Beta <number>` (such as `Aeos Beta 2`), `Aeos RC`, or `Aeos <version>` for a final release. Tag messages are `release beta <number>`, `release rc`, or `release <version>`.
-- A new `v<version>` tag builds both installers and drafts a GitHub release. A retry can finish missing draft uploads. Only the maintainer pushes tags and publishes releases. Never move a tag or replace a published build.
+- A new `v<version>` tag builds both installers and drafts a GitHub release. A retry can finish missing draft uploads. Only the maintainer pushes version tags and publishes the drafts. Never move a version tag or replace a published build. Only the rolling Aeos Nightly prerelease and its `nightly` tag may move.
+
+### Cutting a Release
+
+1. On `dev`, set the version in `agent/Cargo.toml` and run `cargo update --workspace` in `agent/`.
+2. Check `docs/unreleased.md` against the changes since the previous release. Move it to the top of `CHANGELOG.md` under the exact version, then start a fresh `docs/unreleased.md`.
+3. Run `tools/dev.sh check` and commit.
+4. Promote `dev` to `main` with `git merge --no-ff dev`, then push `main`.
+5. Tag that merge commit with `git tag -m "release beta <number>" v<version>` and push the tag. Tags outside the first-parent history of `main` fail.
+6. Wait for the draft release. Check its title, notes, and both installers, then publish it.
+
+### Continuous Integration
+
+| Trigger | Checks | Installers | Result |
+| --- | --- | --- | --- |
+| Push to `dev` | Run locally | None | None |
+| Push to `main` | Full | x64 and ARM64 | Nightly artifacts, and the Aeos Nightly prerelease once publishing is on |
+| Version tag | Reused from the same commit on `main`, or full | x64 and ARM64 | Draft release |
+| Manual run | Full | x64 and ARM64 | DEV artifacts |
+
+- Checks and both builds run in parallel. Nothing is published unless all three succeed.
+- A tag reuses only the Checks job of this workflow for the same commit on `main`. It waits for a running job. If that job failed, rerun it on `main` first. If the result is missing or cancelled, the tag runs the checks itself.
+- Keep Nightly publishing off until update manifests are signed. The `NIGHTLY_PUBLISHING` repository variable turns it on with the value `enabled`.
+- `installer/release.ps1` holds the rules for versions, notes, packages, and publishing. It must run in Windows PowerShell and PowerShell 7. `installer/test-release.ps1` tests it.
 
 ## Verification
 
-- Run `tools/dev.sh check` from MSYS2 or Git Bash. It must exit 0. It runs `tools/lint.sh`, `tools/test.py`, `installer/test-setup.ps1`, and the agent's `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace`. It stops at the first failure.
+- Run `tools/dev.sh check` from MSYS2 or Git Bash. It must exit 0. It runs `tools/lint.sh`, `tools/test.py`, `installer/test-setup.ps1`, `installer/test-release.ps1`, and the agent's `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace`. It stops at the first failure.
 - The full check needs a Python venv at `%LOCALAPPDATA%\aeos-dev\qt` with `PySide6-Essentials==6.12.1`, which matches waku's Qt 6.12. Keep it outside the repo, because its `qmldir` files would be scanned by waku. `tools/lint.sh` finds `qmlformat` and `qmllint` there. `QT_BIN` only selects the lint tools. The agent checks need stable Rust MSVC with rustfmt and Clippy.
-- Record bugs and evidence in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) before fixing them. Once a fix is verified, log it in the release notes and remove the issue. Keep results and pending checks in `docs/CHECKS.md`. Distinguish local builds, hosted builds, and installed tests.
+- Record bugs and evidence in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) before fixing them. Once a fix is verified, log it in `docs/unreleased.md` and remove the issue. Keep results and pending checks in `docs/CHECKS.md`. Distinguish local builds, hosted builds, and installed tests.
 - `tools/dev.sh run`, `status` and `stop` start, check and stop a trial bar from the clone.
-- Build installers with `tools/dev.sh installer`, or `tools/dev.sh installer arm64` for ARM64. Add `--release` for an installer labeled with the Aeos version. Generated packages and downloaded dependencies stay in the ignored `installer/build/` folder.
+- Build installers with `tools/dev.sh installer`, or `tools/dev.sh installer arm64` for ARM64. Add `--release` for an installer labeled with the Aeos version, or `--nightly` for one labeled with the commit. Generated packages and downloaded dependencies stay in the ignored `installer/build/` folder.
 - Run `actionlint` after changing a workflow.
 - Check that every link you add in a doc resolves, including anchors.
 - When you add, remove or change a key binding, update [docs/KEYS.md](docs/KEYS.md) in the same change.
@@ -125,7 +151,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 - In the shell, installer, and CLI, use short labels and plain status text. Avoid restating a selected value or explaining an obvious action. Keep unfamiliar shortcuts, warnings, and recovery steps beside the relevant control.
 - Use Enable and Disable for actions and Enabled and Disabled for states. Reserve parentheses in labels for `(requires reboot)` and `(requires relog)`. Show All accounts separately. Use Not installed when the row already names the app.
 
-- Key docs use all-uppercase file names (`README.md`, `INSTALL.md`, `AGENTS.md`, `CLAUDE.md`, `LICENSE`, `docs/DEVELOPMENT.md`, `docs/KEYS.md`, `docs/KNOWN_ISSUES.md`). Other docs use lowercase names.
+- Key docs use all-uppercase file names (`README.md`, `INSTALL.md`, `AGENTS.md`, `CLAUDE.md`, `LICENSE`, `CHANGELOG.md`, `docs/KEYS.md`, `docs/KNOWN_ISSUES.md`). Other docs use lowercase names.
 - **US English.** Plain words, short sentences, one idea per sentence.
 - **No em dashes or en dashes.** Use hyphens, commas or new sentences.
 - Don't invent terms or named concepts. Describe things literally.
@@ -155,7 +181,7 @@ Check these before proposing a change to them. Reasons for narrower choices are 
 - **Open-Meteo is the only outside service.** No IP lookup and no outside calendar feed.
 - **No duplicate system panels.** Startup apps, Windows Update, power, and default apps open Windows Settings.
 - **No scratchpad**, including after 1.0.
-- **GitHub Actions runs only for version tags and manual runs.** The maintainer runs the checks locally before pushing.
+- **GitHub Actions runs only for pushes to `main`, version tags, and manual runs.** Run the checks locally before pushing `dev`.
 
 ## Maintainer Preferences
 
@@ -169,8 +195,10 @@ Check these before proposing a change to them. Reasons for narrower choices are 
 
 - **Make focused commits as you work.** Verify and commit each logical change before starting the next. Include related tests and docs in the same commit. Stage only your own changes. Local commits do not require a separate request.
 - **Don't commit while debugging or troubleshooting.** Keep attempted fixes uncommitted until the maintainer confirms the fix works on the installed build.
+- `dev` is permanent. Squash finished feature and fix branches into it.
+- Promote `dev` to `main` only with a merge commit, using `git merge --no-ff dev`. Never squash or rebase `main`. Every official build, including a hotfix, comes from the first-parent history of `main`.
 - Don't push, amend, rebase, or create branches unless asked. The branch for a new phase is the one exception.
-- Start each new phase on its own branch. Name it after the overall goal or feature, in lowercase kebab-case, with no mention of the phase or slice (`settings-window`, not `phase-2`).
+- Start each new phase on its own branch from `dev`. Name it after the overall goal or feature, in lowercase kebab-case, with no mention of the phase or slice (`settings-window`, not `phase-2`).
 - Use one short, lowercase line. Leave dates out of commit messages. Prefix every commit with its type (`feat:`, `fix:`, `docs:`, and so on).
 - For a bug fix, put `fix:` before the exact bug fixed. For example, use `fix: restore hidden windows before resuming workspaces`.
 - When asked to push, push to every configured remote (`git remote -v`).
