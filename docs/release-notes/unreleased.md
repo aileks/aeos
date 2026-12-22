@@ -30,6 +30,7 @@ This update adds BSP window controls, automatic workspace recovery, wind directi
 - Checking for new notification pop-ups is faster with a long notification history.
 - Notification banners now have a border to differentiate them a bit better in the UI.
 - Hover pop-ups now follow the "Square window corners" setting.
+- Fixed a bug where themed title bars could leave a solid band of color behind tabs and search boxes in apps such as Notepad and Task Manager.
 - Bar pop-ups now stay open when focus moves to another window. Click outside the pop-up or press <kbd>Esc</kbd> to close it.
 - Trial shells now use temporary storage so developers can test changes without affecting their installed settings or data.
 - Fixed a bug where window management wouldn't start after a monitor with a corrupted workspace list was disconnected.
