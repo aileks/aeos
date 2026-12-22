@@ -237,7 +237,7 @@ function Publish-Draft([string]$Root, [string]$Repository, [string[]]$Files, $Id
     $releases = Invoke-GitHub api "repos/$Repository/releases?per_page=100" | ConvertFrom-Json
     $release = $releases | Where-Object tag_name -CEQ $tag
     if (!$release) {
-        $options = if ($Identity.channel -eq 'beta') { @('--prerelease') } else { @() }
+        $options = @(if ($Identity.channel -eq 'beta') { '--prerelease' })
         Invoke-GitHub release create $tag @Files --repo $Repository --draft --verify-tag --title "Aeos $($Identity.display)" --notes (Get-ReleaseNotes $Root $Identity.version) @options | Out-Null
         return
     }

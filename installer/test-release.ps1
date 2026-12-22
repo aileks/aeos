@@ -200,7 +200,10 @@ try {
     $draft = { Publish-Draft $repository test/aeos $files $identity }
     [IO.File]::WriteAllText("$repository\CHANGELOG.md", "## $($identity.version)`n`nNotes`n")
     Invoke-Publish $draft '[]', '' | Out-Null
-    if ($calls[-1] -notmatch "^release create $tag .*update\.json.*--draft --verify-tag --title Aeos $([regex]::Escape($identity.display)) --notes Notes") { throw "Unexpected draft: $($calls[-1])" }
+    if ($calls[-1] -notmatch "^release create $tag .*update\.json.*--draft --verify-tag --title Aeos $([regex]::Escape($identity.display)) --notes Notes$") { throw "Unexpected draft: $($calls[-1])" }
+    Set-Changelog "## $($beta.version)`n`nNotes`n"
+    Invoke-Publish { Publish-Draft $repository test/aeos $files $beta } '[]', '' | Out-Null
+    if ($calls[-1] -notmatch ' --notes Notes --prerelease$') { throw "Unexpected prerelease: $($calls[-1])" }
     # An interrupted draft can hold installers from an earlier build. The manifest has to match all of them.
     $partial = Get-Release $files[0..2] uploaded $true $tag
     [IO.File]::WriteAllText($files[0], 'rebuilt')
