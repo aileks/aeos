@@ -68,7 +68,7 @@ try {
     $beta = Get-BuildIdentity $repository release arm64
     Assert-Equal "$($beta.channel) $($beta.display) $(Get-PackageName $beta)" 'beta Beta 10 aeos-1.0.0-beta.10-arm64' 'Unexpected beta identity'
     $dev = Get-BuildIdentity $repository dev x64
-    Assert-Equal "$($dev.display) $($dev.order) $(Get-PackageName $dev)" "DEV $($merge.Substring(0, 7))  aeos-x64" 'Unexpected development identity'
+    Assert-Equal "$($dev.display) $($dev.order) $(Get-PackageName $dev)" "Development $($merge.Substring(0, 7))  aeos-x64" 'Unexpected development identity'
 
     Assert-ReleaseTag $repository 'v1.0.0-beta.10'
     Assert-Fails { Assert-ReleaseTag $repository 'v1.0.0-beta.1' } 'does not match'

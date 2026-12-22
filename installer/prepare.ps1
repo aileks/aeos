@@ -1,19 +1,28 @@
 # Recover windows first. Stop-ScheduledTask skips the agent's shutdown.
 # Exit codes for aeos.iss: 2 another account, 3 a waku version Aeos can't use, 4 window recovery
-# failed, 5 invalid receipt, 1 anything else.
+# failed, 5 invalid receipt, 6 not enough disk space, 7 the recovery task is running, 8 an earlier
+# upgrade couldn't be undone, 1 anything else.
 param([Parameter(Mandatory)][ValidatePattern('^[0-9]+(\.[0-9]+){2}$')][string]$WakuVersion)
 
 $ErrorActionPreference = 'Stop'
 $programs = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
-$folder = "$programs\aeos"
+$app = "$programs\aeos"
+$upgradeFolder = "$app\upgrade"
 try {
     . "$PSScriptRoot\receipt.ps1"
+    . "$PSScriptRoot\upgrade.ps1"
     $Rollback = $false
-    $upgrade = Test-Path -LiteralPath "$folder\owner.txt"
+    $upgrade = Test-Path -LiteralPath "$app\owner.txt"
     if ($upgrade) {
-        $owner = Get-Content -LiteralPath "$folder\owner.txt" -First 1
+        $owner = Get-Content -LiteralPath "$app\owner.txt" -First 1
         if ($owner -ne [Security.Principal.WindowsIdentity]::GetCurrent().User.Value) { exit 2 }
-        $installId = [string](Get-Content -LiteralPath "$folder\owner.txt" -Tail 1)
+        # An earlier upgrade can leave a mix of two versions, so undo it before checking anything else.
+        if (Get-UpgradeState) {
+            if ((Get-ScheduledTask -TaskName $recoveryTask -ErrorAction SilentlyContinue).State -eq 'Running') { exit 7 }
+            & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$upgradeFolder\scripts\setup.ps1" -Mode UndoUpgrade | Out-Null
+            if ($LASTEXITCODE -notin 0, 2) { exit 8 }
+        }
+        $installId = [string](Get-Content -LiteralPath "$app\owner.txt" -Tail 1)
         $receipt = "$env:LOCALAPPDATA\aeos\installation.json"
         try { $installed = Get-Receipt } catch { exit 5 }
         if (!$installed.shell) { exit 5 }
@@ -26,29 +35,40 @@ try {
     }
     if (!$upgrade) { exit 0 }
 
+    if (!(Test-FreeSpace)) { exit 6 }
+    New-UpgradeBackup
+
     # Setup replaces the package next, and user.ps1 needs this to tell the user's files from shipped
     # ones. A failed upgrade can leave either package installed, so a retry adds to the list.
-    if (Test-Path -LiteralPath "$folder\shell") {
-        $shipped = @(Get-ChildItem -LiteralPath "$folder\shell" -Recurse -File | ForEach-Object {
-            "$((Get-FileHash -LiteralPath $_.FullName).Hash) $($_.FullName.Substring("$folder\shell\".Length))"
+    if (Test-Path -LiteralPath "$app\shell") {
+        $shipped = @(Get-ChildItem -LiteralPath "$app\shell" -Recurse -File | ForEach-Object {
+            "$((Get-FileHash -LiteralPath $_.FullName).Hash) $($_.FullName.Substring("$app\shell\".Length))"
         })
-        [IO.File]::AppendAllLines("$folder\shell-files.txt", [string[]]$shipped)
+        [IO.File]::AppendAllLines("$app\shell-files.txt", [string[]]$shipped)
     }
 
     # The agent saves its workspaces before it gathers the windows. Versions through Beta 6 can
     # save the gathered windows afterward, so write the assignments back once the agent stops.
-    $layout = "$folder\workspaces-$owner.json"
+    $layout = "$app\workspaces-$owner.json"
     $assignments = $null
     if (Get-Process aeos-agent -ErrorAction SilentlyContinue) {
-        $answer = & "$folder\aeosctl.exe" windows restore --json | ConvertFrom-Json
-        if ($LASTEXITCODE -or !$answer.ok) { exit 4 }
+        $answer = & "$app\aeosctl.exe" windows restore --json | ConvertFrom-Json
+        if ($LASTEXITCODE -or !$answer.ok) { Remove-UpgradeBackup; exit 4 }
         if (Test-Path -LiteralPath $layout) { $assignments = [IO.File]::ReadAllBytes($layout) }
     }
 
-    Stop-ScheduledTask -TaskName 'Aeos agent'
-    Wait-Process -Name aeos-agent -Timeout 15 -ErrorAction SilentlyContinue
-    if (Get-Process aeos-agent -ErrorAction SilentlyContinue) { exit 1 }
-    if ($assignments) { [IO.File]::WriteAllBytes($layout, $assignments) }
+    try {
+        Stop-ScheduledTask -TaskName 'Aeos agent'
+        Wait-Process -Name aeos-agent -Timeout 15 -ErrorAction SilentlyContinue
+        if (Get-Process aeos-agent -ErrorAction SilentlyContinue) { throw 'The agent did not stop' }
+        if ($assignments) { [IO.File]::WriteAllBytes($layout, $assignments) }
+        if (Test-Path -LiteralPath $layout) { Copy-Item -LiteralPath $layout -Destination "$upgradeFolder\workspaces.json" }
+        Start-Upgrade
+    } catch {
+        # Nothing has changed yet, so the installed version can carry on.
+        try { Start-ScheduledTask -TaskName 'Aeos agent' } finally { Remove-UpgradeBackup }
+        throw
+    }
 } catch {
     exit 1
 }

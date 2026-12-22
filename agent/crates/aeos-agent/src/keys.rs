@@ -307,7 +307,7 @@ pub fn status() -> Value {
         .into_iter()
         .map(|(keys, action)| json!({"keys":keys, "action":action}))
         .collect();
-    json!({"ok":true, "active":is_active(), "modifier":modifier(),
+    json!({"ok":true, "build":crate::BUILD, "active":is_active(), "modifier":modifier(),
         "canRestart": DISABLED.get().is_none() && HOOK_THREAD.get().is_some(),
         "disabledReason": DISABLED.get(),
         "hookError": *HOOK_ERROR.lock().unwrap(),

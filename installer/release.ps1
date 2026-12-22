@@ -41,7 +41,7 @@ function Get-BuildIdentity([string]$Root, [string]$Type, [string]$Architecture) 
         $commit = $null
         # Windows PowerShell turns git's stderr into a stopping error, as it does a missing git.
         try { $commit = git -C $Root rev-parse HEAD 2>$null } catch { }
-        $display = if ($commit) { "DEV $($commit.Substring(0, 7))" } else { 'DEV' }
+        $display = if ($commit) { "Development $($commit.Substring(0, 7))" } else { 'Development' }
         return [ordered]@{ channel = 'dev'; version = $version; display = $display; commit = $commit; order = $null; architecture = $Architecture }
     }
     $shallow = git -C $Root rev-parse --is-shallow-repository

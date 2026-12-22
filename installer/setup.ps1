@@ -1,5 +1,5 @@
 param(
-    [Parameter(Mandatory)][ValidateSet('Install','Upgrade','Remove')][string]$Mode,
+    [Parameter(Mandatory)][ValidateSet('Install','Upgrade','UndoUpgrade','Remove')][string]$Mode,
     [ValidateSet('Win','Alt','CtrlAlt')][string]$Modifier = 'Win',
     # Quotes, backslashes, and control characters would break the scheduled task's command line.
     [ValidatePattern('^[^"\\\x00-\x1f]{1,100}$')][string]$Font = 'Iosevka NF',
@@ -15,15 +15,18 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $env:PSModulePath = "$PSHOME\Modules"
+. "$PSScriptRoot\upgrade.ps1"
+$app = "$env:ProgramFiles\aeos"
+$upgradeFolder = "$app\upgrade"
 $account = [Security.Principal.WindowsIdentity]::GetCurrent()
 $sid = $account.User.Value
-$owner = Join-Path $PSScriptRoot 'owner.txt'
+$owner = Join-Path $app 'owner.txt'
 $agent = 'Aeos agent'
 $setup = 'Aeos user setup'
-$log = Join-Path $PSScriptRoot 'setup.log'
+$log = Join-Path $app 'setup.log'
 $userResult = "$env:LOCALAPPDATA\aeos\setup-result.txt"
 
-function Confirm-Owner($Controller = "$PSScriptRoot\aeosctl.exe") {
+function Confirm-Owner($Controller = "$app\aeosctl.exe") {
     if (!(Test-Path -LiteralPath $owner)) {
         if ($Mode -eq 'Remove' -and $Rollback) { return $false }
         if ($Mode -eq 'Remove') {
@@ -109,7 +112,7 @@ function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(30), [str
         if ($info.LastTaskResult -ne 0) { throw "User setup could not run (task result $($info.LastTaskResult))" }
         $result = Read-UserResult $resultId
         if ($null -eq $result) { throw 'User setup ended without a result. See %LOCALAPPDATA%\aeos\setup.log.' }
-        if ($result -ne 0 -and !($Clean -and $result -eq 2)) {
+        if ($result -ne 0 -and !($result -eq 2 -and $Step -in 'FinishUpgrade', 'UndoUpgrade')) {
             throw "User setup failed (exit code $result). See %LOCALAPPDATA%\aeos\setup.log."
         }
     } catch {
@@ -134,9 +137,82 @@ function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(30), [str
     return $result
 }
 
+function Start-Agent {
+    if ((Get-ScheduledTask -TaskName $agent).State -ne 'Running') { Start-ScheduledTask -TaskName $agent }
+    for ($attempt = 0; $attempt -lt 20; $attempt++) {
+        if ((Get-ScheduledTask -TaskName $agent).State -eq 'Running') { return }
+        Start-Sleep -Milliseconds 250
+    }
+    throw 'Agent did not start'
+}
+
+function Stop-Agent {
+    if (Get-ScheduledTask -TaskName $agent -ErrorAction SilentlyContinue) { Stop-ScheduledTask -TaskName $agent }
+    # The task stops before the process exits, and nothing can replace or delete a running agent.
+    Wait-Process -Name aeos-agent -Timeout 15 -ErrorAction SilentlyContinue
+    if (Get-Process aeos-agent -ErrorAction SilentlyContinue) { throw 'The agent did not stop' }
+}
+
+<#
+.SYNOPSIS
+Removes the user setup task an interrupted upgrade left behind.
+#>
+function Clear-SetupTask {
+    $task = Get-ScheduledTask -TaskName $setup -ErrorAction SilentlyContinue
+    if (!$task) { return }
+    if ($task.Actions.Arguments -notmatch [regex]::Escape($app) + '\\(upgrade\\scripts\\)?user\.ps1"') { throw 'Setup task name already in use' }
+    Stop-ScheduledTask -TaskName $setup
+    Unregister-ScheduledTask -TaskName $setup -Confirm:$false
+}
+
+<#
+.SYNOPSIS
+Keeps the new version. Returns 2 if something is left for the user to check.
+#>
+function Complete-Upgrade {
+    $result = Invoke-UserSetup -Step FinishUpgrade
+    Remove-UpgradeBackup
+    $result
+}
+
+<#
+.SYNOPSIS
+Puts back the version from before an unfinished upgrade. Every step can run again after an interruption.
+Returns 2 if that version is back but doesn't start.
+#>
+function Undo-Upgrade {
+    Clear-SetupTask
+    $state = Get-UpgradeState
+    if ($state -eq 'complete') { return Complete-Upgrade }
+    if (!$state) {
+        Remove-UpgradeBackup
+        return 0
+    }
+    # The agent also shows hidden windows when it starts, so a failure here doesn't stop the rollback.
+    try { & "$app\aeosctl.exe" windows restore --json | Out-Null } catch { }
+    for ($attempt = 1; ; $attempt++) {
+        try {
+            Stop-Agent
+            Restore-Package
+            break
+        } catch {
+            # At sign-in, the agent can start after this stopped it.
+            if ($attempt -eq 3) { throw }
+            Start-Sleep -Milliseconds 2000
+        }
+    }
+    Start-Agent
+    $result = Invoke-UserSetup -Step UndoUpgrade
+    $restored = [IO.File]::ReadAllText("$app\shell\version.txt").Trim()
+    $outcome = if ($result) { "Setup restored Aeos $restored, but it did not start. Sign out and back in." } else { "Setup restored Aeos $restored." }
+    Add-Content -LiteralPath $log -Value $outcome
+    Remove-UpgradeBackup
+    $result
+}
+
 try {
-    if ($PSScriptRoot -ne "$env:ProgramFiles\aeos") { throw 'Unexpected installation directory' }
-    if (Get-ScheduledTask -TaskName $setup -ErrorAction SilentlyContinue) { throw 'Setup task name already in use' }
+    if ($PSScriptRoot -ne $(if ($Mode -eq 'UndoUpgrade') { "$upgradeFolder\scripts" } else { $app })) { throw 'Unexpected installation directory' }
+    if ($Mode -ne 'UndoUpgrade' -and (Get-ScheduledTask -TaskName $setup -ErrorAction SilentlyContinue)) { throw 'Setup task name already in use' }
     $settings = @{ AllowStartIfOnBatteries = $true; DontStopIfGoingOnBatteries = $true; ExecutionTimeLimit = [TimeSpan]::Zero }
     $policy = New-ScheduledTaskSettingsSet @settings
     if ($Mode -eq 'Install') {
@@ -144,9 +220,20 @@ try {
     } elseif (!(Confirm-Owner)) {
         return
     }
+    if ($Mode -eq 'UndoUpgrade') { exit (Undo-Upgrade) }
+    if ($Mode -eq 'Remove') {
+        $state = Get-UpgradeState
+        if ($state -eq 'complete') { Complete-Upgrade | Out-Null }
+        if ($state -eq 'started') {
+            # This replaces the scripts in $app, so the uninstaller has to start again with them.
+            & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$upgradeFolder\scripts\setup.ps1" -Mode UndoUpgrade | Out-Null
+            if ($LASTEXITCODE -notin 0, 2) { throw 'Setup could not undo an unfinished upgrade. Sign out and back in, then uninstall again.' }
+            throw 'Setup undid an unfinished upgrade. Uninstall again.'
+        }
+    }
     if ($Mode -ne 'Remove') {
         $agentPolicy = New-ScheduledTaskSettingsSet @settings -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
-        $action = New-ScheduledTaskAction -Execute "$PSScriptRoot\aeos-agent.exe"
+        $action = New-ScheduledTaskAction -Execute "$app\aeos-agent.exe"
         $principal = New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Highest
         $trigger = New-ScheduledTaskTrigger -AtLogOn -User $account.Name
         Register-ScheduledTask -TaskName $agent -Action $action -Trigger $trigger -Principal $principal -Settings $agentPolicy -Force:($Mode -eq 'Upgrade') | Out-Null
@@ -155,42 +242,49 @@ try {
     if ($Mode -eq 'Install') { Invoke-UserSetup -Step Prepare | Out-Null }
     # Only the elevated installer can record a completed user cleanup. A retry after stopping
     # the agent must not need waku, which user setup may already have uninstalled.
-    $removed = Join-Path $PSScriptRoot 'removed.txt'
+    $removed = Join-Path $app 'removed.txt'
     $resume = $Mode -eq 'Remove' -and (Test-Path -LiteralPath $removed) -and
         (Get-Content -LiteralPath $removed -First 1) -eq (Get-Content -LiteralPath $owner -Tail 1)
     if (!$resume -or (Get-ScheduledTask -TaskName $agent -ErrorAction SilentlyContinue)) {
-        if ((Get-ScheduledTask -TaskName $agent).State -ne 'Running') { Start-ScheduledTask -TaskName $agent }
-        for ($attempt = 0; $attempt -lt 20; $attempt++) {
-            if ((Get-ScheduledTask -TaskName $agent).State -eq 'Running') { break }
-            Start-Sleep -Milliseconds 250
-        }
-        if ((Get-ScheduledTask -TaskName $agent).State -ne 'Running') { throw 'Agent did not start' }
+        Start-Agent
         # A restart between attempts can hide windows again.
         if ($resume) {
             Invoke-UserSetup -Step Recover | Out-Null
         } else {
-            $result = Invoke-UserSetup
-            if ($Mode -eq 'Upgrade') { [IO.File]::Delete("$PSScriptRoot\shell-files.txt") }
-            if ($result -eq 2) { exit 2 }
+            Invoke-UserSetup | Out-Null
+            if ($Mode -eq 'Upgrade') {
+                [IO.File]::Delete("$app\shell-files.txt")
+                [IO.File]::Delete($log)
+                # From here on, an interruption keeps the new version.
+                Set-UpgradeState complete
+                try { $result = Complete-Upgrade } catch {
+                    Set-Content -LiteralPath $log -Value $_.Exception.Message
+                    exit 2
+                }
+                exit $result
+            }
         }
         if ($Mode -eq 'Remove' -and !$resume) {
             Set-Content -LiteralPath $removed -Value (Get-Content -LiteralPath $owner -Tail 1)
         }
     }
     if ($Mode -eq 'Remove') {
-        $task = Get-ScheduledTask -TaskName $agent -ErrorAction SilentlyContinue
-        if ($task) { Stop-ScheduledTask -TaskName $agent }
-        # The task stops before the process exits, and the uninstaller can't delete a running agent.
-        Wait-Process -Name aeos-agent -Timeout 15 -ErrorAction SilentlyContinue
-        if (Get-Process aeos-agent -ErrorAction SilentlyContinue) { throw 'The agent did not stop' }
-        if ($task) { Unregister-ScheduledTask -TaskName $agent -Confirm:$false }
+        Stop-Agent
+        if (Get-ScheduledTask -TaskName $agent -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $agent -Confirm:$false }
         Invoke-UserSetup -Step Finish | Out-Null
+        Remove-UpgradeBackup
         foreach ($file in "changes-$sid.json","changes-$sid.tmp",'changes-machine.json','changes-machine.tmp',"guard-$sid.txt","recovery-$sid.txt","hidden-$sid.json","hidden-$sid.tmp","pins-$sid.json","pins-$sid.tmp","workspaces-$sid.json","workspaces-$sid.tmp","workspaces-$sid.bad.json",'shell-files.txt','setup.log','removed.txt','owner.txt') {
-            $path = Join-Path $PSScriptRoot $file
+            $path = Join-Path $app $file
             if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
         }
     }
 } catch {
-    Set-Content -LiteralPath $log -Value $_.Exception.Message
+    if ($Mode -eq 'UndoUpgrade') {
+        # Show hidden windows and leave the backup for the next attempt.
+        Add-Content -LiteralPath $log -Value "Setup could not restore the previous version: $($_.Exception.Message)"
+        try { Start-Agent; & "$app\aeosctl.exe" windows restore --json | Out-Null } catch { }
+    } else {
+        Set-Content -LiteralPath $log -Value $_.Exception.Message
+    }
     exit 1
 }

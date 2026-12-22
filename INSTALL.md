@@ -14,7 +14,7 @@ These happen as part of a normal install:
 - The Windows taskbar is hidden, and the Aeos bar reserves its own space at the edge of the screen. waku, the engine Aeos runs on, does this and restores the taskbar when it exits.
 - The agent tiles windows and gives each monitor nine workspaces. It hides the windows of workspaces that aren't shown with an undocumented Windows interface, the one Explorer uses for virtual desktops. It records each window before hiding it. Windows' own virtual desktops are left alone.
 - When floating windows share a workspace with visible tiles, the agent turns on Always on Top for the floating windows. They stay pinned when focus changes and can cover other apps and their dialogs. Fullscreen apps take precedence on their monitor. Switching to the Float layout or minimizing the last tile removes the agent's pins on that workspace. Recovery removes only pins the agent set.
-- waku and Iosevka NF are installed, and Aeos starts when you sign in. An upgrade updates waku if Aeos installed it. The shell writes a diagnostics log to `%LOCALAPPDATA%\aeos\waku.log`, up to 20 MiB with its old copies. It holds your screen layout and Aeos's paths, but no window titles.
+- waku and Iosevka NF are installed, and Aeos starts when you sign in. An upgrade updates waku if Aeos installed it. During an upgrade, a temporary scheduled task with administrator rights can [restore the previous version](#upgrades) at sign-in. The shell writes a diagnostics log to `%LOCALAPPDATA%\aeos\waku.log`, up to 20 MiB with its old copies. It holds your screen layout and Aeos's paths, but no window titles.
 - A helper program runs with administrator rights. It is installed in `%ProgramFiles%\aeos` and started at every sign-in by a scheduled task, without a UAC prompt. If it crashes, Windows retries up to three times, one minute apart. It applies and undoes the changes Aeos makes to Windows.
 - The agent turns off Snap Layouts, Snap Assist, and window minimize and restore animations. Some changes may need a new sign-in.
 - The agent watches all keyboard input to provide Aeos's shortcuts, listed in [docs/KEYS.md](docs/KEYS.md). If you choose Win as the modifier, tapping the Windows key alone no longer opens Start. Ctrl+Esc still opens Start.
@@ -116,7 +116,7 @@ Use PowerShell to try the shell without installing the agent. References: [waku 
 
 ## Installer Builds
 
-Use a disposable Windows 11 VM for installer tests. Build with stable Rust MSVC, Visual Studio C++ Build Tools, and Inno Setup 6. From the repo root, run `.\installer\build.ps1 -Architecture x64`, or `tools/dev.sh installer` from MSYS2 or Git Bash. For ARM64, add the ARM64 MSVC tools and Rust target and use `-Architecture arm64` (or `tools/dev.sh installer arm64`). The script checks the waku and font downloads and writes the installer under `installer\build\<architecture>`. These builds say DEV. Add `-Type release` (or `--release`) to label the installer with the Aeos version from `agent/Cargo.toml`. Add `-Type nightly` (or `--nightly`) to label it with the commit date and hash. Both need the complete Git history and no uncommitted changes to tracked files.
+Use a disposable Windows 11 VM for installer tests. Build with stable Rust MSVC, Visual Studio C++ Build Tools, and Inno Setup 6. From the repo root, run `.\installer\build.ps1 -Architecture x64`, or `tools/dev.sh installer` from MSYS2 or Git Bash. For ARM64, add the ARM64 MSVC tools and Rust target and use `-Architecture arm64` (or `tools/dev.sh installer arm64`). The script checks the waku and font downloads and writes the installer under `installer\build\<architecture>`. These builds say Development. Add `-Type release` (or `--release`) to label the installer with the Aeos version from `agent/Cargo.toml`. Add `-Type nightly` (or `--nightly`) to label it with the commit date and hash. Both need the complete Git history and no uncommitted changes to tracked files.
 
 For a new installation, sign in as an administrator and close waku and wakukeys first. Setup stops if it finds existing waku startup tasks. If you installed a different waku version, setup stops and offers its download page. The shell starts when setup finishes.
 
@@ -129,6 +129,12 @@ If `%LOCALAPPDATA%\aeos\settings.json` exists from an earlier installation, setu
 
 Run the installer as the account that installed Aeos. Leave the agent and shell running so setup can read your current choices and restore wallpaper. Setup restarts both during the upgrade.
 
+Before it changes anything, setup copies the installed version to `%ProgramFiles%\aeos\upgrade` and adds a temporary scheduled task named "Aeos recovery". This needs at least 500 MB of free space. Setup then installs the new version and gives the agent and shell about 15 seconds to start. Once both work, it deletes the backup and the task.
+
+If the upgrade fails, setup restores the previous version, its waku version, your settings, and the startup tasks. If the PC restarts or setup closes partway through, "Aeos recovery" does the same at your next sign-in. You can also run the installer again. Workspaces, tasks, notes, timer data, and the record of Windows changes stay.
+
+If setup can't restore the previous version, it keeps the backup and tries again at the next sign-in. Check `%ProgramFiles%\aeos\setup.log` for the reason. If windows are missing, press Win+Ctrl+Alt+Backspace. If uninstall finds an unfinished upgrade, it restores the previous version and asks you to uninstall again.
+
 Upgrades keep files you added under `%LOCALAPPDATA%\Programs\aeos`. If you edited a bundled file or added a file that conflicts with the new version, check `%LOCALAPPDATA%\aeos\shell-backup` for your copy before making further changes. Later backups of the same file get a number, such as `shell.qml.2`.
 
 - Keep my settings is the default. It skips the modifier, layout, font, theme, and Windows options. Silent upgrades always use this path.
@@ -136,6 +142,6 @@ Upgrades keep files you added under `%LOCALAPPDATA%\Programs\aeos`. If you edite
 
 Clean installation starts with your current choices checked. It reads wallpaper and lock screen sync from your preferences. For other Windows options, it checks only changes Aeos recorded that are still in effect. If setup cannot read your choices, start the agent and try again or choose Keep my settings.
 
-Uncheck an option to restore its original value where possible. New removals ask for confirmation. Restoring an app may require the Microsoft Store. Aeos cannot reinstall OneDrive. Changes outside the installer, including automatic sign-in, stay as they are. If setup reports a restore failure, check `%LOCALAPPDATA%\aeos\setup.log`.
+Uncheck an option to restore its original value where possible. New removals ask for confirmation. Restoring an app may require the Microsoft Store. Aeos cannot reinstall OneDrive. Changes outside the installer, including automatic sign-in, stay as they are. Setup makes these changes to Windows only after the new version works, so a failed upgrade never makes them. If setup reports that it could not finish some changes, check `%LOCALAPPDATA%\aeos\setup.log`.
 
 Upgrades from the first version also remove the obsolete `keys.unavailable` setting, undo the Explorer shortcut changes, and remove `keys.conf` and its `wakukeys` task.

@@ -14,8 +14,10 @@ pub fn status() -> Value {
     let mut reply = json!({"ok":agent["running"] == true && shell["running"] == true,
         "version":version(), "agent":agent, "shell":shell});
     if reply["agent"]["running"] == true {
+        let keys = ask(Request::Keys);
+        reply["agent"]["build"] = keys["build"].clone();
         reply["shortcuts"] = pick(
-            &ask(Request::Keys),
+            &keys,
             &[
                 "active",
                 "modifier",

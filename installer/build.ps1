@@ -13,7 +13,7 @@ $identity = Get-BuildIdentity $root $Type $Architecture
 $installedVersion = $display = $identity.display
 switch ($Type) {
     'dev' {
-        $installedVersion = $display = 'DEV'
+        $installedVersion = $display = 'Development'
         $fileVersion = '0.0.0.0'
     }
     'nightly' {
@@ -93,7 +93,9 @@ $identity.font = (Get-FileHash -LiteralPath "$build\IosevkaNerdFont-Regular.ttf"
 $identity.wallpapers = Get-FolderHash "$root\wallpapers", $wallpapers
 [IO.File]::WriteAllText("$build\build.json", ($identity | ConvertTo-Json))
 
+$env:AEOS_COMMIT = $identity.commit
 cargo build --locked --manifest-path "$root\agent\Cargo.toml" --release --target $target
+$env:AEOS_COMMIT = $null
 if ($LASTEXITCODE) { throw 'Agent build failed' }
 if (!(Test-Path -LiteralPath $Compiler)) { $Compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe' }
 & $Compiler /Q "/DArch=$Architecture" "/DTarget=$target" "/DWaku=$version" "/DVersion=$installedVersion" "/DLabel=$display" "/DFileVersion=$fileVersion" "/DOutput=$output" "$PSScriptRoot\aeos.iss"

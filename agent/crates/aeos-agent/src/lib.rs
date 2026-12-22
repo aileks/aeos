@@ -32,6 +32,9 @@ static CHANGING: Mutex<()> = Mutex::new(());
 /// Theme the shell sent last, so a theme change turned on later can follow it at once.
 static THEME: Mutex<Option<theme::Theme>> = Mutex::new(None);
 
+/// Commit build.ps1 compiled the agent from, so an upgrade can tell which agent is running.
+const BUILD: Option<&str> = option_env!("AEOS_COMMIT");
+
 pub use pipe::{send, serve};
 pub use status::status;
 

@@ -47,7 +47,7 @@ tools/test.py              PySide6 tests for settings, themes, notifications, ag
 tools/lint.sh              qmlformat and qmllint against waku's type files
 tools/icon.py              renders icons/aeos.svg to icons/aeos.ico with PySide6
 agent/                     Rust workspace for aeos-agent-core, aeos-agent, and aeosctl. Layouts, BSP splits, and workspaces live in aeos-agent-core/src/{layout,bsp,workspaces}.rs. Windows operations live in aeos-agent/src/wm/.
-installer/                 Inno Setup, build script, build and release rules shared with CI (release.ps1), the waku release Aeos targets (WAKU_VERSION), current choices (options.ps1), shared receipt validation (receipt.ps1), elevated setup, and per-user setup
+installer/                 Inno Setup, build script, build and release rules shared with CI (release.ps1), the waku release Aeos targets (WAKU_VERSION), current choices (options.ps1), shared receipt validation (receipt.ps1), upgrade backup and restore (upgrade.ps1), elevated setup, and per-user setup
 .github/workflows/build.yml  Windows checks and both installers for pushes to main, version tags, and manual runs. See Continuous Integration
 ```
 
@@ -82,6 +82,8 @@ These apply to every change Aeos makes to Windows and to the agent.
 
 - **Record and reverse Windows changes.** New installations start with optional groups unchecked. Upgrades keep settings by default. Only an explicit clean installation resets preferences and offers current options again. Keep tasks, notes, and timer data. Development runs never apply the installer changes.
 - **Uninstall** must attempt window recovery, banner restoration, and automatic sign-in reversal. Keep the agent and remaining journals if any step fails or the installation receipt cannot be verified. Only rollback of a failed new install may proceed without a matching receipt.
+- **Every upgrade can be undone** until the new agent and shell pass their startup check. `prepare.ps1` backs up the package in `%ProgramFiles%\aeos\upgrade` and marks it `started`. `user.ps1` backs up the user's files and tasks. The "Aeos recovery" task undoes an unfinished upgrade at sign-in. The rollback runs the new version's scripts from the backup folder, because earlier versions can't undo an upgrade.
+- **Changes a rollback can't take back** go in the `FinishUpgrade` step, after the upgrade is marked `complete`. If an upgrade changes another file, task, or registry value, back it up and restore it too, and add it to `installer/test-upgrade.ps1`. That test stops the upgrade and the rollback at every change.
 - **Notification pop-ups** are optional. Only the installed shell can ask the agent to suppress per-app banners. Keep Windows notification history, honor Do Not Disturb, and restore banner preferences on loss of access, recovery, disable, and uninstall. Test live delivery on a restorable desktop.
 - Automatic sign-in requires an explicit Windows prompt in the agent. Never send passwords through the shell, CLI, or pipe. Keep them out of the journal, settings, and logs. Test sign-in changes on a disposable local account.
 - **Changes go through the agent's fixed catalog.** The agent never runs arbitrary commands, writes arbitrary paths, or launches the user's apps. Launches go through waku.
@@ -100,7 +102,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 - Publish one `1.0.0-rc`. Track all RC reports in [KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md). The maintainer fixes and tests on local branches and promotes `dev` to `main` only after verifying the fixes. Release `1.0.0` once all reported bugs are fixed and verified locally.
 - The installer wizard shows `Beta 3` for `-beta.3`, `RC` for `-rc`, and the full version for a final release. Installed apps and file properties show the full version.
 - The Settings sidebar and `aeosctl status` show the same label as the wizard.
-- Builds without `--release` or `--nightly` are DEV builds and never carry the version.
+- Builds without `--release` or `--nightly` are Development builds and never carry the version.
 - Nightly builds are named after the UTC commit date and short hash, such as `Nightly 2026.12.22 (b7e921a)`.
 - Every installer includes `build.json` with its channel, version, full commit hash, build order, architecture, waku version, and font and wallpaper hashes. The build order is the number of first-parent commits, so official builds need the complete history of `main`. Compare the full hash before treating two builds as the same commit.
 - **Release notes list only changes from the previous release. This rule comes before every other release note rule.** Never list a bug that was introduced and fixed between releases, or a check or behavior added only while fixing another bug. Compare each entry with the previous release's tag. When a fix for a bug that never shipped is verified, remove its known issue without a release note.
@@ -127,7 +129,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 | Push to `dev` | Run locally | None | None |
 | Push to `main` | Full | x64 and ARM64 | Nightly artifacts, and the Aeos Nightly prerelease once publishing is on |
 | Version tag | Reused from the same commit on `main`, or full | x64 and ARM64 | Draft release |
-| Manual run | Full | x64 and ARM64 | DEV artifacts |
+| Manual run | Full | x64 and ARM64 | Development artifacts |
 
 - Checks and both builds run in parallel. Nothing is published unless all three succeed.
 - A tag reuses only the Checks job of this workflow for the same commit on `main`. It waits for a running job. If that job failed, rerun it on `main` first. If the result is missing or cancelled, the tag runs the checks itself.
@@ -136,7 +138,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 
 ## Verification
 
-- Run `tools/dev.sh check` from MSYS2 or Git Bash. It must exit 0. It runs `tools/lint.sh`, `tools/test.py`, `installer/test-setup.ps1`, `installer/test-release.ps1`, and the agent's `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace`. It stops at the first failure.
+- Run `tools/dev.sh check` from MSYS2 or Git Bash. It must exit 0. It runs `tools/lint.sh`, `tools/test.py`, `installer/test-setup.ps1`, `installer/test-upgrade.ps1`, `installer/test-release.ps1`, and the agent's `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace`. It stops at the first failure.
 - The full check needs a Python venv at `%LOCALAPPDATA%\aeos-dev\qt` with `PySide6-Essentials==6.12.1`, which matches waku's Qt 6.12. Keep it outside the repo, because its `qmldir` files would be scanned by waku. `tools/lint.sh` finds `qmlformat` and `qmllint` there. `QT_BIN` only selects the lint tools. The agent checks need stable Rust MSVC with rustfmt and Clippy.
 - Record bugs and evidence in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) before fixing them. Once a fix is verified, log it in `docs/unreleased.md` and remove the issue. Keep results and pending checks in `docs/CHECKS.md`. Distinguish local builds, hosted builds, and installed tests.
 - `tools/dev.sh run`, `status` and `stop` start, check and stop a trial bar from the clone.
@@ -173,7 +175,8 @@ Check these before proposing a change to them. Reasons for narrower choices are 
 - **The elevated agent talks directly to the installed waku control pipe.** Never start a per-user executable from the elevated agent. Check pipe naming, command quoting, limits, and foreground activation against `src/control/control.cpp` and `src/app/wakuc/main.cpp` at the pinned tag when changing waku versions.
 - **The agent's keyboard hook owns every binding**, and waku runs with `--no-keys`. `RegisterHotKey` can't take Windows' own Win shortcuts. Aeos writes its own hook because win-hotkeys lacks remaps, Super+drag, and the recovery hotkey, and two hooks in one process compete.
 - **One agent thread owns every window operation**, and layout and workspace logic lives in `aeos-agent-core`. Windows' window calls are not safe to mix across threads, and the logic stays testable without Windows.
-- **BSP splits the last focused tile.** Keep the split order, directional moves, and resizing in sync with [Keys](docs/KEYS.md#bindings). The workspace saves its splits across restarts.
+- **BSP splits the last focused tile, the way bspwm's `alternate` scheme does.** Each split runs across the one around it, whatever the tile sizes, and closing a window turns the remaining split if needed. Directional moves are the exception. Keep the split order, directional moves, and resizing in sync with [Keys](docs/KEYS.md#bindings). The workspace saves its splits across restarts.
+- A planned feature will let users reorder tiled windows with the mouse.
 - **aeosctl prints plain text by default.** Pass `--json` from the shell, installer, and scripts that parse replies. Use `status` for agent and shell health and `config` for Windows settings. Keep setup compatible with Beta 6 and earlier, which list Windows settings under `status`.
 - **Floating windows use native Always on Top** while sharing a workspace with visible tiles. Keep pins through focus changes, yield to fullscreen on that monitor, and leave the Float layout alone. Record only pins Aeos sets in `pins-<sid>.json` beside the agent. Recover them alongside hidden windows.
 - **Settings are defaults plus overrides.** `defaults.json` ships in the repo. The installed shell saves changes in `%LOCALAPPDATA%\aeos\settings.json`. Reset deletes the overrides. Import on reinstall keeps the existing file unless an obsolete setting needs to be removed. Starting with new settings replaces the overrides.

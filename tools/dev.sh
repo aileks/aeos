@@ -53,6 +53,7 @@ check)
     step tests "$(cygpath -u "$LOCALAPPDATA")/aeos-dev/qt/Scripts/python.exe" "$(cygpath -w "$repo/tools/test.py")"
     unset PSModulePath
     step "installer tests" powershell.exe -NoProfile -File "$(cygpath -w "$repo/installer/test-setup.ps1")"
+    step "upgrade tests" powershell.exe -NoProfile -File "$(cygpath -w "$repo/installer/test-upgrade.ps1")"
     step "release tests" powershell.exe -NoProfile -File "$(cygpath -w "$repo/installer/test-release.ps1")"
     step "cargo fmt" cargo fmt --manifest-path "$manifest" --check
     step "cargo clippy" cargo clippy --manifest-path "$manifest" --workspace --all-targets -- -D warnings
