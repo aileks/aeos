@@ -34,6 +34,10 @@ $setup = 'test'
 $before = [datetime]'2026-01-01'
 $run = $before.AddMinutes(1)
 $userResult = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
+$steps = $userSteps = "$userResult.steps"
+$utf8 = [Text.UTF8Encoding]::new($false)
+$shownText = [Collections.Generic.List[string]]::new()
+function Show-Step([string]$Text) { $shownText.Add($Text) }
 
 function New-ScheduledTaskAction($Execute, $Argument) {
     $script:setupArguments = $Argument
@@ -141,6 +145,18 @@ if ($errorMessage -notmatch 'User setup timed out. Get-ScheduledTaskInfo: task i
     throw "Expected the timeout and query error. Got $errorMessage."
 }
 Assert-Operations 'start,stop,unregister'
+
+$script:shownSteps = 0
+Show-UserSteps
+Write-Step "one`r`n two"
+Show-UserSteps
+Write-Step 'three'
+[IO.File]::AppendAllText($steps, 'unfinished')
+Show-UserSteps
+Show-UserSteps
+if ($shownText -join '|' -ne 'one two|three') { throw "Expected each finished step once. Got $($shownText -join '|')." }
+[IO.File]::Delete($steps)
+$steps = $null
 
 'Installer task polling checks passed.'
 

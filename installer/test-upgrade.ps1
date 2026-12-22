@@ -65,6 +65,7 @@ function Get-ScheduledTask($TaskName) {
         }
     }
 }
+function Show-Step { }
 function Export-ScheduledTask($TaskName) { $script:world.tasks[$TaskName] }
 function New-ScheduledTaskAction($Execute, $Argument) { $Argument }
 function New-ScheduledTaskPrincipal { }

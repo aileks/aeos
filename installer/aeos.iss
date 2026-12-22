@@ -32,6 +32,7 @@ CloseApplications=no
 ; Upgrades keep the live configuration, including edits made after install.
 UsePreviousTasks=no
 SetupMutex=AeosSetup
+SetupLogging=yes
 
 ; Setup applies changes in index order even when the wizard displays them differently.
 #define OptionCount 49
@@ -125,15 +126,15 @@ Source: "receipt.ps1"; Flags: dontcopy
 Source: "receipt.ps1"; DestDir: "{app}"
 Source: "upgrade.ps1"; Flags: dontcopy
 Source: "upgrade.ps1"; DestDir: "{app}"
-Source: "..\agent\target\{#Target}\release\aeos-agent.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\agent\target\{#Target}\release\aeos-agent.exe"; DestDir: "{app}"; Flags: ignoreversion; BeforeInstall: AddStep('Unpacking the agent')
 Source: "..\agent\target\{#Target}\release\aeosctl.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\agent\target\{#Target}\release\aeos-update.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}build.json"; DestDir: "{app}"
 #if Package == "full"
-Source: "{#Payload}waku-{#Waku}.msix"; DestDir: "{app}"; DestName: "waku.msix"
-Source: "{#Payload}IosevkaNerdFont-Regular.ttf"; DestDir: "{app}"
-Source: "..\wallpapers\*"; DestDir: "{app}\shell\wallpapers"; Flags: recursesubdirs
-Source: "build\wallpapers\*"; DestDir: "{app}\shell\wallpapers"; Flags: recursesubdirs
+Source: "{#Payload}waku-{#Waku}.msix"; DestDir: "{app}"; DestName: "waku.msix"; BeforeInstall: AddStep('Unpacking waku {#Waku}')
+Source: "{#Payload}IosevkaNerdFont-Regular.ttf"; DestDir: "{app}"; BeforeInstall: AddStep('Unpacking the Iosevka NF font')
+Source: "..\wallpapers\*"; DestDir: "{app}\shell\wallpapers"; Flags: recursesubdirs; BeforeInstall: AddStep('Unpacking the wallpapers')
+Source: "build\wallpapers\*"; DestDir: "{app}\shell\wallpapers"; Flags: recursesubdirs; BeforeInstall: AddStep('Unpacking the wallpapers')
 #endif
 Source: "{#Payload}*LICENSE*"; DestDir: "{app}"
 Source: "{#Payload}Iosevka-README.md"; DestDir: "{app}"
@@ -143,7 +144,7 @@ Source: "setup.ps1"; DestDir: "{app}"
 Source: "user.ps1"; Flags: dontcopy
 Source: "user.ps1"; DestDir: "{app}"
 Source: "WAKU_VERSION"; DestDir: "{app}"
-Source: "..\shell.qml"; DestDir: "{app}\shell"
+Source: "..\shell.qml"; DestDir: "{app}\shell"; BeforeInstall: AddStep('Unpacking the shell')
 Source: "..\theme.qml"; DestDir: "{app}\shell"
 Source: "..\defaults.json"; DestDir: "{app}\shell"
 Source: "{#Payload}version.txt"; DestDir: "{app}\shell"
@@ -177,6 +178,18 @@ var
   OptionsLoaded, TasksInitialized: Boolean;
   WasOn: array [0..TaskCount - 1] of Boolean;
   EnableSystemProtection: Boolean;
+  StepLabel: TNewStaticText;
+  StepList: TNewMemo;
+  LastStep: String;
+
+// Shows and logs what setup is doing. Several files can belong to one step.
+procedure AddStep(Step: String);
+begin
+  if (Trim(Step) = '') or (Step = LastStep) then exit;
+  LastStep := Step;
+  Log(Step);
+  if not IsUninstaller then StepList.Lines.Add(Step);
+end;
 
 // A failed installation can leave setup's files behind, without an owner or records of changes to undo.
 function IsLeftover(Folder: String): Boolean;
@@ -323,6 +336,7 @@ begin
     ExtractTemporaryFile('assets.ps1');
     ExtractTemporaryFile('build.json');
 #endif
+    if Upgrade then AddStep('Backing up the installed version and stopping the agent');
     if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
       '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' +
       ExpandConstant('{tmp}\prepare.ps1') + '" -WakuVersion {#Waku}{#Package == "update" ? " -Update" : ""}',
@@ -473,10 +487,51 @@ begin
     if Lowercase(List.Items[I]) = Value then List.ItemIndex := I;
 end;
 
+// The log stays in the user's temporary folder after setup closes.
+procedure OpenLog(Sender: TObject);
+var
+  Code: Integer;
+begin
+  ShellExecAsOriginalUser('open', ExpandConstant('{log}'), '', '', SW_SHOWNORMAL, ewNoWait, Code);
+end;
+
+procedure AddStepList;
+var
+  Link: TNewStaticText;
+begin
+  // Setup changes the text of its own labels while it copies files.
+  WizardForm.StatusLabel.Visible := False;
+  WizardForm.FilenameLabel.Visible := False;
+  StepLabel := TNewStaticText.Create(WizardForm);
+  StepLabel.Parent := WizardForm.InstallingPage;
+  StepLabel.Top := WizardForm.StatusLabel.Top;
+  StepLabel.Left := WizardForm.StatusLabel.Left;
+  StepLabel.Caption := 'Installing Aeos...';
+  WizardForm.ProgressGauge.Top := StepLabel.Top + StepLabel.Height + ScaleY(6);
+  StepList := TNewMemo.Create(WizardForm);
+  StepList.Parent := WizardForm.InstallingPage;
+  StepList.Top := WizardForm.ProgressGauge.Top + WizardForm.ProgressGauge.Height + ScaleY(12);
+  StepList.Width := WizardForm.InstallingPage.ClientWidth;
+  StepList.Height := WizardForm.InstallingPage.ClientHeight - StepList.Top;
+  StepList.ReadOnly := True;
+  StepList.TabStop := False;
+  StepList.ScrollBars := ssVertical;
+  Link := TNewStaticText.Create(WizardForm);
+  Link.Parent := WizardForm.FinishedPage;
+  Link.Caption := 'View log';
+  Link.Cursor := crHand;
+  Link.Font.Color := clHotLight;
+  Link.Font.Style := [fsUnderline];
+  Link.Left := WizardForm.FinishedLabel.Left;
+  Link.Top := WizardForm.FinishedPage.ClientHeight - Link.Height - ScaleY(12);
+  Link.OnClick := @OpenLog;
+end;
+
 procedure InitializeWizard;
 var
   I: Integer;
 begin
+  AddStepList;
   UpgradePage := CreateInputOptionPage(wpWelcome, 'Upgrade Aeos',
     'Choose how to upgrade.',
     'A clean installation resets your preferences, including themes, shortcuts, and tiling rules. ' +
@@ -527,12 +582,77 @@ begin
 end;
 
 // Exit code of setup.ps1, or -1 if it could not start.
+#define I
+function TaskName(Index: Integer): String;
+begin
+  case Index of
+#sub EmitTaskName
+    {#I}: Result := '{#TaskNames[I]}';
+#endsub
+#for {I = 0; I < OptionCount; I++} EmitTaskName
+  end;
+end;
+
+function ChangeName(Index: Integer): String;
+begin
+  case Index of
+#sub EmitChangeName
+    {#I}: Result := '{#ChangeNames[I]}';
+#endsub
+#for {I = 0; I < OptionCount; I++} EmitChangeName
+  end;
+end;
+
+// Uninstall also lists changes made outside the wizard.
+function ChangeLabel(Change: String): String;
+var
+  I: Integer;
+begin
+  Result := Change;
+  for I := 0 to TaskCount - 1 do
+    if ChangeName(I) = Change then
+      case I of
+#sub EmitChangeLabel
+        {#I}: Result := '{#ChangeLabels[I]}';
+#endsub
+#for {I = 0; I < OptionCount; I++} EmitChangeLabel
+      end;
+  if Change = 'snap-assist' then Result := 'Disable Snap Assist'
+  else if Change = 'snap-bar' then Result := 'Disable the Snap bar'
+  else if Change = 'snap-flyout' then Result := 'Disable the Snap Layouts flyout'
+  else if Change = 'animations' then Result := 'Disable window animations'
+  else if Change = 'wallpaper' then Result := 'Set the wallpaper'
+  else if Change = 'all-desktops-wallpaper' then Result := 'Set the wallpaper on every desktop'
+  else if Change = 'lock-screen' then Result := 'Set the lock screen picture'
+  else if Change = 'focus-raise' then Result := 'Raise the focused window'
+  else if Change = 'focus-delay' then Result := 'Set the focus delay'
+  else if Change = 'caps-ctrl' then Result := 'Use Caps Lock as Ctrl';
+end;
+
+// Adds a step from the scripts. "name: result" gets the change's label.
+procedure ShowStep(const S: String; const Error, FirstLine: Boolean);
+var
+  Step: String;
+  Colon: Integer;
+begin
+  Step := S;
+  Colon := Pos(': ', Step);
+  if Colon > 1 then
+    Step := ChangeLabel(Copy(Step, 1, Colon - 1)) + Copy(Step, Colon, Length(Step));
+  AddStep(Step);
+end;
+
 function RunScript(Script, Args: String): Integer;
 begin
-  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + Script + '" ' + Args,
-    '', SW_HIDE, ewWaitUntilTerminated, Result) then
+  try
+    if not ExecAndLogOutput(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+      '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + Script + '" ' + Args,
+      '', SW_HIDE, ewWaitUntilTerminated, Result, @ShowStep) then
+      Result := -1;
+  except
+    Log(GetExceptionMessage);
     Result := -1;
+  end;
 end;
 
 function RunSetup(Args: String): Integer;
@@ -588,53 +708,6 @@ begin
   Reason := SetupErrors();
   if Reason = '' then ReadSetupLog(ExpandConstant('{localappdata}\aeos\setup.log'), Reason);
   SuppressibleMsgBox('Aeos was installed, but setup could not finish some changes:' + #13#10 + Reason, mbInformation, MB_OK, IDOK);
-end;
-
-#define I
-function TaskName(Index: Integer): String;
-begin
-  case Index of
-#sub EmitTaskName
-    {#I}: Result := '{#TaskNames[I]}';
-#endsub
-#for {I = 0; I < OptionCount; I++} EmitTaskName
-  end;
-end;
-
-function ChangeName(Index: Integer): String;
-begin
-  case Index of
-#sub EmitChangeName
-    {#I}: Result := '{#ChangeNames[I]}';
-#endsub
-#for {I = 0; I < OptionCount; I++} EmitChangeName
-  end;
-end;
-
-// Uninstall also lists changes made outside the wizard.
-function ChangeLabel(Change: String): String;
-var
-  I: Integer;
-begin
-  Result := Change;
-  for I := 0 to TaskCount - 1 do
-    if ChangeName(I) = Change then
-      case I of
-#sub EmitChangeLabel
-        {#I}: Result := '{#ChangeLabels[I]}';
-#endsub
-#for {I = 0; I < OptionCount; I++} EmitChangeLabel
-      end;
-  if Change = 'snap-assist' then Result := 'Disable Snap Assist'
-  else if Change = 'snap-bar' then Result := 'Disable the Snap bar'
-  else if Change = 'snap-flyout' then Result := 'Disable the Snap Layouts flyout'
-  else if Change = 'animations' then Result := 'Disable window animations'
-  else if Change = 'wallpaper' then Result := 'Set the wallpaper'
-  else if Change = 'all-desktops-wallpaper' then Result := 'Set the wallpaper on every desktop'
-  else if Change = 'lock-screen' then Result := 'Set the lock screen picture'
-  else if Change = 'focus-raise' then Result := 'Raise the focused window'
-  else if Change = 'focus-delay' then Result := 'Set the focus delay'
-  else if Change = 'caps-ctrl' then Result := 'Use Caps Lock as Ctrl';
 end;
 
 function IsRemoval(Change: String): Boolean;
@@ -714,7 +787,7 @@ begin
   if (CurPageID = wpFinished) and (FailureMessage <> '') then begin
     WizardForm.FinishedHeadingLabel.Caption := FailureHeading;
     WizardForm.FinishedLabel.Caption := FailureMessage;
-    WizardForm.FinishedLabel.Height := WizardForm.FinishedPage.ClientHeight - WizardForm.FinishedLabel.Top;
+    WizardForm.FinishedLabel.Height := WizardForm.FinishedPage.ClientHeight - WizardForm.FinishedLabel.Top - ScaleY(40);
   end;
   if (CurPageID <> wpSelectTasks) or not CleanInstall() or TasksInitialized then exit;
   WizardForm.SelectTasksLabel.Caption :=
@@ -828,21 +901,14 @@ begin
   if EnableSystemProtection then Result := Result + ' -EnableSystemProtection';
 end;
 
-// The scripts can't report progress, so keep the bar moving while they run.
-procedure ShowProgress(Text: String);
-begin
-  WizardForm.StatusLabel.Caption := Text;
-  WizardForm.FilenameLabel.Caption := '';
-  WizardForm.ProgressGauge.Style := npbstMarquee;
-end;
-
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Key, Choices: String;
 begin
   if CurStep <> ssPostInstall then exit;
   Choices := '';
-  ShowProgress('Starting Aeos...');
+  // The scripts can't report how far they are, so keep the bar moving while they run.
+  WizardForm.ProgressGauge.Style := npbstMarquee;
   if not Upgrade or CleanInstall() then begin
     if ImportSettings() then
       Choices := ' -ImportSettings'
@@ -862,7 +928,7 @@ begin
     if Configure('-Mode Upgrade' + Choices) then
       UpgradeStarted := False
     else begin
-      ShowProgress('The new version did not start. Restoring your previous version...');
+      StepLabel.Caption := 'The new version did not start. Restoring your previous version...';
       FailureHeading := 'Aeos was not upgraded';
       FailureMessage := UndoUpgrade();
     end;

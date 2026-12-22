@@ -32,6 +32,7 @@ In addition to the above, the following changes were also made:
 - If an upgrade fails, setup restores your previous version and settings. If your PC restarts during the upgrade, Aeos restores them at your next sign-in.
 - After setup restores a previous version, Aeos won't try to install that update again on its own. Open Settings > Updates to see why it failed or choose "Try again".
 - If System Protection is off, setup and Settings now offer to turn it on before changing settings for all accounts. If you choose "No" during setup, those options are unchecked.
+- Setup now lists each step while it installs Aeos. Click "View log" on the last page to see the full log.
 
 ### Fixes
 

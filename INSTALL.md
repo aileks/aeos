@@ -131,6 +131,8 @@ If `%LOCALAPPDATA%\aeos\settings.json` exists from an earlier installation, setu
 - Import my settings keeps your preferences, skips the other setup choices, and reapplies the Windows changes you kept when you uninstalled. Import never removes apps again.
 - Start with new settings replaces your earlier preferences with the new setup choices.
 
+Setup lists each step while it runs. Click "View log" on the last page to open the full log. It stays in your temporary folder as `Setup Log <date> #<number>.txt`.
+
 ## Upgrades
 
 Run the installer as the account that installed Aeos. Leave the agent and shell running so setup can read your current choices and restore wallpaper. Setup restarts both during the upgrade.
