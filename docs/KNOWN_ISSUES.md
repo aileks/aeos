@@ -8,10 +8,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **A bar pop-up can seem to play its opening animation twice.** Open and close the tray or another bar pop-up quickly. It happens some of the time. Windows shows a pop-up's last picture until the pop-up draws a new frame, so the open pop-up can flash before the animation starts. Creating the backdrops in `BarPopup` before that frame caused this on every opening. They now wait for `frameSwapped`, and six of six slow openings played once. The remaining cause is unconfirmed. Check whether a late `frameSwapped` from the previous opening sets `isDrawn` too early, or whether the last picture still shows before the first frame.
 
-## Settings
-
-- **Windows settings search can show a blank list.** Select Alt as the modifier and search for `Win+A`. `WindowsSettings` hides Win shortcuts in the rows but checks all changes before showing "No matches". The hidden match suppresses the message.
-
 ## Workspaces and Tiling
 
 - **The bar can highlight the previous workspace after an app shortcut switches workspaces.** Open an app, switch workspaces, and use its shortcut to focus the existing window. Compare the highlight with `aeosctl windows` before switching again. `Manager::foreground` does call `apply` on a switch. The notifier ignores delivery failures, and the bar uses the last snapshot. Needs installed testing to identify where the update is lost.

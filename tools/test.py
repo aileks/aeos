@@ -454,8 +454,9 @@ class InstalledShellTests(unittest.TestCase):
 
     def tearDown(self):
         app.processEvents()
-        # Clones only contain Dustveil's wallpaper.
-        warnings = [w for w in self.shell.warnings if "Cannot open" not in w or "/wallpapers/" not in w]
+        # Clones only contain Dustveil's wallpaper. Text that fits has no scrolling time.
+        warnings = [w for w in self.shell.warnings
+                    if not ("Cannot open" in w and "/wallpapers/" in w) and "Cannot set a duration of < 0" not in w]
         self.assertEqual(warnings, [])
 
     def current(self):
@@ -754,6 +755,39 @@ class KeysPageTests(InstalledShellTests):
         self.assertEqual(self.current()["keys"]["modifier"], "win")
 
 
+class WindowsSearchTests(InstalledShellTests):
+    def texts(self, modifier, query):
+        page = self.shell.create("""
+            import QtQuick
+            import Aeos.Overlays
+            import Aeos.Services
+            import Aeos.Settings
+            WindowsSettings {
+                agent: WindowsStatus {
+                    changes: [
+                        { change: "quick-settings-key", group: "panels", windowsKey: true, applied: false, recorded: false },
+                        { change: "switcher-key", group: "panels", windowsKey: false, applied: false, recorded: false },
+                        { change: "caps-ctrl", group: "remaps", applied: false, recorded: false }
+                    ]
+                }
+                function choose(modifier: string): void { Preferences.change("keys", { modifier: modifier }); }
+            }
+        """)
+        page.choose(modifier)
+        page.setProperty("query", query)
+        app.processEvents()
+        return {text for text in ("No matches", "Win+A quick settings", "Alt+Tab window switcher")
+                if any(item.isVisible() for item in find_items(page, "text", text))}
+
+    def test_a_search_that_finds_only_hidden_changes_has_no_matches(self):
+        self.assertEqual(self.texts("alt", "Win+A"), {"No matches"})
+        self.assertEqual(self.texts("alt", "caps-ctrl"), {"No matches"})
+        self.assertEqual(self.texts("alt", "Alt+Tab"), {"Alt+Tab window switcher"})
+
+    def test_a_search_finds_a_win_shortcut_with_win_as_the_modifier(self):
+        self.assertEqual(self.texts("win", "Win+A"), {"Win+A quick settings"})
+
+
 class HoverHintTests(InstalledShellTests):
     def test_hints_follow_the_window_corner_setting(self):
         self.shell.window.show()
@@ -920,8 +954,6 @@ class WallpaperTests(InstalledShellTests):
                         if other.property("running"):
                             other.finish('{"ok": false, "error": "x"}', 1)
                     app.processEvents()
-        # Segment's scrolling label warns when its text changes.
-        self.shell.warnings[:] = [w for w in self.shell.warnings if "Cannot set a duration of < 0" not in w]
 
 
 class AgendaTests(unittest.TestCase):

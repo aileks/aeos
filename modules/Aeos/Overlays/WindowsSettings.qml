@@ -67,6 +67,9 @@ Column {
     ]
     required property WindowsStatus agent
     readonly property var changes: agent.changes
+    /** Changes with a row. Caps Lock's two changes share one. */
+    readonly property var listed: changes.filter(change => change.change !== "caps-ctrl" && (!change.windowsKey || winModifier))
+    readonly property var shown: listed.filter(change => searching ? matches(change) : category === (change.group ?? "required"))
     /** Windows turns diagnostic data fully off only on Enterprise and Education. */
     readonly property bool diagnosticDataOff: agent.diagnosticDataOff
     property var confirming: null
@@ -120,7 +123,7 @@ Column {
         width: parent.width
         spacing: Tokens.pillSpacing
         Repeater {
-            model: windows.groups.filter(entry => windows.changes.some(change => change.group === entry.group))
+            model: windows.groups.filter(entry => windows.listed.some(change => change.group === entry.group))
             delegate: Segment {
                 required property var modelData
                 text: modelData.title
@@ -130,7 +133,7 @@ Column {
         }
     }
     Caption {
-        visible: windows.searching && !windows.changes.some(change => windows.matches(change))
+        visible: windows.searching && windows.shown.length === 0
         text: "No matches"
         color: Colors.textMuted
     }
@@ -169,9 +172,8 @@ Column {
         delegate: Column {
             id: section
             required property var modelData
-            readonly property var inGroup: windows.changes.filter(change => change.group === section.modelData.group && change.change !== "caps-ctrl" && (!change.windowsKey || windows.winModifier))
-            readonly property var members: windows.searching ? inGroup.filter(change => windows.matches(change)) : windows.category === (section.modelData.group ?? "required") ? inGroup : []
-            readonly property var offered: inGroup.filter(change => !change.unavailable)
+            readonly property var members: windows.shown.filter(change => change.group === section.modelData.group)
+            readonly property var offered: members.filter(change => !change.unavailable)
             /** Apply all leaves out changes the group doesn't turn on, such as raising on focus. */
             readonly property bool allOn: offered.filter(change => change.inGroupDefault !== false).every(change => change.change === "caps-escape" ? windows.capsChoice !== "off" : change.applied)
             visible: members.length > 0
