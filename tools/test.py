@@ -240,6 +240,14 @@ class NotificationTests(unittest.TestCase):
 
 
 class SettingsTests(unittest.TestCase):
+    def resolved(self, overrides):
+        defaults = (Path(__file__).resolve().parents[1] / "defaults.json").read_text(encoding="utf-8")
+        return json.loads(logic.resolve(defaults, json.dumps(overrides)))
+
+    def test_a_repeated_widget_shows_once(self):
+        bar = self.resolved({"bar": {"start": ["clock", "tasks", "clock"], "center": ["clock"], "end": ["tasks", "power"]}})["bar"]
+        self.assertEqual([bar["start"], bar["center"], bar["end"]], [["clock", "tasks"], [], ["power"]])
+
     def test_revert_all_requires_a_successful_exit_and_reply(self):
         success = json.dumps({"ok": True})
         self.assertEqual(logic.revertFailure(success, 0, True), "")

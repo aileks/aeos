@@ -10,8 +10,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Settings
 
-- **A settings file can show a widget twice.** Put `"clock"` twice in `bar.start`. Qt accepted both entries, and `Settings.widgets` passed both to the repeater. Moving a widget in the editor normally removes duplicates.
-
 - **Windows settings search can show a blank list.** Select Alt as the modifier and search for `Win+A`. `WindowsSettings` hides Win shortcuts in the rows but checks all changes before showing "No matches". The hidden match suppresses the message.
 
 ## Workspaces and Tiling

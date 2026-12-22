@@ -228,6 +228,7 @@ function resolve(defaults, overrides) {
         throw new Error("Invalid key modifier");
     if (!mediaScrollModes.includes(settings.bar.mediaScroll))
         throw new Error("Invalid media scrolling");
+    settings.bar = withoutRepeats(settings.bar);
     const cards = settings.dashboard.cards;
     if (cards.some((id, i) => !defaults.dashboard.cards.includes(id) || cards.indexOf(id) !== i))
         throw new Error("Invalid dashboard cards");
@@ -254,6 +255,15 @@ function resolve(defaults, overrides) {
     if (!Number.isInteger(look.fontSize) || look.fontSize < 10 || look.fontSize > 18)
         throw new Error("Invalid font size");
     return settings;
+}
+
+/** Bar settings with only the first copy of each widget. */
+function withoutRepeats(bar) {
+    const seen = new Set();
+    const result = Object.assign({}, bar);
+    for (const section of sections)
+        result[section] = bar[section].filter(id => !seen.has(id) && seen.add(id));
+    return result;
 }
 
 /** Settings page that changes a setting, such as "look.theme". */
