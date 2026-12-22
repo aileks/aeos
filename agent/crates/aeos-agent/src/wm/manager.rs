@@ -381,6 +381,7 @@ impl Manager {
             if let Some(hidden) = previously_hidden.get(&id) {
                 hidden.identity == saved.identity
                     && hidden::Saved::read(id).ok().flatten().as_ref() == Some(hidden)
+                    && platform::is_visible(window)
             } else {
                 (saved.class.is_empty() || platform::class(window) == saved.class)
                     && platform::identity(window) == Some(saved.identity)
@@ -600,6 +601,9 @@ impl Manager {
                         Ok(false) => {
                             self.untrack(id);
                         }
+                        Err(_) if !platform::is_visible(platform::hwnd(id)) => {
+                            self.untrack(id);
+                        }
                         Err(error) => {
                             self.suspend(&error.to_string());
                             return;
@@ -646,6 +650,8 @@ impl Manager {
                 self.pending.remove(&id);
                 if managed {
                     self.forget(id);
+                } else if self.hidden.contains(id) {
+                    let _ = self.hidden.show(id, &mut self.cloaker);
                 }
             }
             EVENT_OBJECT_HIDE if managed && !platform::is_visible(window) => self.forget(id),
@@ -694,6 +700,16 @@ impl Manager {
 
     /// Apply rules immediately to new windows, but place startup windows together.
     fn add(&mut self, window: HWND) {
+        let id = platform::id(window);
+        // Its app hid this window while it was cloaked and is showing it again.
+        if !self.is_managed(id)
+            && self.hidden.contains(id)
+            && self.hidden.show(id, &mut self.cloaker).is_err()
+        {
+            self.pending.entry(id).or_insert(0);
+            self.window.start_timer(RETRY_TIMER, RETRY_MS);
+            return;
+        }
         if self.track(window).is_none() {
             return;
         }
@@ -702,11 +718,11 @@ impl Manager {
             .take()
             .is_some_and(|until| Instant::now() < until);
         if launched || platform::foreground() == window {
-            self.state.focused(platform::id(window));
+            self.state.focused(id);
         }
         self.apply();
         if launched {
-            self.focus(Focus::Window(platform::id(window)));
+            self.focus(Focus::Window(id));
         }
         self.window.start_timer(SETTLE_TIMER, SETTLE_MS);
     }
@@ -1037,8 +1053,8 @@ impl Manager {
             if self.hidden.contains(placement.window) {
                 active_tracking::pause();
                 match self.hidden.show(placement.window, &mut self.cloaker) {
-                    Ok(true) => {}
-                    Ok(false) => {
+                    Ok(hidden::Outcome::Shown) => {}
+                    Ok(hidden::Outcome::Closed | hidden::Outcome::HiddenByApp) => {
                         self.untrack(placement.window);
                         continue;
                     }
@@ -1072,7 +1088,14 @@ impl Manager {
         self.hidden.add(id, saved)?;
         self.quiet();
         active_tracking::pause();
-        cloak::set(&mut self.cloaker, window, true)
+        let result = cloak::set(&mut self.cloaker, window, true);
+        if result.is_err() && !platform::is_visible(window) {
+            // Windows drops its record of a window as soon as the app closes or hides it.
+            self.hidden.show(id, &mut self.cloaker)?;
+            self.untrack(id);
+            return Ok(());
+        }
+        result
     }
 
     /// After a visibility failure, keep tiling but disable switching until restart.
@@ -1550,6 +1573,24 @@ mod tests {
             })
         }
 
+        fn assign(&mut self, window: &MessageWindow, workspace: usize) -> WindowId {
+            let id = platform::id(window.0);
+            let identity = platform::identity(window.0).unwrap();
+            self.manager
+                .state
+                .add(id, identity, 0, Some(workspace), false);
+            id
+        }
+
+        fn show_workspace(&mut self, workspace: usize) {
+            self.manager.state.switch(0, workspace);
+            self.manager.apply();
+        }
+
+        fn journaled(&self) -> BTreeMap<WindowId, hidden::Saved> {
+            journal::read(&self.journal).unwrap()
+        }
+
         fn saved(&self) -> Workspaces {
             journal::read(&self.saved).unwrap()
         }
@@ -1561,6 +1602,51 @@ mod tests {
                 let _ = fs::remove_file(path);
             }
         }
+    }
+
+    #[test]
+    fn switching_away_from_a_window_its_app_just_hid_keeps_workspaces_on() -> Result<()> {
+        let mut scene = Scene::new("closing")?;
+        let closing = MessageWindow::new()?;
+        scene
+            .manager
+            .state
+            .add(1, Default::default(), 0, Some(4), false);
+        let id = scene.assign(&closing, 8);
+        scene.show_workspace(1);
+        assert_eq!(scene.manager.check_switching(), Ok(()));
+        assert!(!scene.manager.is_managed(id));
+        assert!(scene.journaled().is_empty());
+        assert_eq!(scene.manager.state.locate(1), Some((0, 4)));
+        Ok(())
+    }
+
+    #[test]
+    fn an_app_hiding_its_window_on_another_workspace_keeps_workspaces_on() -> Result<()> {
+        let mut scene = Scene::new("closed-to-tray")?;
+        let closing = MessageWindow::new()?;
+        let id = scene.assign(&closing, 8);
+        let saved = hidden::Saved::read(id)?.unwrap();
+        scene.manager.hidden.add(id, saved)?;
+        scene.manager.state.switch(0, 1);
+        scene.manager.event(EVENT_OBJECT_HIDE, closing.0);
+        assert_eq!(scene.manager.check_switching(), Ok(()));
+        assert!(!scene.manager.is_managed(id));
+        Ok(())
+    }
+
+    #[test]
+    fn closing_a_window_its_app_hid_clears_its_record() -> Result<()> {
+        let mut scene = Scene::new("closed-later")?;
+        let window = MessageWindow::new()?;
+        let id = platform::id(window.0);
+        let saved = hidden::Saved::read(id)?.unwrap();
+        scene.manager.hidden.add(id, saved)?;
+        let handle = window.0;
+        drop(window);
+        scene.manager.event(EVENT_OBJECT_DESTROY, handle);
+        assert!(scene.journaled().is_empty());
+        Ok(())
     }
 
     #[test]

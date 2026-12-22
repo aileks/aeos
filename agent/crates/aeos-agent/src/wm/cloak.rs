@@ -82,7 +82,7 @@ pub fn set(cloaker: &mut Option<Cloaker>, window: HWND, hidden: bool) -> Result<
 mod tests {
     use super::*;
     use crate::wm::{
-        hidden::{Saved, test_journal},
+        hidden::{Outcome, Saved, test_journal},
         platform,
     };
     use std::time::{Duration, Instant};
@@ -121,10 +121,8 @@ mod tests {
         }
     }
 
-    /// Requires Explorer and a desktop session. Run with `cargo test -p aeos-agent -- --ignored cloak`.
-    #[test]
-    #[ignore = "shows a window on the desktop"]
-    fn cloak_and_show_a_test_window() {
+    /// Has no title bar, so an installed agent leaves it alone.
+    unsafe fn test_window() -> HWND {
         unsafe {
             CoInitializeEx(None, COINIT_APARTMENTTHREADED).unwrap();
             let instance = GetModuleHandleW(None).unwrap();
@@ -139,18 +137,60 @@ mod tests {
                 WINDOW_EX_STYLE(0),
                 w!("AeosCloakTest"),
                 w!("Aeos cloak test"),
-                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                WS_POPUP,
                 100,
                 100,
-                400,
-                300,
+                200,
+                120,
                 None,
                 None,
                 Some(instance.into()),
                 None,
             )
             .unwrap();
+            let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
             pump(Duration::from_millis(500));
+            window
+        }
+    }
+
+    #[test]
+    #[ignore = "shows a window on the desktop"]
+    fn a_window_its_app_hid_while_cloaked_is_visible_when_the_app_shows_it_again() {
+        unsafe {
+            let window = test_window();
+            let mut cloaker = None;
+            let (mut hidden, path) = test_journal("cloak-tray");
+            let id = platform::id(window);
+            let saved = Saved::read(id).unwrap().unwrap();
+            for wait in [0, 200] {
+                hidden.add(id, saved.clone()).unwrap();
+                set(&mut cloaker, window, true).unwrap();
+                pump(Duration::from_millis(200));
+                let _ = ShowWindow(window, SW_HIDE);
+                pump(Duration::from_millis(wait));
+                assert_eq!(hidden.show(id, &mut cloaker).unwrap(), Outcome::HiddenByApp);
+                hidden.show_all(&mut cloaker).unwrap();
+                assert!(hidden.contains(id));
+                let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
+                // Windows takes a moment to record a window its app shows.
+                pump(Duration::from_millis(50));
+                assert_eq!(hidden.show(id, &mut cloaker).unwrap(), Outcome::Shown);
+                pump(Duration::from_millis(200));
+                assert!(!platform::is_cloaked(window));
+                assert!(!hidden.contains(id));
+            }
+            DestroyWindow(window).unwrap();
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    /// Requires Explorer and a desktop session. Run with `cargo test -p aeos-agent -- --ignored cloak`.
+    #[test]
+    #[ignore = "shows a window on the desktop"]
+    fn cloak_and_show_a_test_window() {
+        unsafe {
+            let window = test_window();
             let mut cloaker = None;
             let (mut hidden, path) = test_journal("cloak-test");
             let id = platform::id(window);

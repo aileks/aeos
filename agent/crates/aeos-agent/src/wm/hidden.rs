@@ -41,6 +41,28 @@ impl Saved {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    Shown,
+    /// The handle was closed or reused, so its entry is gone.
+    Closed,
+    /// The entry stays until the app shows the window again.
+    HiddenByApp,
+}
+
+/// Windows can't uncloak a window after its app hides it. It would still be cloaked when the app
+/// shows it again.
+fn uncloak(id: WindowId, cloaker: &mut Option<cloak::Cloaker>) -> Result<Outcome> {
+    let window = platform::hwnd(id);
+    let result = cloak::set(cloaker, window, false);
+    if platform::is_visible(window) {
+        result?;
+    } else if platform::is_cloaked(window) {
+        return Ok(Outcome::HiddenByApp);
+    }
+    Ok(Outcome::Shown)
+}
+
 pub struct Hidden {
     path: PathBuf,
     windows: BTreeMap<WindowId, Saved>,
@@ -102,44 +124,43 @@ impl Hidden {
         Ok(())
     }
 
-    /// Returns false for a closed or reused handle. Failed queries and uncloaks leave the entry in
-    /// the journal for retry.
-    pub fn show(&mut self, id: WindowId, cloaker: &mut Option<cloak::Cloaker>) -> Result<bool> {
-        self.restore(id, Saved::read, |id| {
-            cloak::set(cloaker, platform::hwnd(id), false)
-        })
+    /// Failed queries and uncloaks leave the entry in the journal for retry.
+    pub fn show(&mut self, id: WindowId, cloaker: &mut Option<cloak::Cloaker>) -> Result<Outcome> {
+        self.restore(id, Saved::read, |id| uncloak(id, cloaker))
     }
 
     fn restore(
         &mut self,
         id: WindowId,
         read: impl FnOnce(WindowId) -> Result<Option<Saved>>,
-        show: impl FnOnce(WindowId) -> Result<()>,
-    ) -> Result<bool> {
+        show: impl FnOnce(WindowId) -> Result<Outcome>,
+    ) -> Result<Outcome> {
         let Some(saved) = self.windows.get(&id) else {
-            return Ok(false);
+            return Ok(Outcome::Closed);
         };
-        let matches = saved.matches(read(id)?)?;
-        if matches {
-            show(id)?;
+        let outcome = if saved.matches(read(id)?)? {
+            show(id)?
+        } else {
+            Outcome::Closed
+        };
+        if outcome != Outcome::HiddenByApp {
+            self.remove(id)?;
         }
-        self.remove(id)?;
-        Ok(matches)
+        Ok(outcome)
     }
 
     /// Put restored windows behind visible ones unless they have their own always-on-top setting.
     pub fn show_all(&mut self, cloaker: &mut Option<cloak::Cloaker>) -> Result<()> {
         self.restore_all(Saved::read, |id| {
-            let window = platform::hwnd(id);
-            platform::send_to_back(window);
-            cloak::set(cloaker, window, false)
+            platform::send_to_back(platform::hwnd(id));
+            uncloak(id, cloaker)
         })
     }
 
     fn restore_all(
         &mut self,
         mut read: impl FnMut(WindowId) -> Result<Option<Saved>>,
-        mut show: impl FnMut(WindowId) -> Result<()>,
+        mut show: impl FnMut(WindowId) -> Result<Outcome>,
     ) -> Result<()> {
         let mut first_error = None;
         for id in self.ids() {
@@ -238,7 +259,7 @@ mod tests {
                         return Err("Uncloak failed".into());
                     }
                     shown.push(id);
-                    Ok(())
+                    Ok(Outcome::Shown)
                 },
             )
             .unwrap_err();
@@ -250,11 +271,38 @@ mod tests {
             |_| Ok(Some(saved.clone())),
             |id| {
                 shown.push(id);
-                Ok(())
+                Ok(Outcome::Shown)
             },
         )?;
         assert_eq!(shown, [6, 1, 4, 5]);
         assert!(Hidden::load_from(path.clone())?.ids().is_empty());
+        fs::remove_file(path)?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_window_its_app_hid_stays_recorded_without_failing_recovery() -> Result<()> {
+        let (mut hidden, path) = test_journal("hidden-by-app");
+        let saved = Saved {
+            identity: Identity {
+                pid: 10,
+                started: 42,
+            },
+            class: "Button".into(),
+        };
+        hidden.add(1, saved.clone())?;
+        hidden.add(2, saved.clone())?;
+        hidden.restore_all(
+            |_| Ok(Some(saved.clone())),
+            |id| {
+                Ok(if id == 1 {
+                    Outcome::HiddenByApp
+                } else {
+                    Outcome::Shown
+                })
+            },
+        )?;
+        assert_eq!(Hidden::load_from(path.clone())?.ids(), [1]);
         fs::remove_file(path)?;
         Ok(())
     }
