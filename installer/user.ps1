@@ -143,11 +143,16 @@ function Update-Settings {
             if ($ImportSettings) { throw 'Cannot find the settings to import' }
             return
         }
-        $overrides = Get-Content -Raw -Encoding UTF8 -LiteralPath $settings | ConvertFrom-Json
-        if ($overrides -isnot [pscustomobject]) { throw 'Invalid settings.json' }
-        if ($overrides.PSObject.Properties['keys'] -and $overrides.keys -isnot [pscustomobject]) { throw 'Invalid key settings' }
-        if (!$overrides.keys -or !$overrides.keys.PSObject.Properties['unavailable']) { return }
-        $overrides.keys.PSObject.Properties.Remove('unavailable')
+        # ConvertFrom-Json rejects names that differ only in case.
+        Add-Type -AssemblyName System.Web.Extensions
+        $json = [Web.Script.Serialization.JavaScriptSerializer]::new()
+        $json.MaxJsonLength = [int]::MaxValue
+        $overrides = $json.DeserializeObject([IO.File]::ReadAllText($settings))
+        if ($overrides -isnot [Collections.IDictionary]) { throw 'Invalid settings.json' }
+        if (!$overrides.ContainsKey('keys')) { return }
+        if ($overrides['keys'] -isnot [Collections.IDictionary]) { throw 'Invalid key settings' }
+        if (!$overrides['keys'].Remove('unavailable')) { return }
+        $text = $json.Serialize($overrides)
     } else {
         $chosen = Split-Choices $Changes
         $overrides | Add-Member keys ([pscustomobject]@{modifier = @{ Win='win'; Alt='alt'; CtrlAlt='ctrl + alt' }[$Modifier]})
@@ -161,9 +166,10 @@ function Update-Settings {
         if ($Layout -ne 'mainStack') {
             $overrides | Add-Member tiling ([pscustomobject]@{layout = $Layout})
         }
+        $text = $overrides | ConvertTo-Json -Depth 64
     }
     $temp = Join-Path $folder ([IO.Path]::GetRandomFileName())
-    [IO.File]::WriteAllText($temp, ($overrides | ConvertTo-Json -Depth 64), $utf8)
+    [IO.File]::WriteAllText($temp, $text, $utf8)
     Move-Item -LiteralPath $temp -Destination $settings -Force
 }
 

@@ -204,6 +204,12 @@ function customTheme(id, customThemes) {
     return customThemes && Object.prototype.hasOwnProperty.call(customThemes, id) ? customThemes[id] : null;
 }
 
+/** Whether a new custom theme can use this name. Windows PowerShell can't read names that differ only in case. */
+function isFreeName(name, customThemes) {
+    const taken = Object.keys(themes).concat(Object.keys(customThemes), "__proto__");
+    return name !== "" && !taken.some(other => other.toLowerCase() === name.toLowerCase());
+}
+
 /** Built-in theme a theme id stands for: itself, or a custom theme's base. */
 function builtIn(id, customThemes) {
     const key = customTheme(id, customThemes)?.base ?? id;

@@ -334,6 +334,7 @@ try {
     # Versions through Beta 6 list the Windows settings in status. Later ones list them in config.
     Set-Content -LiteralPath "$programs\options.ps1" -Value ([IO.File]::ReadAllText("$PSScriptRoot\options.ps1").Replace('aeosctl.exe', 'aeosctl.cmd'))
     $changes = '"changes":[{"change":"animations","recorded":true,"applied":true},{"change":"recall","recorded":false,"applied":false}]'
+    Set-Content -LiteralPath "$programs\aeos\settings.json" -Value '{"look":{"theme":"ocean","font":"Arial","customThemes":{"Ocean":{},"ocean":{}}},"keys":{"modifier":"alt"},"tiling":{"layout":"float"}}'
     foreach ($command in 'status','config') {
         Set-Content -LiteralPath "$programs\aeos\aeosctl.cmd" -Value @(
             "@if `"%1`"==`"$command`" (echo {`"ok`":true,`"wallpaperRecorded`":true,$changes}& exit /b 0)",
@@ -342,7 +343,7 @@ try {
         $env:LOCALAPPDATA = $programs
         try { $picked = & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$programs\options.ps1" }
         finally { $env:LOCALAPPDATA = $savedLocal }
-        if ($LASTEXITCODE -or "$picked" -ne 'wallpaper animations') { throw "Expected current choices from aeosctl $command. Got $LASTEXITCODE, $picked." }
+        if ($LASTEXITCODE -or "$picked" -ne 'modifier=alt font=Arial theme=ocean layout=float wallpaper animations') { throw "Expected current choices from aeosctl $command. Got $LASTEXITCODE, $picked." }
     }
     [IO.File]::Delete("$programs\aeos\owner.txt")
     $installedWaku = '0.13.3.0'
@@ -603,6 +604,21 @@ try {
         Prepare-Install
         Install-Shell
         Assert-Folder $config 'shell.qml=1, wallpapers\a.png=a, wallpapers\b.png=b' 'Expected a reinstall over the kept picture'
+    }
+
+    # Names that differ only in case are separate settings.
+    Reset-Installation
+    $json = ('{"look":{"customThemes":{"Ocean":{"base":"dustveil","colors":{}},"ocean":{"base":"dracula","colors":{}},"S{0}d":{"base":"dracula","colors":{}}}},"tiling":{"ratio":0.55},"keys":{"modifier":"alt","unavailable":["launcher"]}}').Replace('S{0}d', "S$([char]0xFC)d")
+    [IO.File]::WriteAllText($settings, $json, $utf8)
+    $Mode = 'Upgrade'
+    Update-Settings
+    Add-Type -AssemblyName System.Web.Extensions
+    $read = { [Web.Script.Serialization.JavaScriptSerializer]::new().DeserializeObject([IO.File]::ReadAllText($settings)) }
+    $saved = & $read
+    $themes = $saved['look']['customThemes']
+    if ($themes['Ocean']['base'] -ne 'dustveil' -or $themes['ocean']['base'] -ne 'dracula' -or !$themes.ContainsKey("S$([char]0xFC)d") -or
+        $saved['tiling']['ratio'] -ne 0.55 -or $saved['keys'].ContainsKey('unavailable') -or $saved['keys']['modifier'] -ne 'alt') {
+        throw 'Expected only the obsolete key setting to go'
     }
 
     'Installer cleanup checks passed.'

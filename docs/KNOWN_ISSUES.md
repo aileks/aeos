@@ -4,10 +4,6 @@ Entries describe what the code does, what local tests reproduced, or what users 
 
 Local reproductions use test data. Check installation, recovery, and Windows changes on a restorable desktop.
 
-## Installation and Builds
-
-- **Theme names that differ only in case can block import or upgrade.** Save custom themes named `Ocean` and `ocean` and keep the settings. Qt accepted both names locally. Windows PowerShell rejected the same JSON as duplicate keys in the parser used by `Update-Settings`.
-
 ## System Tray
 
 - **The tray stays open when it loses focus.** Open the tray, then click another window. The tray should close. Keep the existing behavior of tray icons' right-click menus unchanged.

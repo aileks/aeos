@@ -572,6 +572,21 @@ class SavedSettingsTests(unittest.TestCase):
         app.processEvents()
         self.assertFalse(top.isVisible())
 
+    def test_a_custom_theme_name_must_differ_in_more_than_case(self):
+        window = self.page('SettingsWindow { hotkeys: HotkeyStatus {} section: "settings"; page: "look" }')
+        colors = {"Ocean": {"base": "dustveil", "colors": {}}, "ocean": {"base": "dracula", "colors": {}}}
+        self.settings.change("look", json.dumps({"customThemes": colors}))
+        self.assertEqual(self.current()["look"]["customThemes"], colors)
+        name = find_item(window, "placeholderText", "Custom theme name")
+        save = find_item(window, "text", "Save as custom theme")
+        look = name.parentItem().parentItem()
+        look.setColor("accent", "#123456")
+        for taken in "OCEAN", "Dracula":
+            name.setProperty("text", taken)
+            self.assertFalse(save.property("enabled"), taken)
+        name.setProperty("text", "Sea")
+        self.assertTrue(save.property("enabled"))
+
     def test_a_dashboard_link_stays_until_it_is_saved(self):
         page = self.page("DashboardSettings {}")
         name = find_item(page, "placeholderText", "Link name")

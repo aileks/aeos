@@ -9,9 +9,15 @@ if (!$config.changes) { $config = & "$folder\aeosctl.exe" config --json | Conver
 if ($LASTEXITCODE -or !$config.ok -or !$config.changes) { exit 1 }
 $settings = "$env:LOCALAPPDATA\aeos\settings.json"
 if (Test-Path -LiteralPath $settings) {
-    $saved = Get-Content -Raw -Encoding UTF8 -LiteralPath $settings | ConvertFrom-Json
-    if ($saved -isnot [pscustomobject]) { exit 1 }
-    if ($saved.keys.modifier -in 'win','alt','ctrl + alt') { "modifier=$($saved.keys.modifier)" }
+    # ConvertFrom-Json rejects names that differ only in case.
+    Add-Type -AssemblyName System.Web.Extensions
+    $json = [Web.Script.Serialization.JavaScriptSerializer]::new()
+    $json.MaxJsonLength = [int]::MaxValue
+    $saved = $json.DeserializeObject([IO.File]::ReadAllText($settings))
+    if ($saved -isnot [Collections.IDictionary]) { exit 1 }
+    # Brackets, because a dictionary's own Keys property hides "keys".
+    $modifier = if ($saved['keys'] -is [Collections.IDictionary]) { $saved['keys']['modifier'] }
+    if ($modifier -in 'win','alt','ctrl + alt') { "modifier=$modifier" }
     if ($saved.look.font -is [string] -and $saved.look.font -match '^[^"\\\x00-\x1f]{1,100}$') {
         "font=$($saved.look.font)"
     }
