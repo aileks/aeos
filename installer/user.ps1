@@ -383,7 +383,9 @@ function Remove-Shell {
 }
 
 function Finish-Removal {
-    if (Get-Receipt) { Remove-Item -LiteralPath $receipt }
+    # A retry can come here again after the receipt is gone.
+    if ((Test-Path -LiteralPath $receipt) -and (Get-Receipt)) { Remove-Item -LiteralPath $receipt }
+    [IO.File]::Delete("$receipt.tmp")
 }
 
 <#

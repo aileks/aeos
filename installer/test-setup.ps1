@@ -508,6 +508,12 @@ try {
     Save-Receipt
     if (!(Get-Receipt).shell) { throw 'Expected the new receipt' }
 
+    Finish-Removal
+    Finish-Removal
+    Assert-Folder $folder '' 'Expected a repeated final step to succeed'
+    [IO.File]::WriteAllText($receipt, $validReceipt.Replace('test', 'other'))
+    $errorMessage = try { Finish-Removal } catch { $_.Exception.Message }
+    if ($errorMessage -notmatch 'mismatched') { throw 'Expected another installation''s receipt to stay' }
     'Installer receipt checks passed.'
 
 } finally {
