@@ -447,5 +447,5 @@ fn nightly_changes_cover_every_page_without_merges() {
     let changes = source::changes(&answers, "a", "b").unwrap();
     assert_eq!(changes.len(), 101);
     assert_eq!((&*changes[0], &*changes[100]), ("fix: one", "feat: two"));
-    assert!(source::changes(&answers, "x", "b").unwrap().is_empty());
+    assert!(source::changes(&answers, "x", "b").is_err());
 }
