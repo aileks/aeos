@@ -144,9 +144,12 @@ fn json<T: DeserializeOwned>(source: &dyn Source, url: &str) -> Result<Option<T>
         .transpose()
 }
 
+fn releases(source: &dyn Source) -> Result<Vec<Release>, Error> {
+    Ok(json(source, &format!("{API}/releases?per_page=100"))?.unwrap_or_default())
+}
+
 pub(crate) fn offer(source: &dyn Source, channel: Channel) -> Result<Offer, Error> {
-    let url = format!("{API}/releases?per_page=100");
-    let releases: Vec<Release> = json(source, &url)?.unwrap_or_default();
+    let releases = releases(source)?;
     let newest = |channel| {
         releases
             .iter()
@@ -165,6 +168,20 @@ pub(crate) fn offer(source: &dyn Source, channel: Channel) -> Result<Offer, Erro
         manifests: manifests.unwrap_or_default(),
         has_stable: newest(Channel::Stable).is_some(),
     })
+}
+
+/// The newest published version up to this one. A Nightly's own version may not be released yet.
+pub(crate) fn last_release(
+    source: &dyn Source,
+    version: &Version,
+) -> Result<Option<Version>, Error> {
+    let releases = releases(source)?;
+    let published = releases.iter().flat_map(|release| {
+        [Channel::Stable, Channel::Beta]
+            .into_iter()
+            .filter_map(|channel| release.version(channel))
+    });
+    Ok(published.filter(|release| release <= version).max())
 }
 
 /// The release notes in Markdown, or nothing if GitHub has none.

@@ -20,6 +20,8 @@ QtObject {
     /** The running command, such as "download". */
     readonly property string operation: updater.running ? process.operation : ""
     property real received: 0
+    /** The build that the notes describe: the update, or the installed build without one. */
+    readonly property var notesBuild: update ?? status?.installed ?? null
     property string notes: ""
     property string notesProblem: ""
     property string notesCommit: ""
@@ -270,9 +272,9 @@ QtObject {
     }
 
     function loadNotes(): void {
-        if (!update || (notesCommit === update.commit && !notesProblem))
+        if (!notesBuild || (notesCommit === notesBuild.commit && !notesProblem))
             return;
-        notesCommit = update.commit;
+        notesCommit = notesBuild.commit;
         hasNotes = false;
         notes = "";
         notesProblem = "";

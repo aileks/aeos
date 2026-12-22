@@ -891,6 +891,7 @@ class UpdateTests(InstalledShellTests):
                 id: root
                 readonly property string prompt: Updates.prompt
                 readonly property string problem: Updates.problem
+                readonly property string notesFor: Updates.notesBuild?.display ?? ""
                 property var announcements: []
                 function advance(): void { Updates.advance(); }
                 function call(name: string, value: var): void {
@@ -937,7 +938,7 @@ class UpdateTests(InstalledShellTests):
         found = None if downloaded is None else {
             "display": "Beta 10", "commit": commit, "size": 4000000, "isDownloaded": downloaded,
             "failure": None, "needsWaku": None, **update}
-        return {"installed": {"display": "Beta 9"}, "channel": channel, "update": found, "hasStable": False,
+        return {"installed": {"display": "Beta 9", "commit": "a" * 40}, "channel": channel, "update": found, "hasStable": False,
                 "signedIn": 5, "checked": None if checked is None else int(self.now) - checked}
 
     def set_mode(self, mode, **others):
@@ -1084,6 +1085,29 @@ class UpdateTests(InstalledShellTests):
         self.updates.call("run", "status")
         self.answer("status", error="Only installed official builds can update.", temporary=False)
         self.assertFalse(shown("Check now"))
+
+    def test_whats_new_describes_the_installed_build_until_an_update_is_found(self):
+        window = self.shell.create("""
+            import QtQuick
+            import Aeos.Overlays
+            Window {
+                width: 800; height: 800
+                UpdatesSettings { width: 800 }
+            }
+        """)
+        window.show()
+        self.answer("status", **self.status())
+        self.assertTrue(any(item.isVisible() for item in find_items(window.contentItem(), "text", "What's new")))
+        self.updates.call("loadNotes", None)
+        self.answer("notes", notes="### Fixes\n\n- Nine")
+        self.updates.call("loadNotes", None)
+        self.assertIsNone(self.running())
+        self.assertEqual(self.updates.property("notesFor"), "Beta 9")
+        self.updates.call("run", "check")
+        self.answer("check", **self.status(False))
+        self.updates.call("loadNotes", None)
+        self.answer("notes", notes="### Fixes\n\n- Ten")
+        self.assertEqual(self.updates.property("notesFor"), "Beta 10")
 
     def test_notes_are_plain_text(self):
         lines = self.shell.create("""

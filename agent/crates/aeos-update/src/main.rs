@@ -22,7 +22,7 @@ enum Command {
     Status,
     /// Check for an update without downloading it.
     Check,
-    /// Show what changed in the update.
+    /// Show what changed in the last update found, or in the installed build without one.
     Notes,
     /// Download the newest update.
     Download,
