@@ -18,8 +18,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Bar Pop-Ups
 
-- **A bar pop-up can appear to open twice.** Open and close the tray or another bar pop-up quickly. The previous image can flash before the opening animation. Waiting for `frameSwapped` before creating the backdrops prevented the flash in six slower tests, but the maintainer still sees it during rapid openings. Check whether a late frame from the previous opening sets `isDrawn` too early.
-
 ## Workspaces and Tiling
 
 - **The bar can briefly highlight the previous workspace after a switch.** Switch workspaces, or use an app shortcut that switches to a window on another workspace. The maintainer reports that the highlight catches up after a short delay. The agent waits for `NOTIFY_WAIT` before telling the shell, and the shell then runs `aeosctl windows` to read the new state. Measure each step before changing it.

@@ -699,10 +699,17 @@ class BarPopupTests(InstalledShellTests):
         QTest.mouseClick(window, button, Qt.KeyboardModifier.NoModifier, QPoint(x, y))
         app.processEvents()
 
+    def wait_until_closed(self):
+        for _ in range(100):
+            if not self.visible_windows():
+                return
+            QTest.qWait(10)
+        self.fail("The pop-up stayed open")
+
     def click_outside(self, popup):
         backdrop = next(w for w in self.visible_windows() if w is not popup)
         self.click(backdrop, 5, 5)
-        self.assertEqual(self.visible_windows(), [])
+        self.wait_until_closed()
 
     def focus_another_window(self, popup):
         other = QWindow()
@@ -722,8 +729,24 @@ class BarPopupTests(InstalledShellTests):
     def test_escape_closes_a_popup_wherever_its_focus_is(self):
         popup = self.open_plain()
         QTest.keyClick(popup, Qt.Key.Key_Escape)
-        app.processEvents()
-        self.assertEqual(self.visible_windows(), [])
+        self.wait_until_closed()
+
+    def test_a_popup_is_drawn_empty_before_it_hides(self):
+        popup = self.open_plain()
+        drawn = []
+        popup.frameSwapped.connect(lambda: drawn.append(popup.contentItem().opacity()))
+        popup.visibleChanged.connect(lambda: drawn.append("hidden"))
+        for _ in range(2):  # A second click while it closes changes nothing.
+            QMetaObject.invokeMethod(popup, "toggle")
+        self.assertTrue(popup.isVisible())
+        self.wait_until_closed()
+        self.assertGreaterEqual(drawn.index("hidden"), 2)
+        self.assertEqual({opacity for opacity in drawn if opacity != "hidden"}, {0})
+        QTest.qWait(260)  # waku ignores a click this soon after closing.
+        QMetaObject.invokeMethod(popup, "toggle")
+        self.assertEqual((popup.isVisible(), popup.contentItem().opacity()), (True, 1))
+        QMetaObject.invokeMethod(popup, "close")
+        self.wait_until_closed()
 
     def test_the_backdrop_covers_each_screen_below_the_bar(self):
         popup = self.open_plain()
