@@ -11,9 +11,12 @@ QtObject {
     property var found: []
     readonly property var folders: [S.Shell.env("APPDATA") + "\\Microsoft\\Windows\\Start Menu\\Programs", S.Shell.env("ProgramData") + "\\Microsoft\\Windows\\Start Menu\\Programs"]
     property int next: 0
+    /** When the last scan finished, in milliseconds. */
+    property double scannedAt: 0
+    readonly property int rescanAfterMs: 5 * 60 * 1000
 
     function refresh(): void {
-        if (scan.running)
+        if (scan.running || Date.now() - scannedAt < rescanAfterMs)
             return;
         found = [];
         next = 0;
@@ -23,6 +26,7 @@ QtObject {
     function scanNext(): void {
         if (next >= folders.length) {
             apps = Shortcuts.missedApps(found);
+            scannedAt = Date.now();
             return;
         }
         scan.workingDirectory = folders[next];

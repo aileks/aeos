@@ -832,6 +832,33 @@ class LauncherListTests(InstalledShellTests):
             QTest.qWait(20)
         self.fail("Timed out")
 
+    def test_reopening_the_launcher_reuses_a_recent_scan(self):
+        apps = self.shell.create("""
+            import QtQuick
+            import Aeos.Services
+            Item {
+                readonly property int found: MissedApps.apps.length
+                function open(): void { MissedApps.refresh(); }
+                function age(ms: real): void { MissedApps.scannedAt -= ms; }
+            }
+        """)
+        scans = self.shell.host.processes
+
+        def finish_scan():
+            for _ in range(2):  # One for each Start Menu folder.
+                scans[-1].finish("", 0)
+
+        finish_scan()
+        self.assertEqual(len(scans), 2)
+        apps.open()
+        self.assertEqual(len(scans), 2)
+        apps.age(5 * 60 * 1000)
+        apps.open()
+        apps.open()
+        self.assertEqual(len(scans), 3)
+        finish_scan()
+        self.assertEqual(len(scans), 4)
+
 
 class HoverHintTests(InstalledShellTests):
     def test_hints_follow_the_window_corner_setting(self):

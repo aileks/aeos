@@ -20,12 +20,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **A solid band appears behind some title bar controls.** On the installed beta on Windows 11 x64, enable themed title bars and the focus border with Dustveil. Screenshots of Notepad and Task Manager show a `#171717` band behind the tabs and search box. The rest of each window keeps its own colors (`#202020` to `#2c2c2c`). The `#d6c99a` focus border appears along the top and, in Task Manager, the left edge. `frames::frame` sets caption and border colors separately. Test each option alone to isolate the cause.
 
-## Performance
-
-Timings are medians of nine local runs of the JavaScript functions in Qt with synthetic inputs. They exclude rendering, file access, and Windows calls.
-
-- **Opening the launcher repeats two Start Menu scans.** Open, close, and reopen the launcher after each scan finishes. `MissedApps` searches both Start Menu trees at startup and again on every show, even if no shortcuts changed. Each pass starts two `cmd.exe` processes.
-
 ## Repeated and Unused Code
 
 - **Two settings pages decide when to restore a mouse setting.** Compare the focus rows in `TilingSettings` and `WindowsSettings`. Both check whether Windows already had the value, whether the delay was recorded, and whether to apply or revert. They share the delay field and labels, but either page can change the button behavior independently.
