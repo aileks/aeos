@@ -16,10 +16,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **A silent uninstall still asks questions.** `aeos.iss` uses `MsgBox` for the prompts about keeping Windows changes and settings. Inno Setup shows those even with `/VERYSILENT /SUPPRESSMSGBOXES`. Uninstall silently in a VM.
 
-## Updates
-
-- **"What's new" can show notes for the wrong build.** Leave the notes open while a check finds a newer version. In offscreen Qt, the heading changed from Beta 9 to Beta 10 while the text still described Beta 9. `WhatsNew.qml` loads the notes when the window opens. Reopening it refreshes them.
-
 ## Workspaces and Tiling
 
 - **Central Command can miss workspace errors.** In offscreen Qt, a snapshot with `stateError` and a failed query with `error` both left `WorkspaceState.error` empty. `WorkspaceState.read` skips the first field and clears the error for failed queries. Compare Settings > Tiling with `aeosctl windows` after a save failure.

@@ -1415,6 +1415,44 @@ class UpdateTests(InstalledShellTests):
         self.answer("notes", notes="### Fixes\n\n- Ten")
         self.assertEqual(self.updates.property("notesFor"), "Beta 10")
 
+    def test_open_notes_follow_a_newer_build(self):
+        self.updates.advance()
+        self.answer("status", **self.status())
+        window = self.shell.create("import Aeos.Overlays\nWhatsNew {}")
+        content = window.property("contentItem")
+        content.setParentItem(self.shell.window.contentItem())
+
+        def shows(text):
+            return any(item.isVisible() for item in find_items(content, "text", text))
+
+        def open_window():
+            window.setProperty("visible", True)
+            window.shown.emit()
+
+        open_window()
+        self.answer("notes", notes="- Nine")
+        self.updates.call("run", "check")
+        self.answer("check", **self.status(False))
+        self.assertTrue(shows("What's new in Beta 10") and shows("Loading...") and not shows("\u2022 Nine"))
+        self.answer("notes", notes="- Ten")
+        self.assertTrue(shows("\u2022 Ten"))
+        # These notes come with the update, so nothing is requested.
+        self.updates.call("run", "check")
+        self.answer("check", **self.status(False, commit="c" * 40, notes="- Eleven"))
+        self.assertTrue(shows("\u2022 Eleven"))
+        window.setProperty("visible", False)
+        self.updates.call("run", "status")
+        self.answer("status", **self.status(False, commit="d" * 40))
+        self.assertIsNone(self.running())
+        # A request that waited for a check gets the notes of what the check found.
+        self.updates.call("run", "check")
+        open_window()
+        open_window()
+        self.answer("check", **self.status(False, commit="e" * 40))
+        self.answer("notes", notes="- Twelve")
+        self.assertTrue(shows("\u2022 Twelve"))
+        self.assertIsNone(self.running())
+
     def test_notes_are_plain_text(self):
         lines = self.shell.create("""
             import QtQml

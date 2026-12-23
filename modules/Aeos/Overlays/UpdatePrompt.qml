@@ -35,6 +35,10 @@ ShellOverlay {
             if (Updates.prompt === "install" && !Updates.update?.isDownloaded)
                 Updates.prompt = "";
         }
+        function onNotesBuildChanged(): void {
+            if (root.visible && root.isShowingNotes)
+                Updates.loadNotes();
+        }
     }
     onShown: if (Updates.isRequested)
         contentItem.Window.window?.requestActivate()

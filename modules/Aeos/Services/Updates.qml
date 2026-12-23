@@ -107,6 +107,9 @@ QtObject {
         process.isManual = isManual;
         if (operation === "check" || operation === "download")
             problem = "";
+        // The updater describes the build it knows now, which can be newer than when this was queued.
+        if (operation === "notes")
+            notesCommit = notesBuild.commit;
         received = 0;
         updater.request(operation === "install" ? ["install", "--confirm"] : [operation]);
     }
@@ -311,6 +314,7 @@ QtObject {
         if (!notesBuild)
             return;
         if (update?.notes) {
+            queued = queued.filter(entry => entry.operation !== "notes");
             notesCommit = update.commit;
             notes = update.notes;
             notesProblem = "";
@@ -319,6 +323,7 @@ QtObject {
         }
         if (notesCommit === notesBuild.commit && !notesProblem)
             return;
+        queued = queued.filter(entry => entry.operation !== "notes");
         notesCommit = notesBuild.commit;
         hasNotes = false;
         notes = "";
