@@ -136,7 +136,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 1. On `dev`, set the version in `agent/Cargo.toml` and run `cargo update --workspace` in `agent/`.
 2. Check `docs/unreleased.md` against the changes since the previous release. Move it to the top of `CHANGELOG.md` under the exact version, then start a fresh `docs/unreleased.md`.
 3. Run `.\tools\dev.ps1 check` and commit.
-4. On `main`, run `git merge --no-ff dev -m "build: <version> [release]"`, then push `main`. Use the full version, such as `build: 1.0.0-rc [release]`. The marker keeps the checks and skips the Nightly build. Reserve it for merges you plan to tag.
+4. On `main`, run `git merge --no-ff dev -m "build: <version> [release]"`, then push `main`. Use the full version, such as `build: 1.0.0-rc [release]`. The marker stops the merge from running checks or building a Nightly. The tag does all of it. Reserve it for merges you plan to tag.
 5. Tag that merge commit with `git tag -m "release beta <number>" v<version>` and push the tag. Tags outside the first-parent history of `main` fail.
 6. Wait for the draft release. Check its title, notes, four installers, `update.json`, and `update.json.sig`, then publish it.
 
@@ -145,13 +145,13 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 | Trigger | Checks | Installers | Result |
 | --- | --- | --- | --- |
 | Push to `dev` | Run locally | None | None |
-| Push to `main` with `[release]` in the latest commit message | Full | None | Checks for the version tag |
+| Push to `main` with `[release]` in the latest commit message | None | None | A skipped run |
 | Other push to `main` | Full | x64 and ARM64 | Aeos Nightly prerelease |
-| Version tag | Reused from the same commit on `main`, or full | x64 and ARM64 | Draft release |
+| Version tag | Full | x64 and ARM64 | Draft release |
 | Manual run | Full | x64 and ARM64 | Development artifacts |
 
 - The shell, installer, and agent checks run in parallel. Both builds wait for them, then run in parallel. Nothing is signed or published unless they all succeed. The repo is public, so extra jobs on GitHub's standard runners are free.
-- A tag reuses only `Check shell`, `Check installer`, and `Check agent` from this workflow for the same commit on `main`. It waits for running jobs. If one failed, rerun it on `main` first. If a result is missing or cancelled, the tag runs the checks itself. `Get-ChecksResult` looks for the jobs by name, so change both together.
+- Each run is named after what it does: Nightly, Release with its tag, Release merge, or Development.
 - The `NIGHTLY_PUBLISHING` repository variable is `enabled`. With any other value, Nightly builds only produce artifacts.
 - Only the sign job can read the signing key, and it can't change the repository. The publish job can change releases, but it can't read the key.
 - The Nightly release's description is only a full changelog link from the latest version tag to `nightly`. GitHub lists versions first among releases from the same day, so a Nightly can appear below a version released that day.

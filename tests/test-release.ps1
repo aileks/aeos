@@ -173,34 +173,7 @@ try {
         if ($reply -eq 'fail') { $script:LASTEXITCODE = 1; return }
         $reply
     }
-    function Start-Sleep { $script:waits++ }
-    function Get-Run([string]$Status = 'completed', [string]$Branch = 'main') { "{`"workflow_runs`":[{`"id`":5,`"head_sha`":`"abc`",`"head_branch`":`"$Branch`",`"event`":`"push`",`"status`":`"$Status`"}]}" }
-    function Get-Job([string]$Status, [string]$Conclusion, [string[]]$Finished = @('shell', 'installer')) {
-        $jobs = @(@{name = 'Build x64'; status = 'completed'; conclusion = 'success'}, @{name = 'Check agent'; status = $Status; conclusion = $Conclusion})
-        foreach ($part in $Finished) { $jobs += @{name = "Check $part"; status = 'completed'; conclusion = 'success'} }
-        @{jobs = $jobs} | ConvertTo-Json -Depth 3 -Compress
-    }
-    foreach ($case in @(
-        @('success', 0, (Get-Run), (Get-Job completed success)),
-        @('success', 2, (Get-Run in_progress), '{"jobs":[]}', (Get-Run in_progress), (Get-Job in_progress), (Get-Run in_progress), (Get-Job completed success)),
-        @('failure', 0, (Get-Run), (Get-Job completed failure)),
-        @('failure', 0, (Get-Run in_progress), (Get-Job completed failure @())),
-        @('none', 0, (Get-Run), (Get-Job completed cancelled)),
-        @('none', 0, (Get-Run), (Get-Job completed success @('shell'))),
-        @('none', 0, (Get-Run), '{"jobs":[]}'),
-        @('none', 0, '{"workflow_runs":[]}'),
-        @('none', 0, (Get-Run completed v1.0.0)),
-        @('none', 0, 'fail'),
-        @('none', 0, (Get-Run), 'fail')
-    )) {
-        $replies.Clear()
-        foreach ($reply in $case[2..($case.Count - 1)]) { $replies.Enqueue($reply) }
-        $waits = 0
-        Assert-Equal "$(Get-ChecksResult test/aeos abc) $waits $($replies.Count)" "$($case[0]) $($case[1]) 0" 'Unexpected result for earlier checks'
-    }
-    Assert-Equal (Get-ChecksResult test/aeos abc ([TimeSpan]::Zero)) 'none' 'Expected a timeout to run the checks'
-    'Checks reuse passed.'
-
+    function Start-Sleep { }
     function Get-Release([string[]]$Current, [string]$State = 'uploaded', [bool]$Draft = $false, [string]$Tag = 'nightly') {
         $assets = @(@{name = 'aeos-old-x64.exe'; state = 'uploaded'; digest = 'sha256:0'}, @{name = 'update-0ldc0de.json.sig'; state = 'uploaded'; digest = 'sha256:0'}, @{name = 'update-0ldc0de.json'; state = 'uploaded'; digest = 'sha256:0'})
         foreach ($file in $Current) { $assets += @{name = (Split-Path $file -Leaf); state = $State; digest = "sha256:$((Get-FileHash -LiteralPath $file).Hash.ToLower())"} }
