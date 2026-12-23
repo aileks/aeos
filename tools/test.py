@@ -1025,6 +1025,40 @@ class ServiceFailureTests(InstalledShellTests):
         weather.answer(json.dumps(weather_response()))
         self.assertEqual(weather.property("minutes"), 30)
 
+    def test_a_focus_period_ends_even_if_the_timer_cannot_be_saved(self):
+        timer = self.shell.create("""
+            import QtQml
+            import Aeos.Services
+            QtObject {
+                id: root
+                property var finished: []
+                readonly property bool running: FocusTimer.tick.running
+                readonly property string label: FocusTimer.label
+                readonly property string countdown: FocusTimer.countdown
+                function start(milliseconds: int): void { FocusTimer.change({ deadline: Date.now() + milliseconds }); }
+                function check(): void { FocusTimer.check(); }
+                readonly property Connections connections: Connections {
+                    target: FocusTimer
+                    function onFinished(period: string): void { root.finished = root.finished.concat(period); }
+                }
+            }
+        """)
+        app.processEvents()
+        timer.start(50)
+        self.shell.host.writable = False
+        timer.start(100)
+        self.assertTrue(timer.property("running"))
+        time.sleep(0.1)
+        for _ in range(3):
+            timer.check()
+        self.assertEqual(timer.property("finished").toVariant(), ["Focus"])
+        self.assertEqual(timer.property("countdown"), "00:00:00")
+        self.assertTrue(timer.property("running"))
+        self.shell.host.writable = True
+        timer.check()
+        self.assertEqual(timer.property("finished").toVariant(), ["Focus"])
+        self.assertEqual((timer.property("label"), timer.property("running")), ("Short break", False))
+
 
 class UpdateTests(InstalledShellTests):
     COMMIT = "0123456789abcdef0123456789abcdef01234567"

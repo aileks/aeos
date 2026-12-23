@@ -46,8 +46,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **One unknown setting rejects the whole settings file.** Add an unknown key to `settings.json`, then restart the shell. `merge` in `settings.js` throws, so the shell uses the defaults and can't save until the file is fixed.
 
-- **The focus timer stops after a failed save.** Start the timer, then make `timer.json` read-only before the period ends. `FocusTimer.tick` stops while `problem` is set. The countdown freezes, and the period doesn't end until another save succeeds.
-
 ## Command Line
 
 - **The removal example in help uses an invalid name.** Local `aeosctl apply --help` output shows `--confirm-removal=copilot,recall`. The parser uses the name `copilot-app` for `Change::CopilotApp`.

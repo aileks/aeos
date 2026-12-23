@@ -15,6 +15,8 @@ LocalStore {
     readonly property string countdown: settings ? Periods.display(Math.ceil(Periods.remaining(contents, settings, now) / 1000)) : ""
     readonly property string stopwatch: Periods.display(Math.floor(Periods.elapsed(contents, now) / 1000))
     signal finished(string period)
+    /** Deadline of the last period reported as finished. A failed save leaves that period in place. */
+    property real reported: 0
 
     function change(changes: var): void {
         now = Date.now();
@@ -59,18 +61,20 @@ LocalStore {
             return;
         const deadline = contents.deadline;
         let completed = "";
-        const saved = update(current => {
+        update(current => {
             if (current.deadline !== deadline || !Periods.expired(current, now))
                 return current;
             completed = Periods.names[current.period];
             return Periods.advance(current, settings.sessions);
         });
-        if (saved && completed)
+        if (completed && reported !== deadline) {
+            reported = deadline;
             finished(completed);
+        }
     }
     readonly property Timer tick: Timer {
         interval: 1000
-        running: root.ready && !!root.settings && !root.problem && (root.contents.deadline > 0 || root.contents.started > 0)
+        running: root.ready && !!root.settings && (root.contents.deadline > 0 || root.contents.started > 0)
         repeat: true
         onTriggered: root.check()
     }
