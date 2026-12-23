@@ -56,9 +56,13 @@ pub fn restore(value: &Value) -> Result<()> {
     else {
         return Err("Expected a lock screen".into());
     };
-    if Path::new(lock_image).is_file() {
-        let file =
-            StorageFile::GetFileFromPathAsync(&HSTRING::from(lock_image.as_str()))?.join()?;
+    let picture = if is_restorable(lock_image, *original) {
+        lock_image.clone()
+    } else {
+        crate::wallpaper::default_image()?
+    };
+    if Path::new(&picture).is_file() {
+        let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(&picture))?.join()?;
         LockScreen::SetImageFileAsync(&file)?.join()?;
     }
     let key = CURRENT_USER.create(CONTENT)?;
@@ -70,11 +74,6 @@ pub fn restore(value: &Value) -> Result<()> {
     }
     if spotlight(CONTENT)? != *original {
         return Err("Windows did not restore Spotlight. Open Settings > Lock screen".into());
-    }
-    if !is_restorable(lock_image, *original) {
-        return Err(
-            "The original lock screen picture is missing. Open Settings > Lock screen".into(),
-        );
     }
     Ok(())
 }

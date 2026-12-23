@@ -48,15 +48,21 @@ pub fn before_change(change: Change) -> Result<()> {
     Ok(())
 }
 
-/// Turns on System Protection for the Windows drive, as the user asked. Nothing turns it off again,
-/// because that deletes every restore point.
-pub fn enable_protection() -> Result<()> {
+/// Such as `C:\Windows`. Not from the environment, which the user's programs can change.
+pub fn windows_folder() -> Result<String> {
     let mut folder = [0; 260];
     let length = unsafe { GetSystemWindowsDirectoryW(Some(&mut folder)) } as usize;
     if !(3..=folder.len()).contains(&length) {
-        return Err("Could not find the Windows drive".into());
+        return Err("Could not find the Windows folder".into());
     }
-    let drive = String::from_utf16(&folder[..3])?;
+    Ok(String::from_utf16(&folder[..length])?)
+}
+
+/// Turns on System Protection for the Windows drive, as the user asked. Nothing turns it off again,
+/// because that deletes every restore point.
+pub fn enable_protection() -> Result<()> {
+    let mut drive = windows_folder()?;
+    drive.truncate(3);
     let missing = "System Restore is not available";
     let result = unsafe {
         let services = wmi::connect(r"ROOT\DEFAULT")?;

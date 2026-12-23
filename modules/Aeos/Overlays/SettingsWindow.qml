@@ -184,6 +184,11 @@ FloatingWindow {
                                     page: "updates",
                                     label: "Updates",
                                     glyph: "\ue895"
+                                },
+                                {
+                                    page: "about",
+                                    label: "About",
+                                    glyph: "\ue946"
                                 }
                             ]
                             delegate: Segment {
@@ -250,13 +255,18 @@ FloatingWindow {
                                     tiling: tilingPage,
                                     keys: keysPage,
                                     windows: windowsPage,
-                                    updates: updatesPage
+                                    updates: updatesPage,
+                                    about: aboutPage
                                 })[root.page]
                         }
                     }
                 }
             }
         }
+    }
+    Component {
+        id: aboutPage
+        AboutPage {}
     }
     Component {
         id: wallpaperPage

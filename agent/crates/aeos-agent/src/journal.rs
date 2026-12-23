@@ -1,4 +1,7 @@
-use crate::{Result, catalog, identity, restore};
+use crate::{
+    Result, catalog, identity, restore,
+    wallpaper::{NotRestorable, WINDOWS_DEFAULT, is_same_path},
+};
 use aeos_agent_core::{Change, Journal, Step, Value, revert_change, theme};
 use std::{
     fs,
@@ -154,23 +157,23 @@ impl State {
             return Err("Restore the original wallpaper in Settings > Wallpaper first".into());
         }
         let target = crate::wallpaper::local_image(path)?;
-        let current = crate::wallpaper::current_synced()?;
         let change = Change::AllDesktopsWallpaper;
-        let Step::Apply(entry) = aeos_agent_core::prepare_wallpaper(
+        let recorded = self.entries.get(&change);
+        let current = match (crate::wallpaper::shown(), recorded) {
+            // With an original saved, it doesn't matter what shows now.
+            (Err(_), Some(entry)) => entry.applied.clone(),
+            (Err(error), None) if error.is::<NotRestorable>() => Value::AllDesktops {
+                all_desktops: WINDOWS_DEFAULT.into(),
+            },
+            (shown, _) => shown?,
+        };
+        let entry = aeos_agent_core::prepare_wallpaper(
             current.clone(),
             Value::AllDesktops {
                 all_desktops: target.clone(),
             },
-            self.entries.get(&change),
-        ) else {
-            return Err("The wallpaper changed outside Aeos, left untouched".into());
-        };
-        if let Value::AllDesktops { all_desktops } = &entry.original
-            && !all_desktops.is_empty()
-            && !Path::new(all_desktops).is_file()
-        {
-            return Err("The original wallpaper is missing".into());
-        }
+            recorded,
+        );
         self.entries.insert(change, entry);
         let lock_screen_error = if lock_screen && !self.entries.contains_key(&Change::LockScreen) {
             self.record_lock_screen(crate::lock_screen::current(), target.clone())
@@ -227,7 +230,31 @@ impl State {
                     .is_some_and(|entry| entry.previous.is_some())
             })
             .ok_or("No wallpaper change pending")?;
-        self.record_wallpaper(change, catalog::read(change)?)
+        if change == Change::Wallpaper {
+            return self.record_wallpaper(change, catalog::read(change)?);
+        }
+        let shown = crate::wallpaper::shown();
+        if let Err(error) = &shown
+            && error.is::<NotRestorable>()
+            && self.entries[&change].previous.as_ref() == Some(&self.entries[&change].original)
+        {
+            // Windows still shows a background Aeos couldn't save, so nothing changed.
+            self.entries.remove(&change);
+            self.save()?;
+        }
+        let applied = &self.entries[&change].applied;
+        let shown = match (shown?, applied) {
+            (Value::AllDesktops { all_desktops }, Value::AllDesktops { all_desktops: path })
+                if is_same_path(&all_desktops, path) =>
+            {
+                applied.clone()
+            }
+            (shown, _) => shown,
+        };
+        self.record_wallpaper(change, shown)?;
+        crate::wallpaper::current_synced()
+            .map_err(|_| "Windows did not change the wallpaper on every desktop")?;
+        Ok(())
     }
 
     /// Settles the pending records now that Windows shows `current`.

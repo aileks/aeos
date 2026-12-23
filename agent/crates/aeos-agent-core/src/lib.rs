@@ -559,23 +559,18 @@ pub fn set_value(current: Value, target: Value, recorded: Option<&Entry>) -> Ste
     })
 }
 
-pub fn prepare_wallpaper(current: Value, target: Value, recorded: Option<&Entry>) -> Step {
-    if revert(current.clone(), recorded) == Step::Conflict {
-        return Step::Conflict;
-    }
-    let original = recorded.map_or_else(|| current.clone(), |entry| entry.original.clone());
-    Step::Apply(Entry {
-        original,
+pub fn prepare_wallpaper(current: Value, target: Value, recorded: Option<&Entry>) -> Entry {
+    Entry {
+        original: recorded.map_or_else(|| current.clone(), |entry| entry.original.clone()),
         applied: target,
         previous: Some(current),
-    })
+    }
 }
 
 /// Preserve theme values changed outside Aeos, but restore partial writes and the wallpaper.
 pub fn revert_change(change: Change, current: Value, recorded: Option<&Entry>) -> Step {
     match revert(current, recorded) {
         Step::Conflict if change.themed() => Step::Forget,
-        // Apply needs one picture on every desktop, so the original is right for all of them.
         Step::Conflict if change == Change::AllDesktopsWallpaper => {
             recorded.map_or(Step::Done, |entry| Step::Restore(entry.original.clone()))
         }
@@ -840,18 +835,12 @@ mod tests {
         let second = image("second.jpg", 1);
         let third = image("third.jpg", 1);
         let other = image("outside.jpg", 1);
-        let Step::Apply(first) = prepare_wallpaper(original.clone(), second.clone(), None) else {
-            panic!()
-        };
-        let Step::Apply(next) = prepare_wallpaper(second.clone(), third.clone(), Some(&first))
-        else {
-            panic!()
-        };
+        let first = prepare_wallpaper(original.clone(), second.clone(), None);
+        let next = prepare_wallpaper(second.clone(), third.clone(), Some(&first));
         assert_eq!(revert(image("third.jpg", 2), Some(&next)), Step::Conflict);
         assert_eq!(revert(second, Some(&next)), Step::Restore(original.clone()));
-        assert_eq!(revert(third.clone(), Some(&next)), Step::Restore(original));
-        assert_eq!(revert(other.clone(), Some(&next)), Step::Conflict);
-        assert_eq!(prepare_wallpaper(other, third, Some(&next)), Step::Conflict);
+        assert_eq!(revert(third, Some(&next)), Step::Restore(original));
+        assert_eq!(revert(other, Some(&next)), Step::Conflict);
     }
 
     #[test]
@@ -985,11 +974,8 @@ mod tests {
         ] {
             assert_eq!(revert_change(change, desktops(shown), Some(&entry)), step);
         }
-        // Applying another one still leaves it alone.
-        assert_eq!(
-            prepare_wallpaper(desktops("mine"), desktops("theme"), Some(&entry)),
-            Step::Conflict
-        );
+        let next = prepare_wallpaper(desktops("mine"), desktops("next"), Some(&entry));
+        assert_eq!(next.original, entry.original);
     }
 
     #[test]

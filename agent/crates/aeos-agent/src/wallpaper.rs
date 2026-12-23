@@ -21,6 +21,21 @@ const VIRTUAL_DESKTOPS: &str =
 const DESKTOPS: &str =
     r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops\Desktops";
 
+/// The recorded original when Aeos can't save what the desktop shows. Never a path.
+pub const WINDOWS_DEFAULT: &str = "Windows default";
+
+/// Aeos couldn't put the current background back.
+#[derive(Debug)]
+pub struct NotRestorable(&'static str);
+
+impl std::fmt::Display for NotRestorable {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+impl std::error::Error for NotRestorable {}
+
 fn with_desktop<T>(action: impl FnOnce(&IDesktopWallpaper) -> Result<T>) -> Result<T> {
     unsafe {
         CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
@@ -90,13 +105,16 @@ pub fn current() -> Result<Value> {
     let id = desktop_id(VIRTUAL_DESKTOPS)?;
     with_desktop(|desktop| unsafe {
         let status = desktop.GetStatus()?;
-        if status.contains(DSS_SLIDESHOW) || status.contains(DSS_DISABLED_BY_REMOTE_SESSION) {
-            return Err("Cannot restore a slideshow or remote wallpaper".into());
+        if status.contains(DSS_DISABLED_BY_REMOTE_SESSION) {
+            return Err("Windows hides the wallpaper in this remote session".into());
+        }
+        if status.contains(DSS_SLIDESHOW) {
+            return Err(NotRestorable("Cannot restore a slideshow").into());
         }
         // A null monitor ID only returns a path when all monitors share one image.
         let raw = desktop.GetWallpaper(PCWSTR::null())?;
         if raw.is_null() {
-            return Err("Expected one static wallpaper across all monitors".into());
+            return Err(NotRestorable("Expected one static wallpaper across all monitors").into());
         }
         let text = raw.to_string();
         CoTaskMemFree(Some(raw.0.cast()));
@@ -104,12 +122,14 @@ pub fn current() -> Result<Value> {
         let path = if text.is_empty() && is_solid_color()? {
             text
         } else {
-            local_image(&text).map_err(
-                |_| "The current background must be a solid color or one local image across all monitors",
-            )?
+            local_image(&text).map_err(|_| {
+                NotRestorable(
+                    "The current background must be a solid color or one local image across all monitors",
+                )
+            })?
         };
         if !path.is_empty() && !Path::new(&path).is_file() {
-            return Err("The current wallpaper file is missing".into());
+            return Err(NotRestorable("The current wallpaper file is missing").into());
         }
         if desktop_id(VIRTUAL_DESKTOPS)? != id {
             return Err("Virtual desktop changed".into());
@@ -150,6 +170,11 @@ pub fn is_only_desktop() -> Result<bool> {
     Ok(other_desktops(VIRTUAL_DESKTOPS)?.is_empty())
 }
 
+/// Windows can report a path with other capitals than it was given, such as `C:\WINDOWS`.
+pub fn is_same_path(a: &str, b: &str) -> bool {
+    a.replace('/', "\\").to_lowercase() == b.replace('/', "\\").to_lowercase()
+}
+
 /// Checks no other virtual desktop has its own image other than `path`. A desktop with its own image
 /// has an undocumented `Wallpaper` value under its key (build 26300). The current desktop's value
 /// can differ from the picture Windows shows, so it doesn't count.
@@ -163,24 +188,31 @@ fn desktops_agree(key: &str, path: &str) -> Result<()> {
             Err(e) if catalog::is_not_found(&e) => continue,
             Err(e) => return Err(format!("Cannot read a virtual desktop's wallpaper: {e}").into()),
         };
-        if !image.is_empty() && !image.replace('/', "\\").eq_ignore_ascii_case(path) {
-            return Err(
-                "Virtual desktops show different wallpapers. Give them one image first".into(),
-            );
+        if !image.is_empty() && !is_same_path(&image, path) {
+            return Err("Virtual desktops show different wallpapers".into());
         }
     }
     Ok(())
 }
 
-pub fn current_synced() -> Result<Value> {
+/// The current desktop's wallpaper, whatever the others show.
+pub fn shown() -> Result<Value> {
     let Value::Wallpaper { path, .. } = current()? else {
         unreachable!()
     };
-    // Windows uses a solid color on every virtual desktop.
-    if !path.is_empty() {
-        desktops_agree(VIRTUAL_DESKTOPS, &path)?;
-    }
     Ok(Value::AllDesktops { all_desktops: path })
+}
+
+/// Fails if the virtual desktops show different wallpapers.
+pub fn current_synced() -> Result<Value> {
+    let shown = shown()?;
+    // Windows uses a solid color on every virtual desktop.
+    if let Value::AllDesktops { all_desktops } = &shown
+        && !all_desktops.is_empty()
+    {
+        desktops_agree(VIRTUAL_DESKTOPS, all_desktops)?;
+    }
+    Ok(shown)
 }
 
 /// Forgets the images of the virtual desktops under `key`.
@@ -210,7 +242,8 @@ pub fn set_user_wallpaper(path: &str) -> Result<()> {
         )?;
     }
     for _ in 0..20 {
-        if matches!(current(), Ok(Value::Wallpaper { path: shown, .. }) if shown == path) {
+        if matches!(current(), Ok(Value::Wallpaper { path: shown, .. }) if is_same_path(&shown, path))
+        {
             return Ok(());
         }
         thread::sleep(Duration::from_millis(100));
@@ -223,15 +256,28 @@ fn restore_solid_color() -> Result<()> {
     set_user_wallpaper("")
 }
 
-/// The current desktop alone cannot confirm an all-desktops restore.
 fn restore_synced(path: &str) -> Result<()> {
     if path.is_empty() {
         return restore_solid_color();
     }
-    let path = local_image(path)?;
-    if !Path::new(&path).is_file() {
-        return Err("The original wallpaper file is missing".into());
+    match local_image(path) {
+        Ok(path) if Path::new(&path).is_file() => restore_image(path),
+        _ => restore_image(default_image()?),
     }
+}
+
+/// The picture Windows 11 comes with, for when the original can't be restored.
+pub fn default_image() -> Result<String> {
+    let folder = crate::restore::windows_folder()?;
+    Ok(format!(r"{folder}\Web\Wallpaper\Windows\img0.jpg"))
+}
+
+/// Whether every virtual desktop shows `path`.
+fn shows_everywhere(path: &str) -> bool {
+    matches!(current_synced(), Ok(Value::AllDesktops { all_desktops }) if is_same_path(&all_desktops, path))
+}
+
+fn restore_image(path: String) -> Result<()> {
     let is_only_desktop = is_only_desktop()?;
     let sent = crate::waku::send(&[
         "call".into(),
@@ -246,21 +292,22 @@ fn restore_synced(path: &str) -> Result<()> {
             Err("Wallpaper restore failed".into())
         }
     });
-    let original = Value::AllDesktops {
-        all_desktops: path.clone(),
-    };
     if !is_only_desktop {
         sent.map_err(
             |_| "Start the installed Aeos shell and retry restoring the wallpaper on all desktops.",
         )?;
-    } else if current_synced().ok().as_ref() != Some(&original) {
+    } else if !shows_everywhere(&path) {
         // waku refuses on an account whose desktop Windows hasn't listed.
         set_user_wallpaper(&path)?;
     }
-    if current_synced()? != original {
-        return Err("Windows did not restore the wallpaper on all desktops".into());
+    // Windows can take a moment to show a new wallpaper. waku 0.13.4 also checks for 3 seconds.
+    for _ in 0..30 {
+        if shows_everywhere(&path) {
+            return Ok(());
+        }
+        thread::sleep(Duration::from_millis(100));
     }
-    Ok(())
+    Err("Windows did not restore the wallpaper on all desktops".into())
 }
 
 pub fn restore(value: &Value) -> Result<()> {
@@ -290,6 +337,19 @@ pub fn restore(value: &Value) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_path_matches_however_windows_spells_it() {
+        let path = r"C:\WINDOWS\Web\Wallpaper\Windows\img0.jpg";
+        assert!(is_same_path(
+            "C:/Windows/web/wallpaper/Windows/img0.jpg",
+            path
+        ));
+        assert!(!is_same_path(
+            r"C:\Windows\Web\Wallpaper\Windows\img19.jpg",
+            path
+        ));
+    }
 
     #[test]
     fn wallpaper_paths_are_local_images() {
