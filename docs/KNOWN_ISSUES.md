@@ -88,10 +88,6 @@ These are costs visible in the code. Measure their impact before changing behavi
 
 - **A slow Recall query can stall Windows settings.** Simulate a delayed WMI response. `found::query_recall` waits indefinitely, and other callers of `has_recall` wait for the same first result. An initial error is cached as absent until the agent restarts.
 
-## Tests
-
-- **The setup test fails in a UTF-8 console.** Run `installer/test-setup.ps1` with console code page 65001. Windows PowerShell adds a byte order mark to the JSON it sends to jq, and `Assert-Settings` fails with a parse error. The test passes with code page 437.
-
 ## Optional Agent Elevation
 
 Consider starting the agent with normal user permissions and offering "Restart as administrator" and "Always run as administrator", as [PowerToys does](https://learn.microsoft.com/en-us/windows/powertoys/administrator). This would limit how long Aeos runs with administrator rights. Setup currently registers the agent at the highest run level, and `pipe::serve` exits without elevation.

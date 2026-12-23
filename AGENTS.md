@@ -233,7 +233,7 @@ Check these before proposing a change to them. Reasons for narrower choices are 
 - **Make focused commits as you work.** Verify and commit each logical change before starting the next. Include related tests and docs in the same commit. Stage only your own changes. Local commits do not require a separate request.
 - **Don't commit while debugging or troubleshooting.** Keep attempted fixes uncommitted until the maintainer confirms the fix works on the installed build.
 - `dev` is permanent. Squash finished feature and fix branches into it.
-- Promote `dev` to `main` only with a merge commit, using `git merge --no-ff dev`. Never squash or rebase `main`. Every official build, including a hotfix, comes from the first-parent history of `main`.
+- Promote `dev` to `main` only with a merge commit, using `git merge --no-ff dev`. Say what the merge brings in, such as `fix: keep the rollback reason when an update fails`, not that it merges `dev`. Release merges use the message in [Cutting a Release](#cutting-a-release). Never squash or rebase `main`. Every official build, including a hotfix, comes from the first-parent history of `main`.
 - Don't push, amend, rebase, or create branches unless asked. The branch for a new phase is the one exception.
 - Start each new phase on its own branch from `dev`. Name it after the overall goal or feature, in lowercase kebab-case, with no mention of the phase or slice (`settings-window`, not `phase-2`).
 - Sign every commit. `git commit` and `git merge` sign by default here, but `git commit-tree` needs `-S`. Before pushing, check that `git cat-file commit <hash>` shows a `gpgsig` line for each new commit.

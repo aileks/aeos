@@ -469,9 +469,10 @@ try {
 'Installer preflight checks passed.'
 
 function Assert-Settings([string]$Expected, [string]$Message, [string]$Changes = '{}') {
-    # Windows PowerShell otherwise sends non-ASCII theme names to jq as question marks.
-    $OutputEncoding = $utf8
-    $Expected, $Changes | jq.exe -e -s 'length == 3 and .[0] == (.[1] + .[2])' $settings - | Out-Null
+    # In a UTF-8 console, Windows PowerShell adds a byte order mark to piped text, which jq rejects.
+    [IO.File]::WriteAllText("$folder\expected.json", "$Expected$Changes", $utf8)
+    jq.exe -e -s 'length == 3 and .[0] == (.[1] + .[2])' $settings "$folder\expected.json" | Out-Null
+    [IO.File]::Delete("$folder\expected.json")
     if ($LASTEXITCODE) { throw $Message }
 }
 
