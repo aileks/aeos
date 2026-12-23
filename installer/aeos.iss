@@ -181,6 +181,24 @@ var
   StepList: TNewMemo;
   LastStep: String;
 
+function MessageBox(Owner: HWND; Text, Caption: String; Flags: Cardinal): Integer;
+  external 'MessageBoxW@user32.dll stdcall setuponly';
+
+// Inno Setup's own message has no owner while another program has the focus, such as the shell the scripts
+// started, so it can open behind the wizard. A silent setup has no wizard to cover it.
+procedure ShowAboveWizard(Text: String; Icon: TMsgBoxType);
+var
+  Flags: Cardinal;
+begin
+  if WizardSilent then begin
+    SuppressibleMsgBox(Text, Icon, MB_OK, IDOK);
+    exit;
+  end;
+  // MB_SETFOREGROUND with MB_ICONERROR or MB_ICONINFORMATION.
+  if Icon = mbError then Flags := $10010 else Flags := $10040;
+  MessageBox(WizardForm.Handle, Text, SetupMessage(msgSetupAppTitle), Flags);
+end;
+
 // Shows and logs what setup is doing. Several files can belong to one step.
 procedure AddStep(Step: String);
 begin
@@ -733,7 +751,7 @@ begin
   if Code <> 2 then exit;
   Reason := SetupErrors();
   if Reason = '' then ReadSetupLog(ExpandConstant('{localappdata}\aeos\setup.log'), Reason);
-  SuppressibleMsgBox('Aeos was installed, but setup could not finish some changes:' + #13#10 + Reason, mbInformation, MB_OK, IDOK);
+  ShowAboveWizard('Aeos was installed, but setup could not finish some changes:' + #13#10 + Reason, mbInformation);
 end;
 
 function IsRemoval(Change: String): Boolean;
@@ -980,7 +998,7 @@ end;
 procedure DeinitializeSetup();
 begin
   if UpgradeStarted then
-    SuppressibleMsgBox('Aeos was not upgraded.' + #13#10#13#10 + UndoUpgrade(), mbError, MB_OK, IDOK);
+    ShowAboveWizard('Aeos was not upgraded.' + #13#10#13#10 + UndoUpgrade(), mbError);
 end;
 
 // False means the agent did not answer. An empty list can still be a valid reply.
