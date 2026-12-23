@@ -82,7 +82,8 @@ ShellRoot {
             if (!Settings.localImage(path))
                 return "invalid";
             S.Wallpapers.setLockScreen = false;
-            return S.Wallpapers.setWallpaperAllDesktops(path) ? "ok" : "failed";
+            WallpaperChoice.setOnDesktops(path);
+            return "ok";
         }
     }
     AppLauncher {

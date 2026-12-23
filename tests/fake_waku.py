@@ -298,6 +298,7 @@ QtObject {
     function setWallpaperAllDesktops(path: string): bool {
         return host.wallpaperAccepted;
     }
+    function setWallpaper(path: string): void { host.setCurrentDesktop(path); }
 }
 """,
 }
@@ -334,6 +335,10 @@ class Host(QObject):
 
     wallpaper = Property(str, lambda self: self.shown_wallpaper)
     wallpaperAccepted = Property(bool, lambda self: self.wallpaper_accepted)
+
+    @Slot(str)
+    def setCurrentDesktop(self, path):
+        self.shown_wallpaper = path
 
     @Slot(str, result=str)
     def env(self, name):

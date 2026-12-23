@@ -244,7 +244,14 @@ fn restore_synced(path: &str) -> Result<()> {
     .map_err(
         |_| "Start the installed Aeos shell and retry restoring the wallpaper on all desktops.",
     )?;
-    if current_synced()? != (Value::AllDesktops { all_desktops: path }) {
+    let original = Value::AllDesktops {
+        all_desktops: path.clone(),
+    };
+    // The shell's call can leave the background on this desktop as it was.
+    if current_synced().ok().as_ref() != Some(&original) {
+        set_user_wallpaper(&path)?;
+    }
+    if current_synced()? != original {
         return Err("Windows did not restore the wallpaper on all desktops".into());
     }
     Ok(())

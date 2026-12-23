@@ -178,13 +178,14 @@ impl State {
         let Value::AllDesktops { all_desktops } = current else {
             unreachable!()
         };
-        if !all_desktops.is_empty() {
-            return Ok((all_desktops, lock_screen_error));
+        // waku can't set every desktop on a new account, and its call for them keeps a solid color, so
+        // show the image on this desktop first.
+        match crate::wallpaper::set_user_wallpaper(&target) {
+            Ok(()) => Ok((target, lock_screen_error)),
+            Err(error) if all_desktops.is_empty() => Err(error),
+            // The shell may still be able to set it.
+            Err(_) => Ok((all_desktops, lock_screen_error)),
         }
-        // Windows ignores an image for all desktops while the background is a solid color (seen on
-        // Windows 11 Home), so show the image on this desktop first.
-        crate::wallpaper::set_user_wallpaper(&target)?;
-        Ok((target, lock_screen_error))
     }
 
     /// Without a record of the original, the lock screen stays as it is and only the wallpaper
