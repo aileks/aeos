@@ -1,14 +1,19 @@
 use crate::Error;
 use std::{
     env, io,
-    os::windows::ffi::OsStrExt,
+    os::windows::{
+        ffi::OsStrExt,
+        io::{AsRawHandle, FromRawHandle, OwnedHandle},
+    },
     path::{Path, PathBuf},
     ptr,
+    time::Duration,
 };
 use windows::{
     Win32::{
         Foundation::{
             CloseHandle, ERROR_CANCELLED, ERROR_FILE_NOT_FOUND, ERROR_INSUFFICIENT_BUFFER, HANDLE,
+            WAIT_TIMEOUT,
         },
         Security::{
             Authentication::Identity::{LsaFreeReturnBuffer, LsaGetLogonSessionData},
@@ -19,10 +24,13 @@ use windows::{
             Com::{COINIT_APARTMENTTHREADED, CoInitializeEx},
             Threading::{
                 GetCurrentProcess, OpenMutexW, OpenProcessToken, SYNCHRONIZATION_SYNCHRONIZE,
+                WaitForSingleObject,
             },
         },
         UI::{
-            Shell::{SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW},
+            Shell::{
+                SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
+            },
             WindowsAndMessaging::SW_SHOWNORMAL,
         },
     },
@@ -79,6 +87,12 @@ pub(crate) fn setup_is_running() -> bool {
     }
 }
 
+/// Whether the process ended within `limit`. A failed wait counts as ended.
+pub(crate) fn has_ended(process: &OwnedHandle, limit: Duration) -> bool {
+    let process = HANDLE(process.as_raw_handle());
+    unsafe { WaitForSingleObject(process, limit.as_millis() as u32) != WAIT_TIMEOUT }
+}
+
 /// Version of waku installed for this account, without the last part Windows adds.
 pub(crate) fn waku_version() -> Option<String> {
     let (mut count, mut length) = (0, 0);
@@ -105,12 +119,13 @@ pub(crate) fn waku_version() -> Option<String> {
     Some(version.strip_suffix(".0")?.to_owned())
 }
 
-/// Starts setup after Windows asks the user for administrator rights. Returns once setup is running.
-pub(crate) fn start_setup(installer: &Path) -> Result<(), Error> {
+/// Starts setup after Windows asks the user for administrator rights. Returns its process, if Windows
+/// provides one.
+pub(crate) fn start_setup(installer: &Path) -> Result<Option<OwnedHandle>, Error> {
     let file: Vec<u16> = installer.as_os_str().encode_wide().chain([0]).collect();
     let mut info = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
-        fMask: SEE_MASK_NOASYNC,
+        fMask: SEE_MASK_NOASYNC | SEE_MASK_NOCLOSEPROCESS,
         lpVerb: w!("runas"),
         lpFile: PCWSTR(file.as_ptr()),
         lpParameters: SETUP_ARGUMENTS,
@@ -121,6 +136,10 @@ pub(crate) fn start_setup(installer: &Path) -> Result<(), Error> {
     let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
     match unsafe { ShellExecuteExW(&mut info) } {
         Err(error) if error.code() == ERROR_CANCELLED.to_hresult() => Err(Error::Canceled),
-        result => result.map_err(|error| Error::Io(error.into())),
+        Err(error) => Err(Error::Io(error.into())),
+        Ok(()) if info.hProcess.is_invalid() => Ok(None),
+        Ok(()) => Ok(Some(unsafe {
+            OwnedHandle::from_raw_handle(info.hProcess.0)
+        })),
     }
 }

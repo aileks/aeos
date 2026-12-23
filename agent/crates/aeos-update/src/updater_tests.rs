@@ -3,7 +3,8 @@ use std::{
     cell::RefCell,
     collections::BTreeMap,
     io::Cursor,
-    process::{self, Command},
+    os::windows::io::AsHandle,
+    process::{self, Command, Stdio},
     rc::Rc,
     sync::atomic::{AtomicU32, Ordering},
 };
@@ -173,7 +174,7 @@ impl Fixture {
 
     fn start_setup(&self) {
         let ready = self.updater.prepare().unwrap();
-        self.updater.launch(ready, |_| Ok(())).unwrap();
+        self.updater.launch(ready, |_| Ok(None)).unwrap();
     }
 }
 
@@ -309,6 +310,43 @@ fn a_canceled_prompt_keeps_the_download() {
     assert!(matches!(result, Err(Error::Canceled)));
     let update = fixture.check().unwrap();
     assert!(update.is_downloaded && update.failure.is_none());
+}
+
+/// Until setup creates its mutex, only the updater's lock keeps other commands from clearing the attempt.
+#[test]
+fn the_lock_lasts_until_setup_takes_over_or_ends() {
+    static CHECKS: AtomicU32 = AtomicU32::new(0);
+    let start = |arguments: &[&str]| {
+        Command::new("ping.exe")
+            .args(arguments)
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap()
+    };
+    let mut fixture = Fixture::new();
+    fixture.download().unwrap();
+    let ready = fixture.updater.prepare().unwrap();
+    fixture.updater.setup_is_running = || CHECKS.fetch_add(1, Ordering::Relaxed) >= 3;
+    let mut setup = start(&["-n", "30", "127.0.0.1"]);
+    let process = setup.as_handle().try_clone_to_owned().unwrap();
+    fixture
+        .updater
+        .launch(ready, |_| Ok(Some(process)))
+        .unwrap();
+    let is_open = setup.try_wait().unwrap().is_none();
+    setup.kill().unwrap();
+    assert!(is_open);
+    assert_eq!(CHECKS.load(Ordering::Relaxed), 4);
+
+    fixture.updater.setup_is_running = || false;
+    let ready = fixture.updater.prepare().unwrap();
+    let mut setup = start(&["-n", "1", "127.0.0.1"]);
+    let process = setup.as_handle().try_clone_to_owned().unwrap();
+    fixture
+        .updater
+        .launch(ready, |_| Ok(Some(process)))
+        .unwrap();
+    assert!(setup.try_wait().unwrap().is_some());
 }
 
 #[test]

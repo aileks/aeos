@@ -22,10 +22,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **A silent uninstall still asks questions.** `aeos.iss` uses `MsgBox` for the prompts about keeping Windows changes and settings. Inno Setup shows those even with `/VERYSILENT /SUPPRESSMSGBOXES`. Uninstall silently in a VM.
 
-## Updates
-
-- **A failed update can be offered again without an explanation.** Run `aeos-update status` after setup starts but before it creates the `AeosSetup` mutex. `settle` in `updater.rs` removes the recorded attempt. If setup then rolls back, Aeos doesn't report the failure and can offer the same build again.
-
 ## Workspaces and Tiling
 
 - **A reconnected monitor doesn't get its windows back.** Disconnect a monitor, such as one that disconnects when turned off, then reconnect it. `Workspaces::set_displays` moves its windows to the same workspace numbers on the primary monitor and adds the returning monitor with empty workspaces. Its layouts and splits are lost too. The Rust test `a_removed_display_hands_its_workspaces_to_the_primary` expects this, so decide whether to change it.

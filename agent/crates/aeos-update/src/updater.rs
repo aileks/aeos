@@ -11,12 +11,13 @@ use std::{
     env,
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
-    os::windows::fs::OpenOptionsExt,
+    os::windows::{fs::OpenOptionsExt, io::OwnedHandle},
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 const FILE_SHARE_READ: u32 = 1;
+const SETUP_POLL: Duration = Duration::from_millis(100);
 const MANIFEST: &str = "update.json";
 const SIGNATURE: &str = "update.json.sig";
 /// The update the last check found. It may not be downloaded yet.
@@ -263,8 +264,8 @@ impl Updater {
         })
     }
 
-    /// Starts setup. Call this only after the user confirms. Aeos closes and restarts during setup, so
-    /// the next command reports a failure.
+    /// Starts setup and waits until it's running. Call this only after the user confirms. Aeos closes and
+    /// restarts during setup, so the next command reports a failure.
     pub fn install(&self, ready: ReadyUpdate) -> Result<(), Error> {
         self.launch(ready, platform::start_setup)
     }
@@ -272,7 +273,7 @@ impl Updater {
     fn launch(
         &self,
         mut ready: ReadyUpdate,
-        start: impl FnOnce(&Path) -> Result<(), Error>,
+        start: impl FnOnce(&Path) -> Result<Option<OwnedHandle>, Error>,
     ) -> Result<(), Error> {
         let state = &mut ready.session.state;
         state.installing = Some(Attempt {
@@ -280,12 +281,21 @@ impl Updater {
             started: now(),
         });
         self.save_state(state)?;
-        let result = start(&ready.installer);
-        if result.is_err() {
-            state.installing = None;
-            self.save_state(state)?;
+        match start(&ready.installer) {
+            Ok(setup) => {
+                // setup.exe unpacks itself before it creates its mutex. Until then, only this lock keeps
+                // another command from clearing the attempt.
+                if let Some(setup) = setup {
+                    while !(self.setup_is_running)() && !platform::has_ended(&setup, SETUP_POLL) {}
+                }
+                Ok(())
+            }
+            Err(error) => {
+                state.installing = None;
+                self.save_state(state)?;
+                Err(error)
+            }
         }
-        result
     }
 
     fn folder(&self) -> PathBuf {
