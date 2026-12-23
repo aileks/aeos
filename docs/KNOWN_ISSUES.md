@@ -22,8 +22,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Command Line
 
-- **The removal example in help uses an invalid name.** Local `aeosctl apply --help` output shows `--confirm-removal=copilot,recall`. The parser uses the name `copilot-app` for `Change::CopilotApp`.
-
 - **An unchanged setting can be reported as restored.** Request a revert for a setting with no journal entry in a test. `State::undo` returns success immediately. `cli_text::changes` prints "Restored" for a single change, and `results` counts every successful group member as done.
 
 - **Applying a theme setting can hide a conflict.** Change a recorded color in Windows, then apply its group again with a theme loaded. In the agent's `lib.rs`, `sync` returns "Changed outside Aeos", but `apply` discards that result and reports completion.
