@@ -11,6 +11,7 @@ QtObject {
     property var forecast: null
     property date updated
     property string problem: ""
+    property int failures: 0
     property var places: []
     property string searchStatus: ""
 
@@ -78,18 +79,22 @@ QtObject {
                 root.forecast = Weather.forecast(response);
                 root.updated = new Date();
                 root.problem = "";
+                root.failures = 0;
             } catch (e) {
                 root.problem = "Weather unavailable";
+                root.failures++;
             }
         }
     }
     onEndpointChanged: {
         forecast = null;
         problem = "";
+        failures = 0;
         refreshRequest.get(endpoint);
     }
+    /** Every 30 minutes, or sooner after a failed request, such as one before Wi-Fi connects at sign-in. */
     readonly property Timer refresh: Timer {
-        interval: 30 * 60000
+        interval: (root.failures ? Math.min(Math.pow(2, root.failures - 1), 30) : 30) * 60000
         running: !!root.endpoint
         repeat: true
         onTriggered: root.refreshRequest.get(root.endpoint)

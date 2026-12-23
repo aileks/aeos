@@ -1006,6 +1006,26 @@ class NotificationPopupTests(InstalledShellTests):
         self.assertEqual(self.popup.property("title"), "")
 
 
+class ServiceFailureTests(InstalledShellTests):
+    def test_weather_is_tried_again_soon_after_a_failed_request(self):
+        weather = self.shell.create("""
+            import QtQml
+            import Aeos.Services
+            QtObject {
+                readonly property real minutes: WeatherFeed.refresh.interval / 60000
+                function answer(json: string): void { WeatherFeed.refreshRequest.received(JSON.parse(json)); }
+            }
+        """)
+        self.assertEqual(weather.property("minutes"), 30)
+        waits = []
+        for _ in range(7):
+            weather.answer("null")
+            waits.append(weather.property("minutes"))
+        self.assertEqual(waits, [1, 2, 4, 8, 16, 30, 30])
+        weather.answer(json.dumps(weather_response()))
+        self.assertEqual(weather.property("minutes"), 30)
+
+
 class UpdateTests(InstalledShellTests):
     COMMIT = "0123456789abcdef0123456789abcdef01234567"
 
@@ -1529,14 +1549,18 @@ class AgendaTests(unittest.TestCase):
         self.assertEqual(logic.sortedTasks(json.dumps(tasks), "All"), "invalid")
 
 
+def weather_response():
+    return dict(
+        current=dict(temperature_2m=7, relative_humidity_2m=70, weather_code=0, is_day=0, wind_speed_10m=9, wind_direction_10m=315),
+        daily=dict(time=["2026-12-31"] + [f"2027-01-0{i}" for i in range(1, 7)],
+                   temperature_2m_max=[10, 8.6, 7, 6, 5, 4, 3],
+                   temperature_2m_min=[2, -1.8, -2, -3, -4, -5, -6],
+                   weather_code=[3, 61, 2, 1, 3, 71, 0]))
+
+
 class WeatherTests(unittest.TestCase):
     def setUp(self):
-        self.response = dict(
-            current=dict(temperature_2m=7, relative_humidity_2m=70, weather_code=0, is_day=0, wind_speed_10m=9, wind_direction_10m=315),
-            daily=dict(time=["2026-12-31"] + [f"2027-01-0{i}" for i in range(1, 7)],
-                       temperature_2m_max=[10, 8.6, 7, 6, 5, 4, 3],
-                       temperature_2m_min=[2, -1.8, -2, -3, -4, -5, -6],
-                       weather_code=[3, 61, 2, 1, 3, 71, 0]))
+        self.response = weather_response()
 
     def test_five_days_after_today_keep_the_city_dates_and_conditions(self):
         forecast = json.loads(logic.forecast(json.dumps(self.response)))

@@ -34,7 +34,7 @@ In Settings > Wallpaper, "Apply" sets an image on every virtual desktop. With wa
 
 "Sync lock screen with wallpaper" requires Windows Spotlight or a local picture Aeos can restore. Otherwise, Aeos changes only the wallpaper and leaves the lock screen alone. Keep the original picture available. Windows applies the lock screen separately. After sync, use "Lock screen settings" to check the result in Windows Settings.
 
-Weather is off until you choose a location. Submitting a search sends the city or postal code to Open-Meteo. Forecasts use the selected coordinates every 30 minutes. Clear the location to stop them.
+Weather is off until you choose a location. Submitting a search sends the city or postal code to Open-Meteo. Forecasts use the selected coordinates every 30 minutes, or sooner after a failed request. Clear the location to stop them.
 
 ### Updates
 

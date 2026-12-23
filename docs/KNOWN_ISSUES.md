@@ -48,8 +48,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **The focus timer stops after a failed save.** Start the timer, then make `timer.json` read-only before the period ends. `FocusTimer.tick` stops while `problem` is set. The countdown freezes, and the period doesn't end until another save succeeds.
 
-- **Weather isn't retried for 30 minutes after a failed request.** Start the shell without a network connection, then connect. `WeatherFeed.qml` requests the forecast when the location or units load, then every 30 minutes.
-
 ## Command Line
 
 - **The removal example in help uses an invalid name.** Local `aeosctl apply --help` output shows `--confirm-removal=copilot,recall`. The parser uses the name `copilot-app` for `Change::CopilotApp`.
