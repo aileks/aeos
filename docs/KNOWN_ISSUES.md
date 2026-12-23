@@ -18,7 +18,21 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **Recovery can report success with a window still hidden.** The Rust test `a_window_its_app_hid_stays_recorded_without_failing_recovery` passes with one entry left in the journal. `Hidden::restore_all` expects a later window event to finish recovery. Uninstall stops the agent and deletes the journal. Check an app that hides a window on an inactive workspace and shows it again after uninstall.
 
+- **A slow startup can undo a good upgrade.** `Wait-Healthy` in `user.ps1` gives the agent and shell 15 seconds to pass their check, including a three-second recheck. An upgrade that takes longer is rolled back. Delay the shell's start in a VM.
+
+- **A silent uninstall still asks questions.** `aeos.iss` uses `MsgBox` for the prompts about keeping Windows changes and settings. Inno Setup shows those even with `/VERYSILENT /SUPPRESSMSGBOXES`. Uninstall silently in a VM.
+
+## Updates
+
+- **The shell keeps restarting the updater while setup is open.** While setup runs, `aeos-update status` fails with a temporary error. `Updates.finish` then calls `advance`, which runs `status` again at once. An offscreen Qt test stopped after 50 runs in a row. It happened after an "Automatic install" update started, and when the shell started while setup was still open. A running `aeos-update.exe` could also stop setup from replacing that file, which hasn't been tested. Beta 8 has this bug.
+
+- **The install prompt can reopen after the update starts.** With "Automatic install", choose to install within five seconds of the last status check. In offscreen Qt, the prompt opened again as soon as the updater reported that setup had started.
+
+- **A failed update can be offered again without an explanation.** Run `aeos-update status` after setup starts but before it creates the `AeosSetup` mutex. `settle` in `updater.rs` removes the recorded attempt. If setup then rolls back, Aeos doesn't report the failure and can offer the same build again.
+
 ## Workspaces and Tiling
+
+- **A reconnected monitor doesn't get its windows back.** Disconnect a monitor, such as one that disconnects when turned off, then reconnect it. `Workspaces::set_displays` moves its windows to the same workspace numbers on the primary monitor and adds the returning monitor with empty workspaces. Its layouts and splits are lost too. The Rust test `a_removed_display_hands_its_workspaces_to_the_primary` expects this, so decide whether to change it.
 
 - **Central Command can miss workspace errors.** In offscreen Qt, a snapshot with `stateError` and a failed query with `error` both left `WorkspaceState.error` empty. `WorkspaceState.read` skips the first field and clears the error for failed queries. Compare Settings > Tiling with `aeosctl windows` after a save failure.
 
@@ -47,6 +61,14 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 - **A missed notification check can clear pending pop-ups.** Queue two notifications, then simulate a listener timeout. `ToastWindow.qml` clears `managedApps`, and `notifications.js` drops the queue. The next successful check treats those IDs as history. Check the bell for messages that never appeared as pop-ups.
 
 - **The calendar can keep yesterday highlighted.** Leave Central Command open on Calendar across midnight. `CalendarPage.qml` supplies `new Date()` once, and `MonthGrid.showDay` refreshes it when the page opens or the selection changes. Compare the highlight with the bar clock.
+
+- **"Lock screen picture at sign-in" can show the wrong state or fail.** Windows shows the picture unless `HideLogonBackgroundImage` is 1. Aeos treats a missing value as different from 0, so where the setting is available, it shows "Disabled" while the picture is on. On Windows 11 build 26300, administrators can't write the value. Settings > Windows shows "Unavailable" there, but setup still offers the option. Consider removing it, and keep the revert for installations that recorded it.
+
+- **One unknown setting rejects the whole settings file.** Add an unknown key to `settings.json`, then restart the shell. `merge` in `settings.js` throws, so the shell uses the defaults and can't save until the file is fixed.
+
+- **The focus timer stops after a failed save.** Start the timer, then make `timer.json` read-only before the period ends. `FocusTimer.tick` stops while `problem` is set. The countdown freezes, and the period doesn't end until another save succeeds.
+
+- **Weather isn't retried for 30 minutes after a failed request.** Start the shell without a network connection, then connect. `WeatherFeed.qml` requests the forecast when the location or units load, then every 30 minutes.
 
 ## Command Line
 
@@ -81,6 +103,8 @@ These are costs visible in the code. Measure their impact before changing behavi
 ## Tests
 
 - **Qt tests can miss animation errors.** `InstalledShellTests.tearDown` in `tools/test.py` ignores every negative duration warning to allow for scrolling text. In offscreen Qt, an unrelated opacity animation with a duration of -100 ms produced a warning, and the test still passed.
+
+- **The setup test fails in a UTF-8 console.** Run `installer/test-setup.ps1` with console code page 65001. Windows PowerShell adds a byte order mark to the JSON it sends to jq, and `Assert-Settings` fails with a parse error. The test passes with code page 437.
 
 ## Optional Agent Elevation
 
