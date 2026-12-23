@@ -266,10 +266,16 @@ impl State {
         Ok(())
     }
 
-    pub fn undo(&mut self, change: Change) -> Result<()> {
-        if !self.entries.contains_key(&change) {
-            return Ok(());
+    /// Returns false if Aeos hasn't recorded the change, so there's nothing to restore.
+    pub fn undo(&mut self, change: Change) -> Result<bool> {
+        let is_recorded = self.entries.contains_key(&change);
+        if is_recorded {
+            self.restore(change)?;
         }
+        Ok(is_recorded)
+    }
+
+    fn restore(&mut self, change: Change) -> Result<()> {
         if change == Change::NotificationPopups {
             return crate::notifications::disable(self);
         }

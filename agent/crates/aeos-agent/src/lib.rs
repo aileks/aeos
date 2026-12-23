@@ -142,8 +142,8 @@ fn execute_change(request: Request, client: Client) -> Result<Value> {
     join_multithreaded_apartment()?;
     match request {
         Request::Revert(change) => {
-            journal::State::for_change(change)?.undo(change)?;
-            return Ok(json!({"ok":true}));
+            let restored = journal::State::for_change(change)?.undo(change)?;
+            return Ok(json!({"ok":true,"unchanged":!restored}));
         }
         Request::RevertGroup(group) => return Ok(undo_changes(group_changes(group))),
         Request::EnableSystemProtection => {
@@ -184,7 +184,7 @@ fn execute_change(request: Request, client: Client) -> Result<Value> {
         }
         Request::Apply(change) | Request::ConfirmedApply(change) => {
             let confirmed = matches!(request, Request::ConfirmedApply(_));
-            if let Some(reason) = apply(&mut state, change, confirmed)? {
+            if let Outcome::Skipped(reason) = apply(&mut state, change, confirmed)? {
                 return Err(reason.into());
             }
         }
@@ -247,9 +247,12 @@ fn missing_approvals(state: &journal::State, request: &Request) -> Vec<Approval>
 
 fn undo_changes(changes: Vec<Change>) -> Value {
     results(changes, |change| {
-        journal::State::for_change(change)?
-            .undo(change)
-            .map(|()| None)
+        let restored = journal::State::for_change(change)?.undo(change)?;
+        Ok(if restored {
+            Outcome::Done
+        } else {
+            Outcome::Unchanged
+        })
     })
 }
 
@@ -346,13 +349,18 @@ fn config(state: &journal::State) -> Result<Value> {
         "lockScreenRecorded":state.entries.contains_key(&Change::LockScreen)}))
 }
 
-fn apply(
-    state: &mut journal::State,
-    change: Change,
-    confirmed: bool,
-) -> Result<Option<&'static str>> {
+/// What a request did to one change.
+#[derive(Debug, PartialEq)]
+enum Outcome {
+    Done,
+    /// Aeos had nothing recorded to restore.
+    Unchanged,
+    Skipped(&'static str),
+}
+
+fn apply(state: &mut journal::State, change: Change, confirmed: bool) -> Result<Outcome> {
     if change == Change::NotificationPopups {
-        return notifications::enable(state).map(|()| None);
+        return notifications::enable(state).map(|()| Outcome::Done);
     }
     if change == Change::AutomaticSignIn {
         return Err("Use Settings > Windows to set up automatic sign-in".into());
@@ -364,7 +372,7 @@ fn apply(
         return Err("This change cannot be applied as a switch".into());
     }
     if let Some(reason) = skip_reason(state, change, confirmed)? {
-        return Ok(Some(reason));
+        return Ok(Outcome::Skipped(reason));
     }
     if aeos_agent_core::HOOK_CHANGES.contains(&change) {
         keys::check_feature(change)?;
@@ -381,17 +389,13 @@ fn apply(
     if let Some(theme) = theme
         && change.themed()
     {
-        sync(state, change, &theme)?;
+        return sync(state, change, &theme);
     }
-    Ok(None)
+    Ok(Outcome::Done)
 }
 
 /// Gives a recorded theme change the theme's colors. Skips a value changed in Windows.
-fn sync(
-    state: &mut journal::State,
-    change: Change,
-    theme: &theme::Theme,
-) -> Result<Option<&'static str>> {
+fn sync(state: &mut journal::State, change: Change, theme: &theme::Theme) -> Result<Outcome> {
     let step = theme::sync(
         change,
         theme,
@@ -399,9 +403,9 @@ fn sync(
         state.entries.get(&change),
     );
     if step == aeos_agent_core::Step::Conflict {
-        return Ok(Some("Changed outside Aeos"));
+        return Ok(Outcome::Skipped("Changed outside Aeos"));
     }
-    state.change(change, step).map(|()| None)
+    state.change(change, step).map(|()| Outcome::Done)
 }
 
 fn skip_reason(
@@ -451,15 +455,13 @@ fn group_changes(group: Group) -> Vec<Change> {
 }
 
 /// Attempt every change, even after a failure.
-fn results(
-    changes: Vec<Change>,
-    mut step: impl FnMut(Change) -> Result<Option<&'static str>>,
-) -> Value {
+fn results(changes: Vec<Change>, mut step: impl FnMut(Change) -> Result<Outcome>) -> Value {
     let (mut done, mut skipped, mut failed) = (vec![], vec![], vec![]);
     for change in changes {
         match step(change) {
-            Ok(None) => done.push(json!(change)),
-            Ok(Some(reason)) => skipped.push(json!({"change":change,"reason":reason})),
+            Ok(Outcome::Done) => done.push(json!(change)),
+            Ok(Outcome::Unchanged) => {}
+            Ok(Outcome::Skipped(reason)) => skipped.push(json!({"change":change,"reason":reason})),
             Err(e) => failed.push(json!({"change":change,"error":e.to_string()})),
         }
     }
@@ -531,7 +533,7 @@ mod tests {
                     vec![Change::EdgeArrange, Change::Animations],
                     |change| match change {
                         Change::EdgeArrange => Err("Windows did not retain the change".into()),
-                        _ => Ok(None),
+                        _ => Ok(Outcome::Done),
                     },
                 ))
             },
@@ -544,7 +546,55 @@ mod tests {
                 "error": "Windows settings recovery failed: edge-arrange: Windows did not retain the change"
             })
         );
-        let done = revert_all(|| Ok(()), || Ok(results(vec![], |_| Ok(None))));
+        let done = revert_all(|| Ok(()), || Ok(results(vec![], |_| Ok(Outcome::Done))));
         assert_eq!(done, json!({"ok":true,"failed":[]}));
+    }
+
+    fn empty_state() -> Result<journal::State> {
+        let missing = std::env::temp_dir().join("aeos-no-journal");
+        journal::State::load_from(missing.clone(), missing)
+    }
+
+    #[test]
+    fn a_revert_without_a_record_changes_nothing() -> Result<()> {
+        assert!(!empty_state()?.undo(Change::EdgeArrange)?);
+        let changes = vec![Change::EdgeArrange, Change::Animations];
+        let reply = results(changes, |change| {
+            Ok(if change == Change::Animations {
+                Outcome::Unchanged
+            } else {
+                Outcome::Done
+            })
+        });
+        assert_eq!(reply["done"], json!(["edge-arrange"]));
+        assert_eq!(reply["skipped"], json!([]));
+        Ok(())
+    }
+
+    /// Only reads Windows, because a conflict never writes.
+    #[test]
+    fn applying_a_theme_setting_changed_in_windows_reports_it() -> Result<()> {
+        let change = CATALOG.iter().copied().find(|c| c.themed()).unwrap();
+        let mut state = empty_state()?;
+        let elsewhere = aeos_agent_core::Value::Text("not this PC's value".into());
+        state.entries.insert(
+            change,
+            aeos_agent_core::Entry {
+                original: elsewhere.clone(),
+                applied: elsewhere,
+                previous: None,
+            },
+        );
+        *THEME.lock().unwrap() = Some(theme::Theme {
+            light: false,
+            accent: 0,
+            border: 0,
+            bar: 0,
+            text: 0,
+        });
+        let outcome = apply(&mut state, change, false)?;
+        *THEME.lock().unwrap() = None;
+        assert_eq!(outcome, Outcome::Skipped("Changed outside Aeos"));
+        Ok(())
     }
 }

@@ -20,12 +20,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **An unrelated window can take focus after a shortcut for an app with its own launcher.** Discord's shortcut starts `Update.exe`, for example, so `Switcher.belongsTo` can't match it to the focused window. With such an app already focused, use its shortcut to reuse that window. Open another app within five seconds. Aeos can focus the new window.
 
-## Command Line
-
-- **An unchanged setting can be reported as restored.** Request a revert for a setting with no journal entry in a test. `State::undo` returns success immediately. `cli_text::changes` prints "Restored" for a single change, and `results` counts every successful group member as done.
-
-- **Applying a theme setting can hide a conflict.** Change a recorded color in Windows, then apply its group again with a theme loaded. In the agent's `lib.rs`, `sync` returns "Changed outside Aeos", but `apply` discards that result and reports completion.
-
 ## Performance
 
 These are costs visible in the code. Measure their impact before changing behavior.

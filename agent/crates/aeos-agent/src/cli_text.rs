@@ -366,6 +366,7 @@ fn notifications(reply: &Value) -> String {
 
 fn changes(done: &str, nothing: &str, target: &Target, reply: &Value) -> String {
     match target.change {
+        Some(_) if reply["unchanged"] == true => nothing.into(),
         Some(change) => format!("{done}: {}", word(&json!(change))),
         None => results(done, nothing, reply),
     }
@@ -593,6 +594,10 @@ pointer
         );
         assert_eq!(text("apply recall", ok()), "Applied: recall");
         assert_eq!(text("revert recall", ok()), "Restored: recall");
+        assert_eq!(
+            text("revert recall", json!({"ok":true, "unchanged":true})),
+            "Nothing to restore."
+        );
         assert_eq!(text("focus-delay 250", ok()), "Focus delay set to 250 ms.");
         assert_eq!(
             text(
