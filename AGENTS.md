@@ -152,6 +152,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 
 - The shell, installer, and agent checks run in parallel. Both builds wait for them, then run in parallel. Nothing is signed or published unless they all succeed. The repo is public, so extra jobs on GitHub's standard runners are free.
 - Each run is named after what it does: Nightly, Release with its tag, Release merge, or Development.
+- To bring only docs to `main`, end the merge message with `[skip ci]`. GitHub then starts no run. Never tag that commit, because its tag wouldn't build either.
 - The `NIGHTLY_PUBLISHING` repository variable is `enabled`. With any other value, Nightly builds only produce artifacts.
 - Only the sign job can read the signing key, and it can't change the repository. The publish job can change releases, but it can't read the key.
 - The Nightly release's description is only a full changelog link from the latest version tag to `nightly`. GitHub lists versions first among releases from the same day, so a Nightly can appear below a version released that day.
