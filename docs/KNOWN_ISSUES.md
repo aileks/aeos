@@ -40,8 +40,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **The calendar can keep yesterday highlighted.** Leave Central Command open on Calendar across midnight. `CalendarPage.qml` supplies `new Date()` once, and `MonthGrid.showDay` refreshes it when the page opens or the selection changes. Compare the highlight with the bar clock.
 
-- **One unknown setting rejects the whole settings file.** Add an unknown key to `settings.json`, then restart the shell. `merge` in `settings.js` throws, so the shell uses the defaults and can't save until the file is fixed.
-
 ## Command Line
 
 - **The removal example in help uses an invalid name.** Local `aeosctl apply --help` output shows `--confirm-removal=copilot,recall`. The parser uses the name `copilot-app` for `Change::CopilotApp`.

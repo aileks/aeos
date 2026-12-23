@@ -336,6 +336,12 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(actual["tiling"]["gap"], 0)
         self.assertEqual(json.loads(logic.resolve(defaults, "{}")), json.loads(defaults))
 
+    def test_unknown_settings_are_ignored(self):
+        actual = self.resolved({"newer": {"a": 1}, "toString": 1, "tiling": {"gap": 3, "newer": True}, "look": {"wallpapers": {}}})
+        expected = json.loads(defaults)
+        expected["tiling"]["gap"] = 3
+        self.assertEqual(actual, expected)
+
     def test_invalid_settings_are_rejected(self):
         for invalid in ('{', 'null', '{"bar":{"end":true}}', '{"keys":{"modifier":"win\\\\ncmd"}}',
                         '{"tiling":{"rules":[{"action":"ignore"}]}}'):
@@ -514,6 +520,12 @@ class InstalledShellTests(unittest.TestCase):
 
 
 class SavedSettingsTests(InstalledShellTests):
+    def test_an_unknown_setting_survives_a_save(self):
+        self.shell.settings.parent.mkdir()
+        self.shell.settings.write_text('{"newer": 1, "tiling": {"newer": 2}}', encoding="utf-8")
+        self.settings.change("tiling", '{"gap": 3}')
+        self.assertEqual(self.saved(), {"newer": 1, "tiling": {"newer": 2, "gap": 3}})
+
     def test_changes_made_right_after_each_other_are_all_saved(self):
         self.settings.change("look", '{"theme": "catppuccin-mocha"}')
         self.settings.change("bar", '{"mediaScroll": "always"}')

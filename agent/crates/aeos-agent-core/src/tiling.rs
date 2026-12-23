@@ -10,7 +10,6 @@ const MAX_GAP: i64 = 200;
 const MAX_PATTERN_BYTES: usize = 1 << 16;
 
 #[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct TilingSettings {
     pub layout: Option<String>,
     pub gap: Option<i64>,
@@ -391,6 +390,11 @@ mod tests {
     }
 
     #[test]
+    fn an_unknown_setting_keeps_the_others() {
+        assert_eq!(read(r#"{"gap":3,"newer":true}"#).unwrap().gap, 3);
+    }
+
+    #[test]
     fn explorer_file_windows_stay_ignored_with_saved_rules() {
         let dialog = Facts {
             process: "explorer.exe",
@@ -446,7 +450,7 @@ mod tests {
             r#"{"gap":-1}"#,
             r#"{"ratio":1}"#,
             r#"{"rules":[{"process":"a.exe","action":"tile"}]}"#,
-            r#"{"rules":[],"extra":1}"#,
+            r#"{"gap":"3"}"#,
         ] {
             assert!(read(json).is_err(), "{json}");
         }
