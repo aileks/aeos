@@ -66,19 +66,7 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 These are costs visible in the code. Measure their impact before changing behavior.
 
-- **Day notes read and write the whole file on each edit.** Type in a large notes fixture. The text field in `CalendarPage.qml` calls `Agenda.saveNote` on each change. `LocalStore.update` reloads, validates, and rewrites all notes with blocking file access. Measure typing latency and writes per word.
-
 - **Showing many windows writes the journal once per window.** Switch to a workspace with many hidden windows. `Hidden::restore` calls `remove` for each recovered window. Each save serializes the remaining entries and calls `sync_all`. Count writes separately for hiding and showing.
-
-- **Layout calculations run twice during a normal update.** Trace `Manager::apply` with no windows to hide. `hide_others` builds a full plan through `others`, then `apply` builds another for placement. In BSP, `Tree::live` also rescans and removes entries for each excluded window. Compare layouts with many minimized tiles.
-
-- **Shortcut queries can hold up keyboard input.** With many custom actions, time `aeosctl keys` and modifier checks while typing. `keys::status` builds the action list under the same lock the keyboard hook reads. `check_modifier` also resolves every binding under that lock.
-
-- **Window lists repeatedly scan other lists.** Compare overview and switcher opening times as the window count grows. `overview.js` searches the taskbar list for each window, each overview tile searches the entries again, and `switcher.js` scans the taskbar list for each managed window.
-
-- **The status command copies window details three times to count windows.** Profile `aeosctl status` with a large workspace snapshot. `status::count_windows` clones the monitors array, each workspace array, and each window array, including all nested values.
-
-- **An idle shell keeps starting processes.** Count `aeosctl` launches with notification pop-ups enabled and disabled. In an installed shell, `ToastWindow.qml` normally checks shortcuts every 15 seconds and checks the listener every 5 or 15 seconds. Each successful check with pop-ups enabled also scans the sender registry tree in `notifications::sync`.
 
 - **Agent requests have no shared worker limit.** Profile concurrent status queries during a slow Windows change. `pipe::serve` starts a thread per connection, and changing requests can wait on `CHANGING`. The read timeout does not cover the wait for the lock or writing a reply.
 
