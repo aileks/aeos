@@ -174,6 +174,14 @@ pub fn restore(window: HWND) {
     }
 }
 
+/// Asks a window to show or hide itself without taking the focus. A hung one ignores this.
+pub fn set_visible(window: HWND, visible: bool) {
+    let command = if visible { SW_SHOWNA } else { SW_HIDE };
+    unsafe {
+        let _ = ShowWindowAsync(window, command);
+    }
+}
+
 pub fn class(window: HWND) -> String {
     let mut buffer = [0u16; 256];
     let length = unsafe { GetClassNameW(window, &mut buffer) };

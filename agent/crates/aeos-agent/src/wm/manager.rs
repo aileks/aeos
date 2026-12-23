@@ -536,7 +536,7 @@ impl Manager {
         let fullscreen = self.state.windows.values().any(|window| window.fullscreen);
         self.forget_fullscreen();
         self.save();
-        let recovered = self.recover_windows();
+        let recovered = self.release_windows();
         if fullscreen {
             self.pause("Window management stopped.".into(), None);
             self.apply();
@@ -550,6 +550,12 @@ impl Manager {
     fn recover_windows(&mut self) -> Result<()> {
         let pins = self.pins.restore();
         self.hidden.show_all(&mut self.cloaker).and(pins)
+    }
+
+    /// Like `recover_windows`, for when the agent stops managing windows.
+    fn release_windows(&mut self) -> Result<()> {
+        let pins = self.pins.restore();
+        self.hidden.release_all(&mut self.cloaker).and(pins)
     }
 
     fn timer(&mut self, id: usize) {
@@ -1574,7 +1580,7 @@ impl Manager {
                     "Workspace switching is disabled until the agent restarts.".into(),
                     None,
                 );
-                let recovered = self.recover_windows();
+                let recovered = self.release_windows();
                 self.apply();
                 recovered.map_err(|e| e.to_string())?;
             }
