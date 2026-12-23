@@ -67,14 +67,7 @@ jobs:
         with:
           python-version: '3.13'
           cache: pip
-          cache-dependency-path: .github/workflows/build.yml
-      - name: Set up Qt
-        if: matrix.part == 'shell'
-        run: |
-          $venv = "$env:LOCALAPPDATA\aeos-dev\qt"
-          python -m venv $venv
-          & "$venv\Scripts\python.exe" -m pip install PySide6-Essentials==6.12.1
-          if ($LASTEXITCODE) { throw 'Could not install Qt' }
+          cache-dependency-path: tools/dev.ps1
       - name: Set up Rust
         if: matrix.part == 'agent'
         id: rust
@@ -91,8 +84,10 @@ jobs:
             agent/target
           key: checks-${{ steps.rust.outputs.version }}-${{ hashFiles('agent/Cargo.lock') }}
       - name: Run the checks
-        shell: bash
-        run: tools/dev.sh check ${{ matrix.part }}
+        shell: pwsh
+        run: |
+          ./tools/dev.ps1 setup ${{ matrix.part }}
+          ./tools/dev.ps1 check ${{ matrix.part }}
 
   build:
     name: Build ${{ matrix.architecture }}
@@ -147,11 +142,8 @@ jobs:
           $process = Start-Process -FilePath $setup -ArgumentList '/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -WindowStyle Hidden -Wait -PassThru
           if ($process.ExitCode) { throw 'Inno Setup installation failed' }
       - name: Build installer
-        shell: bash
-        run: |
-          type=()
-          if [[ $BUILD_TYPE != dev ]]; then type=("--$BUILD_TYPE"); fi
-          tools/dev.sh installer ${{ matrix.architecture }} "${type[@]}"
+        shell: pwsh
+        run: ./tools/dev.ps1 installer -Architecture ${{ matrix.architecture }} -Type $env:BUILD_TYPE
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: aeos-${{ matrix.architecture }}

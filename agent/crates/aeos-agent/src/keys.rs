@@ -92,7 +92,7 @@ pub fn is_active() -> bool {
     INSTALLED.load(Ordering::SeqCst) && DISABLED.get().is_none()
 }
 
-/// Why recovery or the crash guard turned Aeos's keys off for this sign-in.
+/// Why recovery or the crash guard turned Aeos's keys off for the current session.
 pub fn disabled() -> Option<&'static str> {
     DISABLED.get().copied()
 }

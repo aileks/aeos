@@ -4,6 +4,7 @@ File views read and write real files in a temporary installation and follow waku
 src/features/quickshell_io/qml/file_view.cpp. Processes never start. A test ends them itself.
 """
 
+import os
 import shutil
 import tempfile
 from pathlib import Path
@@ -14,12 +15,13 @@ from PySide6.QtQuick import QQuickItem
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = (ROOT / "installer" / "WAKU_VERSION").read_text(encoding="utf-8").strip()
+CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
 SUCCESS, UNKNOWN, FILE_NOT_FOUND, PERMISSION_DENIED = range(4)
 
 
 def waku_source(name):
     """Returns waku's own QML for a type whose behavior Aeos builds on."""
-    return (Path.home() / ".cache" / "aeos" / f"waku-{VERSION}" / "waku" / f"{name}.qml").read_text(encoding="utf-8")
+    return (CACHE / "aeos" / f"waku-{VERSION}" / "waku" / f"{name}.qml").read_text(encoding="utf-8")
 
 
 WAKU = {

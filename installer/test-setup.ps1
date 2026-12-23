@@ -463,6 +463,13 @@ try {
 }
 'Installer preflight checks passed.'
 
+function Assert-Settings([string]$Expected, [string]$Message, [string]$Changes = '{}') {
+    # Windows PowerShell otherwise sends non-ASCII theme names to jq as question marks.
+    $OutputEncoding = $utf8
+    $Expected, $Changes | jq.exe -e -s 'length == 3 and .[0] == (.[1] + .[2])' $settings - | Out-Null
+    if ($LASTEXITCODE) { throw $Message }
+}
+
 $folder = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
 New-Item -ItemType Directory -Path $folder | Out-Null
 $settings = "$folder\settings.json"
@@ -479,25 +486,18 @@ try {
     $Theme = 'dracula'
     $Layout = 'float'
     Update-Settings
-    $saved = [IO.File]::ReadAllText($settings) | ConvertFrom-Json
-    if ($saved.look.theme -ne 'dracula' -or $saved.look.wallpaperSync -ne $true) { throw 'Expected the chosen theme and wallpaper sync' }
-    if ($saved.tiling.layout -ne 'float') { throw 'Expected the chosen layout' }
+    $defaults = '{"keys":{"modifier":"win"}}'
+    Assert-Settings $defaults 'Expected the chosen theme, wallpaper sync, and layout' '{"look":{"theme":"dracula","wallpaperSync":true},"tiling":{"layout":"float"}}'
     $Mode = 'Install'
     $Changes = ''
     $Theme = 'dustveil'
     $Layout = 'mainStack'
     Update-Settings
-    $saved = [IO.File]::ReadAllText($settings) | ConvertFrom-Json
-    if ($saved.PSObject.Properties['look'] -or $saved.PSObject.Properties['tiling']) {
-        throw 'Expected the default theme and layout to stay out of settings'
-    }
+    Assert-Settings $defaults 'Expected the default theme and layout to stay out of settings'
     $earlier = '{"keys":{"modifier":"alt"},"look":{"font":"Arial","lockScreenSync":true},"tiling":{"layout":"float"}}'
     [IO.File]::WriteAllText($settings, $earlier, $utf8)
     Update-Settings
-    $saved = [IO.File]::ReadAllText($settings) | ConvertFrom-Json
-    if ($saved.keys.modifier -ne 'win' -or $saved.PSObject.Properties['look'] -or $saved.PSObject.Properties['tiling']) {
-        throw 'Expected new settings to replace an earlier install''s settings'
-    }
+    Assert-Settings $defaults 'Expected new settings to replace an earlier install''s settings'
     $earlier = '{"keys":{"modifier":"alt","bindings":{"close":"Alt+Shift+Q"}},"look":{"font":"Arial","theme":"dracula","lockScreenSync":true},"tiling":{"layout":"float"},"bar":{"start":["launcher"],"disabled":["weather"]}}'
     [IO.File]::WriteAllText($settings, $earlier, $utf8)
     $ImportSettings = $true
@@ -508,13 +508,7 @@ try {
     $legacy = $earlier.Replace('"modifier":"alt"', '"modifier":"alt","unavailable":["launcher"]')
     [IO.File]::WriteAllText($settings, $legacy, $utf8)
     Update-Settings
-    $saved = [IO.File]::ReadAllText($settings) | ConvertFrom-Json
-    if ($saved.keys.PSObject.Properties['unavailable'] -or $saved.keys.modifier -ne 'alt' -or
-        $saved.keys.bindings.close -ne 'Alt+Shift+Q' -or $saved.look.font -ne 'Arial' -or
-        $saved.look.theme -ne 'dracula' -or !$saved.look.lockScreenSync -or $saved.look.wallpaperSync -or
-        $saved.tiling.layout -ne 'float' -or $saved.bar.start[0] -ne 'launcher' -or $saved.bar.disabled[0] -ne 'weather') {
-        throw 'Expected only the obsolete key setting to be removed on import'
-    }
+    Assert-Settings $earlier 'Expected only the obsolete key setting to be removed on import'
 
     # Update choices join the kept settings without changing the others.
     [IO.File]::WriteAllText($settings, $earlier, $utf8)
@@ -522,25 +516,21 @@ try {
     $UpdateChannel = 'beta'
     $UpdateFrequency = 'weekly'
     Update-Settings
-    $saved = [IO.File]::ReadAllText($settings) | ConvertFrom-Json
-    if ($saved.updates.mode -ne 'install' -or $saved.updates.channel -ne 'beta' -or $saved.updates.frequency -ne 'weekly') { throw 'Expected the chosen update preferences' }
-    $saved.PSObject.Properties.Remove('updates')
-    if (($saved | ConvertTo-Json -Depth 9 -Compress) -cne $earlier) { throw 'Expected the other settings to stay unchanged' }
+    Assert-Settings $earlier 'Expected only the update preferences to change' '{"updates":{"mode":"install","channel":"beta","frequency":"weekly"}}'
     # A Nightly installer sets only the channel and frequency.
     $UpdateMode = ''
     $UpdateChannel = 'nightly'
     $UpdateFrequency = 'daily'
     Update-Settings
-    $saved = [IO.File]::ReadAllText($settings) | ConvertFrom-Json
-    if ($saved.updates.mode -ne 'install' -or $saved.updates.channel -ne 'nightly') { throw 'Expected Nightly to keep the update mode' }
+    Assert-Settings $earlier 'Expected Nightly to keep the update mode' '{"updates":{"mode":"install","channel":"nightly","frequency":"daily"}}'
     $ImportSettings = $false
     Update-Settings
-    $saved = [IO.File]::ReadAllText($settings) | ConvertFrom-Json
-    if ($saved.updates.channel -ne 'nightly' -or $saved.updates.PSObject.Properties['mode']) { throw 'Expected new settings to include the update channel' }
+    $nightly = '{"updates":{"channel":"nightly","frequency":"daily"}}'
+    Assert-Settings '{"keys":{"modifier":"win"},"look":{"wallpaperSync":true}}' 'Expected new settings to include the update channel' $nightly
     $Mode = 'Upgrade'
     [IO.File]::Delete($settings)
     Update-Settings
-    if ([IO.File]::ReadAllText($settings) -cne '{"updates":{"channel":"nightly","frequency":"daily"}}') { throw 'Expected an upgrade to create settings for the update preferences' }
+    Assert-Settings $nightly 'Expected an upgrade to create settings for the update preferences'
     $Mode = 'Install'
     $ImportSettings = $true
     $UpdateChannel = $UpdateFrequency = ''
@@ -790,14 +780,7 @@ try {
     [IO.File]::WriteAllText($settings, $json, $utf8)
     $Mode = 'Upgrade'
     Update-Settings
-    Add-Type -AssemblyName System.Web.Extensions
-    $read = { [Web.Script.Serialization.JavaScriptSerializer]::new().DeserializeObject([IO.File]::ReadAllText($settings)) }
-    $saved = & $read
-    $themes = $saved['look']['customThemes']
-    if ($themes['Ocean']['base'] -ne 'dustveil' -or $themes['ocean']['base'] -ne 'dracula' -or !$themes.ContainsKey("S$([char]0xFC)d") -or
-        $saved['tiling']['ratio'] -ne 0.55 -or $saved['keys'].ContainsKey('unavailable') -or $saved['keys']['modifier'] -ne 'alt') {
-        throw 'Expected only the obsolete key setting to go'
-    }
+    Assert-Settings ($json.Replace(',"unavailable":["launcher"]', '')) 'Expected only the obsolete key setting to go'
 
     # Only a setting copy still needed for rollback can remain.
     [IO.File]::WriteAllText($settings, $json, $utf8)

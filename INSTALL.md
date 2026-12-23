@@ -75,7 +75,7 @@ The agent restores the previous banner settings when you disable the option, uni
 ### Undoing Changes
 
 - Aeos tries to show hidden windows and resume switching automatically after a workspace failure. Run `& "$env:ProgramFiles\aeos\aeosctl.exe" status` in PowerShell to check the agent and shell. Use `config` for Windows settings.
-- For immediate recovery while the agent is running, press Win+Ctrl+Alt+Backspace. The agent turns off Aeos shortcuts, tiling, and workspace switching for this sign-in. It tries to show hidden windows and the Windows taskbar.
+- For immediate recovery while the agent is running, press Win+Ctrl+Alt+Backspace. The agent turns off Aeos shortcuts, tiling, and workspace switching for the current session. It tries to show hidden windows and the Windows taskbar.
 - To bring windows back without undoing other Windows settings, run `& "$env:ProgramFiles\aeos\aeosctl.exe" windows restore` in PowerShell. This gathers windows on the visible workspaces and pauses switching until the agent restarts.
 - To undo recorded changes as well, run `& "$env:ProgramFiles\aeos\aeosctl.exe" revert-all`. With the agent stopped, open PowerShell as administrator under the installing account and append `--offline`. Safe Mode recovery is untested.
 - To use a restore point, open System Restore (`rstrui.exe`). Restoring system settings, the registry, and installed programs also undoes changes other programs made since that point.
@@ -112,7 +112,7 @@ Use PowerShell to try the shell without installing the agent. References: [waku 
    waku --config-home $HOME\src\aeos --watch --keep-taskbar --no-tray --no-keys --no-tiling --log-file $env:TEMP\waku.log
    ```
 
-   From MSYS2 or Git Bash in the clone, `tools/dev.sh run` starts the same trial. `tools/dev.sh status` and `tools/dev.sh stop` do steps 8 and 10.
+   From PowerShell 7 in the clone, `.\tools\dev.ps1 run` starts the same trial. Use `.\tools\dev.ps1 status` and `.\tools\dev.ps1 stop` for steps 8 and 10.
 
 8. In a second terminal: `wakuc --config-home $HOME\src\aeos status`. Exit code 0 means the bar runs, and the output shows any shell error. Exit code 2 means no bar is running.
 9. Check the trial.
@@ -125,7 +125,9 @@ Use PowerShell to try the shell without installing the agent. References: [waku 
 
 ## Installer Builds
 
-Use a disposable Windows 11 VM for installer tests. Build with stable Rust MSVC, Visual Studio C++ Build Tools, and Inno Setup 6. From the repo root, run `.\installer\build.ps1 -Architecture x64`, or `tools/dev.sh installer` from MSYS2 or Git Bash. For ARM64, add the ARM64 MSVC tools and Rust target and use `-Architecture arm64` (or `tools/dev.sh installer arm64`). The script checks the waku and font downloads and writes a full installer and a smaller [update installer](#upgrades) under `installer\build\<architecture>`. These builds say Development. Add `-Type release` (or `--release`) to label the installer with the Aeos version from `agent/Cargo.toml`. Add `-Type nightly` (or `--nightly`) to label it with the commit date and hash. Both need the complete Git history and no uncommitted changes to tracked files.
+Use a disposable Windows 11 VM for installer tests. Build with PowerShell 7, stable Rust MSVC, Visual Studio C++ Build Tools, and Inno Setup 6. From the repo root, run `.\tools\dev.ps1 installer` for x64. For ARM64, install the ARM64 MSVC tools and Rust target, then add `-Architecture arm64`.
+
+The script checks the waku and font downloads and writes a full installer and a smaller [update installer](#upgrades) under `installer\build\<architecture>`. These builds say Development. Add `-Type release` to label the installer with the Aeos version from `agent/Cargo.toml`. Add `-Type nightly` to label it with the commit date and hash. Both need the complete Git history and no uncommitted changes to tracked files.
 
 For a new installation, sign in as an administrator and close waku and wakukeys first. Setup stops if it finds existing waku startup tasks. If you installed a different waku version, setup stops and offers its download page. The shell starts when setup finishes.
 

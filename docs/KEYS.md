@@ -75,7 +75,7 @@ Select or hover over a supported app to see Run as admin. Windows handles the el
 - Win+L stays with Windows and locks the PC.
 - With Win as the modifier, Aeos takes Win+Shift+Space (input language switch), Win+Minus and Win+Plus (Magnifier). Win+Space still switches input languages.
 - Ctrl+Esc opens Start. With Win as the modifier, tapping Win alone does nothing.
-- Win+Ctrl+Alt+Backspace disables Aeos shortcuts, tiling, and workspace switching for this sign-in. It requests [window and taskbar recovery](../INSTALL.md#undoing-changes).
+- Win+Ctrl+Alt+Backspace disables Aeos shortcuts, tiling, and workspace switching for the current session. It requests [window and taskbar recovery](../INSTALL.md#undoing-changes).
 
 ## Optional Keys
 

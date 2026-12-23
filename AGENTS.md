@@ -19,7 +19,7 @@ Use the [trial flags](INSTALL.md#first-run), reserve bar space to keep window ti
 
 | File | What it holds |
 | --- | --- |
-| [README.md](README.md) | What Aeos is, short warnings, and the release badge. |
+| [README.md](README.md) | What Aeos is, short warnings, the release badge, and local development instructions. |
 | [INSTALL.md](INSTALL.md) | The full **disclaimer** about the changes Aeos makes to Windows, risks, recovery, the manual first run, installer builds, upgrades, and updates. |
 | [CHANGELOG.md](CHANGELOG.md) | One entry per released version, newest first. Release builds and GitHub releases read their notes from it. |
 | `docs/unreleased.md` | Draft notes for the next release. Git ignores this file. Create it if missing. Use short bullets under New Features and Fixes. |
@@ -42,10 +42,10 @@ modules/Aeos/Overlays/     launcher, power menus, notification center, toasts, C
 defaults.json              shipped settings
 wallpapers/<family>/       wallpapers that ship with Aeos (Dustveil's lives here; the rest are downloaded at build time)
 icons/                     the Aeos icon: aeos.svg is the source, and tools/icon.py generates aeos.ico from it
-tools/dev.sh               development tasks: trial run, checks, installer build
+tools/dev.ps1              PowerShell 7 setup, trial runs, checks, and installer builds
 tools/test.py              PySide6 tests for settings, themes, notifications, agenda, timer, weather, calendar, launcher, workspace, pop-up, update, and key logic
 tools/fake_waku.py         stand-ins for waku, so tools/test.py can load the real modules without it
-tools/lint.sh              qmlformat and qmllint against waku's type files
+tools/lint.ps1             qmlformat and qmllint against waku's type files
 tools/icon.py              renders icons/aeos.svg to icons/aeos.ico with PySide6
 agent/                     Rust workspace for aeos-agent-core, aeos-agent, aeosctl, and aeos-update. aeos-update finds, checks, downloads, and starts updates. aeosctl update runs it. Its trusted keys are in aeos-update/update-keys.txt. Layouts, BSP splits, and workspaces live in aeos-agent-core/src/{layout,bsp,workspaces}.rs. Windows operations live in aeos-agent/src/wm/.
 installer/                 Inno Setup, build script, build and release rules shared with CI (release.ps1), the waku release Aeos targets (WAKU_VERSION), current choices (options.ps1), shared receipt validation (receipt.ps1), upgrade backup and restore (upgrade.ps1), checks for the files an update installer leaves out (assets.ps1), manifest signing (sign.sh), elevated setup, and per-user setup
@@ -57,7 +57,7 @@ The repo root is the waku config home. waku puts `<config home>/modules` on the 
 ### waku References
 
 - waku's docs, pinned to the target release: `https://github.com/JanDeDobbeleer/waku/blob/v<WAKU_VERSION>/docs/` (start with `shells.md`, `architecture.md` and `wiki/QML-reference.md`).
-- waku's type files: `~/.cache/aeos/waku-<version>/`, with the version from `installer/WAKU_VERSION`, after `tools/lint.sh` has run once. They contain the `qmldir`, `.qmltypes` and QML sources of `waku`, `waku.services` and `waku.widgets`.
+- waku's type files: `~/.cache/aeos/waku-<version>/`, with the version from `installer/WAKU_VERSION`, after `tools/lint.ps1` has run once. If set, `XDG_CACHE_HOME` replaces `~/.cache`. The cache contains the `qmldir`, `.qmltypes`, and QML sources of `waku`, `waku.services`, and `waku.widgets`.
 - waku's built-in widgets (`src/features/*/qml/*.qml` in the waku repo at the pinned tag) are the best examples of how each service is used.
 
 **Check waku APIs against the type files or the source at the pinned tag, not from memory.** waku changes quickly.
@@ -125,7 +125,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 
 1. On `dev`, set the version in `agent/Cargo.toml` and run `cargo update --workspace` in `agent/`.
 2. Check `docs/unreleased.md` against the changes since the previous release. Move it to the top of `CHANGELOG.md` under the exact version, then start a fresh `docs/unreleased.md`.
-3. Run `tools/dev.sh check` and commit.
+3. Run `.\tools\dev.ps1 check` and commit.
 4. On `main`, run `git merge --no-ff dev -m "build: <version> [release]"`, then push `main`. Use the full version, such as `build: 1.0.0-rc [release]`. The marker keeps the checks and skips the Nightly build. Reserve it for merges you plan to tag.
 5. Tag that merge commit with `git tag -m "release beta <number>" v<version>` and push the tag. Tags outside the first-parent history of `main` fail.
 6. Wait for the draft release. Check its title, notes, four installers, `update.json`, and `update.json.sig`, then publish it.
@@ -146,7 +146,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 - Only the sign job can read the signing key, and it can't change the repository. The publish job can change releases, but it can't read the key.
 - The Nightly release's description is only a full changelog link from the latest version tag to `nightly`. GitHub lists versions first among releases from the same day, so a Nightly can appear below a version released that day.
 - A Nightly's manifest goes up after GitHub confirms its installers. The earlier build stays complete until then. A rebuild of a published commit never replaces its installers.
-- `installer/release.ps1` holds the rules for versions, notes, packages, and publishing. It must run in Windows PowerShell and PowerShell 7. `installer/test-release.ps1` tests it.
+- `installer/release.ps1` holds the rules for versions, notes, packages, and publishing. It runs in PowerShell 7 on Windows and Linux. `installer/test-release.ps1` tests it.
 
 ### Update Signing
 
@@ -159,13 +159,15 @@ Update manifests are signed with [minisign](https://jedisct1.github.io/minisign/
 
 ## Verification
 
-- Run `tools/dev.sh check` from MSYS2 or Git Bash. It must exit 0. It runs `tools/lint.sh`, `tools/test.py`, `installer/test-setup.ps1`, `installer/test-upgrade.ps1`, `installer/test-release.ps1`, and the agent's `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace`. It stops at the first failure. `tools/dev.sh check shell`, `installer`, or `agent` runs one part.
-- The full check needs a Python venv at `%LOCALAPPDATA%\aeos-dev\qt` with `PySide6-Essentials==6.12.1`, which matches waku's Qt 6.12. Keep it outside the repo, because its `qmldir` files would be scanned by waku. `tools/lint.sh` finds `qmlformat` and `qmllint` there. `QT_BIN` only selects the lint tools. The agent checks need stable Rust MSVC with rustfmt and Clippy.
+- Use PowerShell 7 and Git. See [Local Development](README.md#local-development) for prerequisites. Run `.\tools\dev.ps1 setup` before the first check. Both `setup` and `check` accept `shell`, `installer`, or `agent` to run one part.
+- Run `.\tools\dev.ps1 check`. It must exit 0. It runs `tools/lint.ps1`, `tools/test.py`, `installer/test-setup.ps1`, `installer/test-upgrade.ps1`, `installer/test-release.ps1`, and the agent's `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace`. It stops at the first failure.
+- Keep the PySide6 version in `tools/dev.ps1` aligned with waku's Qt. Setup installs it in `%LOCALAPPDATA%\aeos-dev\qt` so waku won't scan its `qmldir` files. `tools/lint.ps1` finds `qmlformat` and `qmllint` there. `QT_BIN` only selects the lint tools.
+- Installer tests use jq to check JSON. Run the setup and upgrade tests in Windows PowerShell because the shipped scripts use .NET Framework and launch Windows PowerShell for rollback. PowerShell 7 and jq are development dependencies only.
 - Record bugs and evidence in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) before fixing them. Once a fix is verified, log it in `docs/unreleased.md` and remove the issue. Keep results and pending checks in `docs/CHECKS.md`. Distinguish local builds, hosted builds, and installed tests.
 - Tests must leave the real Windows settings alone. They run on a desktop with Aeos installed. Skip or replace calls that change Windows under `cfg!(test)`, unless the test is ignored by default.
-- `tools/dev.sh run`, `status` and `stop` start, check and stop a trial bar from the clone.
-- Build installers with `tools/dev.sh installer`, or `tools/dev.sh installer arm64` for ARM64. Add `--release` for an installer labeled with the Aeos version, or `--nightly` for one labeled with the commit. Generated packages and downloaded dependencies stay in the ignored `installer/build/` folder.
-- Run `actionlint` after changing a workflow. `tools/dev.sh check` doesn't run `installer/sign.sh`. After changing it, test it with a temporary key and the minisign version in `build.yml`.
+- `.\tools\dev.ps1 run`, `status`, and `stop` start, check, and stop a trial bar from the clone.
+- Build installers with `.\tools\dev.ps1 installer`. Add `-Architecture arm64` for ARM64. Add `-Type release` for an installer labeled with the Aeos version, or `-Type nightly` for one labeled with the commit. Generated packages and downloaded dependencies stay in the ignored `installer/build/` folder.
+- Run `actionlint` after changing a workflow. `.\tools\dev.ps1 check` doesn't run `installer/sign.sh`. After changing it, test it with a temporary key and the minisign version in `build.yml`.
 - `agent/crates/aeos-update/tests/` holds a manifest from `Get-UpdateManifest`, signed with a throwaway key. If the manifest format changes, write and sign a new one.
 - Check that every link you add in a doc resolves, including anchors.
 - When you add, remove or change a key binding, update [docs/KEYS.md](docs/KEYS.md) in the same change.
