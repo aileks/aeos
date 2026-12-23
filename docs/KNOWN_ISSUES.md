@@ -18,8 +18,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Workspaces and Tiling
 
-- **Central Command can miss workspace errors.** In offscreen Qt, a snapshot with `stateError` and a failed query with `error` both left `WorkspaceState.error` empty. `WorkspaceState.read` skips the first field and clears the error for failed queries. Compare Settings > Tiling with `aeosctl windows` after a save failure.
-
 - **The overview can lose the keyboard selection.** Open the overview and press an arrow key before the workspace query returns. `WorkspaceOverview.refresh` runs again when the monitor list arrives and resets the selection to the last focused window or active workspace. Check which window Enter selects.
 
 - **A timed-out command can still change workspaces.** Delay the window manager for more than five seconds in a test. `wm::request` stops waiting for the reply, but the posted command stays queued. Retrying a layout change can cycle twice.

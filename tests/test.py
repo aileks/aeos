@@ -960,6 +960,27 @@ class LauncherListTests(InstalledShellTests):
 
 
 class WorkspaceStateTests(InstalledShellTests):
+    def test_every_workspace_error_is_shown(self):
+        state = self.shell.create("""
+            import QtQml
+            import Aeos.Services
+            QtObject {
+                readonly property string error: WorkspaceState.error
+                function read(reply: string): void { WorkspaceState.read(JSON.parse(reply)); }
+            }
+        """)
+        for reply, error in (
+            ({"ok": True, "active": True, "monitors": []}, ""),
+            ({"ok": True, "active": True, "monitors": [], "stateError": "Can't save"}, "Can't save"),
+            ({"ok": True, "active": True, "monitors": [], "suspended": "Paused", "settingsError": "Bad rule", "stateError": "Can't save"},
+             "Paused\nBad rule\nCan't save"),
+            ({"ok": True, "active": False, "reason": "Off", "monitors": []}, "Off"),
+            ({"ok": False, "error": "Timed out"}, "Timed out"),
+            (None, "Agent unavailable"),
+        ):
+            state.read(json.dumps(reply))
+            self.assertEqual(state.property("error"), error)
+
     def test_a_switch_shows_at_once_and_an_older_reply_cannot_undo_it(self):
         state = self.shell.create("""
             import QtQml
