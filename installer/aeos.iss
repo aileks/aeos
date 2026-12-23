@@ -100,8 +100,8 @@ Name: "themesync"; Description: "Theme Sync"; GroupDescription: "Optional Window
 {#Option(43, "themesync\themedtitlebars", "themed-title-bars", "Use themed title bars")}
 {#Option(44, "themesync\wallpapersync", "wallpaper-sync", "Sync wallpaper with theme on every desktop")}
 {#Option(45, "themesync\lockscreensync", "lock-screen-sync", "Sync lock screen with wallpaper")}
-Name: "signin"; Description: "Sign-in"; GroupDescription: "Optional Windows settings"; Flags: unchecked
-{#Option(46, "signin\skiplockscreen", "skip-lock-screen", "Skip lock screen for all accounts")}; Check: SupportsSkipLockScreen
+Name: "signin"; Description: "Sign-in"; GroupDescription: "Optional Windows settings"; Flags: unchecked; Check: SupportsSkipLockScreen
+{#Option(46, "signin\skiplockscreen", "skip-lock-screen", "Skip lock screen for all accounts")}
 
 [InstallDelete]
 ; Files removed from the shell must not survive an upgrade.
