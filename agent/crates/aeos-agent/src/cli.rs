@@ -1,12 +1,29 @@
 mod cli_text;
 
-use aeos_agent_core::{Change, Group, Request, keys::Modifier, theme::Theme};
+use aeos_agent_core::{Approval, Change, Group, Request, keys::Modifier, theme::Theme};
 use clap::{Parser, Subcommand};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::{
     env, io,
+    os::windows::ffi::OsStrExt,
     process::{self, ExitCode},
+};
+use windows::{
+    Win32::{
+        Foundation::{CloseHandle, ERROR_CANCELLED},
+        System::{
+            Com::{COINIT_APARTMENTTHREADED, CoInitializeEx},
+            Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject},
+        },
+        UI::{
+            Shell::{
+                SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
+            },
+            WindowsAndMessaging::SW_HIDE,
+        },
+    },
+    core::{HSTRING, PCWSTR, w},
 };
 
 #[derive(Parser)]
@@ -30,6 +47,12 @@ enum Command {
     ConfigureSignIn,
     /// Turn on System Protection for the Windows drive, so Aeos can create restore points.
     EnableSystemProtection,
+    /// Allow changes for all accounts. aeosctl runs this as administrator when a change needs it.
+    #[command(hide = true)]
+    Approve {
+        #[arg(required = true, value_parser = parse_name::<Approval>)]
+        approvals: Vec<Approval>,
+    },
     /// Record the current wallpaper before replacing it on all desktops.
     PrepareWallpaper {
         path: String,
@@ -210,6 +233,7 @@ fn run(command: Command) -> aeos_agent::Result<Value> {
         Command::SquareCorners => Request::SquareCorners,
         Command::ConfigureSignIn => Request::ConfigureSignIn,
         Command::EnableSystemProtection => Request::EnableSystemProtection,
+        Command::Approve { approvals } => Request::Approve(approvals),
         Command::Notifications { listener } => match listener {
             Some(available) => Request::NotificationListener { available },
             None => Request::Notifications,
@@ -267,7 +291,51 @@ fn run(command: Command) -> aeos_agent::Result<Value> {
         Command::RevertAll { offline: true } => return aeos_agent::offline_revert(),
         Command::Update { .. } => unreachable!("main runs the updater"),
     };
+    let reply = aeos_agent::send(request.clone())?;
+    let Some(approvals) = reply.get("needsApproval") else {
+        return Ok(reply);
+    };
+    ask_for_approval(serde_json::from_value(approvals.clone())?)?;
     aeos_agent::send(request)
+}
+
+/// Windows asks the user before it runs `aeosctl approve` as administrator.
+fn ask_for_approval(approvals: Vec<String>) -> aeos_agent::Result<()> {
+    let program: Vec<u16> = env::current_exe()?
+        .as_os_str()
+        .encode_wide()
+        .chain([0])
+        .collect();
+    let arguments = HSTRING::from(format!("approve {}", approvals.join(" ")));
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOASYNC | SEE_MASK_NOCLOSEPROCESS,
+        lpVerb: w!("runas"),
+        lpFile: PCWSTR(program.as_ptr()),
+        lpParameters: PCWSTR(arguments.as_ptr()),
+        nShow: SW_HIDE.0,
+        ..Default::default()
+    };
+    let mut code = 1;
+    unsafe {
+        // The shell can use COM to start a program.
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        match ShellExecuteExW(&mut info) {
+            Err(error) if error.code() == ERROR_CANCELLED.to_hresult() => {
+                return Err("Canceled. Nothing changed.".into());
+            }
+            result => result?,
+        }
+        if !info.hProcess.is_invalid() {
+            WaitForSingleObject(info.hProcess, INFINITE);
+            let _ = GetExitCodeProcess(info.hProcess, &mut code);
+            let _ = CloseHandle(info.hProcess);
+        }
+    }
+    if code != 0 {
+        return Err("Aeos couldn't get the approval. Nothing changed.".into());
+    }
+    Ok(())
 }
 
 /// Lets the updater write its own answer. It shows progress and asks for confirmation.
@@ -336,6 +404,23 @@ mod tests {
         assert!(!json(&["aeosctl", "windows"]));
         assert!(json(&["aeosctl", "windows", "--json"]));
         assert!(json(&["aeosctl", "--json", "windows", "restore"]));
+    }
+
+    #[test]
+    fn approvals_reach_the_elevated_command_unchanged() {
+        let approvals = [Approval::Change(Change::Recall), Approval::SystemProtection];
+        let names: Vec<String> = serde_json::from_value(json!(approvals)).unwrap();
+        assert_eq!(names, ["recall", "system-protection"]);
+        let cli = Cli::try_parse_from(
+            ["aeosctl".into(), "approve".into()]
+                .into_iter()
+                .chain(names),
+        );
+        assert!(
+            matches!(cli.unwrap().command, Command::Approve { approvals: read } if read == approvals)
+        );
+        assert!(Cli::try_parse_from(["aeosctl", "approve"]).is_err());
+        assert!(Cli::try_parse_from(["aeosctl", "approve", "everything"]).is_err());
     }
 
     #[test]

@@ -26,7 +26,7 @@ These happen as part of a normal install:
 - The agent turns off Snap Layouts, Snap Assist, and window minimize and restore animations. Some changes may need a new sign-in.
 - The agent watches all keyboard input to provide Aeos's shortcuts, listed in [docs/KEYS.md](docs/KEYS.md). If you choose Win as the modifier, tapping the Windows key alone no longer opens Start. Ctrl+Esc still opens Start.
 - Windows shows app banners by default. The Aeos bell reads Windows notification history.
-- The default changes affect your account only. Some optional changes affect every account on the PC. The agent creates a System Restore point before the first of those. If System Protection is off, setup and Settings ask before turning it on for your Windows drive. If you say no, Aeos skips those changes. Silent setup never turns it on. Aeos never turns System Protection off again, because that deletes your restore points.
+- The default changes affect your account only. Some optional changes affect every account on the PC. Setup makes the ones you pick there. After that, Windows asks for administrator approval before Aeos makes one. Undoing a change never asks. The agent creates a System Restore point before the first of those. If System Protection is off, setup and Settings ask before turning it on for your Windows drive. If you say no, Aeos skips those changes. Silent setup never turns it on. Aeos never turns System Protection off again, because that deletes your restore points.
 
 ### Wallpaper and Weather
 
@@ -74,7 +74,7 @@ The agent restores the previous banner settings when you disable the option, uni
 > - Windows updates can break changes. Some changes rely on undocumented Windows behavior. An update can make them stop working, or work differently.
 > - Windows can stay hidden if the agent stops or cannot identify a window during recovery. Aeos keeps unresolved records so you can [retry recovery](#undoing-changes).
 > - Removed apps may not come back exactly as they were. Reinstalling them from the Microsoft Store or with `winget` is usually possible, but not guaranteed.
-> - The helper has administrator rights. It only accepts a fixed list of changes, but it is still a program running with full control of your PC.
+> - The helper has administrator rights. It only accepts a fixed list of changes, but it is still a program running with full control of your PC. Other programs you run can ask it to change your own account's settings without a prompt.
 > - Automatic sign-in lets anyone who turns on your PC use your account. Windows stores the password as an LSA secret. Administrators can recover it. Aeos leaves Windows Hello settings alone.
 > - Code injection can crash programs and may be flagged by antivirus or anti-cheat software. Do not use it on a PC where a ban or a warning would be a problem.
 > - Shell replacement turns off Explorer's desktop features. If Aeos fails to start, you need the recovery hotkey or Task Manager to get Explorer back.
@@ -103,7 +103,7 @@ If a Windows option you chose fails, setup finishes anyway and lists what failed
 
 If `%LOCALAPPDATA%\aeos\settings.json` exists from an earlier installation, setup offers two choices:
 
-- Import my settings keeps your preferences, skips the other setup choices, and reapplies the Windows changes you kept when you uninstalled. Import never removes apps again.
+- Import my settings keeps your preferences, skips the other setup choices, and reapplies the Windows changes you kept when you uninstalled. Import never removes apps again or changes settings for all accounts.
 - Start with new settings replaces your earlier preferences with the new setup choices.
 
 ## Upgrades

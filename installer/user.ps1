@@ -152,6 +152,11 @@ function Set-Changes([string[]]$Requested) {
                 Write-Step "${change}: Skipped. Importing settings never removes apps"
                 continue
             }
+            # Any program can change the list of kept changes, and these need an administrator's approval.
+            if ($ImportSettings -and $entry.allAccounts -and !$entry.applied) {
+                Write-Step "${change}: Skipped. Importing settings never changes all accounts"
+                continue
+            }
             if ($entry.confirm) { Invoke-Agent apply $change --confirm-removal } else { Invoke-Agent apply $change }
             Write-Step "${change}: Done"
         } catch {

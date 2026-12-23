@@ -6,7 +6,7 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Security
 
-- **The elevated agent accepts changes from other programs running as the same user.** `pipe::handle` checks the client's account. For machine-wide settings, `execute_change` accepts the request without checking which program sent it. Removal confirmation is a field in the request. Review the authorization checks for these commands separately from automatic sign-in, which requires a Windows prompt.
+- **Any program running as the user could make changes for all accounts.** The agent now refuses these until an administrator approves them, and `aeosctl` asks through a UAC prompt. Tests cover which changes need approval and how the agent recognizes an elevated client. The prompt still needs a check on an installed build, from Settings, a terminal, and setup.
 
 - **The installer trusts a result file the user can change.** `Invoke-UserSetup` in `setup.ps1` reads `%LOCALAPPDATA%\aeos\setup-result.txt` after a zero task exit code. Each step needs a result with its own random ID, so a stale result fails. Another program running as the same user can still read the ID from the task and write a success, which could let uninstall delete recovery records.
 
