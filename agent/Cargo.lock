@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "aeos-agent"
-version = "1.0.0-beta.8"
+version = "1.0.0-rc"
 dependencies = [
  "aeos-agent-core",
  "clap",
@@ -20,7 +20,7 @@ dependencies = [
 
 [[package]]
 name = "aeos-agent-core"
-version = "1.0.0-beta.8"
+version = "1.0.0-rc"
 dependencies = [
  "regex",
  "serde",
@@ -29,7 +29,7 @@ dependencies = [
 
 [[package]]
 name = "aeos-update"
-version = "1.0.0-beta.8"
+version = "1.0.0-rc"
 dependencies = [
  "clap",
  "minisign-verify",

@@ -1,9 +1,3 @@
 # Known Issues
 
-Entries describe what the code does, what local tests reproduced, or what users reported. Unless an entry gives a test result or a user report, it comes from code review and needs verification. See the [changelog](../CHANGELOG.md) for shipped fixes. An issue leaves this list as soon as it's fixed, which can be before the fix ships.
-
-Local reproductions use test data. Check installation, recovery, and Windows changes on a restorable desktop.
-
-## Shortcuts
-
-- **An unrelated window can take focus after a shortcut for an app with its own launcher.** Discord's shortcut starts `Update.exe`, for example, so `Switcher.belongsTo` can't match it to the focused window. With such an app already focused, use its shortcut to reuse that window. Open another app within five seconds. Aeos can focus the new window.
+There are no known bugs right now. See the [changelog](../CHANGELOG.md) for fixes in each release.

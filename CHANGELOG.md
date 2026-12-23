@@ -1,5 +1,72 @@
 # Changelog
 
+## 1.0.0-rc
+
+This release candidate fixes bugs in wallpaper sync, updates, setup, uninstall, and disconnecting monitors.
+
+### New Features
+
+- Added the ability to click windows in the Alt+Tab switcher.
+- Added a new About page in Settings.
+- Windows now asks for administrator approval before Aeos changes a setting for all accounts.
+
+### Fixes
+
+- Rearranged the default bar widgets.
+- Fixed an issue where windows would get lost or become permanently hidden when disconnecting monitors.
+- Fixed a bug where "What's new" in the install prompt could fail to load release notes that Aeos had already downloaded.
+- Fixed a bug where Aeos kept starting the updater over and over while setup was open.
+- Fixed a bug where the "Automatic install" pop-up could open again right after you chose to install.
+- Fixed a bug where Aeos could offer a failed update again without saying why it failed.
+- Shortened the text in the install prompt.
+- Fixed a bug where window shortcuts pressed while the shell was slow to respond were ignored.
+- Fixed a bug where a shortcut could fail with "failed to write whole buffer".
+- Fixed a bug where notification pop-ups that were still waiting could disappear.
+- Fixed a bug where weather could stay empty for 30 minutes if your PC wasn't online yet. Aeos now tries again after a minute.
+- Fixed a bug where the focus timer froze if it couldn't be saved.
+- Fixed an issue where if an app had hidden a window it could stay hidden after you uninstalled Aeos.
+- Fixed a bug where uninstall could get stuck if it was interrupted.
+- Fixed a bug where a clean installation could skip some of your Windows choices if it was interrupted.
+- Aeos now waits to install an update until an interrupted installation is finished.
+- Fixed an issue where the autostart task would fail to launch on some setups.
+- Fixed a bug where a damaged update reminder file stopped automatic updates without saying so.
+- Fixed a bug where "Skip this version" could show the same update again if the choice couldn't be saved.
+- Fixed a bug where trying a failed update again repeated the old "wasn't installed" message.
+- Fixed a bug where "What's new" kept showing old notes when a newer update was found while it was open.
+- Fixed a bug where one unknown setting in `settings.json` reset all settings and stopped them from saving.
+- "Reset all" now says when it fails and also replaces a damaged settings file.
+- Fixed a bug where "Restore original" could leave wallpaper sync on, so the restored wallpaper was replaced later.
+- Fixed a bug where clicking into the "Main + Stack main area in percent" field could change a split without a new value.
+- Fixed a bug where the calendar kept yesterday highlighted if it stayed open past midnight.
+- Settings > Tiling now shows an error when Aeos can't save your workspaces or the agent doesn't answer.
+- Fixed a bug where the workspace overview could drop the window you had just selected with the arrow keys.
+- Fixed a bug where a workspace command that timed out could still run.
+- Fixed a bug where an optional shortcut could bring back older shortcuts if you turned it on or off during a reload.
+- Fixed the removal example in `aeosctl apply --help`.
+- `aeosctl revert` now says "Nothing to restore." when Aeos hasn't changed the setting.
+- Fixed a bug where turning on a theme sync option in setup or with `aeosctl apply` did nothing if the accent color was changed in Windows.
+- Fixed a bug where losing power during an upgrade could damage the backup of your settings.
+- Fixed a bug where uninstalling after an interrupted installation could leave waku or the font behind.
+- Setup's message after a canceled upgrade now opens above the installer window.
+- Aeos no longer says the agent is unavailable during an upgrade.
+- Settings > Wallpaper now shows errors in the appropriate color.
+- Fixed a bug where changing the theme or pressing "Apply" could leave the old wallpaper in place on an account that had never used virtual desktops.
+- Fixed a bug where the accent color stopped following the theme if Windows was set to pick it automatically.
+- The uninstaller now properly lists each step.
+- "Restore original" and uninstalling now properly bring your original wallpaper back on every desktop.
+- Fixed a bug where a silent installation could wait on a message about a leftover Aeos folder.
+- Silent uninstall is now actually silent.
+- Removed incorrect refusals by Aeos when setting a chosen wallpaper or restoring your original.
+- "Restore original" and uninstall now set the default Windows 11 picture if your original wallpaper is gone.
+- Restoring the lock screen now sets the default Windows 11 picture if your original one is gone.
+- "Apply" and wallpaper sync now work if you use a slideshow or a different picture on each monitor.
+- Fixed a bug where windows, layouts, and splits didn't return to a monitor after it reconnected.
+- Switching to a workspace with many windows is faster.
+- "Import my settings" now skips changes for all accounts that are no longer in effect. You can enable them again in Settings > Windows.
+- Fixed a bug where Settings > Windows could wait forever for Windows, or show Recall as not installed after a failed check.
+- Fixed a bug where a Windows setting could still change after Aeos said the request had failed.
+- Uninstall now checks that hidden windows, notification banners, and automatic sign-in were restored before it deletes Aeos' records.
+
 ## 1.0.0-beta.8
 
 Automatic updates are here! Beta 8 also adds Nightly builds and recovery from failed upgrades. It also fixes bugs in setup, tiling, workspace switching, and wallpaper sync.

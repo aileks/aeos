@@ -32,7 +32,7 @@ These happen as part of a normal install:
 
 In Settings > Wallpaper, "Apply" sets an image on every virtual desktop. With wallpaper sync enabled, switching themes applies the new theme's wallpaper even if the colors match. Both replace whatever your desktops show, even if you changed the wallpaper in Windows. Before its first change, Aeos saves the current desktop's picture or solid color. "Restore original" puts that on every desktop, so if they had different pictures, you have to set the others again yourself. If you used a slideshow or a different picture on each monitor, or if the original picture is gone, it sets the default Windows 11 picture instead. Uninstall does the same unless you keep the Windows changes. Keep the original picture available for recovery.
 
-"Sync lock screen with wallpaper" requires Windows Spotlight or a local picture Aeos can restore. Otherwise, Aeos changes only the wallpaper and leaves the lock screen alone. Keep the original picture available. Windows applies the lock screen separately. After sync, use "Lock screen settings" to check the result in Windows Settings.
+"Sync lock screen with wallpaper" requires Windows Spotlight or a local picture Aeos can restore. Otherwise, Aeos changes only the wallpaper and leaves the lock screen alone. Keep the original picture available. If it's gone, restoring sets the default Windows 11 picture. Windows applies the lock screen separately. After sync, use "Lock screen settings" to check the result in Windows Settings.
 
 Weather is off until you choose a location. Submitting a search sends the city or postal code to Open-Meteo. Forecasts use the selected coordinates every 30 minutes, or sooner after a failed request. Clear the location to stop them.
 

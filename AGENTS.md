@@ -19,7 +19,7 @@ Start trials with the [trial flags](docs/DEVELOPMENT.md#starting-a-trial), which
 
 | File | What it holds |
 | --- | --- |
-| [README.md](README.md) | What Aeos is, short warnings, the release and Nightly badges, the tools and commands for local development, and credits for bundled software, themes, and wallpapers. Update the credits when a bundled item or its source changes. |
+| [README.md](README.md) | What Aeos is, short warnings, the release and Nightly badges, the tools and commands for local development, and credits for bundled software, themes, and wallpapers. When a bundled item or its source changes, update both the README and `modules/Aeos/Overlays/credits.js`. |
 | [INSTALL.md](INSTALL.md) | For users: the full **disclaimer** about the changes Aeos makes to Windows, risks, installing, upgrades, updates, recovery, and uninstall. |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | For developers: trial runs, installer builds, and installer testing. Keep these out of INSTALL.md. |
 | [CHANGELOG.md](CHANGELOG.md) | One entry per released version, newest first. Release builds and GitHub releases read their notes from it. |
@@ -34,12 +34,12 @@ Start trials with the [trial flags](docs/DEVELOPMENT.md#starting-a-trial), which
 ```
 shell.qml                  entry point: ShellRoot, panels, widget placement
 theme.qml                  ThemeSpec for what waku draws itself, filled from Colors and Tokens
-modules/Aeos/Theme/        Colors.qml (active theme by role), themes.js (built-in themes), Tokens.qml (type and sizes)
+modules/Aeos/Theme/        Colors.qml (active theme by role), themes.js (built-in themes), Tokens.qml (type and sizes), WindowCorners.qml (square corners)
 modules/Aeos/Bar/          bar widgets
-modules/Aeos/Settings/     settings, widget selection, date and time formats, Keys page logic (bindings.js), and aeosctl requests (AgentProcess)
+modules/Aeos/Settings/     settings, widget selection, date and time formats, Keys page logic (bindings.js), aeosctl requests (AgentProcess), and opening panels (Surfaces)
 modules/Aeos/Services/     tasks, notes, timer, weather, wallpaper, hotkey and Windows status, the agent's workspaces (WorkspaceState), Steam games and Start Menu apps waku misses for the launcher, the Aeos version, update scheduling (Updates, with its rules in updates.js), and local storage (LocalStore)
 modules/Aeos/Ui/           shared controls including IntegerSetting, current weather, the month grid, and transitions
-modules/Aeos/Overlays/     launcher, power menus, notification center, toasts, Central Command and its settings pages, the update pop-up and release notes, window switcher, and workspace overview
+modules/Aeos/Overlays/     launcher, power menus, notification center, toasts, Central Command and its settings pages, the credits on the About page (credits.js), the update pop-up and release notes, window switcher, and workspace overview
 defaults.json              shipped settings
 wallpapers/<family>/       wallpapers that ship with Aeos (Dustveil's lives here; the rest are downloaded at build time)
 icons/                     the Aeos icon: aeos.svg is the source, and tools/icon.py generates aeos.ico from it
@@ -48,7 +48,7 @@ tools/build.ps1            downloads the packages, builds the agent, and compile
 tools/release.ps1          rules for versions, notes, packages, signing, and publishing, shared with CI
 tools/lint.ps1             qmlformat and qmllint against waku's type files
 tools/icon.py              renders icons/aeos.svg to icons/aeos.ico with PySide6
-tests/test.py              PySide6 tests for settings, themes, notifications, agenda, timer, weather, calendar, launcher, workspace, pop-up, update, and key logic
+tests/test.py              PySide6 tests for settings, themes, notifications, agenda, timer, weather, calendar, launcher, workspace, pop-up, update, and key logic, and that the README and About page credit the same projects
 tests/fake_waku.py         stand-ins for waku, so tests/test.py can load the real modules without it
 tests/test-setup.ps1       tests for elevated and per-user setup, uninstall, and the installer's checks
 tests/test-upgrade.ps1     tests that interrupt upgrades, rollbacks, and recovery
@@ -102,7 +102,7 @@ These apply to every change Aeos makes to Windows and to the agent.
 - **Changes for all accounts need an administrator's approval.** Any program the user runs can reach the agent, so it answers an unelevated request with `needsApproval`. `aeosctl` then runs `aeosctl approve` through a UAC prompt, which other programs can't click, and repeats the request. Setup approves the choices from its wizard (`Approve-Changes`). Importing settings skips these changes. Reverting never asks, so recovery and uninstall always work.
 - Automatic sign-in requires an explicit Windows prompt in the agent. Never send passwords through the shell, CLI, or pipe. Keep them out of the journal, settings, and logs. Test sign-in changes on a disposable local account.
 - **Changes go through the agent's fixed catalog.** The agent never runs arbitrary commands, writes arbitrary paths, or launches the user's apps. Launches go through waku.
-- **Wallpaper changes** use the agent's prepare and confirm commands. waku refuses to set all desktops until Windows lists them, which it doesn't on a new account. The agent sets the picture first only over a solid color or when there's one desktop. With several, a refusal must leave them all unchanged, because restoring them needs waku too. Applying and restoring always set every desktop, even if the user changed the wallpaper since or the desktops differ. Without a saved original, Aeos saves the current desktop's picture. If it can't save or find the original, restoring sets Windows' own `img0.jpg`. waku's lock-screen sync is on only when the agent recorded the lock screen. Preview only in development.
+- **Wallpaper changes** use the agent's prepare and confirm commands. waku refuses to set all desktops until Windows lists them, which it doesn't on a new account. The agent sets the picture first only over a solid color or when there's one desktop. With several, a refusal must leave them all unchanged, because restoring them needs waku too. Applying and restoring always set every desktop, even if the user changed the wallpaper since or the desktops differ. Without a saved original, Aeos saves the current desktop's picture. If it can't save or find the original, restoring sets Windows' own `img0.jpg`. A missing original lock screen picture is replaced the same way. waku's lock-screen sync is on only when the agent recorded the lock screen. Preview only in development.
 - **Code injection only after 1.0**, with aeos's own Rust injector. Prefer documented APIs and settings, then undocumented ones listed with the Windows build they were verified on.
 - **Prior art is for ideas only.** GlazeWM can be read freely. komorebi is read only: never copy it, translate it line by line, or depend on it, because its license forbids works based on it.
 - **Keep the [disclaimer](INSTALL.md#disclaimer) current.** If you add, remove or change what Aeos does to Windows, update it in the same change. Keep the README's caution summary accurate too.
@@ -113,7 +113,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 
 - The `[workspace.package]` version in `agent/Cargo.toml` is the single Aeos version for the shell, agent, and installer. After changing it, run `cargo update --workspace` in `agent/`.
 - Breaking changes bump the major version, new features the minor version, and fixes the patch version. A final release's tag never moves, and its version is never reused.
-- The published `1.0.0-beta` counts as Beta 1. The current version is `1.0.0-beta.8`. Increment the beta number for each new beta. Every release has its own permanent version, tag, notes, and installers.
+- The published `1.0.0-beta` counts as Beta 1. The current version is `1.0.0-rc`. Increment the beta number for each new beta. Every release has its own permanent version, tag, notes, and installers.
 - Publish one `1.0.0-rc`. Track all RC reports in [KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md). The maintainer fixes and tests on local branches and promotes `dev` to `main` only after verifying the fixes. Release `1.0.0` once all reported bugs are fixed and verified locally.
 - The installer wizard shows `Beta 3` for `-beta.3`, `RC` for `-rc`, and the full version for a final release. Installed apps and file properties show the full version.
 - The Settings sidebar and `aeosctl status` show the same label as the wizard.
