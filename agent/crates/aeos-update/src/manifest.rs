@@ -65,7 +65,7 @@ pub struct Package {
     pub requires: Option<Requirements>,
 }
 
-/// An official build. `Get-UpdateManifest` in installer/release.ps1 writes these.
+/// An official build. `Get-UpdateManifest` in tools/release.ps1 writes these.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Manifest {
     pub channel: Channel,

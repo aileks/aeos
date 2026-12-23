@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-. "$PSScriptRoot\release.ps1"
+. "$PSScriptRoot\..\tools\release.ps1"
 
 function Assert-Equal($Actual, $Expected, [string]$Message) {
     if ("$Actual" -cne "$Expected") { throw "$Message. Expected $Expected. Got $Actual." }

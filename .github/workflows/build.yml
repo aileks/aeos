@@ -33,7 +33,7 @@ jobs:
       - name: Check the tag, version, history, and changelog
         shell: pwsh
         run: |
-          . ./installer/release.ps1
+          . ./tools/release.ps1
           Assert-ReleaseTag $PWD $env:GITHUB_REF_NAME
       - name: Look for checks of this commit on main
         id: checks
@@ -41,7 +41,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          . ./installer/release.ps1
+          . ./tools/release.ps1
           $result = Get-ChecksResult $env:GITHUB_REPOSITORY $env:GITHUB_SHA
           if ($result -eq 'failure') { throw 'Checks failed for this commit on main. Rerun them there, then rerun this job.' }
           "result=$result" >> $env:GITHUB_OUTPUT
@@ -129,7 +129,7 @@ jobs:
             installer/build/wallpapers
             installer/build/${{ matrix.architecture }}/waku-*.msix
             installer/build/${{ matrix.architecture }}/Iosevka*
-          key: downloads-${{ matrix.architecture }}-${{ hashFiles('installer/WAKU_VERSION', 'installer/build.ps1', '.github/workflows/build.yml') }}
+          key: downloads-${{ matrix.architecture }}-${{ hashFiles('installer/WAKU_VERSION', 'tools/build.ps1', '.github/workflows/build.yml') }}
       - name: Install Inno Setup
         run: |
           $setup = "$PWD\installer\build\innosetup-6.7.3.exe"
@@ -178,7 +178,7 @@ jobs:
         id: manifest
         shell: pwsh
         run: |
-          . ./installer/release.ps1
+          . ./tools/release.ps1
           $manifest = "$env:RUNNER_TEMP/manifest/$(Get-ManifestName (Get-BuildIdentity $PWD $env:BUILD_TYPE x64))"
           New-Item -ItemType Directory -Path (Split-Path $manifest) | Out-Null
           Get-UpdateManifest $PWD "$env:RUNNER_TEMP/packages" $env:BUILD_TYPE $env:GITHUB_REPOSITORY > $manifest
@@ -224,7 +224,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          . ./installer/release.ps1
+          . ./tools/release.ps1
           $identity = Get-BuildIdentity $PWD $env:BUILD_TYPE x64
           $manifest = "$env:RUNNER_TEMP/files/update-manifest/$(Get-ManifestName $identity)"
           $files = @(Get-VerifiedPackages $PWD "$env:RUNNER_TEMP/files" $env:BUILD_TYPE) + "$manifest.sig" + $manifest

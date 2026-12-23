@@ -44,14 +44,21 @@ defaults.json              shipped settings
 wallpapers/<family>/       wallpapers that ship with Aeos (Dustveil's lives here; the rest are downloaded at build time)
 icons/                     the Aeos icon: aeos.svg is the source, and tools/icon.py generates aeos.ico from it
 tools/dev.ps1              PowerShell 7 setup, trial runs, checks, and installer builds
-tools/test.py              PySide6 tests for settings, themes, notifications, agenda, timer, weather, calendar, launcher, workspace, pop-up, update, and key logic
-tools/fake_waku.py         stand-ins for waku, so tools/test.py can load the real modules without it
+tools/build.ps1            downloads the packages, builds the agent, and compiles both installers
+tools/release.ps1          rules for versions, notes, packages, and publishing, shared with CI
 tools/lint.ps1             qmlformat and qmllint against waku's type files
 tools/icon.py              renders icons/aeos.svg to icons/aeos.ico with PySide6
+tests/test.py              PySide6 tests for settings, themes, notifications, agenda, timer, weather, calendar, launcher, workspace, pop-up, update, and key logic
+tests/fake_waku.py         stand-ins for waku, so tests/test.py can load the real modules without it
+tests/test-setup.ps1       tests for elevated and per-user setup, uninstall, and the installer's checks
+tests/test-upgrade.ps1     tests that interrupt upgrades, rollbacks, and recovery
+tests/test-release.ps1     tests for tools/release.ps1
 agent/                     Rust workspace for aeos-agent-core, aeos-agent, aeosctl, and aeos-update. aeos-update finds, checks, downloads, and starts updates. aeosctl update runs it. Its trusted keys are in aeos-update/update-keys.txt. Layouts, BSP splits, and workspaces live in aeos-agent-core/src/{layout,bsp,workspaces}.rs. Windows operations live in aeos-agent/src/wm/.
-installer/                 Inno Setup, build script, build and release rules shared with CI (release.ps1), the waku release Aeos targets (WAKU_VERSION), current choices (options.ps1), shared receipt validation (receipt.ps1), upgrade backup and restore (upgrade.ps1), checks for the files an update installer leaves out (assets.ps1), manifest signing (sign.sh), elevated setup, and per-user setup
+installer/                 only what goes into the installers: Inno Setup, the waku release Aeos targets (WAKU_VERSION), the checks before setup (prepare.ps1), current choices (options.ps1), shared receipt validation (receipt.ps1), upgrade backup and restore (upgrade.ps1), checks for the files an update installer leaves out (assets.ps1), manifest signing (sign.sh), elevated setup, and per-user setup
 .github/workflows/build.yml  Windows checks, installers, signing, and publishing for pushes to main, version tags, and manual runs. See Continuous Integration
 ```
+
+Keep `installer/` for files that go into the installers. Put development, build, and release scripts in `tools/` and tests in `tests/`. Rust tests stay with their crates.
 
 The repo root is the waku config home. waku puts `<config home>/modules` on the QML import path. Aeos uses named modules under `modules/Aeos/<Area>/`, each with a `qmldir`. Use `Preferences.configHome` for paths. On the pinned release `S.Shell.configHome` can ignore the CLI flag.
 
@@ -87,7 +94,7 @@ These apply to every change Aeos makes to Windows and to the agent.
 - **Uninstall** must attempt window recovery, banner restoration, and automatic sign-in reversal. Keep the agent and remaining journals if any step fails or the installation receipt cannot be verified. Only rollback of a failed new install may proceed without a matching receipt.
 - **Every upgrade can be undone** until the new agent and shell pass their startup check. `prepare.ps1` backs up the package in `%ProgramFiles%\aeos\upgrade` and marks it `started`. `user.ps1` backs up the user's files and tasks. Recovery runs the new version's scripts from the backup folder at sign-in or before the installer opens again. While `started`, it restores the previous version.
 - **Windows choices run after setup marks the upgrade `complete`.** Elevated setup saves `upgrade\choices.json` first and updates it after each choice. Recovery keeps the new version, waits for the agent, resumes reversible changes, and asks again before unfinished removals. Silent updates wait for recovery. One lock in `setup.ps1` keeps recovery, upgrades, and uninstall from running together. Uninstall discards pending choices. Keep the removal list in `setup.ps1` and `aeos.iss` in sync.
-- **Test interruptions.** Back up and restore each file, task, or registry value an upgrade changes before `complete`. Cover it in `installer/test-upgrade.ps1`. `Save-ToDisk` keeps the backup, choices, and recovery task through a power loss. Save retained settings before removing waku and allow retries after its package and startup tasks are gone.
+- **Test interruptions.** Back up and restore each file, task, or registry value an upgrade changes before `complete`. Cover it in `tests/test-upgrade.ps1`. `Save-ToDisk` keeps the backup, choices, and recovery task through a power loss. Save retained settings before removing waku and allow retries after its package and startup tasks are gone.
 - **Updates run without elevation.** `aeos-update.exe` runs on demand as the user. Only setup is elevated, through a UAC prompt, and only after the user confirms. `--json` never counts as confirmation. The agent takes no part in updates.
 - **Verify an update before using it.** Check the manifest's signature before reading it. Accept installers only from this repo's GitHub releases, with the size and checksum the manifest lists. Check again right before setup, and keep the file locked until setup starts. If a check fails, stop. Never fall back to an unverified download.
 - **Never offer an older build.** Compare builds by order, commit, and version, including after a channel change. Only a rollback goes back. Development builds and trials never update.
@@ -149,7 +156,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 - Only the sign job can read the signing key, and it can't change the repository. The publish job can change releases, but it can't read the key.
 - The Nightly release's description is only a full changelog link from the latest version tag to `nightly`. GitHub lists versions first among releases from the same day, so a Nightly can appear below a version released that day.
 - A Nightly's manifest goes up after GitHub confirms its installers. The earlier build stays complete until then. A rebuild of a published commit never replaces its installers.
-- `installer/release.ps1` holds the rules for versions, notes, packages, and publishing. It runs in PowerShell 7 on Windows and Linux. `installer/test-release.ps1` tests it.
+- `tools/release.ps1` holds the rules for versions, notes, packages, and publishing. It runs in PowerShell 7 on Windows and Linux. `tests/test-release.ps1` tests it.
 
 ### Update Signing
 
@@ -163,7 +170,7 @@ Update manifests are signed with [minisign](https://jedisct1.github.io/minisign/
 ## Verification
 
 - Use PowerShell 7 and Git. See [Local Development](README.md#local-development) for prerequisites. Run `.\tools\dev.ps1 setup` before the first check. Both `setup` and `check` accept `shell`, `installer`, or `agent` to run one part.
-- Run `.\tools\dev.ps1 check`. It must exit 0. It runs `tools/lint.ps1`, `tools/test.py`, `installer/test-setup.ps1`, `installer/test-upgrade.ps1`, `installer/test-release.ps1`, and the agent's `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace`. It stops at the first failure.
+- Run `.\tools\dev.ps1 check`. It must exit 0. It runs `tools/lint.ps1`, `tests/test.py`, `tests/test-setup.ps1`, `tests/test-upgrade.ps1`, `tests/test-release.ps1`, and the agent's `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace`. It stops at the first failure.
 - Keep the PySide6 version in `tools/dev.ps1` aligned with waku's Qt. Setup installs it in `%LOCALAPPDATA%\aeos-dev\qt` so waku won't scan its `qmldir` files. `tools/lint.ps1` finds `qmlformat` and `qmllint` there. `QT_BIN` only selects the lint tools.
 - Installer tests use jq to check JSON. Run the setup and upgrade tests in Windows PowerShell because the shipped scripts use .NET Framework and launch Windows PowerShell for rollback. PowerShell 7 and jq are development dependencies only.
 - Record bugs and evidence in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) before fixing them. Once a fix is verified, log it in `docs/unreleased.md` and remove the issue. Keep results and pending checks in `docs/CHECKS.md`. Distinguish local builds, hosted builds, and installed tests.

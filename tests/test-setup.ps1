@@ -3,13 +3,13 @@ $ErrorActionPreference = 'Stop'
 [string]$errorMessage = ''
 
 # Loads functions without running setup.
-$app = $installer = $PSScriptRoot
+$app = $installer = $scripts = "$(Split-Path $PSScriptRoot)\installer"
 $loadFunctions = {
     param([string[]]$Files)
     foreach ($file in $Files) {
         $parseErrors = $null
         $script = [System.Management.Automation.Language.Parser]::ParseFile(
-            (Join-Path $PSScriptRoot $file), [ref]$null, [ref]$parseErrors
+            (Join-Path $scripts $file), [ref]$null, [ref]$parseErrors
         )
         if ($parseErrors) { throw ($parseErrors | Out-String) }
         foreach ($definition in $script.FindAll({
@@ -20,7 +20,7 @@ $loadFunctions = {
         }
     }
 }
-. $loadFunctions 'setup.ps1','user.ps1','receipt.ps1','build.ps1'
+. $loadFunctions 'setup.ps1','user.ps1','receipt.ps1','..\tools\build.ps1'
 
 $Mode = 'Upgrade'
 $Modifier = 'Win'
@@ -397,7 +397,7 @@ Set-Content -LiteralPath "$programs\aeos\owner.txt" -Value 'S-1-0-0'
 $realPrograms = $env:ProgramW6432
 try {
     $env:ProgramW6432 = $programs
-    & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PSScriptRoot\prepare.ps1" -WakuVersion 0.13.4
+    & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$scripts\prepare.ps1" -WakuVersion 0.13.4
     if ($LASTEXITCODE -ne 2) { throw "Expected prepare.ps1 to refuse another account. Got $LASTEXITCODE." }
 
     $savedLocal = $env:LOCALAPPDATA
@@ -405,7 +405,7 @@ try {
         $env:LOCALAPPDATA = $programs
         Set-Content -LiteralPath "$programs\aeos\owner.txt" -Value @([Security.Principal.WindowsIdentity]::GetCurrent().User.Value,'different')
         Set-Content -LiteralPath "$programs\aeos\installation.json" -Value $validReceipt
-        & "$PSScriptRoot\prepare.ps1" -WakuVersion 0.13.4
+        & "$scripts\prepare.ps1" -WakuVersion 0.13.4
         if ($LASTEXITCODE -ne 5) { throw 'Expected mismatched receipt to block upgrade before recovery' }
     } finally {
         $env:LOCALAPPDATA = $savedLocal
@@ -436,8 +436,8 @@ try {
         Set-Content -LiteralPath "$programs\aeos\shell\modules\a b.qml" -Value 'old' -NoNewline
         Set-Content -LiteralPath "$programs\aeos\shell-files.txt" -Value 'EARLIER shell.qml'
         $installedWaku = '0.13.4.0'
-        foreach ($name in 'receipt.ps1', 'upgrade.ps1', 'assets.ps1', 'setup.ps1', 'user.ps1') { Copy-Item -LiteralPath "$PSScriptRoot\$name" -Destination $programs }
-        Set-Content -LiteralPath "$programs\prepare.ps1" -Value ([IO.File]::ReadAllText("$PSScriptRoot\prepare.ps1").Replace('aeosctl.exe', 'aeosctl.cmd'))
+        foreach ($name in 'receipt.ps1', 'upgrade.ps1', 'assets.ps1', 'setup.ps1', 'user.ps1') { Copy-Item -LiteralPath "$scripts\$name" -Destination $programs }
+        Set-Content -LiteralPath "$programs\prepare.ps1" -Value ([IO.File]::ReadAllText("$scripts\prepare.ps1").Replace('aeosctl.exe', 'aeosctl.cmd'))
         # An update installer leaves out the large files, so it refuses an installation without them.
         Set-Content -LiteralPath "$programs\build.json" -Value '{"wakuPackage":"","font":"","wallpapers":""}'
         & "$programs\prepare.ps1" -WakuVersion 0.13.4 -Update
@@ -468,7 +468,7 @@ try {
             throw 'Expected recovery before opening the wizard without starting another upgrade'
         }
         $agentChecks = 0
-        . "$PSScriptRoot\assets.ps1"
+        . "$scripts\assets.ps1"
         $pictures = "$programs\aeos\shell\wallpapers"
         New-Item -ItemType Directory -Path "$pictures\b\c" | Out-Null
         foreach ($file in @('b\c\one.png', 'one'), @('b\two.png', 'two'), @('a.png', '')) { [IO.File]::WriteAllText("$pictures\$($file[0])", $file[1]) }
@@ -513,7 +513,7 @@ try {
         ${function:Remove-Item} = $recordRemoval
     }
     # Versions through Beta 6 list the Windows settings in status. Later ones list them in config.
-    Set-Content -LiteralPath "$programs\options.ps1" -Value ([IO.File]::ReadAllText("$PSScriptRoot\options.ps1").Replace('aeosctl.exe', 'aeosctl.cmd'))
+    Set-Content -LiteralPath "$programs\options.ps1" -Value ([IO.File]::ReadAllText("$scripts\options.ps1").Replace('aeosctl.exe', 'aeosctl.cmd'))
     $changes = '"changes":[{"change":"animations","recorded":true,"applied":true},{"change":"recall","recorded":false,"applied":false}]'
     Set-Content -LiteralPath "$programs\aeos\settings.json" -Value '{"look":{"theme":"ocean","font":"Arial","customThemes":{"Ocean":{},"ocean":{}}},"keys":{"modifier":"alt"},"tiling":{"layout":"float"}}'
     foreach ($command in 'status','config') {
@@ -529,7 +529,7 @@ try {
     [IO.File]::Delete("$programs\aeos\owner.txt")
     $installedWaku = '0.13.3.0'
     $operations.Clear()
-    & "$PSScriptRoot\prepare.ps1" -WakuVersion 0.13.4
+    & "$scripts\prepare.ps1" -WakuVersion 0.13.4
     if ($LASTEXITCODE -ne 3) { throw "Expected prepare.ps1 to refuse another waku version. Got $LASTEXITCODE." }
     Assert-Operations ''
 } finally {

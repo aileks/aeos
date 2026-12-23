@@ -8,9 +8,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 . "$PSScriptRoot\release.ps1"
-. "$PSScriptRoot\assets.ps1"
 $root = Split-Path $PSScriptRoot
-$version = (Get-Content -LiteralPath "$PSScriptRoot\WAKU_VERSION" -Raw).Trim()
+$installer = "$root\installer"
+. "$installer\assets.ps1"
+$version = (Get-Content -LiteralPath "$installer\WAKU_VERSION" -Raw).Trim()
 
 $identity = Get-BuildIdentity $root $Type $Architecture
 $installedVersion = $display = $identity.display
@@ -30,7 +31,7 @@ switch ($Type) {
 }
 $target = if ($Architecture -eq 'x64') { 'x86_64' } else { 'aarch64' }
 $target += '-pc-windows-msvc'
-$build = Join-Path $PSScriptRoot "build\$Architecture"
+$build = "$installer\build\$Architecture"
 New-Item -Path $build -ItemType Directory -Force | Out-Null
 Set-Content -LiteralPath "$build\version.txt" -Value $identity.display -NoNewline -Encoding ASCII
 
@@ -62,7 +63,7 @@ Get-VerifiedFile "$font/LICENSE.md" 'Iosevka-LICENSE.md' '7484961B97B41985D54C21
 Get-VerifiedFile "$font/README.md" 'Iosevka-README.md' 'C5C8B2EC14A7BD4F96658F3DD501CD076B52BDE43E9FEA6592E1F48BA0EA313F'
 Invoke-WebRequest "https://raw.githubusercontent.com/JanDeDobbeleer/waku/v$version/LICENSE" -OutFile "$build\waku-LICENSE.txt" -UseBasicParsing
 
-$wallpapers = Join-Path $PSScriptRoot 'build\wallpapers'
+$wallpapers = "$installer\build\wallpapers"
 $raw = 'https://raw.githubusercontent.com'
 $images = @(
     @('catppuccin\catppuccin-mocha.png', "$raw/zhichaoh/catppuccin-wallpapers/1023077979591cdeca76aae94e0359da1707a60e/minimalistic/catppuccin_triangle.png", 'd90fb89f6aa1c744ec8979ae6012a4017ace1c0502be2905f537a1a967fbdadd'),
@@ -92,7 +93,7 @@ if ($LASTEXITCODE) { throw 'Agent build failed' }
 if (!(Test-Path -LiteralPath $Compiler)) { $Compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe' }
 foreach ($package in 'full', 'update') {
     $output = Get-PackageName $identity $package
-    & $Compiler /Q "/DArch=$Architecture" "/DTarget=$target" "/DWaku=$version" "/DVersion=$installedVersion" "/DChannel=$($identity.channel)" "/DLabel=$display" "/DFileVersion=$fileVersion" "/DOutput=$output" "/DPackage=$package" "$PSScriptRoot\aeos.iss"
+    & $Compiler /Q "/DArch=$Architecture" "/DTarget=$target" "/DWaku=$version" "/DVersion=$installedVersion" "/DChannel=$($identity.channel)" "/DLabel=$display" "/DFileVersion=$fileVersion" "/DOutput=$output" "/DPackage=$package" "$installer\aeos.iss"
     if ($LASTEXITCODE) { throw 'Installer compilation failed' }
     Get-FileHash "$build\$output.exe"
 }

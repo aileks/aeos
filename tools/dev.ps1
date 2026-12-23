@@ -56,13 +56,13 @@ switch ($Task) {
             if (!(Test-Path -LiteralPath $python)) { throw 'Run .\tools\dev.ps1 setup shell first.' }
             Write-Host '== lint'
             & "$PSScriptRoot\lint.ps1"
-            Invoke-Step 'Qt tests' $python "$PSScriptRoot\test.py"
+            Invoke-Step 'Qt tests' $python "$root\tests\test.py"
         }
         if ($Part -in 'all', 'installer') {
             # Setup and upgrade exercise the shipped scripts, which use .NET Framework.
-            Invoke-Step 'installer tests' powershell.exe -NoProfile -File "$root\installer\test-setup.ps1"
-            Invoke-Step 'upgrade tests' powershell.exe -NoProfile -File "$root\installer\test-upgrade.ps1"
-            Invoke-Step 'release tests' pwsh.exe -NoProfile -File "$root\installer\test-release.ps1"
+            Invoke-Step 'installer tests' powershell.exe -NoProfile -File "$root\tests\test-setup.ps1"
+            Invoke-Step 'upgrade tests' powershell.exe -NoProfile -File "$root\tests\test-upgrade.ps1"
+            Invoke-Step 'release tests' pwsh.exe -NoProfile -File "$root\tests\test-release.ps1"
         }
         if ($Part -in 'all', 'agent') {
             Invoke-Step 'cargo fmt' cargo.exe fmt --manifest-path $manifest --check
@@ -71,7 +71,7 @@ switch ($Task) {
         }
     }
     'installer' {
-        & "$root\installer\build.ps1" -Architecture $Architecture -Type $Type
+        & "$PSScriptRoot\build.ps1" -Architecture $Architecture -Type $Type
     }
     'run' {
         if (Test-Trial) { throw 'A trial is already running for this clone.' }

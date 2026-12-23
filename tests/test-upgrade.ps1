@@ -2,7 +2,7 @@
 # waku, the agent, and the registry. Then it stops both at every change they make and recovers. The stand-ins
 # change $world without a scope, because $script: means setup.ps1 while that runs.
 $ErrorActionPreference = 'Stop'
-$source = $PSScriptRoot
+$source = "$(Split-Path $PSScriptRoot)\installer"
 foreach ($file in 'receipt.ps1', 'user.ps1', 'setup.ps1', 'upgrade.ps1') {
     $parseErrors = $null
     $script = [System.Management.Automation.Language.Parser]::ParseFile("$source\$file", [ref]$null, [ref]$parseErrors)
