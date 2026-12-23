@@ -49,6 +49,7 @@ QtObject {
         filename: "update/prompts.json"
         initial: Schedule.initial()
         validate: Schedule.valid
+        worksWithoutFile: true
     }
 
     property var queued: []

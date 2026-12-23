@@ -18,10 +18,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Updates
 
-- **A damaged reminder file silently stops automatic update checks.** Put invalid JSON in `update/prompts.json` in a test installation and restart the shell. In offscreen Qt, `Updates.advance` returned before checking status because the file couldn't load. Only `LocalStore` reported the error. Settings reads `Updates.problem` and `Updates.unavailable`, which both stayed empty.
-
-- **"Skip this version" can bring the same prompt back.** Make `update/prompts.json` read-only after the automatic install prompt opens. In offscreen Qt, skipping closed the prompt, but it returned on the next check. `Updates.remember` ignores the failed save.
-
 - **Retrying an update can repeat the previous rollback warning.** After a rollback, choose "Try again" and confirm. In offscreen Qt, both starting setup and canceling the administrator prompt repeated the earlier "wasn't installed" message. `Updates.install` clears the notification record while the previous failure is still in memory.
 
 - **"What's new" can show notes for the wrong build.** Leave the notes open while a check finds a newer version. In offscreen Qt, the heading changed from Beta 9 to Beta 10 while the text still described Beta 9. `WhatsNew.qml` loads the notes when the window opens. Reopening it refreshes them.

@@ -1082,6 +1082,7 @@ class UpdateTests(InstalledShellTests):
                     else
                         Updates[name](value);
                 }
+                function readPrompts(): void { Updates.prompts.reload(); }
                 function quiet(enabled: bool): void { S.ControlCenter.dndActive = enabled; }
                 function fullscreen(enabled: bool): void {
                     WorkspaceState.monitors = [{ fullscreen: enabled, workspaces: [] }];
@@ -1212,6 +1213,34 @@ class UpdateTests(InstalledShellTests):
         self.answer("check", error="The update isn't signed by Aeos.", temporary=False)
         self.updates.advance()
         self.assertEqual(self.announcements(), ["Update rejected"])
+
+    def test_a_damaged_reminder_file_does_not_stop_updates(self):
+        path = self.shell.settings.parent / "update" / "prompts.json"
+        path.parent.mkdir(parents=True)
+        path.write_text("{", encoding="utf-8")
+        self.updates.readPrompts()
+        self.set_mode("install")
+        page = self.shell.create("import Aeos.Overlays\nUpdatesSettings { width: 800 }")
+        self.updates.advance()
+        self.answer("status", **self.status(True))
+        problem = "Invalid update/prompts.json. The next change replaces it."
+        self.assertEqual(len(find_items(page, "text", problem)), 1)
+        self.assertEqual(self.updates.property("prompt"), "install")
+        self.updates.call("skip", True)
+        self.assertEqual(self.prompts()["skipped"], self.COMMIT)
+        self.assertEqual(find_items(page, "text", problem), [])
+
+    def test_a_skipped_build_stays_skipped_even_if_that_cannot_be_saved(self):
+        self.set_mode("install")
+        self.updates.advance()
+        self.answer("status", **self.status(True))
+        self.shell.host.writable = False
+        self.updates.call("skip", True)
+        self.updates.advance()
+        self.assertEqual(self.updates.property("prompt"), "")
+        self.shell.host.writable = True
+        self.updates.call("remind", "hour")
+        self.assertEqual(self.prompts()["skipped"], self.COMMIT)
 
     def test_a_canceled_administrator_prompt_asks_again_later(self):
         self.set_mode("install")
