@@ -1688,12 +1688,15 @@ class WallpaperTests(InstalledShellTests):
         QTest.qWait(900)
         self.assertEqual(self.requests()[1:], [["confirm-wallpaper"]])
 
-    def test_sets_only_this_desktop_when_waku_refuses_all_of_them(self):
+    def test_a_refused_wallpaper_changes_no_desktop_unless_the_agent_set_the_only_one(self):
         self.shell.host.wallpaper_accepted = False
-        self.wallpaper.apply("C:/new.png")
-        self.answer(ok=True, current="C:\\old.png")
-        self.assertEqual(self.shell.host.shown_wallpaper, "C:/new.png")
-        self.assertEqual(self.requests()[1:], [["confirm-wallpaper"]])
+        for shown, expected in (("C:/old.png", []), ("C:/new.png", ["C:/new.png"])):
+            self.shell.host.shown_wallpaper = shown
+            self.wallpaper.apply("C:/new.png")
+            self.answer(ok=True, current=shown)
+            self.assertEqual(self.shell.host.current_desktop_sets, expected)
+            self.assertEqual(self.requests()[-1], ["confirm-wallpaper"])
+            self.answer(ok=True)
 
     def test_the_wallpaper_applies_without_a_lock_screen_to_restore(self):
         self.settings.change("look", '{"lockScreenSync": true}')

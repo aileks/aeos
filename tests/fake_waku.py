@@ -330,6 +330,7 @@ class Host(QObject):
         self.writable = True
         self.shown_wallpaper = "C:/old.png"
         self.wallpaper_accepted = True
+        self.current_desktop_sets = []
         self.processes = []
         self.commands = []
 
@@ -338,7 +339,7 @@ class Host(QObject):
 
     @Slot(str)
     def setCurrentDesktop(self, path):
-        self.shown_wallpaper = path
+        self.current_desktop_sets.append(path)
 
     @Slot(str, result=str)
     def env(self, name):

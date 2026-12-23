@@ -181,8 +181,13 @@ impl State {
         let Value::AllDesktops { all_desktops } = current else {
             unreachable!()
         };
-        // waku can't set every desktop on a new account, and its call for them keeps a solid color, so
-        // show the image on this desktop first.
+        // Changing only this desktop would leave several with different images if waku then refuses to
+        // set them all, and those can't be restored.
+        if !all_desktops.is_empty() && !crate::wallpaper::is_only_desktop()? {
+            return Ok((all_desktops, lock_screen_error));
+        }
+        // waku can't set a desktop Windows hasn't listed, as on a new account, and its call for all of
+        // them keeps a solid color. Show the image here first.
         match crate::wallpaper::set_user_wallpaper(&target) {
             Ok(()) => Ok((target, lock_screen_error)),
             Err(error) if all_desktops.is_empty() => Err(error),

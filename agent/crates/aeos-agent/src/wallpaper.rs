@@ -146,6 +146,10 @@ fn other_desktops(key: &str) -> Result<Vec<String>> {
         .collect())
 }
 
+pub fn is_only_desktop() -> Result<bool> {
+    Ok(other_desktops(VIRTUAL_DESKTOPS)?.is_empty())
+}
+
 /// Checks no other virtual desktop has its own image other than `path`. A desktop with its own image
 /// has an undocumented `Wallpaper` value under its key (build 26300). The current desktop's value
 /// can differ from the picture Windows shows, so it doesn't count.
@@ -228,7 +232,8 @@ fn restore_synced(path: &str) -> Result<()> {
     if !Path::new(&path).is_file() {
         return Err("The original wallpaper file is missing".into());
     }
-    crate::waku::send(&[
+    let is_only_desktop = is_only_desktop()?;
+    let sent = crate::waku::send(&[
         "call".into(),
         "aeos".into(),
         "restoreWallpaper".into(),
@@ -240,15 +245,16 @@ fn restore_synced(path: &str) -> Result<()> {
         } else {
             Err("Wallpaper restore failed".into())
         }
-    })
-    .map_err(
-        |_| "Start the installed Aeos shell and retry restoring the wallpaper on all desktops.",
-    )?;
+    });
     let original = Value::AllDesktops {
         all_desktops: path.clone(),
     };
-    // The shell's call can leave the background on this desktop as it was.
-    if current_synced().ok().as_ref() != Some(&original) {
+    if !is_only_desktop {
+        sent.map_err(
+            |_| "Start the installed Aeos shell and retry restoring the wallpaper on all desktops.",
+        )?;
+    } else if current_synced().ok().as_ref() != Some(&original) {
+        // waku refuses on an account whose desktop Windows hasn't listed.
         set_user_wallpaper(&path)?;
     }
     if current_synced()? != original {
