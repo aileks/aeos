@@ -31,17 +31,16 @@ Press <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Backspace</kbd> to disa
 
 ## Local Development
 
-Use Windows 11 with Git and PowerShell 7. Install the tools for the checks you want to run.
-
-| Checks | Requirements |
-| --- | --- |
-| Shell | Python 3.13 |
-| Installer | jq |
-| Agent | Visual Studio C++ Build Tools, the Windows SDK, and stable Rust MSVC with rustfmt and Clippy |
+Required tools:
+- PowerShell 7
+- Python 3.13 or later
+- [`jq`](https://github.com/jqlang/jq)
+- Rust for Windows
+- MSVC prerequisites (rust-init.exe provides this)
 
 For all checks, open PowerShell 7 (`pwsh`) at the root of the clone and run both commands.
 
-```powershell
+```pwsh
 .\tools\dev.ps1 setup
 .\tools\dev.ps1 check
 ```
@@ -55,9 +54,7 @@ To work on just one part, add `shell`, `installer`, or `agent` to both commands.
 | `.\tools\dev.ps1 run` | Start a trial with live reload. Follow [First Run](INSTALL.md#first-run) to install waku and the font first. |
 | `.\tools\dev.ps1 status` | Check the trial from a second terminal. |
 | `.\tools\dev.ps1 stop` | Stop the trial. |
-| `.\tools\dev.ps1 installer` | Build the x64 installers with Inno Setup 6. See [Installer Builds](INSTALL.md#installer-builds) for ARM64 and other options. |
-
-A trial keeps the Windows taskbar visible and saves changes in memory. It can still control a running Aeos agent.
+| `.\tools\dev.ps1 installer` | Build the x64 installers with Inno Setup 6. See [Installer Builds](INSTALL.md#installer-builds) for details. |
 
 ## License
 
