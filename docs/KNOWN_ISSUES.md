@@ -102,8 +102,6 @@ These are costs visible in the code. Measure their impact before changing behavi
 
 ## Tests
 
-- **Qt tests can miss animation errors.** `InstalledShellTests.tearDown` in `tools/test.py` ignores every negative duration warning to allow for scrolling text. In offscreen Qt, an unrelated opacity animation with a duration of -100 ms produced a warning, and the test still passed.
-
 - **The setup test fails in a UTF-8 console.** Run `installer/test-setup.ps1` with console code page 65001. Windows PowerShell adds a byte order mark to the JSON it sends to jq, and `Assert-Settings` fails with a parse error. The test passes with code page 437.
 
 ## Optional Agent Elevation

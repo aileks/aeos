@@ -3,19 +3,22 @@
 import json
 import os
 import re
+import sys
 import time
 import unittest
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QMetaObject, QPoint, Qt, QUrl
+from PySide6.QtCore import QEvent, QMetaObject, QPoint, Qt, QtMsgType, QUrl, qFormatLogMessage, qInstallMessageHandler
 from PySide6.QtGui import QGuiApplication, QWindow
 from PySide6.QtQml import QQmlComponent, QQmlEngine, QQmlProperty
 from PySide6.QtTest import QTest
 
-from fake_waku import Installation, find_item, find_items
+from fake_waku import PERMISSION_DENIED, Installation, find_item, find_items
 
 ROOT = Path(__file__).resolve().parents[1]
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
+os.environ.setdefault("QT_QPA_FONTDIR", str(Path(os.environ["WINDIR"]) / "Fonts"))
+os.environ["QT_FORCE_STDERR_LOGGING"] = "1"
 app = QGuiApplication([])
 engine = QQmlEngine()
 component = QQmlComponent(engine)
@@ -463,6 +466,8 @@ class InstalledShellTests(unittest.TestCase):
 
     def setUp(self):
         self.shell = Installation()
+        self.previous_handler = qInstallMessageHandler(self.qt_message)
+        self.addCleanup(qInstallMessageHandler, self.previous_handler)
         self.addCleanup(self.shell.close)
         self.settings = self.shell.create("""
             import QtQml
@@ -484,12 +489,22 @@ class InstalledShellTests(unittest.TestCase):
         """)
         app.processEvents()
 
+    def qt_message(self, kind, context, message):
+        if kind == QtMsgType.QtWarningMsg:
+            if context.category == "default" and message == "This plugin does not support raise()":
+                return
+            if (not self.shell.host.writable and context.category == "qml"
+                    and message == f"Cannot save Aeos settings: {PERMISSION_DENIED}"
+                    and Path(QUrl(context.file).toLocalFile()) == self.shell.config_home / "modules/Aeos/Settings/Preferences.qml"):
+                return
+        if self.previous_handler:
+            self.previous_handler(kind, context, message)
+        else:
+            print(qFormatLogMessage(kind, context, message), file=sys.stderr)
+
     def tearDown(self):
         app.processEvents()
-        # Clones only contain Dustveil's wallpaper. Text that fits has no scrolling time.
-        warnings = [w for w in self.shell.warnings
-                    if not ("Cannot open" in w and "/wallpapers/" in w) and "Cannot set a duration of < 0" not in w]
-        self.assertEqual(warnings, [])
+        self.assertEqual(self.shell.warnings, [])
 
     def current(self):
         return json.loads(self.settings.property("current"))
@@ -594,6 +609,7 @@ class SavedSettingsTests(InstalledShellTests):
         self.assertEqual(self.saved()["weather"]["location"], "Oslo")
 
     def test_a_failed_save_shows_once_beside_its_setting_and_on_top_of_other_pages(self):
+        self.shell.install_wallpapers(json.loads(logic.builtInThemes()))
         window = self.page('SettingsWindow { hotkeys: HotkeyStatus {} section: "settings" }')
         window.show()
         window.setProperty("section", "settings")

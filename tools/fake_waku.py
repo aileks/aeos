@@ -329,9 +329,9 @@ class Installation:
     def __init__(self):
         self.folder = tempfile.TemporaryDirectory()
         home = Path(self.folder.name).resolve()
-        shell = home / "Programs" / "aeos"
-        shutil.copytree(ROOT / "modules", shell / "modules")
-        shutil.copy(ROOT / "defaults.json", shell)
+        self.config_home = home / "Programs" / "aeos"
+        shutil.copytree(ROOT / "modules", self.config_home / "modules")
+        shutil.copy(ROOT / "defaults.json", self.config_home)
         for uri, types in (("waku", WAKU), ("waku.services", SERVICES)):
             module = home.joinpath("imports", *uri.split("."))
             module.mkdir(parents=True)
@@ -347,11 +347,18 @@ class Installation:
         self.engine = QQmlEngine()
         self.engine.rootContext().setContextProperty("host", self.host)
         self.engine.addImportPath(str(home / "imports"))
-        self.engine.addImportPath(str(shell / "modules"))
+        self.engine.addImportPath(str(self.config_home / "modules"))
         self.components = []
         self.warnings = []
         self.engine.warnings.connect(lambda errors: self.warnings.extend(e.toString() for e in errors))
         self.window = self.create("import QtQuick\nWindow { width: 640; height: 480 }")
+
+    def install_wallpapers(self, themes):
+        # Only Dustveil ships in the clone. Use its image for the other previews.
+        for theme in themes.values():
+            path = self.config_home / "wallpapers" / theme["wallpaper"]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / "wallpapers/dustveil/dunes.png", path)
 
     def create(self, source, folder=None):
         component = QQmlComponent(self.engine)
