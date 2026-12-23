@@ -44,6 +44,8 @@ Use Mod+Shift+arrows to rearrange BSP windows.
 
 Each monitor has nine workspaces. Opening an app that a rule assigns to a workspace shows that workspace. Focusing a window on a hidden workspace, for example from the taskbar or Alt+Tab, shows its workspace.
 
+When a monitor disconnects, its windows move to the same workspaces on the primary monitor. They go back with their layout when it returns, except windows you moved to another workspace.
+
 ## Custom Shortcuts
 
 Use Settings > Keys to change, clear, or reset an action's shortcut, or to add an app or command. Each action has one shortcut. Defaults follow Mod. A saved override stays literal. Recording the current default removes the override, so that shortcut follows Mod too. Only one shortcut can be recorded at a time. Press Esc to cancel.

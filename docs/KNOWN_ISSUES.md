@@ -20,7 +20,7 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Workspaces and Tiling
 
-- **A reconnected monitor doesn't get its windows back.** Disconnect a monitor, such as one that disconnects when turned off, then reconnect it. `Workspaces::set_displays` moves its windows to the same workspace numbers on the primary monitor and adds the returning monitor with empty workspaces. Its layouts and splits are lost too. The Rust test `a_removed_display_hands_its_workspaces_to_the_primary` expects this, so decide whether to change it.
+- **A reconnected monitor didn't get its windows back.** `Workspaces::set_displays` now remembers a disconnected monitor and gives back its windows, layouts, and splits. Only Rust tests with made-up displays cover this. Check it with a second monitor that disconnects when it is turned off, including floating windows and a restart while it is off.
 
 - **Central Command can miss workspace errors.** In offscreen Qt, a snapshot with `stateError` and a failed query with `error` both left `WorkspaceState.error` empty. `WorkspaceState.read` skips the first field and clears the error for failed queries. Compare Settings > Tiling with `aeosctl windows` after a save failure.
 
