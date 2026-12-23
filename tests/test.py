@@ -1652,6 +1652,25 @@ class WallpaperTests(InstalledShellTests):
         self.assertEqual(self.wallpaper.property("message"), "Wallpaper applied.")
         self.assertFalse(self.wallpaper.property("busy"))
 
+    def test_only_failures_use_the_error_color(self):
+        self.shell.install_wallpapers(json.loads(logic.builtInThemes()))
+        page = self.shell.create("""
+            import QtQuick
+            import Aeos.Theme
+            import Aeos.Overlays
+            WallpaperPage {
+                width: 800
+                readonly property color error: Colors.error
+                readonly property color normal: Colors.text
+            }
+        """)
+        for ok, message, color in ((False, "Windows did not apply the wallpaper", "error"), (True, "Wallpaper applied.", "normal")):
+            self.shell.host.shown_wallpaper = "C:/new.png"
+            self.wallpaper.apply("C:/new.png")
+            self.answer(ok=True, current="C:/new.png")
+            self.answer(ok=ok, error=message)
+            self.assertEqual(find_item(page, "text", message).property("color"), page.property(color))
+
     def test_applies_over_a_solid_color(self):
         self.shell.host.shown_wallpaper = ""
         self.wallpaper.apply("C:/new.png")
