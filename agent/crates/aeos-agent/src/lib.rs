@@ -607,31 +607,4 @@ mod tests {
         assert_eq!(reply["skipped"], json!([]));
         Ok(())
     }
-
-    /// Only reads Windows, because a conflict never writes.
-    #[test]
-    fn applying_a_theme_setting_changed_in_windows_reports_it() -> Result<()> {
-        let change = CATALOG.iter().copied().find(|c| c.themed()).unwrap();
-        let mut state = empty_state()?;
-        let elsewhere = aeos_agent_core::Value::Text("not this PC's value".into());
-        state.entries.insert(
-            change,
-            aeos_agent_core::Entry {
-                original: elsewhere.clone(),
-                applied: elsewhere,
-                previous: None,
-            },
-        );
-        *THEME.lock().unwrap() = Some(theme::Theme {
-            light: false,
-            accent: 0,
-            border: 0,
-            bar: 0,
-            text: 0,
-        });
-        let outcome = apply(&mut state, change, false)?;
-        *THEME.lock().unwrap() = None;
-        assert_eq!(outcome, Outcome::Skipped("Changed outside Aeos"));
-        Ok(())
-    }
 }

@@ -1,5 +1,5 @@
 use crate::{Result, catalog, identity, restore};
-use aeos_agent_core::{Change, Journal, Step, Value, revert_change};
+use aeos_agent_core::{Change, Journal, Step, Value, revert_change, theme};
 use std::{
     fs,
     io::{ErrorKind, Write},
@@ -70,6 +70,9 @@ impl State {
         let mut entries: Journal =
             read(&path).map_err(|e| format!("Current account Windows changes journal: {e}"))?;
         entries.retain(|change, _| !change.affects_all_accounts());
+        if let Some(entry) = entries.get_mut(&Change::AccentColor) {
+            theme::add_automatic_accent(entry, catalog::automatic_accent()?);
+        }
         Ok(Self {
             user_path: Some(path),
             machine_path: None,

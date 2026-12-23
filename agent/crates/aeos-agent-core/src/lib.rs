@@ -494,14 +494,21 @@ pub enum Step {
 /// Theme changes wait for the next theme request to supply a target.
 pub fn apply(change: Change, current: Value, recorded: Option<&Entry>) -> Step {
     if change.themed() {
-        return match recorded {
-            Some(_) => Step::Done,
-            None => Step::Apply(Entry {
-                original: current.clone(),
-                applied: current,
-                previous: None,
-            }),
+        let original = match recorded {
+            Some(entry)
+                if current == entry.applied || entry.previous.as_ref() == Some(&current) =>
+            {
+                return Step::Done;
+            }
+            Some(entry) if partly_written(&current, entry) => entry.original.clone(),
+            // Changed in Windows since, so start over as if the setting had been turned off.
+            _ => current.clone(),
         };
+        return Step::Apply(Entry {
+            original,
+            applied: current.clone(),
+            previous: Some(current),
+        });
     }
     if let Some(entry) = recorded {
         if current == entry.applied {
@@ -889,6 +896,38 @@ mod tests {
                 .iter()
                 .all(|change| change.group().is_some() || !change.needs_confirmation())
         );
+    }
+
+    #[test]
+    fn choosing_a_theme_change_again_takes_over_after_windows_changed_it() {
+        let mode = |apps, windows| Value::Dwords {
+            dwords: vec![Some(apps), Some(windows)],
+        };
+        let recorded = Entry {
+            original: mode(1, 1),
+            applied: mode(0, 0),
+            previous: None,
+        };
+        let theme = theme::Theme {
+            light: false,
+            accent: 0,
+            border: 0,
+            bar: 0,
+            text: 0,
+        };
+        // An interrupted write keeps the original. Anything else is the user's new starting point.
+        for (current, original) in [(mode(0, 1), mode(1, 1)), (mode(7, 7), mode(7, 7))] {
+            let change = Change::WindowsMode;
+            let sync = |entry| theme::sync(change, &theme, current.clone(), Some(entry));
+            assert_eq!(sync(&recorded), Step::Conflict);
+            let Step::Apply(entry) = apply(change, current.clone(), Some(&recorded)) else {
+                panic!()
+            };
+            let Step::Apply(synced) = sync(&entry) else {
+                panic!()
+            };
+            assert_eq!((synced.original, synced.applied), (original, mode(0, 0)));
+        }
     }
 
     #[test]
