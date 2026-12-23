@@ -42,8 +42,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **A failed settings reset can look like nothing happened.** Simulate a failed file deletion and a successful read. `Preferences.removeFile` reloads the old settings without reporting the deletion error. If PowerShell cannot start, there is no startup timeout either.
 
-- **A missed notification check can clear pending pop-ups.** Queue two notifications, then simulate a listener timeout. `ToastWindow.qml` clears `managedApps`, and `notifications.js` drops the queue. The next successful check treats those IDs as history. Check the bell for messages that never appeared as pop-ups.
-
 - **The calendar can keep yesterday highlighted.** Leave Central Command open on Calendar across midnight. `CalendarPage.qml` supplies `new Date()` once, and `MonthGrid.showDay` refreshes it when the page opens or the selection changes. Compare the highlight with the bar clock.
 
 - **One unknown setting rejects the whole settings file.** Add an unknown key to `settings.json`, then restart the shell. `merge` in `settings.js` throws, so the shell uses the defaults and can't save until the file is fixed.

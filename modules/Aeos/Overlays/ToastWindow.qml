@@ -142,16 +142,17 @@ CornerOverlay {
             request(["notifications", "--listener", String(root.available)]);
         }
         onAnswered: reply => {
+            Surfaces.notificationWarning = reply?.ok ? reply.warning ?? "" : reply?.error ?? "Check the Aeos agent.";
+            // Banners stay off until the agent says otherwise, so a failed check keeps the pop-ups going.
             if (reply?.ok) {
                 configured = reply.enabled;
                 if (reply.durationMs > 0)
                     root.alertDuration = reply.durationMs;
+                if (!root.managedApps.length)
+                    root.previous = null;
+                root.managedApps = reply.bannersDisabled ? reply.managedApps : [];
+                root.updateQueue();
             }
-            Surfaces.notificationWarning = reply?.ok ? reply.warning ?? "" : reply?.error ?? "Check the Aeos agent.";
-            if (!root.managedApps.length)
-                root.previous = null;
-            root.managedApps = reply?.ok && reply.bannersDisabled ? reply.managedApps : [];
-            root.updateQueue();
             if (again) {
                 again = false;
                 Qt.callLater(check);

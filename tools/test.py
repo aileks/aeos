@@ -953,6 +953,59 @@ class WorkspaceStateTests(InstalledShellTests):
         self.assertEqual(state.property("shown"), "3,2")
 
 
+class NotificationPopupTests(InstalledShellTests):
+    def setUp(self):
+        super().setUp()
+        self.popup = self.shell.create("""
+            import QtQml
+            import waku.services as S
+            import Aeos.Overlays
+            ToastWindow {
+                readonly property string title: current?.title ?? ""
+                function receive(ids: var): void {
+                    S.NotificationFeed.notifications.values = ids.map(id => ({
+                        id, aumid: "App", appName: "App", appIcon: "", summary: "Message " + id, body: ""
+                    }));
+                }
+                function next(): void { dismiss(); }
+            }
+        """)
+
+    def answer(self, **reply):
+        """Answers the next check. Without a reply, the check fails."""
+        self.shell.create("import QtQml\nimport Aeos.Settings\nQtObject { Component.onCompleted: Surfaces.notificationSettingsChanged() }")
+        deadline = time.time() + 5
+        check = None
+        while check is None and time.time() < deadline:
+            app.processEvents()
+            check = next((process for process in self.shell.host.processes
+                          if process.property("running") and "--listener" in process.property("command").toVariant()), None)
+        check.finish(json.dumps(reply) if reply else "", 0 if reply else 1)
+        app.processEvents()
+
+    def test_waiting_pop_ups_survive_a_failed_check(self):
+        managed = {"ok": True, "enabled": True, "bannersDisabled": True, "managedApps": ["App"], "durationMs": 5000}
+        self.answer(**managed)
+        self.popup.receive([1])
+        app.processEvents()
+        self.popup.receive([2, 1])
+        app.processEvents()
+        self.assertEqual(self.popup.property("title"), "Message 1")
+        self.answer()
+        self.assertEqual(self.popup.property("title"), "Message 1")
+        self.popup.receive([3, 2, 1])
+        app.processEvents()
+        self.answer(**managed)
+        for title in ("Message 2", "Message 3", ""):
+            self.popup.next()
+            self.assertEqual(self.popup.property("title"), title)
+        self.popup.receive([4, 3, 2, 1])
+        app.processEvents()
+        self.assertEqual(self.popup.property("title"), "Message 4")
+        self.answer(ok=True, enabled=False, bannersDisabled=False, managedApps=[], durationMs=5000)
+        self.assertEqual(self.popup.property("title"), "")
+
+
 class UpdateTests(InstalledShellTests):
     COMMIT = "0123456789abcdef0123456789abcdef01234567"
 

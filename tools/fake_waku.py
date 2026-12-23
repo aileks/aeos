@@ -59,6 +59,17 @@ QtObject {
         width: root.implicitWidth
         height: root.implicitHeight
     }
+    component Anchors: QtObject {
+        property bool top
+        property bool right
+    }
+    component Margins: QtObject {
+        property real top
+        property real right
+    }
+    readonly property Anchors anchors: Anchors {}
+    readonly property Margins margins: Margins {}
+    property int exclusiveZone
     property var screen: null
     property bool visible: true
     property real implicitWidth
@@ -73,7 +84,7 @@ QtObject {
     function hide(): void { visible = false; }
 }
 """,
-    "ScreenList": "pragma Singleton\nimport QtQml\nQtObject { property var screens: [] }",
+    "ScreenList": "pragma Singleton\nimport QtQml\nQtObject { property var screens: []; property var primary: null }",
     "WlrKeyboardFocus": "import QtQml\nQtObject { enum Mode { None, OnDemand } }",
     "WlrLayer": "import QtQml\nQtObject { enum Layer { Top, Overlay } }",
     # The real one, because HoverHint changes a part of it that waku doesn't document.
@@ -228,6 +239,24 @@ QtObject {
     Component.onCompleted: icons.append({ id: "localsend", hidden: false, iconUrl: "", tooltip: "LocalSend" })
     function click(id: var, button: int): void {}
     function doubleClick(id: var): void {}
+}
+""",
+    "Notifications": """
+pragma Singleton
+import QtQml
+QtObject {
+    property bool available: true
+    function refresh(): void {}
+    function activate(id: int): void {}
+    function dismiss(id: int): void {}
+}
+""",
+    "NotificationFeed": """
+pragma Singleton
+import QtQml
+QtObject {
+    property bool available: true
+    readonly property QtObject notifications: QtObject { property var values: [] }
 }
 """,
     "AppsService": "pragma Singleton\nimport QtQml\nQtObject { property bool ready }",
