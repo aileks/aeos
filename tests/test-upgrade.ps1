@@ -63,7 +63,7 @@ function Get-ScheduledTask($TaskName) {
     foreach ($name in $TaskName) {
         if ($world.tasks.ContainsKey($name)) {
             $running = switch ($name) { $agent { $world.agent } 'waku' { $world.shell } }
-            [pscustomobject]@{TaskName = $name; State = $(if ($running) { 'Running' } else { 'Ready' }); Actions = [pscustomobject]@{Arguments = $world.tasks[$name]}}
+            [pscustomobject]@{TaskName = $name; State = $(if ($running) { 'Running' } else { 'Ready' }); Actions = [pscustomobject]@{Arguments = $world.tasks[$name]}; Triggers = @(); Settings = [pscustomobject]@{RestartCount = 0; RestartInterval = ''}}
         }
     }
 }
@@ -72,12 +72,16 @@ function Save-ToDisk { }
 function Export-ScheduledTask($TaskName) { $world.tasks[$TaskName] }
 function New-ScheduledTaskAction($Execute, $Argument) { $Argument }
 function New-ScheduledTaskPrincipal { }
-function New-ScheduledTaskTrigger { }
+function New-ScheduledTaskTrigger { [pscustomobject]@{Delay = ''} }
 function New-ScheduledTaskSettingsSet { }
 function Register-ScheduledTask($TaskName, $Xml, $Action, $Principal, $Trigger, $Settings, [switch]$Force) {
     if ($world.tasks.ContainsKey($TaskName) -and !$Force) { throw "$TaskName already exists" }
     Use-Change "register $TaskName"
     $world.tasks[$TaskName] = if ($Xml) { $Xml.Trim() } else { $Action }
+}
+function Set-ScheduledTask($InputObject) {
+    Use-Change "set $($InputObject.TaskName)"
+    $world.tasks[$InputObject.TaskName] += ' with retries'
 }
 function Unregister-ScheduledTask($TaskName, $Confirm) {
     Use-Change "unregister $TaskName"

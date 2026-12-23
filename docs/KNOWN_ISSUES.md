@@ -12,7 +12,7 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **A hard reset can lose part of an upgrade backup.** `Save-UserState` in `user.ps1` backs up the user's settings, receipt, and startup tasks without writing them to disk right away, because that needs elevation. If the PC loses power within about a minute, the copies could be incomplete. A reset while setup copied files restored Beta 7 in a VM.
 
-- **An interrupted install can leave changes out of the receipt.** In a setup fixture, stop after installing waku, copying the font, or enabling startup, before the next `Save-Receipt`. `Install-Shell` records each of these after the change. Rollback uses the older receipt and can skip cleanup.
+- **An interrupted install can leave changes out of the receipt.** In a setup fixture, stop after installing waku or copying the font, before the next `Save-Receipt`. `Install-Shell` records both after the change. Rollback uses the older receipt and can skip cleanup.
 
 - **A silent uninstall still asks questions.** `aeos.iss` uses `MsgBox` for the prompts about keeping Windows changes and settings. Inno Setup shows those even with `/VERYSILENT /SUPPRESSMSGBOXES`. Uninstall silently in a VM.
 

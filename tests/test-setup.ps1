@@ -692,13 +692,27 @@ $installId = 'test'
 $installedWaku = $version
 $KeepGroups = $Changes = $Restore = ''
 $KeepSnap = $KeepAnimations = $KeepWallpaper = $DeleteSettings = $Clean = $Rollback = $ImportSettings = $false
+$account = [Security.Principal.WindowsIdentity]::GetCurrent()
 $client = {
     if ('quit' -in $args) { $script:shellRuns = $false }
+    if ('enable' -in $args) {
+        $script:shellTask = [pscustomobject]@{
+            TaskName = 'waku'; Actions = @{Arguments = "--config-home $config"}; Triggers = @('sign-in')
+            Settings = [pscustomobject]@{RestartCount = 0; RestartInterval = ''}
+        }
+    }
+    if ('disable' -in $args) { $script:shellTask = $null }
     $script:LASTEXITCODE = if ('status' -in $args -and !$shellRuns) { 2 } else { 0 }
     if ('status' -in $args -and $shellRuns) { 'running; pid=1; error=none' }
 }
 function Start-Process { $script:shellRuns = $true; @{HasExited = $false} }
-function Get-ScheduledTask { }
+# A task cmdlet without a stand-in would load its module, which replaces the other stand-ins and changes real tasks.
+Import-Module Microsoft.PowerShell.Management, Microsoft.PowerShell.Utility
+$PSModuleAutoLoadingPreference = 'None'
+function Get-ScheduledTask($TaskName) { $shellTask | Where-Object { !$TaskName -or $_.TaskName -in $TaskName } }
+function Export-ScheduledTask { 'startup task' }
+function New-ScheduledTaskTrigger { [pscustomobject]@{Delay = ''} }
+function Set-ScheduledTask($InputObject) { $script:shellTask = $InputObject }
 function Get-Process { }
 function Start-ScheduledTask { $script:shellRuns = $true }
 $failedCommands.Clear()
@@ -726,6 +740,7 @@ function Reset-Installation {
     Set-ItemProperty -Path $desktopKey -Name Wallpaper -Value 'C:\Pictures\mine.png'
     New-ItemProperty -Path "$virtualDesktops\one" -Name Wallpaper -PropertyType String -Value '' -Force | Out-Null
     $script:state = @{id=$installId; package=$null; font=$false; shell=$false; startup=$false}
+    $script:shellTask = $null
     Set-Package @{'shell.qml'='1'; 'wallpapers\a.png'='a'; 'wallpapers\b.png'='b'}
     $script:Mode = 'Install'
 }
@@ -756,16 +771,20 @@ try {
     'Installer receipt checks passed.'
 
     # A failed first install leaves nothing that blocks the next one.
-    foreach ($failure in 'Copy-Item', 'move') {
+    $saveTask = ${function:Set-ScheduledTask}
+    foreach ($failure in 'Copy-Item', 'move', 'startup') {
         Reset-Installation
         Prepare-Install
         if ($failure -eq 'Copy-Item') {
             function Copy-Item($Destination) { Write-File "$Destination\shell.qml" '1'; throw 'disk full' }
-        } else {
+        } elseif ($failure -eq 'move') {
             function Switch-Shell { throw 'denied' }
+        } else {
+            function Set-ScheduledTask { throw 'denied' }
         }
         $errorMessage = try { Install-Shell } catch { $_.Exception.Message }
         if ($failure -eq 'Copy-Item') { Microsoft.PowerShell.Management\Remove-Item function:Copy-Item }
+        ${function:Set-ScheduledTask} = $saveTask
         . $loadFunctions 'user.ps1'
         if ($errorMessage -notmatch 'disk full|denied') { throw "Expected the install to fail. Got $errorMessage." }
         $Mode = 'Remove'
@@ -781,6 +800,8 @@ try {
     # Upgrades keep added files and back up edited ones.
     Reset-Installation
     Install-Shell
+    $retries = "$($shellTask.Triggers.Count) $($shellTask.Triggers[-1].Delay) $($shellTask.Settings.RestartCount) $($shellTask.Settings.RestartInterval)"
+    if ($retries -ne '2 PT5S 3 PT1M') { throw "Expected startup to try again if the shell can't start. Got $retries." }
     Write-File "$config\wallpapers\mine.png" 'mine'
     Write-File "$config\shell.qml" 'edited'
     Write-File "$config\wallpapers\c.png" 'my c'

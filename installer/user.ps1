@@ -409,9 +409,10 @@ function Install-Shell {
         Write-Step "${change}: Done"
     }
     Write-Step 'Adding Aeos to startup'
-    Enable-Startup
+    # Saved first, so rollback removes the task even if the next step fails.
     $state.startup = $true
     Save-Receipt
+    Enable-Startup
 }
 
 function Install-Waku {
@@ -432,6 +433,15 @@ function Enable-Startup {
     # The agent handles shortcuts and tiling, so disable both in waku.
     & $client --config-home $config startup enable -- --no-keys --no-tiling --log-file "$folder\waku.log"
     if ($LASTEXITCODE) { throw 'Could not enable startup' }
+    # Windows can refuse to start a packaged app right after sign-in, and waku's task never tries again.
+    # The delayed trigger does nothing if the shell is already running.
+    $task = Get-ScheduledTask -TaskName 'waku'
+    $retry = New-ScheduledTaskTrigger -AtLogOn -User $account.Name
+    $retry.Delay = 'PT5S'
+    $task.Triggers += $retry
+    $task.Settings.RestartCount = 3
+    $task.Settings.RestartInterval = 'PT1M'
+    Set-ScheduledTask -InputObject $task | Out-Null
 }
 
 function Stop-Shell {
