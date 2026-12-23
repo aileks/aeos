@@ -12,11 +12,25 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Installation and Recovery
 
+- **Uninstall can get stuck after removing waku.** If Aeos installed waku, uninstall while keeping settings and a group of Windows changes. In a PowerShell test with stand-ins, `aeosctl config` failed in `Save-KeptChanges` after package removal, before setup could write `removed.txt`. On retry, `Remove-Shell` read the original startup flag and tried to run the missing `wakuc.exe` even though both startup tasks were gone.
+
+- **Recovery can skip Windows choices from a clean upgrade.** Interrupt setup after it marks the upgrade complete but before `FinishUpgrade`. The recovery task starts `UndoUpgrade` without `-Clean`, `-Restore`, or `-Changes`. With stand-ins, recovery kept the new version and removed the backup without calling `Restore-Choices` or `Set-Changes`. Old choices can stay in effect and new ones can be missed.
+
 - **A hard reset can lose part of an upgrade backup.** `Save-UserState` in `user.ps1` backs up the user's settings, receipt, and startup tasks without writing them to disk right away, because that needs elevation. If the PC loses power within about a minute, the copies could be incomplete. A reset while setup copied files restored Beta 7 in a VM.
 
 - **An interrupted install can leave changes out of the receipt.** In a setup fixture, stop after installing waku, copying the font, or enabling startup, before the next `Save-Receipt`. `Install-Shell` records each of these after the change. Rollback uses the older receipt and can skip cleanup.
 
 - **A silent uninstall still asks questions.** `aeos.iss` uses `MsgBox` for the prompts about keeping Windows changes and settings. Inno Setup shows those even with `/VERYSILENT /SUPPRESSMSGBOXES`. Uninstall silently in a VM.
+
+## Updates
+
+- **A damaged reminder file silently stops automatic update checks.** Put invalid JSON in `update/prompts.json` in a test installation and restart the shell. In offscreen Qt, `Updates.advance` returned before checking status because the file couldn't load. Only `LocalStore` reported the error. Settings reads `Updates.problem` and `Updates.unavailable`, which both stayed empty.
+
+- **"Skip this version" can bring the same prompt back.** Make `update/prompts.json` read-only after the automatic install prompt opens. In offscreen Qt, skipping closed the prompt, but it returned on the next check. `Updates.remember` ignores the failed save.
+
+- **Retrying an update can repeat the previous rollback warning.** After a rollback, choose "Try again" and confirm. In offscreen Qt, both starting setup and canceling the administrator prompt repeated the earlier "wasn't installed" message. `Updates.install` clears the notification record while the previous failure is still in memory.
+
+- **"What's new" can show notes for the wrong build.** Leave the notes open while a check finds a newer version. In offscreen Qt, the heading changed from Beta 9 to Beta 10 while the text still described Beta 9. `WhatsNew.qml` loads the notes when the window opens. Reopening it refreshes them.
 
 ## Workspaces and Tiling
 
@@ -37,6 +51,8 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 - **An older shortcut list can replace a newer one.** Run a settings reload while changing an optional shortcut. `keys::set_feature` copies the bindings, releases the lock, and calls `use_bindings` later. A reload can finish between those steps. Compare `aeosctl keys` with the saved bindings.
 
 ## Settings and Notifications
+
+- **The timer can announce the wrong next period.** Make the timer file read-only just before a focus period ends. In offscreen Qt, the notification said "Focus complete" and "Focus is ready". `FocusTimer.check` signals completion even when saving the next period fails, and `ToastWindow` reads the old label.
 
 - **Restoring the wallpaper can leave sync enabled.** With a read-only settings fixture, offscreen Qt sent the restore request while `wallpaperSync` stayed on. `ThemeSync.stopWallpaperSync` ignores a failed save, and "Restore original" continues. The next shell start can replace the restored picture.
 
