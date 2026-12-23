@@ -294,7 +294,7 @@ pub(super) fn run(sender: Sender<Command>, commands: Receiver<Command>, started:
     let _ = started.send(());
     if let Some(reason) = crate::keys::disabled() {
         set_off(reason);
-        if let Err(error) = hidden::recover() {
+        if let Err(error) = hidden::recover().and_then(hidden::check_released) {
             set_off(&format!("{reason} Window recovery failed: {error}"));
         }
         return;
@@ -555,7 +555,7 @@ impl Manager {
         let fullscreen = self.state.windows.values().any(|window| window.fullscreen);
         self.forget_fullscreen();
         self.save();
-        let recovered = self.release_windows();
+        let recovered = self.release_windows().and_then(hidden::check_released);
         if fullscreen {
             self.pause("Window management stopped.".into(), None);
             self.apply();
@@ -572,9 +572,10 @@ impl Manager {
     }
 
     /// Like `recover_windows`, for when the agent stops managing windows.
-    fn release_windows(&mut self) -> Result<()> {
+    fn release_windows(&mut self) -> Result<usize> {
         let pins = self.pins.restore();
-        self.hidden.release_all(&mut self.cloaker).and(pins)
+        let cloaked = self.hidden.release_all(&mut self.cloaker)?;
+        pins.map(|()| cloaked)
     }
 
     fn timer(&mut self, id: usize) {
@@ -1646,7 +1647,9 @@ impl Manager {
                 );
                 let recovered = self.release_windows();
                 self.apply();
-                recovered.map_err(|e| e.to_string())?;
+                return recovered
+                    .map(hidden::released_reply)
+                    .map_err(|e| e.to_string());
             }
         }
         Ok(json!({"ok":true}))

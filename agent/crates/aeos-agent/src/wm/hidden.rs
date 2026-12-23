@@ -5,6 +5,7 @@ use super::{cloak, pins::Pins, platform};
 use crate::{Result, journal};
 use aeos_agent_core::workspaces::{Identity, WindowId};
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     path::PathBuf,
@@ -83,10 +84,32 @@ fn uncloak_hidden(id: WindowId, cloaker: &mut Option<cloak::Cloaker>) -> Result<
         }
     }
     platform::set_visible(window, false);
-    if platform::is_cloaked(window) {
-        return Err("An app that hid its window isn't responding".into());
+    Ok(if platform::is_cloaked(window) {
+        Outcome::HiddenByApp
+    } else {
+        Outcome::Shown
+    })
+}
+
+/// Fails if apps that aren't responding kept windows cloaked.
+pub fn check_released(cloaked: usize) -> Result<()> {
+    if cloaked == 0 {
+        return Ok(());
     }
-    Ok(Outcome::Shown)
+    let noun = if cloaked == 1 { "window" } else { "windows" };
+    Err(
+        format!("Couldn't recover {cloaked} {noun}. An app that hid its window isn't responding")
+            .into(),
+    )
+}
+
+/// `hiddenByApps` lets an upgrade continue, because the next agent keeps watching those windows.
+/// Uninstall can't.
+pub fn released_reply(cloaked: usize) -> Value {
+    match check_released(cloaked) {
+        Ok(()) => json!({"ok":true}),
+        Err(error) => json!({"ok":false,"error":error.to_string(),"hiddenByApps":cloaked}),
+    }
 }
 
 pub struct Hidden {
@@ -210,15 +233,20 @@ impl Hidden {
         })
     }
 
-    /// Leaves no window cloaked, for when nothing watches the windows afterward. Fails if one still is.
-    pub fn release_all(&mut self, cloaker: &mut Option<cloak::Cloaker>) -> Result<()> {
+    /// Uncloaks even the windows their apps hid, for when nothing watches the windows afterward.
+    /// Returns how many stay cloaked because their app isn't responding.
+    pub fn release_all(&mut self, cloaker: &mut Option<cloak::Cloaker>) -> Result<usize> {
+        let mut cloaked = 0;
         self.restore_all(Saved::read, |id| {
             platform::send_to_back(platform::hwnd(id));
-            match uncloak(id, cloaker)? {
-                Outcome::HiddenByApp => uncloak_hidden(id, cloaker),
-                outcome => Ok(outcome),
+            let mut outcome = uncloak(id, cloaker)?;
+            if outcome == Outcome::HiddenByApp {
+                outcome = uncloak_hidden(id, cloaker)?;
             }
-        })
+            cloaked += usize::from(outcome == Outcome::HiddenByApp);
+            Ok(outcome)
+        })?;
+        Ok(cloaked)
     }
 
     fn restore_all(
@@ -255,12 +283,15 @@ impl Hidden {
 }
 
 /// Recovery runs on a separate thread because shell COM objects need a single-threaded apartment.
-pub fn recover() -> Result<()> {
-    thread::spawn(|| -> std::result::Result<(), String> {
+/// Returns the same count as `release_all`.
+pub fn recover() -> Result<usize> {
+    thread::spawn(|| -> std::result::Result<usize, String> {
         let initialized = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
         let pins = Pins::load().and_then(|mut pins| pins.restore());
         let hidden = Hidden::load().and_then(|mut hidden| hidden.release_all(&mut None));
-        let result = hidden.and(pins).map_err(|e| e.to_string());
+        let result = hidden
+            .and_then(|cloaked| pins.map(|()| cloaked))
+            .map_err(|e| e.to_string());
         if initialized {
             unsafe { CoUninitialize() };
         }
@@ -403,6 +434,15 @@ mod tests {
         assert_eq!(Hidden::load_from(path.clone())?.ids(), [1]);
         fs::remove_file(path)?;
         Ok(())
+    }
+
+    #[test]
+    fn only_windows_hidden_by_their_apps_let_an_upgrade_continue() {
+        assert_eq!(released_reply(0), json!({"ok":true}));
+        let reply = released_reply(2);
+        assert_eq!(reply["ok"], false);
+        assert_eq!(reply["hiddenByApps"], 2);
+        assert!(reply["error"].as_str().unwrap().contains("2 windows"));
     }
 
     #[test]

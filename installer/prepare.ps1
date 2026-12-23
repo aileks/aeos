@@ -71,7 +71,9 @@ try {
     $assignments = $null
     if (Get-Process aeos-agent -ErrorAction SilentlyContinue) {
         $answer = & "$app\aeosctl.exe" windows restore --json | ConvertFrom-Json
-        if ($LASTEXITCODE -or !$answer.ok) { Remove-UpgradeBackup; exit 4 }
+        # An app that hid its own window and stopped responding can't block the upgrade. The next agent
+        # keeps watching that window.
+        if (!$answer.ok -and !$answer.hiddenByApps) { Remove-UpgradeBackup; exit 4 }
         if (Test-Path -LiteralPath $layout) { $assignments = [IO.File]::ReadAllBytes($layout) }
     }
 

@@ -117,8 +117,7 @@ pub fn request(request: &Request) -> Result<Value> {
     let pending = Arc::new(Mutex::new(Some(ask)));
     let posted = post(Command::Ask(pending.clone(), reply))?;
     if !posted && restore {
-        hidden::recover()?;
-        return Ok(json!({"ok":true}));
+        return Ok(hidden::released_reply(hidden::recover()?));
     }
     drop(recovery);
     if posted {
@@ -197,7 +196,7 @@ pub fn stop(reason: &str) {
             let _ = done.recv_timeout(ANSWER_WAIT);
         }
         Ok(false) => {
-            if let Err(error) = hidden::recover() {
+            if let Err(error) = hidden::recover().and_then(hidden::check_released) {
                 set_off(&format!("{reason} Window recovery failed: {error}"));
             }
         }

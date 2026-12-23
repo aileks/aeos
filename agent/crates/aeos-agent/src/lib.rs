@@ -129,7 +129,13 @@ fn execute_change(request: Request, client: Client) -> Result<Value> {
     let _changing = lock_until(&CHANGING, deadline)?;
     if matches!(request, Request::RevertAll) {
         return Ok(revert_all(
-            || wm::request(&Request::RestoreWindows).map(|_| ()),
+            || {
+                let reply = wm::request(&Request::RestoreWindows)?;
+                match reply["error"].as_str() {
+                    Some(error) => Err(error.into()),
+                    None => Ok(()),
+                }
+            },
             || {
                 join_multithreaded_apartment()?;
                 let mut changes = Vec::new();
