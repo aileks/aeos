@@ -8,7 +8,7 @@ import time
 import unittest
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QMetaObject, QPoint, Qt, QtMsgType, QUrl, qFormatLogMessage, qInstallMessageHandler
+from PySide6.QtCore import QEvent, QMetaObject, QPoint, QPointF, Qt, QtMsgType, QUrl, qFormatLogMessage, qInstallMessageHandler
 from PySide6.QtGui import QGuiApplication, QWindow
 from PySide6.QtQml import QQmlComponent, QQmlEngine, QQmlProperty
 from PySide6.QtTest import QTest
@@ -2000,6 +2000,31 @@ class SwitcherTests(unittest.TestCase):
         self.assertEqual(logic.switcherStep(0, 3, -1), 2)
         self.assertEqual(logic.switcherStep(2, 3, 1), 0)
         self.assertEqual(logic.switcherStep(0, 0, 1), -1)
+
+
+class SwitcherClickTests(InstalledShellTests):
+    def test_a_click_switches_and_releasing_alt_afterward_does_nothing(self):
+        switcher = self.shell.create("""
+            import waku.services as S
+            import Aeos.Overlays
+            WindowSwitcher {
+                readonly property real activated: S.WindowControl.activated
+                windows: [7, 8, 9].map(hwnd => ({ hwnd, title: "Window " + hwnd, icon: "" }))
+                selected: 1
+                visible: true
+            }
+        """)
+        content = switcher.property("contentItem")
+        content.setParentItem(self.shell.window.contentItem())
+        self.shell.window.resize(int(content.width()), int(content.height()))
+        self.shell.window.show()
+        app.processEvents()
+        title = find_item(content, "text", "Window 9")
+        point = title.mapToScene(QPointF(5, 5)).toPoint()
+        QTest.mouseClick(self.shell.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.AltModifier, point)
+        self.assertEqual((switcher.property("activated"), switcher.property("visible")), (9, False))
+        switcher.step("commit")
+        self.assertEqual(switcher.property("activated"), 9)
 
 
 class LaunchTests(unittest.TestCase):

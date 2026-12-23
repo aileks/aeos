@@ -637,7 +637,8 @@ impl HookState {
             return false;
         }
         let pressed = message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN;
-        if !pressed || !features().contains(Change::SuperDrag) {
+        // With Alt as the modifier, a click on the open switcher looks like the start of a drag.
+        if !pressed || self.switcher_open || !features().contains(Change::SuperDrag) {
             return false;
         }
         self.modifiers.forget_missed_releases();
@@ -1084,6 +1085,22 @@ mod tests {
             Action::Switcher(SwitcherStep::Cancel)
         );
         assert!(actions.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_click_on_the_switcher_is_not_a_drag_with_alt_as_the_modifier() {
+        let _shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+        use_bindings(Modifier::Alt, Overrides::new(), vec![], None);
+        let before = features();
+        FEATURES.store(before.with(Change::SuperDrag, true).0, Ordering::SeqCst);
+        let mut state = HookState::new(channel().0, channel().0);
+        state.handle(physical(VK_LMENU.0, true));
+        let point = Point { x: 0, y: 0 };
+        state.switcher_open = true;
+        assert!(!state.handle_mouse(WM_LBUTTONDOWN, point));
+        state.switcher_open = false;
+        assert!(state.handle_mouse(WM_LBUTTONDOWN, point));
+        FEATURES.store(before.0, Ordering::SeqCst);
     }
 
     #[test]

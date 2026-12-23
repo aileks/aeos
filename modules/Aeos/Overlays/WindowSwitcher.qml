@@ -28,7 +28,7 @@ ShellOverlay {
         if (name === "cancel")
             hide();
         else if (name === "commit")
-            commit();
+            choose(selected);
         else if (visible)
             selected = Switcher.step(selected, windows.length, name === "previous" ? -1 : 1);
         else
@@ -44,9 +44,9 @@ ShellOverlay {
         show();
     }
 
-    /** The agent also switches workspaces if the selected window is hidden. */
-    function commit(): void {
-        const target = visible ? windows[selected] : undefined;
+    /** The agent also switches workspaces if the window is hidden. Releasing Alt after a click does nothing. */
+    function choose(index: int): void {
+        const target = visible ? windows[index] : undefined;
         hide();
         if (!target)
             return;
@@ -82,6 +82,7 @@ ShellOverlay {
             shown: root.visible
         }
         delegate: WindowTile {
+            id: tile
             required property var modelData
             required property int index
             openWindow: modelData
@@ -89,6 +90,9 @@ ShellOverlay {
             live: root.visible
             width: root.tileWidth
             height: tiles.height
+            TapHandler {
+                onTapped: root.choose(tile.index)
+            }
         }
     }
 }

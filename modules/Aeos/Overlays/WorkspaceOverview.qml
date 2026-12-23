@@ -166,11 +166,6 @@ ShellOverlay {
                             readonly property int entryIndex: root.entries.findIndex(entry => entry.window?.hwnd === modelData.window.hwnd)
                             openWindow: modelData.window
                             selected: entryIndex === root.selected
-                            border.color: selected ? Colors.accent : tileHover.hovered ? Colors.textMuted : "transparent"
-                            HoverHandler {
-                                id: tileHover
-                                cursorShape: Qt.PointingHandCursor
-                            }
                             live: root.visible
                             width: (tiles.width - (tiles.columns - 1) * tiles.spacing) / tiles.columns
                             height: (tiles.height - (tiles.rows - 1) * tiles.spacing) / tiles.rows
