@@ -12,6 +12,4 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 These are costs visible in the code. Measure their impact before changing behavior.
 
-- **Agent requests have no shared worker limit.** Profile concurrent status queries during a slow Windows change. `pipe::serve` starts a thread per connection, and changing requests can wait on `CHANGING`. The read timeout does not cover the wait for the lock or writing a reply.
-
 - **A slow Recall query can stall Windows settings.** Simulate a delayed WMI response. `found::query_recall` waits indefinitely, and other callers of `has_recall` wait for the same first result. An initial error is cached as absent until the agent restarts.

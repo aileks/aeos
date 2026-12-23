@@ -26,7 +26,9 @@ use aeos_agent_core::{
 use serde_json::{Value, json};
 use std::{
     error::Error,
-    sync::{Mutex, OnceLock},
+    sync::{Mutex, MutexGuard, OnceLock, TryLockError},
+    thread,
+    time::{Duration, Instant},
 };
 use windows::Win32::System::Com::{CO_MTA_USAGE_COOKIE, CoIncrementMTAUsage};
 pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -97,7 +99,25 @@ fn execute(request: Request, client: Client) -> Result<Value> {
     }
 }
 
+fn lock_until(changing: &Mutex<()>, deadline: Instant) -> Result<MutexGuard<'_, ()>> {
+    loop {
+        match changing.try_lock() {
+            Ok(guard) => return Ok(guard),
+            Err(TryLockError::Poisoned(error)) => return Ok(error.into_inner()),
+            Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
+                thread::sleep(Duration::from_millis(20));
+            }
+            Err(TryLockError::WouldBlock) => {
+                return Err(
+                    "Aeos is still making another change. Try again when it finishes.".into(),
+                );
+            }
+        }
+    }
+}
+
 fn execute_change(request: Request, client: Client) -> Result<Value> {
+    let deadline = Instant::now() + pipe::CHANGE_WAIT;
     // A Windows password dialog must not block recovery or other Windows changes.
     let setup = if matches!(request, Request::ConfigureSignIn) {
         join_multithreaded_apartment()?;
@@ -105,7 +125,7 @@ fn execute_change(request: Request, client: Client) -> Result<Value> {
     } else {
         None
     };
-    let _changing = CHANGING.lock().unwrap_or_else(|e| e.into_inner());
+    let _changing = lock_until(&CHANGING, deadline)?;
     if matches!(request, Request::RevertAll) {
         return Ok(revert_all(
             || wm::request(&Request::RestoreWindows).map(|_| ()),
@@ -522,6 +542,22 @@ mod tests {
             );
             assert_eq!(reply["windowError"].is_string(), windows_failed);
         }
+    }
+
+    #[test]
+    fn a_change_waits_for_another_one_until_its_client_gives_up() -> Result<()> {
+        let changing = Mutex::new(());
+        let other = changing.lock().unwrap();
+        assert!(lock_until(&changing, Instant::now()).is_err());
+        thread::scope(|scope| {
+            let waiting = scope
+                .spawn(|| lock_until(&changing, Instant::now() + Duration::from_secs(10)).is_ok());
+            thread::sleep(Duration::from_millis(50));
+            assert!(!waiting.is_finished());
+            drop(other);
+            assert!(waiting.join().unwrap());
+        });
+        Ok(())
     }
 
     #[test]
