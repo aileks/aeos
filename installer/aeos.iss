@@ -251,8 +251,12 @@ begin
   end;
 #endif
   Result := Upgrade or not DirExists(Folder) or IsLeftover(Folder);
-  if not Result then
-    MsgBox('An Aeos folder without an installation already exists. Remove it before installing.', mbError, MB_OK);
+  if not Result then begin
+    if WizardSilent then
+      Log('An Aeos folder without an installation already exists.')
+    else
+      MsgBox('An Aeos folder without an installation already exists. Remove it before installing.', mbError, MB_OK);
+  end;
   // Recover before the wizard reads the current Windows choices.
   if Upgrade and FileExists(Folder + '\upgrade\state.txt') then begin
     Result := False;
