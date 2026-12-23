@@ -129,10 +129,8 @@ Column {
         Segment {
             text: "Restore original"
             enabled: Preferences.installed
-            onClicked: {
-                ThemeSync.stopWallpaperSync();
-                WallpaperChoice.restore();
-            }
+            onClicked: if (ThemeSync.stopWallpaperSync())
+                WallpaperChoice.restore()
         }
         Segment {
             visible: WallpaperChoice.offersLockScreenSettings

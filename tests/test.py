@@ -1647,6 +1647,32 @@ class WallpaperTests(InstalledShellTests):
             self.settle()
             self.assertEqual([request[1].split("/")[-1] for request in self.requests()[before:]], [image])
 
+    def test_the_original_wallpaper_is_restored_only_once_sync_is_off(self):
+        self.shell.install_wallpapers(json.loads(logic.builtInThemes()))
+        self.settings.change("look", '{"wallpaperSync": true}')
+        self.settle()
+        self.answer(ok=False, error="")
+        page = self.shell.create("import Aeos.Overlays\nWallpaperPage { width: 800 }")
+        for writable, expected in (False, []), (True, [["revert", "all-desktops-wallpaper"]]):
+            self.shell.host.writable = writable
+            before = len(self.requests())
+            find_item(page, "text", "Restore original").clicked.emit()
+            app.processEvents()
+            self.assertEqual(self.requests()[before:], expected)
+            self.assertEqual(self.current()["look"]["wallpaperSync"], not writable)
+            self.assertEqual(find_item(page, "text", "Can't save settings. Check folder permissions.") is None, writable)
+
+    def test_revert_all_says_if_wallpaper_sync_is_still_on(self):
+        menu = self.shell.create("import Aeos.Overlays\nPowerUserMenu {}")
+        self.settings.change("look", '{"wallpaperSync": true}')
+        self.settle()
+        self.shell.host.writable = False
+        for _ in range(2):
+            menu.run({"action": "revert"})
+        self.started()[-1][0].finish('{"ok": true, "failed": []}', 0)
+        app.processEvents()
+        self.assertEqual(menu.property("revertError"), "Can't save settings. Check folder permissions.")
+
     def test_revert_all_stops_wallpaper_sync_only_if_the_agent_reverted(self):
         page = self.shell.create("""
             import QtQuick
