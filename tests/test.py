@@ -592,6 +592,17 @@ class SavedSettingsTests(InstalledShellTests):
         self.assertFalse(page.property("open"))
         self.assertEqual(self.saved()["tiling"]["rules"][-1:], [{"action": "float", "process": "notepad.exe"}])
 
+    def test_an_unchanged_percentage_keeps_the_exact_split(self):
+        self.settings.change("tiling", '{"ratio": 0.456}')
+        page = self.page("TilingSettings { agent: WindowsStatus {} }")
+        field = next(item for item in find_items(page, "text", "46") if item.property("validator"))
+        field.editingFinished.emit()
+        self.assertEqual(self.saved()["tiling"]["ratio"], 0.456)
+        for text, ratio in ("50", 0.5), ("50", 0.5), ("99", 0.5):
+            field.setProperty("text", text)
+            field.editingFinished.emit()
+            self.assertEqual(self.saved()["tiling"]["ratio"], ratio)
+
     def test_a_new_command_stays_open_until_it_is_saved(self):
         page = self.page("KeysSettings { keyList: HotkeyStatus {} property string draft: adding?.name ?? '' }")
         page.setProperty("adding", {"name": "Notes", "type": "command", "target": "notepad.exe"})

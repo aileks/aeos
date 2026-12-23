@@ -24,8 +24,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **A timed-out command can still change workspaces.** Delay the window manager for more than five seconds in a test. `wm::request` stops waiting for the reply, but the posted command stays queued. Retrying a layout change can cycle twice.
 
-- **An unchanged percentage can alter a saved split.** With `tiling.ratio` set to `0.456`, Settings > Tiling shows 46. Finishing the edit without typing saved `0.46` in offscreen Qt. `TilingSettings.qml` compares the rounded percentage with the original fraction.
-
 ## Shortcuts
 
 - **An unrelated window can take focus after an app shortcut.** With an app already focused, use its shortcut to reuse that window. Open another app within five seconds. Windows reports no focus change, so Aeos can focus the new window. Switching focus to an existing window clears the pending request.

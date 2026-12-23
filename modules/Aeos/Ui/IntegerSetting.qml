@@ -7,6 +7,7 @@ Row {
     required property int value
     required property int minimum
     required property int maximum
+    /** The user entered a different number. */
     signal edited(real number)
 
     Caption {
@@ -21,7 +22,7 @@ Row {
             bottom: root.minimum
             top: root.maximum
         }
-        onEditingFinished: if (acceptableInput)
+        onEditingFinished: if (acceptableInput && Number(text) !== root.value)
             root.edited(Number(text))
     }
 }

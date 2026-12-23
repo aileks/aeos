@@ -295,12 +295,9 @@ FloatingWindow {
                     value: root.current.timer[modelData.key]
                     minimum: 1
                     maximum: 1440
-                    onEdited: number => {
-                        if (number !== value)
-                            Preferences.change("timer", {
-                                [modelData.key]: number
-                            });
-                    }
+                    onEdited: number => Preferences.change("timer", {
+                            [modelData.key]: number
+                        })
                 }
             }
             SaveNotice {
@@ -631,12 +628,9 @@ FloatingWindow {
                 value: look.settings.fontSize
                 minimum: 10
                 maximum: 18
-                onEdited: number => {
-                    if (number !== value)
-                        Preferences.change("look", {
-                            fontSize: number
-                        });
-                }
+                onEdited: number => Preferences.change("look", {
+                        fontSize: number
+                    })
             }
             SaveNotice {
                 settings: ["look.fontSize", "look.font"]
