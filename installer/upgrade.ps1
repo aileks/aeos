@@ -96,6 +96,13 @@ function Start-Upgrade {
     Register-ScheduledTask @task -Force | Out-Null
     Set-Content -LiteralPath "$app\setup.log" -Value 'The upgrade was interrupted.'
     Set-UpgradeState started
+    # Beta 8's shell starts the updater again as soon as it stops, so setup could never replace it. Windows
+    # can move a running program, and the shell stops trying once it's gone.
+    if (Test-Path -LiteralPath "$app\aeos-update.exe") {
+        Move-Item -LiteralPath "$app\aeos-update.exe" -Destination "$upgradeFolder\aeos-update.exe"
+        # One that's still running would keep setup from deleting the backup later.
+        Stop-Updater
+    }
 }
 
 <#

@@ -110,7 +110,10 @@ function Add-AppxPackage($Path, [switch]$ForceUpdateFromAnyVersion, [switch]$For
     $world.waku = [IO.File]::ReadAllText($Path)
 }
 function Get-CimInstance { if ($world.shell) { @{CommandLine = "waku.exe --config-home $config"; ProcessId = 1} } }
-function Stop-Process($Id, $Name, [switch]$Force) { if ($Id) { $world.shell = $null } }
+function Stop-Process($Id, $Name, [switch]$Force) {
+    if ($Id) { $world.shell = $null }
+    if ($Name -eq 'aeos-update') { $world.updaterStoppedAfterMove = !(Test-Path -LiteralPath "$app\aeos-update.exe") }
+}
 function reg.exe($Verb, $Key, $File) {
     $global:LASTEXITCODE = 0
     if ($Verb -eq 'export') { [IO.File]::WriteAllText($File, $world.entry) }
@@ -159,7 +162,7 @@ function Invoke-UserSetup([string]$Step = 'Upgrade') {
 
 function Get-Package([string]$Name, [string]$Waku) {
     @{
-        'aeos-agent.exe' = $Name; 'aeosctl.exe' = $Name; 'WAKU_VERSION' = $Waku; 'waku.msix' = "$Waku.0"
+        'aeos-agent.exe' = $Name; 'aeosctl.exe' = $Name; 'aeos-update.exe' = $Name; 'WAKU_VERSION' = $Waku; 'waku.msix' = "$Waku.0"
         'build.json' = "{`"commit`":`"$Name`"}"; "only-$Name.ps1" = $Name
         'shell\shell.qml' = $Name; 'shell\version.txt' = $Name; "shell\modules\$Name.qml" = $Name
     }
@@ -247,6 +250,20 @@ try {
     $copies = @(Get-ChildItem -LiteralPath $userBackup | ForEach-Object { $_.FullName })
     if ($copies.Count -ne 5 -or ($copies | Where-Object { $_ -notin $written }) -or $written[-1] -ne "$userBackup\ready") {
         throw "Expected the whole backup on the disk, then its ready file. Got $($written -join ', ')."
+    }
+
+    # Beta 8's shell starts the updater again whenever setup stops it, so setup has to replace it while it runs.
+    Reset-World
+    Copy-Item "$env:SystemRoot\System32\PING.EXE" "$app\aeos-update.exe"
+    $running = Start-Process "$app\aeos-update.exe" '-n 60 127.0.0.1' -WindowStyle Hidden -PassThru
+    try {
+        Invoke-Prepare
+        try { Write-File "$app\aeos-update.exe" 'new' } catch { throw "Expected setup to replace a running updater. Got $($_.Exception.Message)" }
+        if ($running.HasExited) { throw 'Expected the updater to still run' }
+        if (!$world.updaterStoppedAfterMove) { throw 'Expected setup to stop the updater after moving it' }
+    } finally {
+        $running.Kill()
+        $running.WaitForExit()
     }
 
     # A shell that shows an error or stops answering, and an agent that setup couldn't replace.
