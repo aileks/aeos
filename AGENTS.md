@@ -19,7 +19,7 @@ Start trials with the [trial flags](docs/DEVELOPMENT.md#starting-a-trial), which
 
 | File | What it holds |
 | --- | --- |
-| [README.md](README.md) | What Aeos is, short warnings, the release and Nightly badges, and the tools and commands for local development. |
+| [README.md](README.md) | What Aeos is, short warnings, the release and Nightly badges, the tools and commands for local development, and credits for bundled software, themes, and wallpapers. Update the credits when a bundled item or its source changes. |
 | [INSTALL.md](INSTALL.md) | For users: the full **disclaimer** about the changes Aeos makes to Windows, risks, installing, upgrades, updates, recovery, and uninstall. |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | For developers: trial runs, installer builds, and installer testing. Keep these out of INSTALL.md. |
 | [CHANGELOG.md](CHANGELOG.md) | One entry per released version, newest first. Release builds and GitHub releases read their notes from it. |

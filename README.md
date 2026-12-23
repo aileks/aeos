@@ -68,6 +68,25 @@ To work on just one part, add `shell`, `installer`, or `agent` to both commands.
 
 See [Development](docs/DEVELOPMENT.md) for trial runs, other installer builds, and installer testing.
 
+## Acknowledgements
+
+Aeos comes with waku and the Iosevka NF font. Setup copies their licenses to `%ProgramFiles%\aeos`.
+
+| Project | License |
+| --- | --- |
+| [waku](https://github.com/JanDeDobbeleer/waku) by Jan De Dobbeleer | [MIT](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/LICENSE) |
+| [Iosevka](https://github.com/be5invis/Iosevka) by Belleve Invis, with icons added by [Nerd Fonts](https://github.com/ryanoasis/nerd-fonts) | [SIL Open Font License 1.1](https://github.com/ryanoasis/nerd-fonts/blob/v3.5.1/patched-fonts/Iosevka/LICENSE.md) |
+
+These projects made the themes and wallpapers:
+
+| Theme | Colors | Wallpapers |
+| --- | --- | --- |
+| Catppuccin | [catppuccin/catppuccin](https://github.com/catppuccin/catppuccin) | [zhichaoh/catppuccin-wallpapers](https://github.com/zhichaoh/catppuccin-wallpapers) |
+| Dracula | [dracula/dracula-theme](https://github.com/dracula/dracula-theme) | [dracula/wallpaper](https://github.com/dracula/wallpaper) |
+| Gruvbox | [morhetz/gruvbox](https://github.com/morhetz/gruvbox) | [AngelJumbo/gruvbox-wallpapers](https://github.com/AngelJumbo/gruvbox-wallpapers) |
+| Rosé Pine | [rose-pine/rose-pine-theme](https://github.com/rose-pine/rose-pine-theme) | [rose-pine/wallpapers](https://github.com/rose-pine/wallpapers) |
+| Tokyo Night | [folke/tokyonight.nvim](https://github.com/folke/tokyonight.nvim) | [tokyo-night/wallpapers](https://github.com/tokyo-night/wallpapers) |
+
 ## License
 
 Aeos is licensed under the [GNU General Public License v3.0](LICENSE).
