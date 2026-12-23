@@ -14,7 +14,6 @@ mod pipe;
 mod restore;
 mod settings;
 mod sign_in;
-mod spotlight;
 mod status;
 mod waku;
 mod wallpaper;

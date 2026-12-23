@@ -56,25 +56,23 @@ pub fn restore(value: &Value) -> Result<()> {
     else {
         return Err("Expected a lock screen".into());
     };
-    // Without the original picture fall back to Spotlight.
-    let original = if is_restorable(lock_image, *original) {
-        *original
+    let picture = if is_restorable(lock_image, *original) {
+        lock_image.clone()
     } else {
-        Some(1)
+        crate::wallpaper::default_image()?
     };
-    if Path::new(lock_image).is_file() {
-        let file =
-            StorageFile::GetFileFromPathAsync(&HSTRING::from(lock_image.as_str()))?.join()?;
+    if Path::new(&picture).is_file() {
+        let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(&picture))?.join()?;
         LockScreen::SetImageFileAsync(&file)?.join()?;
     }
     let key = CURRENT_USER.create(CONTENT)?;
     match original {
-        Some(n) => key.set_u32(SPOTLIGHT, n)?,
+        Some(n) => key.set_u32(SPOTLIGHT, *n)?,
         None => {
             optional(key.remove_value(SPOTLIGHT))?;
         }
     }
-    if spotlight(CONTENT)? != original {
+    if spotlight(CONTENT)? != *original {
         return Err("Windows did not restore Spotlight. Open Settings > Lock screen".into());
     }
     Ok(())

@@ -1,6 +1,6 @@
 use crate::{
     Result, catalog, identity, restore,
-    wallpaper::{NotRestorable, WINDOWS_DEFAULT},
+    wallpaper::{NotRestorable, WINDOWS_DEFAULT, is_same_path},
 };
 use aeos_agent_core::{Change, Journal, Step, Value, revert_change, theme};
 use std::{
@@ -159,23 +159,15 @@ impl State {
         let target = crate::wallpaper::local_image(path)?;
         let change = Change::AllDesktopsWallpaper;
         let recorded = self.entries.get(&change);
-        let windows_default = Value::AllDesktops {
-            all_desktops: WINDOWS_DEFAULT.into(),
-        };
         let current = match (crate::wallpaper::shown(), recorded) {
             // With an original saved, it doesn't matter what shows now.
             (Err(_), Some(entry)) => entry.applied.clone(),
-            (Err(error), None) if error.is::<NotRestorable>() => windows_default.clone(),
+            (Err(error), None) if error.is::<NotRestorable>() => Value::AllDesktops {
+                all_desktops: WINDOWS_DEFAULT.into(),
+            },
             (shown, _) => shown?,
         };
-        // Spotlight deletes its pictures after a while, so its current one can't be the original.
-        let original = if crate::spotlight::is_enabled() {
-            windows_default
-        } else {
-            current.clone()
-        };
         let entry = aeos_agent_core::prepare_wallpaper(
-            original,
             current.clone(),
             Value::AllDesktops {
                 all_desktops: target.clone(),
@@ -250,7 +242,16 @@ impl State {
             self.entries.remove(&change);
             self.save()?;
         }
-        self.record_wallpaper(change, shown?)?;
+        let applied = &self.entries[&change].applied;
+        let shown = match (shown?, applied) {
+            (Value::AllDesktops { all_desktops }, Value::AllDesktops { all_desktops: path })
+                if is_same_path(&all_desktops, path) =>
+            {
+                applied.clone()
+            }
+            (shown, _) => shown,
+        };
+        self.record_wallpaper(change, shown)?;
         crate::wallpaper::current_synced()
             .map_err(|_| "Windows did not change the wallpaper on every desktop")?;
         Ok(())

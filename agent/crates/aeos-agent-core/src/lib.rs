@@ -559,15 +559,9 @@ pub fn set_value(current: Value, target: Value, recorded: Option<&Entry>) -> Ste
     })
 }
 
-/// `original` counts only for the first change.
-pub fn prepare_wallpaper(
-    original: Value,
-    current: Value,
-    target: Value,
-    recorded: Option<&Entry>,
-) -> Entry {
+pub fn prepare_wallpaper(current: Value, target: Value, recorded: Option<&Entry>) -> Entry {
     Entry {
-        original: recorded.map_or(original, |entry| entry.original.clone()),
+        original: recorded.map_or_else(|| current.clone(), |entry| entry.original.clone()),
         applied: target,
         previous: Some(current),
     }
@@ -841,8 +835,8 @@ mod tests {
         let second = image("second.jpg", 1);
         let third = image("third.jpg", 1);
         let other = image("outside.jpg", 1);
-        let first = prepare_wallpaper(original.clone(), original.clone(), second.clone(), None);
-        let next = prepare_wallpaper(other.clone(), second.clone(), third.clone(), Some(&first));
+        let first = prepare_wallpaper(original.clone(), second.clone(), None);
+        let next = prepare_wallpaper(second.clone(), third.clone(), Some(&first));
         assert_eq!(revert(image("third.jpg", 2), Some(&next)), Step::Conflict);
         assert_eq!(revert(second, Some(&next)), Step::Restore(original.clone()));
         assert_eq!(revert(third, Some(&next)), Step::Restore(original));
@@ -980,8 +974,7 @@ mod tests {
         ] {
             assert_eq!(revert_change(change, desktops(shown), Some(&entry)), step);
         }
-        let mine = desktops("mine");
-        let next = prepare_wallpaper(mine.clone(), mine, desktops("next"), Some(&entry));
+        let next = prepare_wallpaper(desktops("mine"), desktops("next"), Some(&entry));
         assert_eq!(next.original, entry.original);
     }
 

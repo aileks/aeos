@@ -170,6 +170,11 @@ pub fn is_only_desktop() -> Result<bool> {
     Ok(other_desktops(VIRTUAL_DESKTOPS)?.is_empty())
 }
 
+/// Windows can report a path with other capitals than it was given, such as `C:\WINDOWS`.
+pub fn is_same_path(a: &str, b: &str) -> bool {
+    a.replace('/', "\\").to_lowercase() == b.replace('/', "\\").to_lowercase()
+}
+
 /// Checks no other virtual desktop has its own image other than `path`. A desktop with its own image
 /// has an undocumented `Wallpaper` value under its key (build 26300). The current desktop's value
 /// can differ from the picture Windows shows, so it doesn't count.
@@ -183,7 +188,7 @@ fn desktops_agree(key: &str, path: &str) -> Result<()> {
             Err(e) if catalog::is_not_found(&e) => continue,
             Err(e) => return Err(format!("Cannot read a virtual desktop's wallpaper: {e}").into()),
         };
-        if !image.is_empty() && !image.replace('/', "\\").eq_ignore_ascii_case(path) {
+        if !image.is_empty() && !is_same_path(&image, path) {
             return Err("Virtual desktops show different wallpapers".into());
         }
     }
@@ -237,7 +242,8 @@ pub fn set_user_wallpaper(path: &str) -> Result<()> {
         )?;
     }
     for _ in 0..20 {
-        if matches!(current(), Ok(Value::Wallpaper { path: shown, .. }) if shown == path) {
+        if matches!(current(), Ok(Value::Wallpaper { path: shown, .. }) if is_same_path(&shown, path))
+        {
             return Ok(());
         }
         thread::sleep(Duration::from_millis(100));
@@ -256,20 +262,21 @@ fn restore_synced(path: &str) -> Result<()> {
     }
     match local_image(path) {
         Ok(path) if Path::new(&path).is_file() => restore_image(path),
-        _ => restore_windows_default(),
+        _ => restore_image(default_image()?),
     }
 }
 
-/// Spotlight, as on a new account, or the picture Windows 11 comes with.
-fn restore_windows_default() -> Result<()> {
-    if crate::spotlight::enable().is_ok() {
-        return Ok(());
-    }
+/// The picture Windows 11 comes with, for when the original can't be restored.
+pub fn default_image() -> Result<String> {
     let folder = crate::restore::windows_folder()?;
-    restore_image(format!(r"{folder}\Web\Wallpaper\Windows\img0.jpg"))
+    Ok(format!(r"{folder}\Web\Wallpaper\Windows\img0.jpg"))
 }
 
-/// The current desktop alone cannot confirm an all-desktops restore.
+/// Whether every virtual desktop shows `path`.
+fn shows_everywhere(path: &str) -> bool {
+    matches!(current_synced(), Ok(Value::AllDesktops { all_desktops }) if is_same_path(&all_desktops, path))
+}
+
 fn restore_image(path: String) -> Result<()> {
     let is_only_desktop = is_only_desktop()?;
     let sent = crate::waku::send(&[
@@ -285,21 +292,22 @@ fn restore_image(path: String) -> Result<()> {
             Err("Wallpaper restore failed".into())
         }
     });
-    let original = Value::AllDesktops {
-        all_desktops: path.clone(),
-    };
     if !is_only_desktop {
         sent.map_err(
             |_| "Start the installed Aeos shell and retry restoring the wallpaper on all desktops.",
         )?;
-    } else if current_synced().ok().as_ref() != Some(&original) {
+    } else if !shows_everywhere(&path) {
         // waku refuses on an account whose desktop Windows hasn't listed.
         set_user_wallpaper(&path)?;
     }
-    if current_synced()? != original {
-        return Err("Windows did not restore the wallpaper on all desktops".into());
+    // Windows can take a moment to show a new wallpaper. waku 0.13.4 also checks for 3 seconds.
+    for _ in 0..30 {
+        if shows_everywhere(&path) {
+            return Ok(());
+        }
+        thread::sleep(Duration::from_millis(100));
     }
-    Ok(())
+    Err("Windows did not restore the wallpaper on all desktops".into())
 }
 
 pub fn restore(value: &Value) -> Result<()> {
@@ -329,6 +337,19 @@ pub fn restore(value: &Value) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_path_matches_however_windows_spells_it() {
+        let path = r"C:\WINDOWS\Web\Wallpaper\Windows\img0.jpg";
+        assert!(is_same_path(
+            "C:/Windows/web/wallpaper/Windows/img0.jpg",
+            path
+        ));
+        assert!(!is_same_path(
+            r"C:\Windows\Web\Wallpaper\Windows\img19.jpg",
+            path
+        ));
+    }
 
     #[test]
     fn wallpaper_paths_are_local_images() {
