@@ -25,6 +25,7 @@ component = QQmlComponent(engine)
 component.setData(b"""
 import QtQml
 import "modules/Aeos/Overlays/calculator.js" as Calculator
+import "modules/Aeos/Overlays/credits.js" as Credits
 import "modules/Aeos/Services/weather.js" as Weather
 import "modules/Aeos/Services/periods.js" as Periods
 import "modules/Aeos/Services/agenda.js" as Agenda
@@ -44,6 +45,9 @@ import "modules/Aeos/Services/steam.js" as Steam
 import "modules/Aeos/Services/shortcuts.js" as Shortcuts
 
 QtObject {
+    function credits(): string {
+        return JSON.stringify([Credits.software, Credits.themes]);
+    }
     function queuedUpdate(): string {
         const queued = [{id: 2, title: "old"}, {id: 1}];
         const message = {id: 2, aumid: "Signal", summary: "new", body: "updated"};
@@ -1552,6 +1556,16 @@ class UpdateTests(InstalledShellTests):
         """, self.shell.settings.parents[1]).property("text")
         self.assertEqual([(line["heading"], line["text"]) for line in json.loads(lines)], [
             (False, "One line."), (True, "Fixes"), (False, "\u2022 Press Mod in BSP, see Keys."), (False, "\u2022 a")])
+
+
+class CreditsTests(unittest.TestCase):
+    def test_the_app_and_the_readme_credit_the_same_projects(self):
+        root = Path(__file__).resolve().parents[1]
+        section = (root / "README.md").read_text(encoding="utf-8").split("## Acknowledgements")[1].split("\n## ")[0]
+        links = {value for group in json.loads(logic.credits()) for credit in group for value in credit.values() if value.startswith("https:")}
+        self.assertEqual(links, set(re.findall(r"\((https:[^)]+)\)", section)))
+        version = (root / "installer/WAKU_VERSION").read_text(encoding="utf-8").strip()
+        self.assertIn(f"https://github.com/JanDeDobbeleer/waku/blob/v{version}/LICENSE", links)
 
 
 class MonthGridTests(InstalledShellTests):
