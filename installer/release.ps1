@@ -1,5 +1,5 @@
-# Build and release rules shared by build.ps1 and .github/workflows/build.yml. Runs in Windows
-# PowerShell on developer PCs and PowerShell 7 on GitHub's runners.
+# Build and release rules shared by build.ps1 and .github/workflows/build.yml.
+#Requires -Version 7.0
 
 function Get-AeosVersion([string]$Root) {
     $cargo = [IO.File]::ReadAllText("$Root/agent/Cargo.toml")
@@ -39,7 +39,7 @@ function Get-BuildIdentity([string]$Root, [string]$Type, [string]$Architecture) 
     $version = Get-AeosVersion $Root
     if ($Type -eq 'dev') {
         $commit = $null
-        # Windows PowerShell turns git's stderr into a stopping error, as it does a missing git.
+        # A development build can come from a source archive without Git.
         try { $commit = git -C $Root rev-parse HEAD 2>$null } catch { }
         $display = if ($commit) { "Development $($commit.Substring(0, 7))" } else { 'Development' }
         return [ordered]@{ channel = 'dev'; version = $version; display = $display; commit = $commit; order = $null; architecture = $Architecture }
@@ -237,7 +237,7 @@ function Publish-Draft([string]$Root, [string]$Repository, [string[]]$Files, $Id
     $releases = Invoke-GitHub api "repos/$Repository/releases?per_page=100" | ConvertFrom-Json
     $release = $releases | Where-Object tag_name -CEQ $tag
     if (!$release) {
-        $options = if ($Identity.channel -eq 'beta') { @('--prerelease') } else { @() }
+        $options = @(if ($Identity.channel -eq 'beta') { '--prerelease' })
         Invoke-GitHub release create $tag @Files --repo $Repository --draft --verify-tag --title "Aeos $($Identity.display)" --notes (Get-ReleaseNotes $Root $Identity.version) @options | Out-Null
         return
     }

@@ -11,12 +11,13 @@ use std::{
     env,
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
-    os::windows::fs::OpenOptionsExt,
+    os::windows::{fs::OpenOptionsExt, io::OwnedHandle},
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 const FILE_SHARE_READ: u32 = 1;
+const SETUP_POLL: Duration = Duration::from_millis(100);
 const MANIFEST: &str = "update.json";
 const SIGNATURE: &str = "update.json.sig";
 /// The update the last check found. It may not be downloaded yet.
@@ -59,6 +60,9 @@ pub struct Update {
     pub package: PackageType,
     pub size: u64,
     pub is_downloaded: bool,
+    /// The release text GitHub already returned when checking for this update.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
     /// Why setup went back to the installed version after an earlier attempt.
     pub failure: Option<String>,
     /// The waku version to install first, if Aeos doesn't manage waku here.
@@ -82,6 +86,7 @@ struct State {
 #[derive(Deserialize, Serialize)]
 struct Check {
     channel: Channel,
+    notes: Option<source::ReleaseNotes>,
     /// Seconds since 1970.
     time: u64,
 }
@@ -106,6 +111,15 @@ struct Session {
     assets: Assets,
     state: State,
     _lock: File,
+}
+
+impl Session {
+    fn release_notes(&self, update: &Manifest) -> Option<&str> {
+        let check = self.state.checked.as_ref()?;
+        let notes = check.notes.as_ref()?;
+        (check.channel == update.channel && notes.version == update.version)
+            .then_some(notes.body.as_str())
+    }
 }
 
 /// A build found on GitHub, with the exact bytes that were signed.
@@ -156,6 +170,9 @@ impl Updater {
             return self.installed_notes(&session);
         };
         if update.channel != Channel::Nightly {
+            if let Some(notes) = session.release_notes(&update) {
+                return Ok(notes.to_owned());
+            }
             return source::release_notes(source, &update.version);
         }
         let changes = source::changes(source, &session.installed.commit, &update.commit)?;
@@ -247,8 +264,8 @@ impl Updater {
         })
     }
 
-    /// Starts setup. Call this only after the user confirms. Aeos closes and restarts during setup, so
-    /// the next command reports a failure.
+    /// Starts setup and waits until it's running. Call this only after the user confirms. Aeos closes and
+    /// restarts during setup, so the next command reports a failure.
     pub fn install(&self, ready: ReadyUpdate) -> Result<(), Error> {
         self.launch(ready, platform::start_setup)
     }
@@ -256,7 +273,7 @@ impl Updater {
     fn launch(
         &self,
         mut ready: ReadyUpdate,
-        start: impl FnOnce(&Path) -> Result<(), Error>,
+        start: impl FnOnce(&Path) -> Result<Option<OwnedHandle>, Error>,
     ) -> Result<(), Error> {
         let state = &mut ready.session.state;
         state.installing = Some(Attempt {
@@ -264,12 +281,21 @@ impl Updater {
             started: now(),
         });
         self.save_state(state)?;
-        let result = start(&ready.installer);
-        if result.is_err() {
-            state.installing = None;
-            self.save_state(state)?;
+        match start(&ready.installer) {
+            Ok(setup) => {
+                // setup.exe unpacks itself before it creates its mutex. Until then, only this lock keeps
+                // another command from clearing the attempt.
+                if let Some(setup) = setup {
+                    while !(self.setup_is_running)() && !platform::has_ended(&setup, SETUP_POLL) {}
+                }
+                Ok(())
+            }
+            Err(error) => {
+                state.installing = None;
+                self.save_state(state)?;
+                Err(error)
+            }
         }
-        result
     }
 
     fn folder(&self) -> PathBuf {
@@ -395,6 +421,7 @@ impl Updater {
         }
         session.state.checked = Some(Check {
             channel: session.channel,
+            notes: offer.notes,
             time: now(),
         });
         session.state.has_stable = offer.has_stable;
@@ -501,6 +528,7 @@ impl Updater {
             package: package.package_type,
             size: package.size,
             is_downloaded: self.is_downloaded(session, manifest),
+            notes: session.release_notes(manifest).map(str::to_owned),
             failure: failed
                 .filter(|failure| failure.commit == manifest.commit)
                 .map(|failure| failure.reason.clone()),

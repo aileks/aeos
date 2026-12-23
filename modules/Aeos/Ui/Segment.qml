@@ -72,7 +72,8 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             Caption {
                 id: label
-                readonly property bool scrolls: root.scrollsText && visible && Tokens.motionDuration > 0 && implicitWidth > labelClip.width
+                readonly property real scrollDistance: Math.max(0, implicitWidth - labelClip.width)
+                readonly property bool scrolls: root.scrollsText && visible && Tokens.motionDuration > 0 && scrollDistance > 0
                 // The HTML <marquee> default speed: 6 px every 85 ms.
                 readonly property real scrollSpeed: 6 / 0.085
                 function restartScroll(): void {
@@ -99,8 +100,8 @@ Rectangle {
                     NumberAnimation {
                         target: label
                         property: "x"
-                        to: labelClip.width - label.implicitWidth
-                        duration: Math.round((label.implicitWidth - labelClip.width) / label.scrollSpeed * 1000)
+                        to: -label.scrollDistance
+                        duration: Math.round(label.scrollDistance / label.scrollSpeed * 1000)
                     }
                     PauseAnimation {
                         duration: 2000

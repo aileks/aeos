@@ -113,9 +113,9 @@ QtObject {
             notes = reply?.notes ?? "";
             notesProblem = error;
         } else if (operation === "install") {
-            if (reply?.canceled)
+            if (reply?.canceled || !error)
                 remindIfAutomatic();
-            else if (error)
+            else
                 announced("Couldn't start the update", error);
             if (!reply?.canceled)
                 problem = error;
@@ -138,11 +138,11 @@ QtObject {
         queued = queued.slice(1);
         if (next)
             run(next.operation, next.isManual);
-        else if (operation === "status" || !error)
+        else if (!error)
             Qt.callLater(advance);
     }
 
-    /** Takes the next step that's due, if any. Each one ends in another call. */
+    /** Takes the next step that's due, if any. Each one that succeeds ends in another call. Errors wait for `tick`. */
     function advance(): void {
         if (unavailable || updater.running || !prompts.ready || !settings || prompt)
             return;
@@ -221,7 +221,7 @@ QtObject {
         remember(Schedule.remind(id, Date.now(), status?.signedIn));
     }
 
-    /** Without an answer, an automatic pop-up comes back in an hour. */
+    /** An automatic pop-up comes back in an hour if the user cancels, or closes setup after it starts. */
     function remindIfAutomatic(): void {
         if (settings.mode === "install")
             remind("hour");
@@ -272,7 +272,16 @@ QtObject {
     }
 
     function loadNotes(): void {
-        if (!notesBuild || (notesCommit === notesBuild.commit && !notesProblem))
+        if (!notesBuild)
+            return;
+        if (update?.notes) {
+            notesCommit = update.commit;
+            notes = update.notes;
+            notesProblem = "";
+            hasNotes = true;
+            return;
+        }
+        if (notesCommit === notesBuild.commit && !notesProblem)
             return;
         notesCommit = notesBuild.commit;
         hasNotes = false;

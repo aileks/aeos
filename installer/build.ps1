@@ -1,3 +1,4 @@
+#Requires -Version 7.0
 param(
     [ValidateSet('x64', 'arm64')][string]$Architecture = 'x64',
     [string]$Compiler = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
@@ -5,7 +6,6 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-# Drawing the progress bar makes downloads many times slower in Windows PowerShell.
 $ProgressPreference = 'SilentlyContinue'
 . "$PSScriptRoot\release.ps1"
 . "$PSScriptRoot\assets.ps1"

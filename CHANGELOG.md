@@ -2,7 +2,7 @@
 
 ## 1.0.0-beta.8
 
-Automatic updates are here! Beta 8 also adds Nightly builds and recovery from failed upgrades. It fixes bugs in setup, tiling, workspace switching, and wallpaper sync.
+Automatic updates are here! Beta 8 also adds Nightly builds and recovery from failed upgrades. It also fixes bugs in setup, tiling, workspace switching, and wallpaper sync.
 
 ### Automatic Updates
 

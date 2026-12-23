@@ -75,7 +75,7 @@ Select or hover over a supported app to see Run as admin. Windows handles the el
 - Win+L stays with Windows and locks the PC.
 - With Win as the modifier, Aeos takes Win+Shift+Space (input language switch), Win+Minus and Win+Plus (Magnifier). Win+Space still switches input languages.
 - Ctrl+Esc opens Start. With Win as the modifier, tapping Win alone does nothing.
-- Win+Ctrl+Alt+Backspace disables Aeos shortcuts, tiling, and workspace switching for this sign-in. It requests [window and taskbar recovery](../INSTALL.md#undoing-changes).
+- Win+Ctrl+Alt+Backspace disables Aeos shortcuts, tiling, and workspace switching for the current session. It requests [window and taskbar recovery](../INSTALL.md#undoing-changes).
 
 ## Optional Keys
 
@@ -102,6 +102,8 @@ The agent's keyboard hook handles global bindings, and its window manager carrie
 If the shell fails to start 3 times in a row at sign-in, the agent leaves the keys to Windows.
 
 ## Troubleshooting
+
+`aeosctl` isn't on your PATH. In PowerShell, use the full path, such as `& "$env:ProgramFiles\aeos\aeosctl.exe" keys`.
 
 Check Settings > Keys or run `aeosctl keys` to see why custom shortcuts were rejected. If the agent can't read or parse `settings.json` during a reload, it keeps the current shortcuts and tiling settings. At startup it uses defaults if it can't read the file. See the [known shortcut issues](KNOWN_ISSUES.md#shortcuts).
 

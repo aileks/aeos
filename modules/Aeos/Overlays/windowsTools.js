@@ -56,7 +56,6 @@ var features = {
     "focus-border": "Themed focus border",
     "square-corners": "Square window corners",
     "themed-title-bars": "Themed title bars",
-    "sign-in-background": "Lock screen picture at sign-in",
     "automatic-sign-in": "Automatic sign-in"
 };
 

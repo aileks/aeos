@@ -4,6 +4,7 @@ File views read and write real files in a temporary installation and follow waku
 src/features/quickshell_io/qml/file_view.cpp. Processes never start. A test ends them itself.
 """
 
+import os
 import shutil
 import tempfile
 from pathlib import Path
@@ -14,12 +15,13 @@ from PySide6.QtQuick import QQuickItem
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = (ROOT / "installer" / "WAKU_VERSION").read_text(encoding="utf-8").strip()
+CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
 SUCCESS, UNKNOWN, FILE_NOT_FOUND, PERMISSION_DENIED = range(4)
 
 
 def waku_source(name):
     """Returns waku's own QML for a type whose behavior Aeos builds on."""
-    return (Path.home() / ".cache" / "aeos" / f"waku-{VERSION}" / "waku" / f"{name}.qml").read_text(encoding="utf-8")
+    return (CACHE / "aeos" / f"waku-{VERSION}" / "waku" / f"{name}.qml").read_text(encoding="utf-8")
 
 
 WAKU = {
@@ -327,9 +329,9 @@ class Installation:
     def __init__(self):
         self.folder = tempfile.TemporaryDirectory()
         home = Path(self.folder.name).resolve()
-        shell = home / "Programs" / "aeos"
-        shutil.copytree(ROOT / "modules", shell / "modules")
-        shutil.copy(ROOT / "defaults.json", shell)
+        self.config_home = home / "Programs" / "aeos"
+        shutil.copytree(ROOT / "modules", self.config_home / "modules")
+        shutil.copy(ROOT / "defaults.json", self.config_home)
         for uri, types in (("waku", WAKU), ("waku.services", SERVICES)):
             module = home.joinpath("imports", *uri.split("."))
             module.mkdir(parents=True)
@@ -345,11 +347,18 @@ class Installation:
         self.engine = QQmlEngine()
         self.engine.rootContext().setContextProperty("host", self.host)
         self.engine.addImportPath(str(home / "imports"))
-        self.engine.addImportPath(str(shell / "modules"))
+        self.engine.addImportPath(str(self.config_home / "modules"))
         self.components = []
         self.warnings = []
         self.engine.warnings.connect(lambda errors: self.warnings.extend(e.toString() for e in errors))
         self.window = self.create("import QtQuick\nWindow { width: 640; height: 480 }")
+
+    def install_wallpapers(self, themes):
+        # Only Dustveil ships in the clone. Use its image for the other previews.
+        for theme in themes.values():
+            path = self.config_home / "wallpapers" / theme["wallpaper"]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / "wallpapers/dustveil/dunes.png", path)
 
     def create(self, source, folder=None):
         component = QQmlComponent(self.engine)

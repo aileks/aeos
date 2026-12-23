@@ -13,6 +13,8 @@
 
 <p align="center">
   <a href="https://github.com/aileks/aeos/releases"><img src="https://img.shields.io/github/v/release/aileks/aeos?include_prereleases&filter=v*&label=latest" alt="Latest release"></a>
+  <a href="https://github.com/aileks/aeos/releases/tag/nightly"><img src="https://img.shields.io/github/last-commit/aileks/aeos/nightly?label=nightly" alt="Latest Nightly"></a>
+  <a href="https://github.com/aileks/aeos/actions/workflows/build.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/aileks/aeos/build.yml?branch=main&label=nightly%20build" alt="Nightly build status"></a>
 </p>
 
 > [!WARNING]
@@ -23,11 +25,48 @@
 
 ## Install
 
-Download the installer for your PC from the [releases page](https://github.com/aileks/aeos/releases). Choose the newest beta. Aeos Nightly is built from every change to `main` and can have more bugs. See [INSTALL.md](INSTALL.md) for specific information.
+Download the installer for your PC from the [releases page](https://github.com/aileks/aeos/releases). Choose the newest beta. Aeos Nightly includes changes between releases and can have more bugs. See [Installing](INSTALL.md#installing) for the steps.
 
 ## Undoing Changes
 
-Press <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Backspace</kbd> to disable Aeos shortcuts, tiling, and workspace switching for this sign-in. The agent tries to show hidden windows and the Windows taskbar. See [Undoing Changes](INSTALL.md#undoing-changes) for recovery and uninstall options.
+Press <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Backspace</kbd> to disable Aeos shortcuts, tiling, and workspace switching for the current session. The agent tries to show hidden windows and the Windows taskbar. See [Undoing Changes](INSTALL.md#undoing-changes) for recovery and uninstall options.
+
+## Local Development
+
+Required tools:
+- PowerShell 7
+- Python 3.13 or later
+- [`jq`](https://github.com/jqlang/jq)
+- Inno Setup 6
+- Rust MSVC (stable)
+- Visual Studio C++ Build Tools
+
+To install them with winget, run both commands, then open a new terminal.
+
+```pwsh
+winget install -e Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+winget install -e Git.Git Microsoft.PowerShell Python.Python.3.13 jqlang.jq JRSoftware.InnoSetup Rustlang.Rustup
+```
+
+For all checks, open PowerShell 7 (`pwsh`) at the root of the clone and run both commands.
+
+```pwsh
+.\tools\dev.ps1 setup
+.\tools\dev.ps1 check
+```
+
+Setup installs Qt in `%LOCALAPPDATA%\aeos-dev\qt`. The first shell check downloads and verifies waku's QML types. You can run the checks without installing Aeos or waku.
+
+To work on just one part, add `shell`, `installer`, or `agent` to both commands. For example, run `.\tools\dev.ps1 setup shell` and then `.\tools\dev.ps1 check shell`.
+
+| Command | What It Does |
+| --- | --- |
+| `.\tools\dev.ps1 run` | Start a trial with live reload. [Install waku and the font](docs/DEVELOPMENT.md#before-the-first-trial) first. |
+| `.\tools\dev.ps1 status` | Check the trial from a second terminal. |
+| `.\tools\dev.ps1 stop` | Stop the trial. |
+| `.\tools\dev.ps1 installer` | Build the x64 installers. |
+
+See [Development](docs/DEVELOPMENT.md) for trial runs, other installer builds, and installer testing.
 
 ## License
 

@@ -1,7 +1,7 @@
 use crate::{Channel, Error};
 use semver::Version;
 use serde::{
-    Deserialize,
+    Deserialize, Serialize,
     de::{DeserializeOwned, IgnoredAny},
 };
 use std::{io::Read, thread, time::Duration};
@@ -97,6 +97,7 @@ struct Release {
     tag_name: String,
     draft: bool,
     assets: Vec<Asset>,
+    body: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -133,8 +134,15 @@ pub(crate) struct Offer {
     /// Addresses of the signed manifests in the channel's newest release. While a Nightly is replaced,
     /// its release can hold two.
     pub manifests: Vec<String>,
+    pub notes: Option<ReleaseNotes>,
     /// Whether any final release is out.
     pub has_stable: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct ReleaseNotes {
+    pub version: Version,
+    pub body: String,
 }
 
 fn json<T: DeserializeOwned>(source: &dyn Source, url: &str) -> Result<Option<T>, Error> {
@@ -150,24 +158,34 @@ fn releases(source: &dyn Source) -> Result<Vec<Release>, Error> {
 
 pub(crate) fn offer(source: &dyn Source, channel: Channel) -> Result<Offer, Error> {
     let releases = releases(source)?;
-    let newest = |channel| {
-        releases
+    let mut offer = Offer {
+        manifests: Vec::new(),
+        notes: None,
+        has_stable: releases
             .iter()
-            .filter_map(|release| Some((release.version(channel)?, release)))
-            .max_by(|a, b| a.0.cmp(&b.0))
-            .map(|(_, release)| release)
+            .any(|release| release.version(Channel::Stable).is_some()),
     };
-    let manifests = if channel == Channel::Nightly {
+    if channel == Channel::Nightly {
         // Newer releases can push it off the first page of the list.
         let url = format!("{API}/releases/tags/nightly");
-        json::<Release>(source, &url)?.map(|release| release.manifests())
-    } else {
-        newest(channel).map(Release::manifests)
-    };
-    Ok(Offer {
-        manifests: manifests.unwrap_or_default(),
-        has_stable: newest(Channel::Stable).is_some(),
-    })
+        if let Some(release) = json::<Release>(source, &url)? {
+            offer.manifests = release.manifests();
+        }
+        return Ok(offer);
+    }
+
+    let newest = releases
+        .into_iter()
+        .filter_map(|release| Some((release.version(channel)?, release)))
+        .max_by(|a, b| a.0.cmp(&b.0));
+    if let Some((version, release)) = newest {
+        offer.manifests = release.manifests();
+        offer.notes = release
+            .body
+            .filter(|body| !body.is_empty())
+            .map(|body| ReleaseNotes { version, body });
+    }
+    Ok(offer)
 }
 
 /// The newest published version up to this one. A Nightly's own version may not be released yet.

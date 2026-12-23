@@ -116,11 +116,11 @@ try {
     Assert-Fails { Get-VerifiedPackages $repository $packages release } 'Unexpected arm64 packages'
 
     Set-Packages release
-    $manifest = Get-UpdateManifest $repository $packages release test/aeos | ConvertFrom-Json
-    $example = [IO.File]::ReadAllText("$project\agent\crates\aeos-update\tests\update.json") | ConvertFrom-Json
-    foreach ($part in { $args[0] }, { $args[0].packages[0] }, { $args[0].packages[1] }, { $args[0].packages[1].requires }) {
-        Assert-Equal ((& $part $manifest).PSObject.Properties.Name -join ' ') ((& $part $example).PSObject.Properties.Name -join ' ') 'Expected the fields the updater reads'
-    }
+    $json = Get-UpdateManifest $repository $packages release test/aeos
+    $example = "$project\agent\crates\aeos-update\tests\update.json"
+    $json | jq.exe -e -s 'length == 2 and (.[0] | [paths]) == (.[1] | [paths])' $example - | Out-Null
+    if ($LASTEXITCODE) { throw 'Expected the fields the updater reads' }
+    $manifest = $json | ConvertFrom-Json
     Assert-Equal (($manifest.packages | ForEach-Object { "$($_.architecture) $($_.type)" }) -join ', ') 'x64 full, x64 update, arm64 full, arm64 update' 'Unexpected packages'
     $entry = $manifest.packages[3]
     $file = "$packages\aeos-arm64\$(Split-Path $entry.url -Leaf)"
@@ -200,7 +200,10 @@ try {
     $draft = { Publish-Draft $repository test/aeos $files $identity }
     [IO.File]::WriteAllText("$repository\CHANGELOG.md", "## $($identity.version)`n`nNotes`n")
     Invoke-Publish $draft '[]', '' | Out-Null
-    if ($calls[-1] -notmatch "^release create $tag .*update\.json.*--draft --verify-tag --title Aeos $([regex]::Escape($identity.display)) --notes Notes") { throw "Unexpected draft: $($calls[-1])" }
+    if ($calls[-1] -notmatch "^release create $tag .*update\.json.*--draft --verify-tag --title Aeos $([regex]::Escape($identity.display)) --notes Notes$") { throw "Unexpected draft: $($calls[-1])" }
+    Set-Changelog "## $($beta.version)`n`nNotes`n"
+    Invoke-Publish { Publish-Draft $repository test/aeos $files $beta } '[]', '' | Out-Null
+    if ($calls[-1] -notmatch ' --notes Notes --prerelease$') { throw "Unexpected prerelease: $($calls[-1])" }
     # An interrupted draft can hold installers from an earlier build. The manifest has to match all of them.
     $partial = Get-Release $files[0..2] uploaded $true $tag
     [IO.File]::WriteAllText($files[0], 'rebuilt')

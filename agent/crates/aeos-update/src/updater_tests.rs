@@ -3,7 +3,8 @@ use std::{
     cell::RefCell,
     collections::BTreeMap,
     io::Cursor,
-    process::{self, Command},
+    os::windows::io::AsHandle,
+    process::{self, Command, Stdio},
     rc::Rc,
     sync::atomic::{AtomicU32, Ordering},
 };
@@ -173,7 +174,7 @@ impl Fixture {
 
     fn start_setup(&self) {
         let ready = self.updater.prepare().unwrap();
-        self.updater.launch(ready, |_| Ok(())).unwrap();
+        self.updater.launch(ready, |_| Ok(None)).unwrap();
     }
 }
 
@@ -311,6 +312,43 @@ fn a_canceled_prompt_keeps_the_download() {
     assert!(update.is_downloaded && update.failure.is_none());
 }
 
+/// Until setup creates its mutex, only the updater's lock keeps other commands from clearing the attempt.
+#[test]
+fn the_lock_lasts_until_setup_takes_over_or_ends() {
+    static CHECKS: AtomicU32 = AtomicU32::new(0);
+    let start = |arguments: &[&str]| {
+        Command::new("ping.exe")
+            .args(arguments)
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap()
+    };
+    let mut fixture = Fixture::new();
+    fixture.download().unwrap();
+    let ready = fixture.updater.prepare().unwrap();
+    fixture.updater.setup_is_running = || CHECKS.fetch_add(1, Ordering::Relaxed) >= 3;
+    let mut setup = start(&["-n", "30", "127.0.0.1"]);
+    let process = setup.as_handle().try_clone_to_owned().unwrap();
+    fixture
+        .updater
+        .launch(ready, |_| Ok(Some(process)))
+        .unwrap();
+    let is_open = setup.try_wait().unwrap().is_none();
+    setup.kill().unwrap();
+    assert!(is_open);
+    assert_eq!(CHECKS.load(Ordering::Relaxed), 4);
+
+    fixture.updater.setup_is_running = || false;
+    let ready = fixture.updater.prepare().unwrap();
+    let mut setup = start(&["-n", "1", "127.0.0.1"]);
+    let process = setup.as_handle().try_clone_to_owned().unwrap();
+    fixture
+        .updater
+        .launch(ready, |_| Ok(Some(process)))
+        .unwrap();
+    assert!(setup.try_wait().unwrap().is_some());
+}
+
 #[test]
 fn a_rolled_back_update_says_why_it_failed() {
     let fixture = Fixture::new();
@@ -429,6 +467,36 @@ fn a_final_release_makes_stable_available_on_every_channel() {
     fixture.answers.set(LIST, &draft.replace("true", "false"));
     assert!(fixture.updater.check().unwrap().has_stable);
     assert!(fixture.updater.status().unwrap().has_stable);
+}
+
+#[test]
+fn the_install_prompt_keeps_the_notes_from_the_download() {
+    let fixture = Fixture::new();
+    let releases = r#"[{"tag_name":"v1.0.0-beta.10","draft":false,"body":"Ten","assets":[
+            {"name":"update.json","state":"uploaded"},{"name":"update.json.sig","state":"uploaded"}
+        ]}]"#;
+    fixture.answers.set(LIST, releases);
+    let update = fixture.download().unwrap().unwrap();
+    fixture.answers.1.take();
+    fixture.answers.set(
+        "https://api.github.com/repos/aileks/aeos/releases/tags/v1.0.0-beta.10",
+        "offline",
+    );
+    assert_eq!(fixture.updater.notes().unwrap(), "Ten");
+    assert_eq!(update.notes.as_deref(), Some("Ten"));
+    assert_eq!(fixture.updater.status().unwrap().update.unwrap(), update);
+    assert!(fixture.answers.1.take().is_empty());
+
+    // A different tag pointing at the same signed manifest can't supply its notes.
+    let other = RELEASE.replace("beta.10", "beta.11");
+    fixture.answers.set(&format!("{other}/update.json"), JSON);
+    fixture
+        .answers
+        .set(&format!("{other}/update.json.sig"), SIGNED);
+    fixture
+        .answers
+        .set(LIST, &releases.replace("beta.10", "beta.11"));
+    assert!(fixture.check().unwrap().notes.is_none());
 }
 
 #[test]
