@@ -1005,13 +1005,12 @@ begin
   end;
 end;
 
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+function UninstallChoices(): String;
 var
-  Args, List, Question: String;
+  List, Question: String;
   Removals: Boolean;
 begin
-  if CurUninstallStep <> usUninstall then exit;
-  Args := '-Mode Remove';
+  Result := '';
   if not AppliedChanges(List, Removals) then
     Question := 'Keep the Windows changes Aeos made?'
   else if List <> '' then begin
@@ -1022,10 +1021,24 @@ begin
     Question := '';
   if (Question <> '') and (MsgBox(Question + #13#10#13#10 + 'Aeos always undoes automatic sign-in.',
     mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES) then
-    Args := Args + ' -KeepSnap -KeepAnimations -KeepWallpaper -KeepGroups all';
+    Result := ' -KeepSnap -KeepAnimations -KeepWallpaper -KeepGroups all';
   if MsgBox('Keep your Aeos settings?', mbConfirmation, MB_YESNO) = IDNO then
-    Args := Args + ' -DeleteSettings';
-  if RunSetup(Args) <> 0 then
-    RaiseException('Uninstall did not finish. Aeos stays installed, so you can run the uninstaller again.' + #13#10 +
-      SetupErrors());
+    Result := Result + ' -DeleteSettings';
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Args, Failure: String;
+begin
+  if CurUninstallStep <> usUninstall then exit;
+  Args := '-Mode Remove';
+  // MsgBox shows even in a silent uninstall.
+  if not UninstallSilent() then Args := Args + UninstallChoices();
+  if RunSetup(Args) = 0 then exit;
+  Failure := 'Uninstall did not finish. Aeos stays installed, so you can run the uninstaller again.' + #13#10 + SetupErrors();
+  if UninstallSilent() then begin
+    Log(Failure);
+    Abort();
+  end;
+  RaiseException(Failure);
 end;

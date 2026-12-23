@@ -4,10 +4,6 @@ Entries describe what the code does, what local tests reproduced, or what users 
 
 Local reproductions use test data. Check installation, recovery, and Windows changes on a restorable desktop.
 
-## Installation and Recovery
-
-- **A silent uninstall still asks questions.** `aeos.iss` uses `MsgBox` for the prompts about keeping Windows changes and settings. Inno Setup shows those even with `/VERYSILENT /SUPPRESSMSGBOXES`. Uninstall silently in a VM.
-
 ## Shortcuts
 
 - **An unrelated window can take focus after a shortcut for an app with its own launcher.** Discord's shortcut starts `Update.exe`, for example, so `Switcher.belongsTo` can't match it to the focused window. With such an app already focused, use its shortcut to reuse that window. Open another app within five seconds. Aeos can focus the new window.
