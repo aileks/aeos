@@ -2,7 +2,7 @@
 
 ## 1.0.0-rc
 
-This release candidate fixes bugs in wallpaper sync, updates, setup, uninstall, and disconnecting monitors.
+The RC is here! The final bugs logged in the known issues list have been fixed, plus some quality of life changes.
 
 ### New Features
 

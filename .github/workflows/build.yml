@@ -1,4 +1,5 @@
 name: Windows build
+run-name: ${{ github.event_name != 'push' && 'Development' || github.ref_type == 'tag' && format('Release {0}', github.ref_name) || contains(github.event.head_commit.message, '[release]') && 'Release merge (nothing to build)' || 'Nightly' }}
 
 on:
   push:
@@ -19,12 +20,7 @@ jobs:
     name: Release tag
     if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      checks: ${{ steps.checks.outputs.result }}
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,24 +31,15 @@ jobs:
         run: |
           . ./tools/release.ps1
           Assert-ReleaseTag $PWD $env:GITHUB_REF_NAME
-      - name: Look for checks of this commit on main
-        id: checks
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          . ./tools/release.ps1
-          $result = Get-ChecksResult $env:GITHUB_REPOSITORY $env:GITHUB_SHA
-          if ($result -eq 'failure') { throw 'Checks failed for this commit on main. Rerun them there, then rerun this job.' }
-          "result=$result" >> $env:GITHUB_OUTPUT
 
-  # Get-ChecksResult looks for these names.
+  # A release merge runs nothing. Its tag runs the checks and builds the installers.
   checks:
     name: Check ${{ matrix.part }}
     needs: tag
     if: >-
-      !cancelled() && (needs.tag.result == 'success' && needs.tag.outputs.checks != 'success' ||
-      needs.tag.result == 'skipped' && (github.event_name != 'push' || github.ref_type == 'branch'))
+      !cancelled() && (needs.tag.result == 'success' ||
+      needs.tag.result == 'skipped' && (github.event_name != 'push' || github.ref_type == 'branch' &&
+      !contains(github.event.head_commit.message, '[release]')))
     strategy:
       matrix:
         part: [shell, installer, agent]
@@ -91,13 +78,8 @@ jobs:
 
   build:
     name: Build ${{ matrix.architecture }}
-    needs: [tag, checks]
-    # A release merge runs the checks on main. Its tag builds the installers.
-    if: >-
-      !cancelled() &&
-      !(github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]')) &&
-      (needs.checks.result == 'success' ||
-      needs.checks.result == 'skipped' && needs.tag.outputs.checks == 'success')
+    needs: checks
+    if: "!cancelled() && needs.checks.result == 'success'"
     strategy:
       matrix:
         architecture: [x64, arm64]
@@ -156,12 +138,10 @@ jobs:
   # Nightly stays off until the NIGHTLY_PUBLISHING repository variable is enabled.
   sign:
     name: Sign update manifest
-    needs: [tag, checks, build]
+    needs: [tag, build]
     if: >-
       !cancelled() && github.event_name == 'push' && needs.build.result == 'success' &&
-      (github.ref == 'refs/heads/main' && needs.checks.result == 'success' && vars.NIGHTLY_PUBLISHING == 'enabled' ||
-      needs.tag.result == 'success' &&
-      (needs.checks.result == 'success' || needs.checks.result == 'skipped' && needs.tag.outputs.checks == 'success'))
+      (github.ref == 'refs/heads/main' && vars.NIGHTLY_PUBLISHING == 'enabled' || needs.tag.result == 'success')
     runs-on: windows-2025
     timeout-minutes: 15
     environment: signing

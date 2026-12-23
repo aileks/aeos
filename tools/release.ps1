@@ -203,36 +203,6 @@ function Invoke-GitHub {
 
 <#
 .SYNOPSIS
-Finds the three checks this workflow ran for the same commit on main. Waits while they run. Returns success,
-failure, or none when the result says nothing about the commit.
-#>
-function Get-ChecksResult([string]$Repository, [string]$Commit, [TimeSpan]$Timeout = [TimeSpan]::FromMinutes(15)) {
-    $clock = [Diagnostics.Stopwatch]::StartNew()
-    while ($clock.Elapsed -lt $Timeout) {
-        try {
-            $found = Invoke-GitHub api "repos/$Repository/actions/workflows/build.yml/runs?event=push&branch=main&head_sha=$Commit" | ConvertFrom-Json
-            $run = $found.workflow_runs | Where-Object {
-                $_.head_sha -eq $Commit -and $_.head_branch -eq 'main' -and $_.event -eq 'push'
-            } | Sort-Object id -Descending | Select-Object -First 1
-            if (!$run) { return 'none' }
-            $jobs = Invoke-GitHub api "repos/$Repository/actions/runs/$($run.id)/jobs?filter=latest&per_page=100" | ConvertFrom-Json
-        } catch {
-            return 'none'
-        }
-        $checks = @($jobs.jobs | Where-Object name -CIn 'Check shell', 'Check installer', 'Check agent')
-        if ($checks.conclusion -ccontains 'failure') { return 'failure' }
-        if ($checks.Count -eq 3 -and !($checks | Where-Object status -NE 'completed')) {
-            if ($checks | Where-Object conclusion -NE 'success') { return 'none' }
-            return 'success'
-        }
-        if ($run.status -eq 'completed') { return 'none' }
-        Start-Sleep -Seconds 15
-    }
-    'none'
-}
-
-<#
-.SYNOPSIS
 Uploads the files a release lacks or has a different copy of, then waits for GitHub to confirm them all.
 #>
 function Send-Assets([string]$Repository, $Release, [string[]]$Files) {
