@@ -432,6 +432,36 @@ fn a_final_release_makes_stable_available_on_every_channel() {
 }
 
 #[test]
+fn the_install_prompt_keeps_the_notes_from_the_download() {
+    let fixture = Fixture::new();
+    let releases = r#"[{"tag_name":"v1.0.0-beta.10","draft":false,"body":"Ten","assets":[
+            {"name":"update.json","state":"uploaded"},{"name":"update.json.sig","state":"uploaded"}
+        ]}]"#;
+    fixture.answers.set(LIST, releases);
+    let update = fixture.download().unwrap().unwrap();
+    fixture.answers.1.take();
+    fixture.answers.set(
+        "https://api.github.com/repos/aileks/aeos/releases/tags/v1.0.0-beta.10",
+        "offline",
+    );
+    assert_eq!(fixture.updater.notes().unwrap(), "Ten");
+    assert_eq!(update.notes.as_deref(), Some("Ten"));
+    assert_eq!(fixture.updater.status().unwrap().update.unwrap(), update);
+    assert!(fixture.answers.1.take().is_empty());
+
+    // A different tag pointing at the same signed manifest can't supply its notes.
+    let other = RELEASE.replace("beta.10", "beta.11");
+    fixture.answers.set(&format!("{other}/update.json"), JSON);
+    fixture
+        .answers
+        .set(&format!("{other}/update.json.sig"), SIGNED);
+    fixture
+        .answers
+        .set(LIST, &releases.replace("beta.10", "beta.11"));
+    assert!(fixture.check().unwrap().notes.is_none());
+}
+
+#[test]
 fn notes_come_from_the_release_and_are_optional() {
     let fixture = Fixture::new();
     fixture.check().unwrap();

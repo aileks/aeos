@@ -272,7 +272,16 @@ QtObject {
     }
 
     function loadNotes(): void {
-        if (!notesBuild || (notesCommit === notesBuild.commit && !notesProblem))
+        if (!notesBuild)
+            return;
+        if (update?.notes) {
+            notesCommit = update.commit;
+            notes = update.notes;
+            notesProblem = "";
+            hasNotes = true;
+            return;
+        }
+        if (notesCommit === notesBuild.commit && !notesProblem)
             return;
         notesCommit = notesBuild.commit;
         hasNotes = false;

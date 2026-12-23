@@ -1145,6 +1145,18 @@ class UpdateTests(InstalledShellTests):
         self.answer("status", error="Only installed official builds can update.", temporary=False)
         self.assertFalse(shown("Check now"))
 
+    def test_install_prompt_shows_downloaded_notes_without_another_request(self):
+        prompt = self.shell.create("import Aeos.Overlays\nUpdatePrompt {}")
+        content = prompt.property("contentItem")
+        content.setParentItem(self.shell.window.contentItem())
+        self.set_mode("install")
+        self.updates.advance()
+        self.answer("status", **self.status(True, notes="### Fixes\n\n- Ten"))
+        self.assertTrue(prompt.property("visible"))
+        find_item(content, "text", "What's new").clicked.emit()
+        self.assertIsNone(self.running())
+        self.assertTrue(find_item(content, "text", "\u2022 Ten").isVisible())
+
     def test_whats_new_describes_the_installed_build_until_an_update_is_found(self):
         window = self.shell.create("""
             import QtQuick
