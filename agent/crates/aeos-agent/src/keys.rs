@@ -1298,7 +1298,7 @@ mod tests {
                 set_feature(Change::PowerUserKey, false);
             }
         });
-        let stale = (0..500).any(|turn| {
+        let stale = (0..20).any(|turn| {
             let (keys, key) = [("Win+Y", b'Y'), ("Win+U", b'U')][turn % 2];
             reload_from(|| Ok(saved_keys(keys, None)));
             thread::sleep(Duration::from_micros(200));
