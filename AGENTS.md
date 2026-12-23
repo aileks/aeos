@@ -113,7 +113,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 
 - The `[workspace.package]` version in `agent/Cargo.toml` is the single Aeos version for the shell, agent, and installer. After changing it, run `cargo update --workspace` in `agent/`.
 - Breaking changes bump the major version, new features the minor version, and fixes the patch version. A final release's tag never moves, and its version is never reused.
-- The published `1.0.0-beta` counts as Beta 1. The current version is `1.0.0-beta.8`. Increment the beta number for each new beta. Every release has its own permanent version, tag, notes, and installers.
+- The published `1.0.0-beta` counts as Beta 1. The current version is `1.0.0-rc`. Increment the beta number for each new beta. Every release has its own permanent version, tag, notes, and installers.
 - Publish one `1.0.0-rc`. Track all RC reports in [KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md). The maintainer fixes and tests on local branches and promotes `dev` to `main` only after verifying the fixes. Release `1.0.0` once all reported bugs are fixed and verified locally.
 - The installer wizard shows `Beta 3` for `-beta.3`, `RC` for `-rc`, and the full version for a final release. Installed apps and file properties show the full version.
 - The Settings sidebar and `aeosctl status` show the same label as the wizard.

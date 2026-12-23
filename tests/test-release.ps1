@@ -28,7 +28,7 @@ function Add-Commit([string]$Message) {
 }
 
 try {
-    foreach ($version in '1.0.0-beta', '1.0.0-beta.2', '1.0.0-beta.3', '1.0.0-beta.4', '1.0.0-beta.5', '1.0.0-beta.6', '1.0.0-beta.7', '1.0.0-beta.8') {
+    foreach ($version in '1.0.0-beta', '1.0.0-beta.2', '1.0.0-beta.3', '1.0.0-beta.4', '1.0.0-beta.5', '1.0.0-beta.6', '1.0.0-beta.7', '1.0.0-beta.8', '1.0.0-rc') {
         Get-ReleaseNotes $project $version | Out-Null
     }
     $valid = "# Changelog`r`n`r`n## 1.0.0-rc`r`n`r`nSummary.`r`n`r`n### Fixes`r`n`r`n- One`r`n`r`n## 1.0.0-beta.10`r`n`r`nTen`r`n`r`n## 1.0.0-beta.1`r`n`r`nOne`r`n"
