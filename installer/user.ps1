@@ -104,6 +104,10 @@ function Test-PackageFailures($Failed) {
 function Invoke-Agent {
     $answer = & $aeosctl @args --json | ConvertFrom-Json
     if ($answer.ok -is [bool]) {
+        if ($args[0] -eq 'revert') {
+            $restored = if ($args[1] -eq '--group') { $answer.done } elseif ($answer.ok -and !$answer.unchanged) { $args[1] }
+            foreach ($change in $restored) { Write-Step "${change}: Restored" }
+        }
         if (!$LASTEXITCODE -and $answer.ok) { return }
         if ($LASTEXITCODE -and !$answer.ok -and $args[0] -eq 'revert' -and $args[1] -eq '--group' -and
             (Test-PackageFailures $answer.failed)) { return }
@@ -203,7 +207,6 @@ function Restore-Choices {
         foreach ($target in $targets) {
             try {
                 Invoke-Agent revert $target
-                Write-Step "${target}: Restored"
             } catch {
                 Write-Step "${target}: Failed. $($_.Exception.Message)"
                 "Could not restore $target. Check aeosctl config."
@@ -794,6 +797,7 @@ function Remove-Shell {
     }
     # An interrupted installation saves only the start of the name.
     if ($installed.package -and "$($package.PackageFullName)" -like "$($installed.package)*") {
+        Write-Step 'Removing waku'
         Remove-AppxPackage -Package $package.PackageFullName
     }
 }

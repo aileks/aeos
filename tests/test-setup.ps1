@@ -343,8 +343,18 @@ foreach ($command in $mandatory.Split(',') + 'revert shortcuts') {
 Assert-Operations "$mandatory,revert shortcuts,revert --group ai"
 
 $failedCommands.Clear()
-$failedCommands['revert --group web-and-cloud'] = '{"ok":false,"failed":[{"change":"widgets-app"}]}'
+$failedCommands['revert --group web-and-cloud'] = '{"ok":false,"done":["edge-arrange"],"failed":[{"change":"widgets-app"}]}'
+$steps = $userSteps
 Invoke-Agent revert --group web-and-cloud
+Invoke-Agent revert animations
+& {
+    $aeosctl = { $script:LASTEXITCODE = 0; '{"ok":true,"unchanged":true}' }
+    Invoke-Agent revert shortcuts
+}
+$restored = [IO.File]::ReadAllLines($steps) -join '|'
+[IO.File]::Delete($steps)
+$steps = $null
+if ($restored -ne 'edge-arrange: Restored|animations: Restored') { throw "Expected only the restored settings in the step list. Got $restored." }
 $Restore = 'copilot-app,wallpaper-sync,animations'
 $failedCommands['revert copilot-app'] = '{"ok":false,"failed":[{"change":"copilot-app"}]}'
 $failedCommands['revert wallpaper'] = $failure

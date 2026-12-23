@@ -508,6 +508,7 @@ try {
         }
     }
     if ($Mode -eq 'Remove') {
+        Show-Step 'Removing the agent'
         Stop-Agent
         if (Get-ScheduledTask -TaskName $agent -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $agent -Confirm:$false }
         Invoke-UserSetup -Step Finish | Out-Null
