@@ -772,9 +772,33 @@ try {
 
     # A failed first install leaves nothing that blocks the next one.
     $saveTask = ${function:Set-ScheduledTask}
-    foreach ($failure in 'Copy-Item', 'move', 'startup') {
+    $writeToDisk = ${function:Write-ToDisk}
+    $fontFile = "$root\local\Fonts\font.ttf"
+    $fontKey = "$testKey\Fonts"
+    $fontName = 'test'
+    $getPackage = ${function:Get-AppxPackage}
+    $addPackage = ${function:Add-AppxPackage}
+    $removePackage = ${function:Remove-AppxPackage}
+    function Get-AppxPackage { if ($wakuName) { @{Version=$version; PackageFullName=$wakuName} } }
+    function Add-AppxPackage {
+        $script:wakuName = "JanDeDobbeleer.Waku_${version}_x64__id"
+        if ($failure -eq 'waku') { throw 'denied' }
+    }
+    function Remove-AppxPackage($Package) { if ($Package -eq $wakuName) { $script:wakuName = $null } }
+    foreach ($failure in 'waku', 'font copy', 'font name', 'Copy-Item', 'move', 'startup') {
         Reset-Installation
+        [IO.File]::WriteAllText("$app\IosevkaNerdFont-Regular.ttf", 'font')
+        $wakuName = $null
+        function Test-FontInstalled { $false }
         Prepare-Install
+        if ($failure -eq 'font copy') {
+            function Write-ToDisk($Path, $Bytes) {
+                if ($Path -ne "$fontFile.tmp") { & $writeToDisk $Path $Bytes; return }
+                [IO.File]::WriteAllText($Path, 'fo')
+                throw 'disk full'
+            }
+        }
+        if ($failure -eq 'font name') { function New-ItemProperty { throw 'denied' } }
         if ($failure -eq 'Copy-Item') {
             function Copy-Item($Destination) { Write-File "$Destination\shell.qml" '1'; throw 'disk full' }
         } elseif ($failure -eq 'move') {
@@ -784,6 +808,7 @@ try {
         }
         $errorMessage = try { Install-Shell } catch { $_.Exception.Message }
         if ($failure -eq 'Copy-Item') { Microsoft.PowerShell.Management\Remove-Item function:Copy-Item }
+        if ($failure -eq 'font name') { Microsoft.PowerShell.Management\Remove-Item function:New-ItemProperty }
         ${function:Set-ScheduledTask} = $saveTask
         . $loadFunctions 'user.ps1'
         if ($errorMessage -notmatch 'disk full|denied') { throw "Expected the install to fail. Got $errorMessage." }
@@ -795,7 +820,13 @@ try {
         $Mode = 'Install'
         Prepare-Install
         Assert-Folder "$root\local\Programs" '' "Expected rollback after $failure to clean up"
+        Assert-Folder "$root\local\Fonts" '' "Expected rollback after $failure to remove the font"
+        if ($wakuName -or (Get-Item $fontKey -ErrorAction SilentlyContinue).ValueCount) { throw "Expected rollback after $failure to remove waku and the font's entry" }
     }
+    ${function:Get-AppxPackage} = $getPackage
+    ${function:Add-AppxPackage} = $addPackage
+    ${function:Remove-AppxPackage} = $removePackage
+    $fontFile = "$root\font.ttf"
 
     # Upgrades keep added files and back up edited ones.
     Reset-Installation

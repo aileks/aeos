@@ -383,24 +383,32 @@ function Prepare-Install {
     Update-Settings
 }
 
+function Test-FontInstalled {
+    Add-Type -AssemblyName System.Drawing
+    'Iosevka NF' -in [Drawing.Text.InstalledFontCollection]::new().Families.Name
+}
+
 function Install-Shell {
     $package = Get-CompatibleWaku
+    # Each change is saved first, so rollback and uninstall undo it even if setup is interrupted.
+    # Windows picks the rest of waku's package name.
+    if (!$package) { $state.package = "JanDeDobbeleer.Waku_${version}_" }
     Save-Receipt
     if (!$package) { Install-Waku }
     if ((Get-AppxPackage JanDeDobbeleer.Waku).Version -ne $version) { throw 'Unexpected waku version' }
-    Add-Type -AssemblyName System.Drawing
-    if ('Iosevka NF' -notin [Drawing.Text.InstalledFontCollection]::new().Families.Name -and !(Test-Path -LiteralPath $fontFile)) {
+    if (!(Test-FontInstalled) -and !(Test-Path -LiteralPath $fontFile)) {
         Write-Step 'Installing the Iosevka NF font'
-        New-Item -ItemType Directory -Force -Path (Split-Path $fontFile) | Out-Null
-        Copy-Item -LiteralPath "$app\IosevkaNerdFont-Regular.ttf" -Destination $fontFile
-        if (!(Test-Path $fontKey)) { New-Item -Path $fontKey | Out-Null }
-        New-ItemProperty -Path $fontKey -Name $fontName -PropertyType String -Value $fontFile | Out-Null
         $state.font = $true
         Save-Receipt
+        New-Item -ItemType Directory -Force -Path (Split-Path $fontFile) | Out-Null
+        # Uninstall only removes a font that matches the shipped one, so never leave part of it there.
+        Write-ToDisk "$fontFile.tmp" ([IO.File]::ReadAllBytes("$app\IosevkaNerdFont-Regular.ttf"))
+        [IO.File]::Move("$fontFile.tmp", $fontFile)
+        if (!(Test-Path $fontKey)) { New-Item -Path $fontKey | Out-Null }
+        New-ItemProperty -Path $fontKey -Name $fontName -PropertyType String -Value $fontFile | Out-Null
     }
     Write-Step 'Copying the shell'
     New-Shell
-    # Saved first, so rollback removes the shell even if the next step is interrupted.
     $state.shell = $true
     Save-Receipt
     Switch-Shell
@@ -422,7 +430,6 @@ function Install-Shell {
         Write-Step "${change}: Done"
     }
     Write-Step 'Adding Aeos to startup'
-    # Saved first, so rollback removes the task even if the next step fails.
     $state.startup = $true
     Save-Receipt
     Enable-Startup
@@ -767,9 +774,10 @@ function Remove-Shell {
             }
         }
     }
+    if ($installed.font -and (Test-Path -LiteralPath "$fontFile.tmp")) { Remove-Item -LiteralPath "$fontFile.tmp" }
     if ($installed.font -and (Test-Path -LiteralPath $fontFile) -and
         (Get-FileHash -LiteralPath $fontFile).Hash -eq (Get-FileHash -LiteralPath "$app\IosevkaNerdFont-Regular.ttf").Hash) {
-        if ((Get-ItemPropertyValue -Path $fontKey -Name $fontName -ErrorAction SilentlyContinue) -eq $fontFile) {
+        if ((Get-ItemProperty -Path $fontKey -Name $fontName -ErrorAction SilentlyContinue).$fontName -eq $fontFile) {
             Remove-ItemProperty -Path $fontKey -Name $fontName
         }
         Remove-Item -LiteralPath $fontFile
@@ -783,8 +791,9 @@ function Remove-Shell {
             }
         }
     }
-    if ($installed.package -and $installed.package -eq $package.PackageFullName) {
-        Remove-AppxPackage -Package $installed.package
+    # An interrupted installation saves only the start of the name.
+    if ($installed.package -and "$($package.PackageFullName)" -like "$($installed.package)*") {
+        Remove-AppxPackage -Package $package.PackageFullName
     }
 }
 

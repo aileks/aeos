@@ -10,8 +10,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Installation and Recovery
 
-- **An interrupted install can leave changes out of the receipt.** In a setup fixture, stop after installing waku or copying the font, before the next `Save-Receipt`. `Install-Shell` records both after the change. Rollback uses the older receipt and can skip cleanup.
-
 - **A silent uninstall still asks questions.** `aeos.iss` uses `MsgBox` for the prompts about keeping Windows changes and settings. Inno Setup shows those even with `/VERYSILENT /SUPPRESSMSGBOXES`. Uninstall silently in a VM.
 
 ## Shortcuts
