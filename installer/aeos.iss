@@ -35,7 +35,7 @@ SetupMutex=AeosSetup
 SetupLogging=yes
 
 ; Setup applies changes in index order even when the wizard displays them differently.
-#define OptionCount 49
+#define OptionCount 48
 #dim TaskNames[OptionCount]
 #dim ChangeNames[OptionCount]
 #dim ChangeLabels[OptionCount]
@@ -61,7 +61,7 @@ Name: "panels"; Description: "Aeos panels"; GroupDescription: "Optional Windows 
 {#Option(10, "panels\switcherkey", "switcher-key", "Use Aeos for Alt+Tab")}
 {#Option(11, "panels\quicksettingskey", "quick-settings-key", "Win+A quick settings with Win modifier")}
 {#Option(12, "panels\notificationskey", "notifications-key", "Win+N notifications with Win modifier")}
-{#Option(48, "panels\notificationpopups", "notification-popups", "Use Aeos notification pop-ups")}
+{#Option(47, "panels\notificationpopups", "notification-popups", "Use Aeos notification pop-ups")}
 {#Option(13, "panels\poweruserkey", "power-user-key", "Win+X power-user menu with Win modifier")}
 {#Option(14, "panels\overviewkey", "overview-key", "Win+Tab overview with Win modifier")}
 {#Option(15, "panels\classicmenu", "classic-menu", "Full right-click menu (requires relog)")}
@@ -102,7 +102,6 @@ Name: "themesync"; Description: "Theme Sync"; GroupDescription: "Optional Window
 {#Option(45, "themesync\lockscreensync", "lock-screen-sync", "Sync lock screen with wallpaper")}
 Name: "signin"; Description: "Sign-in"; GroupDescription: "Optional Windows settings"; Flags: unchecked
 {#Option(46, "signin\skiplockscreen", "skip-lock-screen", "Skip lock screen for all accounts")}; Check: SupportsSkipLockScreen
-{#Option(47, "signin\background", "sign-in-background", "Use the lock screen picture at sign-in")}
 
 [InstallDelete]
 ; Files removed from the shell must not survive an upgrade.

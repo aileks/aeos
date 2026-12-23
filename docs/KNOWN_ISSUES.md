@@ -62,8 +62,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **The calendar can keep yesterday highlighted.** Leave Central Command open on Calendar across midnight. `CalendarPage.qml` supplies `new Date()` once, and `MonthGrid.showDay` refreshes it when the page opens or the selection changes. Compare the highlight with the bar clock.
 
-- **"Lock screen picture at sign-in" can show the wrong state or fail.** Windows shows the picture unless `HideLogonBackgroundImage` is 1. Aeos treats a missing value as different from 0, so where the setting is available, it shows "Disabled" while the picture is on. On Windows 11 build 26300, administrators can't write the value. Settings > Windows shows "Unavailable" there, but setup still offers the option. Consider removing it, and keep the revert for installations that recorded it.
-
 - **One unknown setting rejects the whole settings file.** Add an unknown key to `settings.json`, then restart the shell. `merge` in `settings.js` throws, so the shell uses the defaults and can't save until the file is fixed.
 
 - **The focus timer stops after a failed save.** Start the timer, then make `timer.json` read-only before the period ends. `FocusTimer.tick` stops while `problem` is set. The countdown freezes, and the period doesn't end until another save succeeds.

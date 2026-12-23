@@ -690,6 +690,8 @@ function Remove-Shell {
     }
     if (!$KeepAnimations) { & $revert revert animations }
     & $revert revert shortcuts
+    # Only earlier versions offered this change, so the Sign-in group no longer includes it.
+    if ('sign-in' -notin $kept) { & $revert revert sign-in-background }
     foreach ($group in $optionalGroups) {
         if ($group -notin $kept) { & $revert revert --group $group }
     }

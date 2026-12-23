@@ -33,6 +33,7 @@ fn background_path() -> Result<String> {
     ))
 }
 
+/// Earlier versions could show the lock screen picture at sign-in. This only reverts that.
 pub fn background() -> Result<Value> {
     let key = LOCAL_MACHINE.open(background_path()?)?;
     Ok(optional(key.get_u32(BACKGROUND))?.map_or(Value::Absent, Value::Number))
@@ -70,13 +71,6 @@ pub fn unavailable(change: Change, recorded: bool) -> Option<&'static str> {
                 .is_ok_and(|edition| supports_skip(&edition)) =>
         {
             Some("Unsupported edition")
-        }
-        Change::SignInBackground
-            if background_path()
-                .and_then(|path| Ok(LOCAL_MACHINE.options().read().write().open(path)?))
-                .is_err() =>
-        {
-            Some("Unavailable")
         }
         Change::AutomaticSignIn if local_account().is_err() => Some(LOCAL_ONLY),
         Change::AutomaticSignIn if available_settings().is_err() => Some("Managed outside Aeos"),

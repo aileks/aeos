@@ -315,11 +315,6 @@ Column {
                         color: Colors.warning
                         text: "Automatic sign-in gives anyone with this PC access to your account. Administrators can recover the saved password."
                     }
-                    Segment {
-                        visible: changeEntry.modelData.change === "sign-in-background" && changeEntry.modelData.unavailable
-                        text: "Open Windows lock screen settings"
-                        onClicked: S.Shell.open("ms-settings:lockscreen")
-                    }
                 }
             }
             Caption {

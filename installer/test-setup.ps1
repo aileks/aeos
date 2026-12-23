@@ -234,6 +234,11 @@ $operations.Clear()
 $errorMessage = try { Remove-Shell } catch { $_.Exception.Message }
 if ($errorMessage -notmatch 'automatic-sign-in') { throw 'Ignored failed automatic sign-in reversal' }
 Assert-Operations "$mandatory,revert shortcuts,revert --group ai"
+$KeepGroups = ''
+$operations.Clear()
+try { Remove-Shell } catch { }
+Assert-Operations "$mandatory,revert shortcuts,revert sign-in-background,revert --group ai,revert --group sign-in"
+$KeepGroups = 'sign-in'
 
 $failedCommands['windows restore'] = $failure
 $failedCommands['revert notification-popups'] = $failure

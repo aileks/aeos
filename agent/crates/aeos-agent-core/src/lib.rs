@@ -76,6 +76,7 @@ pub enum Change {
     SquareCorners,
     ThemedTitleBars,
     SkipLockScreen,
+    /// Retired. Kept so installations that recorded it can revert it.
     SignInBackground,
     AutomaticSignIn,
     /// Older journals use `Wallpaper` for a single desktop.
@@ -188,7 +189,6 @@ pub const CATALOG: &[Change] = &[
     Change::SquareCorners,
     Change::ThemedTitleBars,
     Change::SkipLockScreen,
-    Change::SignInBackground,
     Change::AutomaticSignIn,
 ];
 
@@ -243,9 +243,7 @@ impl Change {
             | Change::FocusBorder
             | Change::SquareCorners
             | Change::ThemedTitleBars => Some(Group::ThemeSync),
-            Change::SkipLockScreen | Change::SignInBackground | Change::AutomaticSignIn => {
-                Some(Group::SignIn)
-            }
+            Change::SkipLockScreen | Change::AutomaticSignIn => Some(Group::SignIn),
             Change::SnapFlyout
             | Change::SnapBar
             | Change::SnapAssist
@@ -253,6 +251,7 @@ impl Change {
             | Change::Wallpaper
             | Change::AllDesktopsWallpaper
             | Change::LockScreen
+            | Change::SignInBackground
             | Change::Shortcuts => None,
         }
     }
@@ -272,8 +271,7 @@ impl Change {
             | Change::SnapBar
             | Change::SnapAssist
             | Change::Animations
-            | Change::EdgeArrange
-            | Change::SignInBackground => Value::Number(0),
+            | Change::EdgeArrange => Value::Number(0),
             Change::AltTabTabs => Value::Number(3),
             Change::MouseAcceleration => Value::Numbers(vec![0, 0, 0]),
             Change::StickyKeysPrompt | Change::FilterKeysPrompt => match current {
@@ -748,14 +746,6 @@ mod tests {
         assert!(!Change::AutomaticSignIn.in_group_default());
         assert!(Change::AutomaticSignIn.affects_all_accounts());
         assert!(Change::SkipLockScreen.affects_all_accounts());
-        assert!(!Change::SignInBackground.affects_all_accounts());
-        let Step::Apply(entry) = apply(Change::SignInBackground, Value::Number(1), None) else {
-            panic!()
-        };
-        assert_eq!(
-            revert(entry.applied.clone(), Some(&entry)),
-            Step::Restore(Value::Number(1))
-        );
     }
 
     #[test]
@@ -786,6 +776,19 @@ mod tests {
         assert_eq!(Change::AltTabTabs.group(), Some(Group::WindowBehavior));
         assert_eq!(Change::Animations.group(), None);
         assert!(serde_json::from_str::<Request>(r#"{"apply-group":"window-behavior"}"#).is_ok());
+    }
+
+    #[test]
+    fn revert_a_retired_sign_in_background_entry() {
+        let journal: Journal =
+            serde_json::from_str(r#"{"sign-in-background":{"original":1,"applied":0}}"#).unwrap();
+        let entry = &journal[&Change::SignInBackground];
+        assert!(!CATALOG.contains(&Change::SignInBackground));
+        assert!(!Change::SignInBackground.affects_all_accounts());
+        assert_eq!(
+            revert(entry.applied.clone(), Some(entry)),
+            Step::Restore(Value::Number(1))
+        );
     }
 
     #[test]
