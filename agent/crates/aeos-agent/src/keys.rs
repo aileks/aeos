@@ -85,6 +85,9 @@ struct Bindings {
 }
 
 static BINDINGS: Mutex<Option<Bindings>> = Mutex::new(None);
+/// Held from reading the settings or bindings until the new ones are in place, so an older list can't
+/// replace a newer one. The keyboard hook never takes it.
+static UPDATING: Mutex<()> = Mutex::new(());
 /// Divert the next shortcut to Settings. Esc sends None.
 static RECORDING: Mutex<Option<Sender<Option<Chord>>>> = Mutex::new(None);
 
@@ -102,6 +105,7 @@ pub fn features() -> Features {
 }
 
 pub fn set_feature(change: Change, on: bool) {
+    let _updating = UPDATING.lock().unwrap_or_else(|e| e.into_inner());
     FEATURES.store(features().with(change, on).0, Ordering::SeqCst);
     let (modifier, overrides, shell, settings_error) = {
         let bindings = BINDINGS.lock().unwrap_or_else(|e| e.into_inner());
@@ -259,9 +263,14 @@ pub(crate) fn modifier() -> Modifier {
 }
 
 pub fn reload() -> Value {
-    use_settings(settings::keys());
+    reload_from(settings::keys);
     wm::reload();
     status()
+}
+
+fn reload_from(read: impl FnOnce() -> std::result::Result<settings::Keys, String>) {
+    let _updating = UPDATING.lock().unwrap_or_else(|e| e.into_inner());
+    use_settings(read());
 }
 
 /// Keeps the current shortcuts when the settings file can't be read, as the shell does.
@@ -1275,6 +1284,29 @@ mod tests {
         assert_eq!(pressed(b'X'), None);
         assert_eq!(status()["bindingError"], error);
         Ok(())
+    }
+
+    #[test]
+    fn changing_a_feature_never_brings_back_older_bindings() {
+        let _shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+        reload_from(|| Ok(saved_keys("Win+Y", None)));
+        let done = std::sync::Arc::new(AtomicBool::new(false));
+        let stop = done.clone();
+        let changes = thread::spawn(move || {
+            while !stop.load(Ordering::SeqCst) {
+                set_feature(Change::PowerUserKey, true);
+                set_feature(Change::PowerUserKey, false);
+            }
+        });
+        let stale = (0..500).any(|turn| {
+            let (keys, key) = [("Win+Y", b'Y'), ("Win+U", b'U')][turn % 2];
+            reload_from(|| Ok(saved_keys(keys, None)));
+            thread::sleep(Duration::from_micros(200));
+            pressed(key) != Some(Action::Close)
+        });
+        done.store(true, Ordering::SeqCst);
+        changes.join().unwrap();
+        assert!(!stale);
     }
 
     #[test]
