@@ -234,7 +234,7 @@ FloatingWindow {
                         spacing: Tokens.pillSpacing
                         Notice {
                             objectName: "topNotice"
-                            text: Preferences.error ? "Can't save settings. " + Preferences.error : Settings.pageFor(Preferences.unsaved) === root.page ? "" : Preferences.saveError
+                            text: Preferences.error && !Preferences.saveError ? "Can't save settings. " + Preferences.error : Settings.pageFor(Preferences.unsaved) === root.page ? "" : Preferences.saveError
                         }
                         Loader {
                             width: parent.width

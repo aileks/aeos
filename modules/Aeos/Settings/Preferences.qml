@@ -56,6 +56,7 @@ QtObject {
             error = "";
         } catch (e) {
             error = String(e);
+            saveError = "";
             console.warn("Aeos settings:", error);
         }
         ready = true;
@@ -88,13 +89,16 @@ QtObject {
         return true;
     }
 
+    /** Works on a damaged file too, unlike `update`. */
     function reset(): void {
-        if (!installed) {
+        saveError = "";
+        unsaved = "";
+        if (installed)
+            user.setText("{}");
+        else
             trial.settings = "{}";
-            accept(trial.settings);
-            return;
-        }
-        removeFile.running = true;
+        if (!saveError)
+            accept("{}");
     }
 
     // waku keeps these values across reloads of this engine, until the trial exits.
@@ -105,16 +109,6 @@ QtObject {
     }
     Component.onCompleted: if (!installed && defaults)
         accept(trial.settings)
-
-    readonly property S.Process removeFile: S.Process {
-        command: ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "Remove-Item -LiteralPath (Join-Path $env:LOCALAPPDATA 'aeos/settings.json') -ErrorAction Stop"]
-        onExited: (code, status) => {
-            if (code === 0)
-                root.accept("{}");
-            else
-                root.user.reload();
-        }
-    }
 
     readonly property S.FileView base: S.FileView {
         path: root.configHome + "/defaults.json"

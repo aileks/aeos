@@ -555,6 +555,25 @@ class SavedSettingsTests(InstalledShellTests):
         self.assertEqual(self.settings.property("error"), "")
         self.assertEqual(self.saved(), {"look": {"theme": "catppuccin-mocha", "fontSize": 15}})
 
+    def test_reset_reports_a_failed_save_and_replaces_a_damaged_file(self):
+        window = self.page('SettingsWindow { hotkeys: HotkeyStatus {} section: "settings" }')
+        window.show()
+        window.setProperty("section", "settings")
+        top, reset = find_item(window, "objectName", "topNotice"), find_item(window, "text", "Reset all")
+        self.settings.change("look", '{"fontSize": 15}')
+        self.shell.settings.write_text("{", encoding="utf-8")
+        self.settings.change("look", '{"fontSize": 16}')
+        self.shell.host.writable = False
+        reset.clicked.emit()
+        app.processEvents()
+        self.assertEqual(self.current()["look"]["fontSize"], 15)
+        self.assertEqual(top.property("text"), "Can't save settings. Check folder permissions.")
+        self.shell.host.writable = True
+        reset.clicked.emit()
+        app.processEvents()
+        self.assertEqual((self.saved(), self.current()), ({}, json.loads(defaults)))
+        self.assertEqual(top.property("text"), "")
+
     def page(self, source):
         page = self.shell.create(f"import QtQuick\nimport Aeos.Services\nimport Aeos.Overlays\n{source}")
         app.processEvents()
