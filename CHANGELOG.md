@@ -8,6 +8,7 @@ This release candidate fixes bugs in wallpaper sync, updates, setup, uninstall, 
 
 - Added the ability to click windows in the Alt+Tab switcher.
 - Added a new About page in Settings.
+- Windows now asks for administrator approval before Aeos changes a setting for all accounts.
 
 ### Fixes
 
@@ -57,6 +58,14 @@ This release candidate fixes bugs in wallpaper sync, updates, setup, uninstall, 
 - Silent uninstall is now actually silent.
 - Removed incorrect refusals by Aeos when setting a chosen wallpaper or restoring your original.
 - "Restore original" and uninstall now set the default Windows 11 picture if your original wallpaper is gone.
+- Restoring the lock screen now sets the default Windows 11 picture if your original one is gone.
+- "Apply" and wallpaper sync now work if you use a slideshow or a different picture on each monitor.
+- Fixed a bug where windows, layouts, and splits didn't return to a monitor after it reconnected.
+- Switching to a workspace with many windows is faster.
+- "Import my settings" now skips changes for all accounts that are no longer in effect. You can enable them again in Settings > Windows.
+- Fixed a bug where Settings > Windows could wait forever for Windows, or show Recall as not installed after a failed check.
+- Fixed a bug where a Windows setting could still change after Aeos said the request had failed.
+- Uninstall now checks that hidden windows, notification banners, and automatic sign-in were restored before it deletes Aeos' records.
 
 ## 1.0.0-beta.8
 
