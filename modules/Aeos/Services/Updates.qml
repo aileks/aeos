@@ -14,6 +14,10 @@ QtObject {
     /** The updater's last description of this installation: installed, channel, update, checked. */
     property var status: null
     readonly property var update: status?.update ?? null
+    /** An earlier installation still has unfinished steps, so the updater won't start another one. */
+    readonly property bool recoveryPending: !!status?.recoveryPending
+    readonly property string recoveryMessage: "Aeos needs to finish an earlier installation. Sign out and back in or run the installer again."
+    property bool hasPostponed: false
     /** Why this installation can't update, such as a development build. */
     property string unavailable: Preferences.installed ? "" : "Trials don't update."
     property string problem: ""
@@ -113,14 +117,23 @@ QtObject {
             notes = reply?.notes ?? "";
             notesProblem = error;
         } else if (operation === "install") {
-            if (reply?.canceled || !error)
+            if (reply?.recoveryPending) {
+                status = Object.assign({}, status, {
+                    recoveryPending: true
+                });
+                postpone();
+            } else if (reply?.canceled || !error)
                 remindIfAutomatic();
             else
                 announced("Couldn't start the update", error);
             if (!reply?.canceled)
-                problem = error;
+                problem = reply?.recoveryPending ? "" : error;
         } else if (!error) {
             status = reply;
+            if (!recoveryPending)
+                hasPostponed = false;
+            else if (prompt === "install")
+                prompt = "";
             readAt = Date.now();
             if (operation !== "status")
                 failures = 0;
@@ -147,7 +160,7 @@ QtObject {
         if (unavailable || updater.running || !prompts.ready || !settings || prompt)
             return;
         const now = Date.now();
-        if (!status) {
+        if (!status || recoveryPending && now - readAt > 5000) {
             run("status");
             return;
         }
@@ -172,8 +185,19 @@ QtObject {
             run("status");
             return;
         }
+        if (wanted === "install" && recoveryPending) {
+            postpone();
+            return;
+        }
         isRequested = false;
         prompt = wanted;
+    }
+
+    /** Tells the user once, until recovery finishes. */
+    function postpone(): void {
+        if (!hasPostponed)
+            announced("Update postponed", recoveryMessage);
+        hasPostponed = true;
     }
 
     /** Shows one notification that doesn't need an answer. Each one appears once. */
@@ -197,7 +221,7 @@ QtObject {
             announced(update.display + " wasn't installed", "Setup restored " + status.installed.display + ".");
             return true;
         }
-        const isReady = settings.mode === "download" && update.isDownloaded;
+        const isReady = settings.mode === "download" && update.isDownloaded && !recoveryPending;
         const isBlocked = settings.mode !== "disabled" && !!update.needsWaku;
         if (isSkipped || seen.announced === update.commit || !(isReady || isBlocked))
             return false;

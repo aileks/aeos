@@ -69,6 +69,9 @@ fn describe(status: &Status) -> String {
     if let Some(version) = &update.needs_waku {
         lines.push(format!("Install waku {version} first."));
     }
+    if status.recovery_pending {
+        lines.push(Error::RecoveryPending.to_string());
+    }
     lines.join("\n")
 }
 
@@ -134,6 +137,9 @@ fn main() -> ExitCode {
         reply["temporary"] = json!(error.is_temporary());
         if matches!(error, Error::Canceled) {
             reply["canceled"] = json!(true);
+        }
+        if matches!(error, Error::RecoveryPending) {
+            reply["recoveryPending"] = json!(true);
         }
         (error.to_string(), reply)
     });

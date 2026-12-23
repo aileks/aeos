@@ -33,7 +33,7 @@ jobs:
       - name: Check the tag, version, history, and changelog
         shell: pwsh
         run: |
-          . ./installer/release.ps1
+          . ./tools/release.ps1
           Assert-ReleaseTag $PWD $env:GITHUB_REF_NAME
       - name: Look for checks of this commit on main
         id: checks
@@ -41,7 +41,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          . ./installer/release.ps1
+          . ./tools/release.ps1
           $result = Get-ChecksResult $env:GITHUB_REPOSITORY $env:GITHUB_SHA
           if ($result -eq 'failure') { throw 'Checks failed for this commit on main. Rerun them there, then rerun this job.' }
           "result=$result" >> $env:GITHUB_OUTPUT
@@ -129,7 +129,7 @@ jobs:
             installer/build/wallpapers
             installer/build/${{ matrix.architecture }}/waku-*.msix
             installer/build/${{ matrix.architecture }}/Iosevka*
-          key: downloads-${{ matrix.architecture }}-${{ hashFiles('installer/WAKU_VERSION', 'installer/build.ps1', '.github/workflows/build.yml') }}
+          key: downloads-${{ matrix.architecture }}-${{ hashFiles('installer/WAKU_VERSION', 'tools/build.ps1', '.github/workflows/build.yml') }}
       - name: Install Inno Setup
         run: |
           $setup = "$PWD\installer\build\innosetup-6.7.3.exe"
@@ -162,7 +162,7 @@ jobs:
       (github.ref == 'refs/heads/main' && needs.checks.result == 'success' && vars.NIGHTLY_PUBLISHING == 'enabled' ||
       needs.tag.result == 'success' &&
       (needs.checks.result == 'success' || needs.checks.result == 'skipped' && needs.tag.outputs.checks == 'success'))
-    runs-on: ubuntu-latest
+    runs-on: windows-2025
     timeout-minutes: 15
     environment: signing
     steps:
@@ -178,24 +178,27 @@ jobs:
         id: manifest
         shell: pwsh
         run: |
-          . ./installer/release.ps1
+          . ./tools/release.ps1
           $manifest = "$env:RUNNER_TEMP/manifest/$(Get-ManifestName (Get-BuildIdentity $PWD $env:BUILD_TYPE x64))"
           New-Item -ItemType Directory -Path (Split-Path $manifest) | Out-Null
           Get-UpdateManifest $PWD "$env:RUNNER_TEMP/packages" $env:BUILD_TYPE $env:GITHUB_REPOSITORY > $manifest
           "path=$manifest" >> $env:GITHUB_OUTPUT
-      # Ubuntu's package is older than minisign 2, which made the signing keys.
       - name: Download minisign
+        shell: pwsh
         run: |
-          archive="$RUNNER_TEMP/minisign.tar.gz"
-          curl -fsSL --retry 3 -o "$archive" https://github.com/jedisct1/minisign/releases/download/2.0.1/minisign-2.0.1-linux.tar.gz
-          echo "a6e6f0eb5affcd13b730fcd04acc0537c9260ef03eee0b510af2c35255c4273d  $archive" | sha256sum --check --quiet
-          tar -xzf "$archive" -C "$RUNNER_TEMP" minisign-linux/x86_64/minisign
+          $archive = "$env:RUNNER_TEMP/minisign.zip"
+          Invoke-WebRequest 'https://github.com/jedisct1/minisign/releases/download/2.0.1/minisign-2.0.1-win64.zip' -OutFile $archive -MaximumRetryCount 3
+          if ((Get-FileHash $archive).Hash -ne 'c96dba875b7b8ad9c0e5f1341182ee1854f03f8b0315dfd7faa39a9770297bf9') { throw 'Invalid minisign checksum' }
+          Expand-Archive $archive $env:RUNNER_TEMP
+          "$env:RUNNER_TEMP/minisign-win64/x86_64" >> $env:GITHUB_PATH
       - name: Sign
+        shell: pwsh
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
           MANIFEST: ${{ steps.manifest.outputs.path }}
-          MINISIGN: ${{ runner.temp }}/minisign-linux/x86_64/minisign
-        run: installer/sign.sh "$MANIFEST"
+        run: |
+          . ./tools/release.ps1
+          Add-ManifestSignature $env:MANIFEST "$PWD/agent/crates/aeos-update/update-keys.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: update-manifest
@@ -224,7 +227,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          . ./installer/release.ps1
+          . ./tools/release.ps1
           $identity = Get-BuildIdentity $PWD $env:BUILD_TYPE x64
           $manifest = "$env:RUNNER_TEMP/files/update-manifest/$(Get-ManifestName $identity)"
           $files = @(Get-VerifiedPackages $PWD "$env:RUNNER_TEMP/files" $env:BUILD_TYPE) + "$manifest.sig" + $manifest

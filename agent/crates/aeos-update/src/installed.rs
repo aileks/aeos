@@ -3,7 +3,7 @@ use semver::Version;
 use serde::{Deserialize, Serialize, de::IgnoredAny};
 use std::{fs, path::Path};
 
-/// The official build that's installed. `Get-BuildIdentity` in installer/release.ps1 describes it.
+/// The official build that's installed. `Get-BuildIdentity` in tools/release.ps1 describes it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Build {
     pub channel: Channel,

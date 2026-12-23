@@ -40,6 +40,7 @@ pub struct Updater {
 #[serde(rename_all = "camelCase")]
 pub struct Status {
     pub installed: Build,
+    pub recovery_pending: bool,
     pub channel: Channel,
     pub update: Option<Update>,
     /// When this channel was last checked, in seconds since 1970.
@@ -107,6 +108,7 @@ struct Failure {
 /// What an operation needs to know, held under the lock.
 struct Session {
     installed: Build,
+    recovery_pending: bool,
     channel: Channel,
     assets: Assets,
     state: State,
@@ -239,6 +241,9 @@ impl Updater {
     /// Checks the downloaded update again and keeps other programs from changing it.
     pub fn prepare(&self) -> Result<ReadyUpdate, Error> {
         let session = self.begin()?;
+        if session.recovery_pending {
+            return Err(Error::RecoveryPending);
+        }
         let manifest = self.downloaded(&session).ok_or(Error::NotDownloaded)?;
         let package = manifest.package(session.installed.architecture, &session.assets);
         let installer = self.folder().join(package.file_name());
@@ -275,6 +280,9 @@ impl Updater {
         mut ready: ReadyUpdate,
         start: impl FnOnce(&Path) -> Result<Option<OwnedHandle>, Error>,
     ) -> Result<(), Error> {
+        if self.recovery_pending()? {
+            return Err(Error::RecoveryPending);
+        }
         let state = &mut ready.session.state;
         state.installing = Some(Attempt {
             commit: ready.update.commit.clone(),
@@ -302,6 +310,10 @@ impl Updater {
         self.local.join("update")
     }
 
+    fn recovery_pending(&self) -> Result<bool, Error> {
+        Ok(self.app.join("upgrade").join("state.txt").try_exists()?)
+    }
+
     fn begin(&self) -> Result<Session, Error> {
         let installed = Build::read(&self.app)?;
         if (self.setup_is_running)() {
@@ -320,6 +332,7 @@ impl Updater {
             .and_then(|json| serde_json::from_slice(&json).ok())
             .unwrap_or_default();
         let mut session = Session {
+            recovery_pending: self.recovery_pending()?,
             channel: chosen_channel(&self.local).unwrap_or(installed.channel),
             assets: Assets::read(&self.app, self.waku.clone()),
             installed,
@@ -337,7 +350,7 @@ impl Updater {
     /// Records how the last attempt ended and which build the installed one replaced.
     fn settle(&self, session: &mut Session) -> Result<(), Error> {
         // Until the recovery task undoes an interrupted upgrade, the result isn't known.
-        if self.app.join("upgrade").join("state.txt").exists() {
+        if session.recovery_pending {
             return Ok(());
         }
         let commit = &session.installed.commit;
@@ -548,6 +561,7 @@ fn status(session: &Session, update: Option<Update>) -> Status {
     let checked = session.state.checked.as_ref();
     Status {
         installed: session.installed.clone(),
+        recovery_pending: session.recovery_pending,
         channel: session.channel,
         update,
         // Another channel's check says nothing about this one.

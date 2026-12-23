@@ -65,7 +65,7 @@ pub struct Package {
     pub requires: Option<Requirements>,
 }
 
-/// An official build. `Get-UpdateManifest` in installer/release.ps1 writes these.
+/// An official build. `Get-UpdateManifest` in tools/release.ps1 writes these.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Manifest {
     pub channel: Channel,
@@ -231,7 +231,7 @@ mod tests {
     use serde_json::{Value, json};
     use std::fs;
 
-    // Get-UpdateManifest wrote this and installer/sign.sh signed it with a key made for this test.
+    // Get-UpdateManifest wrote this. It was signed with a key made for this test.
     const JSON: &str = include_str!("../tests/update.json");
     const SIGNATURE: &str = include_str!("../tests/update.json.sig");
     const KEY: &str = include_str!("../tests/keys.txt");

@@ -100,8 +100,8 @@ Name: "themesync"; Description: "Theme Sync"; GroupDescription: "Optional Window
 {#Option(43, "themesync\themedtitlebars", "themed-title-bars", "Use themed title bars")}
 {#Option(44, "themesync\wallpapersync", "wallpaper-sync", "Sync wallpaper with theme on every desktop")}
 {#Option(45, "themesync\lockscreensync", "lock-screen-sync", "Sync lock screen with wallpaper")}
-Name: "signin"; Description: "Sign-in"; GroupDescription: "Optional Windows settings"; Flags: unchecked
-{#Option(46, "signin\skiplockscreen", "skip-lock-screen", "Skip lock screen for all accounts")}; Check: SupportsSkipLockScreen
+Name: "signin"; Description: "Sign-in"; GroupDescription: "Optional Windows settings"; Flags: unchecked; Check: SupportsSkipLockScreen
+{#Option(46, "signin\skiplockscreen", "skip-lock-screen", "Skip lock screen for all accounts")}
 
 [InstallDelete]
 ; Files removed from the shell must not survive an upgrade.
@@ -217,6 +217,7 @@ end;
 function InitializeSetup(): Boolean;
 var
   Folder: String;
+  Code: Integer;
 begin
   Folder := ExpandConstant('{commonpf64}\aeos');
   Upgrade := FileExists(Folder + '\owner.txt');
@@ -230,6 +231,28 @@ begin
   Result := Upgrade or not DirExists(Folder) or IsLeftover(Folder);
   if not Result then
     MsgBox('An Aeos folder without an installation already exists. Remove it before installing.', mbError, MB_OK);
+  // Recover before the wizard reads the current Windows choices.
+  if Upgrade and FileExists(Folder + '\upgrade\state.txt') then begin
+    Result := False;
+    if WizardSilent then begin
+      Log('Update postponed until Aeos finishes the earlier installation.');
+      exit;
+    end;
+    ExtractTemporaryFile('prepare.ps1');
+    ExtractTemporaryFile('upgrade.ps1');
+    ExtractTemporaryFile('receipt.ps1');
+    if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+      '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' +
+      ExpandConstant('{tmp}\prepare.ps1') + '" -WakuVersion {#Waku} -RecoverOnly',
+      '', SW_HIDE, ewWaitUntilTerminated, Code) then Code := 1;
+    case Code of
+      0: Result := True;
+      2: MsgBox('Run setup from the account that installed Aeos.', mbError, MB_OK);
+      7: MsgBox('Aeos recovery is already running. Try again when it finishes.', mbInformation, MB_OK);
+    else
+      MsgBox('Aeos could not finish the earlier installation. Check %ProgramFiles%\aeos\setup.log, then try again.', mbError, MB_OK);
+    end;
+  end;
 end;
 
 function CleanInstall(): Boolean;
@@ -321,14 +344,17 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;
+  Args: String;
 begin
   Result := '';
   if CompareText(ExpandConstant('{app}'), ExpandConstant('{commonpf64}\aeos')) <> 0 then
     Result := 'The agent must be installed in Program Files.'
   else begin
-    ExtractTemporaryFile('prepare.ps1');
-    ExtractTemporaryFile('receipt.ps1');
-    ExtractTemporaryFile('upgrade.ps1');
+    if not FileExists(ExpandConstant('{tmp}\prepare.ps1')) then begin
+      ExtractTemporaryFile('prepare.ps1');
+      ExtractTemporaryFile('receipt.ps1');
+      ExtractTemporaryFile('upgrade.ps1');
+    end;
     ExtractTemporaryFile('setup.ps1');
     ExtractTemporaryFile('user.ps1');
 #if Package == "update"
@@ -336,10 +362,11 @@ begin
     ExtractTemporaryFile('build.json');
 #endif
     if Upgrade then AddStep('Backing up the installed version and stopping the agent');
+    Args := '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' +
+      ExpandConstant('{tmp}\prepare.ps1') + '" -WakuVersion {#Waku}{#Package == "update" ? " -Update" : ""}';
+    if WizardSilent then Args := Args + ' -Silent';
     if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-      '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' +
-      ExpandConstant('{tmp}\prepare.ps1') + '" -WakuVersion {#Waku}{#Package == "update" ? " -Update" : ""}',
-      '', SW_HIDE, ewWaitUntilTerminated, Code) then
+      Args, '', SW_HIDE, ewWaitUntilTerminated, Code) then
       Code := 1;
     case Code of
       0: UpgradeStarted := Upgrade;
@@ -352,7 +379,7 @@ begin
       5: Result := 'Restore %LOCALAPPDATA%\aeos\installation.json from a backup of this installation and retry.';
       4: Result := 'Aeos could not show the windows it hid. Run aeosctl windows restore, then try again.';
       6: Result := 'Free up at least 500 MB so setup can back up Aeos before upgrading.';
-      7: Result := 'Aeos is restoring the version from before an unfinished upgrade. Try again in a few minutes.';
+      7: Result := 'Aeos needs to finish an earlier installation. Sign out and back in or run the installer again.';
       8: Result := 'Setup could not undo an earlier unfinished upgrade. Sign out and back in, then try again.';
       9: Result := 'This update needs files your installation does not have. Use the full installer from {#ReleasesPage} instead.';
     else

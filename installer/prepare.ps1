@@ -1,11 +1,16 @@
 # Recover windows first. Stop-ScheduledTask skips the agent's shutdown.
 # Exit codes for aeos.iss: 2 another account, 3 a waku version Aeos can't use, 4 window recovery
-# failed, 5 invalid receipt, 6 not enough disk space, 7 the recovery task is running, 8 an earlier
-# upgrade couldn't be undone, 9 an update installer needs files this installation doesn't have, 1 anything else.
+# failed, 5 invalid receipt, 6 not enough disk space, 7 recovery is running or a silent update has to wait
+# for it, 8 an earlier upgrade couldn't be undone or finished, 9 an update installer needs files this
+# installation doesn't have, 1 anything else.
 param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9]+(\.[0-9]+){2}$')][string]$WakuVersion,
     # Set by an update installer, which leaves out waku, the font, and the wallpapers.
-    [switch]$Update
+    [switch]$Update,
+    # Finishes or undoes an earlier upgrade without starting this one.
+    [switch]$RecoverOnly,
+    # Nobody can confirm removals.
+    [switch]$Silent
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,15 +22,19 @@ try {
     . "$PSScriptRoot\upgrade.ps1"
     $Rollback = $false
     $upgrade = Test-Path -LiteralPath "$app\owner.txt"
+    if ($RecoverOnly -and !$upgrade) { exit 8 }
     if ($upgrade) {
         $owner = Get-Content -LiteralPath "$app\owner.txt" -First 1
         if ($owner -ne [Security.Principal.WindowsIdentity]::GetCurrent().User.Value) { exit 2 }
-        # An earlier upgrade can leave a mix of two versions, so undo it before checking anything else.
+        # An earlier upgrade can leave a mix of two versions or unfinished choices, so recover first.
         if (Get-UpgradeState) {
+            if ($Silent) { exit 7 }
             if ((Get-ScheduledTask -TaskName $recoveryTask -ErrorAction SilentlyContinue).State -eq 'Running') { exit 7 }
             & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$upgradeFolder\scripts\setup.ps1" -Mode UndoUpgrade | Out-Null
+            if ($LASTEXITCODE -eq 7) { exit 7 }
             if ($LASTEXITCODE -notin 0, 2) { exit 8 }
         }
+        if ($RecoverOnly) { exit 0 }
         $installId = [string](Get-Content -LiteralPath "$app\owner.txt" -Tail 1)
         $receipt = "$env:LOCALAPPDATA\aeos\installation.json"
         try { $installed = Get-Receipt } catch { exit 5 }

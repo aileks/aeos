@@ -77,7 +77,7 @@ mod tests {
         }
         let hash = folder_hash(&folder);
         fs::remove_dir_all(&folder).unwrap();
-        // installer/test-setup.ps1 expects the same value for these files.
+        // tests/test-setup.ps1 expects the same value for these files.
         assert_eq!(
             hash.unwrap(),
             "1768F055C45382B3DC0219827388AC0AC949C547BBBEC17ACCA532EA3C0103C4"

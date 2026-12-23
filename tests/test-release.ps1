@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-. "$PSScriptRoot\release.ps1"
+. "$PSScriptRoot\..\tools\release.ps1"
 
 function Assert-Equal($Actual, $Expected, [string]$Message) {
     if ("$Actual" -cne "$Expected") { throw "$Message. Expected $Expected. Got $Actual." }
@@ -133,6 +133,35 @@ try {
     Add-Commit 'next' | Out-Null
     Assert-Fails { Get-VerifiedPackages $repository $packages release } 'Unexpected commit'
     'Build identity checks passed.'
+
+    # Stands in for minisign. Its signatures are the key that made them.
+    function minisign {
+        $options = @{}
+        for ($i = 0; $i -lt $args.Count; $i++) { if ($args[$i] -cin '-s', '-x', '-P') { $options["$($args[$i])"] = $args[$i + 1] } }
+        $global:LASTEXITCODE = 0
+        if ($args -ccontains '-S') { [IO.File]::WriteAllText($options['-x'], [IO.File]::ReadAllText($options['-s']).Trim()) }
+        elseif ([IO.File]::ReadAllText($options['-x']) -cne $options['-P']) { $global:LASTEXITCODE = 1 }
+    }
+    $signed = "$root\signed.json"
+    [IO.File]::WriteAllText($signed, '{}')
+    [IO.File]::WriteAllText("$root\keys.txt", "# In use`r`nfirst`r`n`r`n# Backup`r`nsecond`r`n")
+    $savedKey = $env:UPDATE_SIGNING_KEY
+    try {
+        foreach ($key in 'first', 'second') {
+            $env:UPDATE_SIGNING_KEY = $key
+            Add-ManifestSignature $signed "$root\keys.txt"
+            Assert-Equal ([IO.File]::ReadAllText("$signed.sig")) $key 'Expected a signature from a trusted key'
+        }
+        $env:UPDATE_SIGNING_KEY = 'unknown'
+        Assert-Fails { Add-ManifestSignature $signed "$root\keys.txt" } 'matches no key in keys.txt'
+        if (Test-Path "$signed.sig") { throw 'Expected an untrusted signature to go' }
+        $env:UPDATE_SIGNING_KEY = ''
+        Assert-Fails { Add-ManifestSignature $signed "$root\keys.txt" } 'UPDATE_SIGNING_KEY is empty'
+    } finally {
+        $env:UPDATE_SIGNING_KEY = $savedKey
+        Remove-Item function:minisign
+    }
+    'Manifest signing checks passed.'
 
     # Stands in for the GitHub CLI.
     $calls = [Collections.Generic.List[string]]::new()

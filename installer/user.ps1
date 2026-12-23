@@ -1,5 +1,5 @@
 param(
-    [Parameter(Mandatory)][ValidateSet('Prepare','Install','Upgrade','FinishUpgrade','UndoUpgrade','Remove','Recover','Finish')][string]$Mode,
+    [Parameter(Mandatory)][ValidateSet('Prepare','Install','Upgrade','FinishUpgrade','Choice','UndoUpgrade','Remove','Recover','Finish')][string]$Mode,
     [ValidateSet('Win','Alt','CtrlAlt')][string]$Modifier = 'Win',
     [ValidatePattern('^[^"\\\x00-\x1f]{1,100}$')][string]$Font = 'Iosevka NF',
     [ValidatePattern('^[a-z-]{1,40}$')][string]$Theme = 'dustveil',
@@ -409,9 +409,10 @@ function Install-Shell {
         Write-Step "${change}: Done"
     }
     Write-Step 'Adding Aeos to startup'
-    Enable-Startup
+    # Saved first, so rollback removes the task even if the next step fails.
     $state.startup = $true
     Save-Receipt
+    Enable-Startup
 }
 
 function Install-Waku {
@@ -432,6 +433,15 @@ function Enable-Startup {
     # The agent handles shortcuts and tiling, so disable both in waku.
     & $client --config-home $config startup enable -- --no-keys --no-tiling --log-file "$folder\waku.log"
     if ($LASTEXITCODE) { throw 'Could not enable startup' }
+    # Windows can refuse to start a packaged app right after sign-in, and waku's task never tries again.
+    # The delayed trigger does nothing if the shell is already running.
+    $task = Get-ScheduledTask -TaskName 'waku'
+    $retry = New-ScheduledTaskTrigger -AtLogOn -User $account.Name
+    $retry.Delay = 'PT5S'
+    $task.Triggers += $retry
+    $task.Settings.RestartCount = 3
+    $task.Settings.RestartInterval = 'PT1M'
+    Set-ScheduledTask -InputObject $task | Out-Null
 }
 
 function Stop-Shell {
@@ -616,18 +626,18 @@ function Wait-Healthy {
 
 <#
 .SYNOPSIS
-Removes the earlier shell and makes the changes to Windows that a rollback can't take back.
+Removes the earlier shell after the startup check. Setup runs each Windows choice separately.
 #>
 function Complete-Shell {
     foreach ($copy in $previous, $userBackup) {
         if (Test-Path -LiteralPath $copy) { Remove-Item -LiteralPath $copy -Recurse -Force }
     }
     try { Invoke-Agent revert shortcuts } catch { $_.Exception.Message }
-    if (!$Clean) { return }
-    Restore-Choices
-    if ($Changes) {
-        try { Set-Changes (Split-Choices $Changes) } catch { $_.Exception.Message }
-    }
+}
+
+function Invoke-Choice {
+    if ($Restore) { Restore-Choices; return }
+    try { Set-Changes (Split-Choices $Changes) } catch { $_.Exception.Message }
 }
 
 function Undo-Shell {
@@ -702,12 +712,17 @@ function Remove-Shell {
     }
     if ($failures.Count) { throw ($failures -join "`n") }
     if ($installed.startup) {
-        foreach ($task in Get-ScheduledTask -TaskName 'waku','waku keys' -ErrorAction SilentlyContinue) {
+        $tasks = @(Get-ScheduledTask -TaskPath '\' -ErrorAction Stop | Where-Object { $_.TaskName -in 'waku','waku keys' })
+        foreach ($task in $tasks) {
             if (!(Test-StartupOwner $task.Actions.Arguments)) { throw 'Another waku configuration owns startup' }
         }
-        & $client --config-home $config startup disable
-        if ($LASTEXITCODE) { throw 'Could not disable startup' }
+        if ($tasks) {
+            & $client --config-home $config startup disable
+            if ($LASTEXITCODE) { throw 'Could not disable startup' }
+        }
     }
+    if (!$Rollback -and !$DeleteSettings) { Save-KeptChanges }
+    $package = Get-AppxPackage JanDeDobbeleer.Waku
     Write-Step 'Removing the shell'
     # An update check can be using its folder.
     Stop-Process -Name aeos-update -Force -ErrorAction SilentlyContinue
@@ -716,7 +731,7 @@ function Remove-Shell {
         if (Test-Path -LiteralPath $copy) { Remove-Item -LiteralPath $copy -Recurse -Force }
     }
     if ($installed.shell -and (Test-Path -LiteralPath $config)) {
-        Stop-Shell
+        if ($package) { Stop-Shell }
         foreach ($log in Get-ChildItem -LiteralPath $folder -File | Where-Object Name -Match '^waku\.log(\.[1-3])?$') { Remove-Item -LiteralPath $log.FullName }
         Stop-Keys
         Remove-Keys
@@ -746,9 +761,6 @@ function Remove-Shell {
         }
         Remove-Item -LiteralPath $fontFile
     }
-    if ($installed.package -and $installed.package -eq (Get-AppxPackage JanDeDobbeleer.Waku).PackageFullName) {
-        Remove-AppxPackage -Package $installed.package
-    }
     if ($Rollback) {
         Restore-Preferences
     } elseif ($DeleteSettings) {
@@ -757,8 +769,9 @@ function Remove-Shell {
                 Remove-Item -LiteralPath $file.FullName
             }
         }
-    } else {
-        Save-KeptChanges
+    }
+    if ($installed.package -and $installed.package -eq $package.PackageFullName) {
+        Remove-AppxPackage -Package $installed.package
     }
 }
 
@@ -774,6 +787,8 @@ Saves the applied changes in kept groups, since uninstall deletes the agent's re
 that record, frame and key changes stop and Theme Sync stops following the theme.
 #>
 function Save-KeptChanges {
+    # An interrupted uninstall can have saved another choice.
+    [IO.File]::Delete($keptChanges)
     $kept = Get-KeptGroups
     if (!$kept) { return }
     $status = & $aeosctl config --json | ConvertFrom-Json
@@ -817,6 +832,7 @@ try {
         }
         'Upgrade' { Update-Shell }
         'FinishUpgrade' { $warnings = @(Complete-Shell) }
+        'Choice' { $warnings = @(Invoke-Choice) }
         'UndoUpgrade' { $warnings = @(Undo-Shell) }
         'Remove' { Remove-Shell }
         'Recover' { Remove-Shell }

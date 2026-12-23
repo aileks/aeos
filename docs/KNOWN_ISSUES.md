@@ -1,12 +1,10 @@
 # Known Issues
 
-Entries describe what the code does, what local tests reproduced, or what users reported. Unless an entry gives a test result or a user report, it comes from code review and needs verification. See the [changelog](../CHANGELOG.md) for shipped fixes. An issue leaves this list once its fix is verified, which can be before the fix ships.
+Entries describe what the code does, what local tests reproduced, or what users reported. Unless an entry gives a test result or a user report, it comes from code review and needs verification. See the [changelog](../CHANGELOG.md) for shipped fixes. An issue leaves this list as soon as it's fixed, which can be before the fix ships.
 
 Local reproductions use test data. Check installation, recovery, and Windows changes on a restorable desktop.
 
 ## Security
-
-- **Any program running as the user could make changes for all accounts.** The agent now refuses these until an administrator approves them, and `aeosctl` asks through a UAC prompt. Tests cover which changes need approval and how the agent recognizes an elevated client. The prompt still needs a check on an installed build, from Settings, a terminal, and setup.
 
 - **The installer trusts a result file the user can change.** `Invoke-UserSetup` in `setup.ps1` reads `%LOCALAPPDATA%\aeos\setup-result.txt` after a zero task exit code. Each step needs a result with its own random ID, so a stale result fails. Another program running as the same user can still read the ID from the task and write a success, which could let uninstall delete recovery records.
 
@@ -14,13 +12,21 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **A hard reset can lose part of an upgrade backup.** `Save-UserState` in `user.ps1` backs up the user's settings, receipt, and startup tasks without writing them to disk right away, because that needs elevation. If the PC loses power within about a minute, the copies could be incomplete. A reset while setup copied files restored Beta 7 in a VM.
 
-- **An interrupted install can leave changes out of the receipt.** In a setup fixture, stop after installing waku, copying the font, or enabling startup, before the next `Save-Receipt`. `Install-Shell` records each of these after the change. Rollback uses the older receipt and can skip cleanup.
+- **An interrupted install can leave changes out of the receipt.** In a setup fixture, stop after installing waku or copying the font, before the next `Save-Receipt`. `Install-Shell` records both after the change. Rollback uses the older receipt and can skip cleanup.
 
 - **A silent uninstall still asks questions.** `aeos.iss` uses `MsgBox` for the prompts about keeping Windows changes and settings. Inno Setup shows those even with `/VERYSILENT /SUPPRESSMSGBOXES`. Uninstall silently in a VM.
 
-## Workspaces and Tiling
+## Updates
 
-- **A reconnected monitor didn't get its windows back.** `Workspaces::set_displays` now remembers a disconnected monitor and gives back its windows, layouts, and splits. Only Rust tests with made-up displays cover this. Check it with a second monitor that disconnects when it is turned off, including floating windows and a restart while it is off.
+- **A damaged reminder file silently stops automatic update checks.** Put invalid JSON in `update/prompts.json` in a test installation and restart the shell. In offscreen Qt, `Updates.advance` returned before checking status because the file couldn't load. Only `LocalStore` reported the error. Settings reads `Updates.problem` and `Updates.unavailable`, which both stayed empty.
+
+- **"Skip this version" can bring the same prompt back.** Make `update/prompts.json` read-only after the automatic install prompt opens. In offscreen Qt, skipping closed the prompt, but it returned on the next check. `Updates.remember` ignores the failed save.
+
+- **Retrying an update can repeat the previous rollback warning.** After a rollback, choose "Try again" and confirm. In offscreen Qt, both starting setup and canceling the administrator prompt repeated the earlier "wasn't installed" message. `Updates.install` clears the notification record while the previous failure is still in memory.
+
+- **"What's new" can show notes for the wrong build.** Leave the notes open while a check finds a newer version. In offscreen Qt, the heading changed from Beta 9 to Beta 10 while the text still described Beta 9. `WhatsNew.qml` loads the notes when the window opens. Reopening it refreshes them.
+
+## Workspaces and Tiling
 
 - **Central Command can miss workspace errors.** In offscreen Qt, a snapshot with `stateError` and a failed query with `error` both left `WorkspaceState.error` empty. `WorkspaceState.read` skips the first field and clears the error for failed queries. Compare Settings > Tiling with `aeosctl windows` after a save failure.
 
@@ -37,6 +43,8 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 - **An older shortcut list can replace a newer one.** Run a settings reload while changing an optional shortcut. `keys::set_feature` copies the bindings, releases the lock, and calls `use_bindings` later. A reload can finish between those steps. Compare `aeosctl keys` with the saved bindings.
 
 ## Settings and Notifications
+
+- **The timer can announce the wrong next period.** Make the timer file read-only just before a focus period ends. In offscreen Qt, the notification said "Focus complete" and "Focus is ready". `FocusTimer.check` signals completion even when saving the next period fails, and `ToastWindow` reads the old label.
 
 - **Restoring the wallpaper can leave sync enabled.** With a read-only settings fixture, offscreen Qt sent the restore request while `wallpaperSync` stayed on. `ThemeSync.stopWallpaperSync` ignores a failed save, and "Restore original" continues. The next shell start can replace the restored picture.
 

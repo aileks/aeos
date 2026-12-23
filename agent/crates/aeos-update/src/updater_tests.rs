@@ -350,6 +350,32 @@ fn the_lock_lasts_until_setup_takes_over_or_ends() {
 }
 
 #[test]
+fn recovery_postpones_setup_and_keeps_the_download() {
+    let fixture = Fixture::new();
+    fixture.download().unwrap();
+    let updater = &fixture.updater;
+    let ready = updater.prepare().unwrap();
+    let folder = updater.app.join("upgrade");
+    fs::create_dir_all(&folder).unwrap();
+    let marker = folder.join("state.txt");
+    fs::write(&marker, "complete").unwrap();
+    assert!(matches!(
+        updater.launch(ready, |_| panic!("started setup during recovery")),
+        Err(Error::RecoveryPending)
+    ));
+    for phase in ["started", "complete"] {
+        fs::write(&marker, phase).unwrap();
+        let status = updater.status().unwrap();
+        assert!(status.recovery_pending);
+        assert!(status.update.unwrap().is_downloaded);
+        assert!(matches!(updater.prepare(), Err(Error::RecoveryPending)));
+    }
+    fs::remove_file(marker).unwrap();
+    assert!(!updater.status().unwrap().recovery_pending);
+    fixture.start_setup();
+}
+
+#[test]
 fn a_rolled_back_update_says_why_it_failed() {
     let fixture = Fixture::new();
     let log = fixture.updater.app.join("setup.log");

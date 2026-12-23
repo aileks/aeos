@@ -140,7 +140,8 @@ pub struct Monitor {
     pub workspaces: Vec<Workspace>,
     #[serde(skip)]
     pub work: Rect,
-    #[serde(skip)]
+    /// The previous screen order still matters if a display disappears while the agent is stopped.
+    #[serde(default)]
     pub bounds: Rect,
     #[serde(skip, default = "standard_dpi")]
     pub dpi: u32,
@@ -277,6 +278,27 @@ fn step(index: usize, count: usize, order: Order) -> usize {
         Order::Next => (index + 1) % count,
         Order::Previous => (index + count - 1) % count,
     }
+}
+
+/// Screens in a row share at least one horizontal line, even if their top edges differ.
+fn screen_order(bounds: &[Rect]) -> Vec<usize> {
+    let mut order: Vec<_> = (0..bounds.len()).collect();
+    order.sort_by_key(|&i| bounds[i].top);
+    let mut remaining = order.as_mut_slice();
+    while let Some(&first) = remaining.first() {
+        let mut bottom = bounds[first].bottom;
+        let mut count = 1;
+        for &i in &remaining[1..] {
+            if bounds[i].top >= bottom {
+                break;
+            }
+            bottom = bottom.min(bounds[i].bottom);
+            count += 1;
+        }
+        remaining[..count].sort_by_key(|&i| bounds[i].left);
+        remaining = &mut remaining[count..];
+    }
+    order
 }
 
 /// Like waku, count lateral distance twice and ignore candidates in the wrong direction.
@@ -847,45 +869,70 @@ impl Workspaces {
         }
     }
 
-    /// Disconnected displays leave their windows on the same workspace numbers on the primary. A
-    /// display that returns gets back its workspaces and the windows that weren't moved since.
-    /// Returns those windows.
+    /// Keep workspace numbers when a display goes away. Return the windows that changed monitors
+    /// so the agent can also move windows that the layout doesn't place.
     pub fn set_displays(&mut self, displays: &[Display]) -> Vec<WindowId> {
         if displays.is_empty() {
             return vec![];
         }
         let mut old = std::mem::take(&mut self.monitors);
+        let mut previous = Vec::with_capacity(displays.len());
         for display in displays {
             let mut monitor = match old.iter().position(|m| m.device == display.device) {
                 Some(index) => old.remove(index),
                 None => Monitor::new(display.device.clone()),
             };
+            // Windows can rearrange the remaining displays or change the primary.
+            previous.push(if monitor.bounds == Rect::default() {
+                display.bounds
+            } else {
+                monitor.bounds
+            });
             monitor.work = display.work;
             monitor.bounds = display.bounds;
             monitor.dpi = display.dpi;
             self.monitors.push(monitor);
         }
-        for gone in old {
-            self.disconnect(gone);
-        }
-        (0..self.monitors.len())
+        // A returning display can reclaim windows from one that is leaving in the same change.
+        // Restore its saved workspaces before adding any windows from the departing display.
+        self.monitors.append(&mut old);
+        let mut moved: Vec<_> = (0..displays.len())
             .flat_map(|index| self.reconnect(index))
-            .collect()
+            .collect();
+        let connected = displays.len();
+        if self.monitors.len() == connected {
+            return moved;
+        }
+        let disconnected = self.monitors.split_off(connected);
+        previous.extend(disconnected.iter().map(|m| m.bounds));
+        let order = screen_order(&previous);
+        for (index, gone) in disconnected.into_iter().enumerate() {
+            let position = order.iter().position(|&i| i == connected + index).unwrap();
+            let next = order[position + 1..]
+                .iter()
+                .chain(&order[..position])
+                .copied()
+                .find(|&i| i < connected)
+                .unwrap();
+            self.disconnect(gone, next, &mut moved);
+        }
+        moved
     }
 
-    fn disconnect(&mut self, gone: Monitor) {
+    fn disconnect(&mut self, gone: Monitor, next: usize, moved: &mut Vec<WindowId>) {
         // `retain` repairs saved workspace counts after this, so either side can be longer.
-        let count = self.monitors[0].workspaces.len();
+        let count = self.monitors[next].workspaces.len();
         for (number, space) in gone.workspaces.iter().enumerate().take(count) {
             for id in space.tiles.iter().chain(&space.floats) {
                 if let Some(window) = self.windows.get_mut(id) {
                     window.home.get_or_insert_with(|| gone.device.clone());
+                    moved.push(*id);
                 }
             }
             for &id in &space.tiles {
-                self.add_tile((0, number), id);
+                self.add_tile((next, number), id);
             }
-            let target = self.space((0, number));
+            let target = self.space((next, number));
             target.floats.extend(&space.floats);
             target.focused = target.focused.or(space.focused);
         }
@@ -1615,13 +1662,13 @@ mod tests {
     }
 
     #[test]
-    fn a_removed_display_lends_its_workspaces_to_the_primary_until_it_returns() {
+    fn a_removed_display_gets_its_windows_back_when_it_returns() {
         let mut state = two_monitors();
         state.add(1, ID, 0, None, false);
         state.add(2, ID, 1, Some(4), false);
         state.add(3, ID, 1, Some(0), true);
         let before = state.clone();
-        assert!(state.set_displays(&[display("one", 0)]).is_empty());
+        state.set_displays(&[display("one", 0)]);
         assert_eq!(state.monitors.len(), 1);
         assert_eq!(state.locate(2), Some((0, 4)));
         assert_eq!(state.locate(3), Some((0, 0)));
@@ -1630,6 +1677,83 @@ mod tests {
             [2, 3]
         );
         assert_eq!(state, before);
+    }
+
+    #[test]
+    fn switching_directly_between_displays_keeps_both_sets_of_windows_reachable() {
+        let both = [display("one", 0), display("two", 1000)];
+        let mut state = two_monitors();
+        state.add(1, ID, 0, Some(3), false);
+        state.add(2, ID, 0, Some(3), true);
+        state.switch(0, 0);
+        state.add(3, ID, 1, Some(3), false);
+        state.switch(1, 0);
+        state.set_displays(&both[..1]);
+        state.set_floating(3, true);
+        state.set_displays(&both[1..]);
+
+        assert!(shown(&state).is_empty());
+        state.switch(0, 3);
+        let mut visible = shown(&state);
+        visible.sort_unstable();
+        assert_eq!(visible, [1, 2, 3]);
+        assert!(state.is_floating(2) && state.is_floating(3));
+        state.send(2, None, 5);
+        state.set_displays(&both);
+        assert_eq!(state.locate(1), Some((0, 3)));
+        assert_eq!(state.locate(2), Some((1, 5)));
+        assert_eq!(state.locate(3), Some((1, 3)));
+        assert_eq!(state.plan(&tiling()).len(), 3);
+    }
+
+    #[test]
+    fn a_taller_neighbor_still_comes_next_when_the_gap_closes() {
+        let mut state = Workspaces::default();
+        let mut right = display("right", 1000);
+        right.bounds.top = -200;
+        right.work.top = -170;
+        state.set_displays(&[
+            display("left", -1000),
+            display("middle", 0),
+            right,
+            display("last", 2000),
+        ]);
+        state.add(1, ID, 1, Some(4), false);
+        state.set_displays(&[
+            display("last", 1000),
+            display("left", -1000),
+            display("right", 0),
+        ]);
+        assert_eq!(state.locate(1), Some((2, 4)));
+    }
+
+    #[test]
+    fn disconnections_follow_the_previous_screen_order_even_after_a_restart() {
+        let mut lower_left = display("lower left", -1000);
+        let mut lower_right = display("lower right", 0);
+        for screen in [&mut lower_left, &mut lower_right] {
+            screen.bounds = screen.bounds.at(screen.bounds.left, 800);
+            screen.work = screen.work.at(screen.work.left, 830);
+        }
+        let mut state = Workspaces::default();
+        state.set_displays(&[
+            display("upper right", 0),
+            lower_right,
+            display("upper left", -1000),
+            lower_left,
+        ]);
+        state.add(1, ID, 0, Some(1), true);
+        state.add(2, ID, 1, Some(2), false);
+        state.add(3, ID, 3, Some(1), false);
+        let mut state: Workspaces =
+            serde_json::from_str(&serde_json::to_string(&state).unwrap()).unwrap();
+        // Windows made the upper left display primary and put the other one beside it.
+        let moved = state.set_displays(&[display("upper left", 0), display("lower left", 1000)]);
+        assert_eq!(state.locate(1), Some((1, 1)));
+        assert_eq!(state.locate(2), Some((0, 2)));
+        assert_eq!(state.locate(3), Some((1, 1)));
+        assert!(moved.contains(&1));
+        assert!(state.is_floating(1));
     }
 
     #[test]

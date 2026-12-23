@@ -3,13 +3,13 @@ $ErrorActionPreference = 'Stop'
 [string]$errorMessage = ''
 
 # Loads functions without running setup.
-$app = $installer = $PSScriptRoot
+$app = $installer = $scripts = "$(Split-Path $PSScriptRoot)\installer"
 $loadFunctions = {
     param([string[]]$Files)
     foreach ($file in $Files) {
         $parseErrors = $null
         $script = [System.Management.Automation.Language.Parser]::ParseFile(
-            (Join-Path $PSScriptRoot $file), [ref]$null, [ref]$parseErrors
+            (Join-Path $scripts $file), [ref]$null, [ref]$parseErrors
         )
         if ($parseErrors) { throw ($parseErrors | Out-String) }
         foreach ($definition in $script.FindAll({
@@ -20,7 +20,7 @@ $loadFunctions = {
         }
     }
 }
-. $loadFunctions 'setup.ps1','user.ps1','receipt.ps1','build.ps1'
+. $loadFunctions 'setup.ps1','user.ps1','receipt.ps1','..\tools\build.ps1'
 
 $Mode = 'Upgrade'
 $Modifier = 'Win'
@@ -35,6 +35,7 @@ $before = [datetime]'2026-01-01'
 $run = $before.AddMinutes(1)
 $userResult = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
 $steps = $userSteps = "$userResult.steps"
+$keptChanges = "$userResult.kept"
 $utf8 = [Text.UTF8Encoding]::new($false)
 $shownText = [Collections.Generic.List[string]]::new()
 function Show-Step([string]$Text) { $shownText.Add($Text) }
@@ -110,6 +111,26 @@ $Mode = 'Upgrade'
 Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready') 2
 if ((Invoke-UserSetup -Step FinishUpgrade) -ne 2) { throw 'Expected the warning from a finished upgrade' }
 Assert-Operations 'start,unregister'
+& {
+    function Approve-Changes { }
+    $Changes = 'recall,paint-ai'
+    $Restore = 'wallpaper-sync'
+    $EnableSystemProtection = $true
+    foreach ($choice in 'restore wallpaper-sync','apply paint-ai','remove recall','protect') {
+        Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready') 2
+        if ((Invoke-UpgradeChoice $choice) -ne 2) { throw "Missing warning for $choice" }
+        $expected = switch ($choice) {
+            'restore wallpaper-sync' { ' -Restore wallpaper-sync' }
+            'apply paint-ai' { ' -Changes paint-ai' }
+            'remove recall' { ' -Changes recall' }
+            'protect' { ' -EnableSystemProtection' }
+        }
+        $actual = $setupArguments -replace '^.* -ResultId [a-f0-9]+',''
+        if ($actual -ne $expected) { throw "Expected only $expected. Got $actual." }
+    }
+    $errorMessage = try { Invoke-UpgradeChoice 'apply recall' } catch { $_.Exception.Message }
+    if ($errorMessage -ne 'Invalid removal choice.') { throw 'Treated a removal as a reversible change' }
+}
 Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready') 2
 $errorMessage = try { Invoke-UserSetup } catch { $_.Exception.Message }
 if ($errorMessage -notmatch 'User setup failed') { throw 'Expected a warning to fail any other step' }
@@ -200,7 +221,11 @@ $client = {
 function Test-Path($LiteralPath) { $LiteralPath -eq $receipt -and $null -ne $receiptText }
 function Get-Content($LiteralPath, [switch]$Raw) { $receiptText }
 function Remove-Item($LiteralPath) { $operations.Add("remove $LiteralPath") }
-function Get-ScheduledTask($TaskName) { @{Actions=@{Arguments="--config-home $config"}} }
+function Get-ScheduledTask { @{TaskName='waku'; Actions=@{Arguments="--config-home $config"}} }
+function Stop-Process { }
+function Wait-Process { }
+function Get-AppxPackage { if ($hasPackage) { @{PackageFullName='owned'} } }
+function Remove-AppxPackage { $operations.Add('uninstall waku'); $script:hasPackage = $false }
 
 $owner = 'owner.txt'
 $operations.Clear()
@@ -223,6 +248,14 @@ foreach ($case in
     $operations.Clear()
     Approve-Changes $aeosctl
     Assert-Operations $case.expected
+}
+# Right after sign-in, the agent answers only once it has started.
+& {
+    $starting = [Collections.Queue]::new(@('', '{"ok":false}'))
+    $controller = { if ($starting.Count) { $starting.Dequeue() } else { $configReply } }
+    if ((Get-AgentSettings $controller).changes.Count -ne 3) { throw 'Expected the settings once the agent answers' }
+    $errorMessage = try { Get-AgentSettings { '{"ok":false}' } } catch { $_.Exception.Message }
+    if ($errorMessage -ne 'The agent did not answer') { throw "Expected an agent that never answers to fail. Got $errorMessage." }
 }
 $Changes = $configReply = ''
 $EnableSystemProtection = $false
@@ -313,12 +346,27 @@ foreach ($receiptText in $validReceipt, $validReceipt.Replace('"test"','{"value"
     Assert-Operations "$mandatory,revert shortcuts,revert --group ai,--config-home shell startup disable,config,remove installation.json"
 }
 foreach ($other in 'shell-other', '"shell other"', 'C:\shell', '') {
-    function Get-ScheduledTask($TaskName) { @{Actions=@{Arguments="--config-home $other --no-keys --log-file shell\waku.log"}} }
+    function Get-ScheduledTask { @{TaskName='waku keys'; Actions=@{Arguments="--config-home $other --no-keys --log-file shell\waku.log"}} }
     $errorMessage = try { Remove-Shell } catch { $_.Exception.Message }
     if ($errorMessage -notmatch 'Another waku configuration owns startup') { throw "Expected the startup task for '$other' to stay" }
 }
-function Get-ScheduledTask($TaskName) { @{Actions=@{Arguments="--config-home `"$config`" --no-keys"}} }
+function Get-ScheduledTask { @{TaskName='waku'; Actions=@{Arguments="--config-home `"$config`" --no-keys"}} }
 Remove-Shell
+$receiptText = $validReceipt.Replace('null','"owned"')
+$hasPackage = $true
+$failedCommands['config'] = $failure
+$errorMessage = try { Remove-Shell } catch { $_.Exception.Message }
+if (!$hasPackage -or $errorMessage -notmatch 'changes to keep') { throw 'Removed waku before saving kept changes' }
+function Get-ScheduledTask($TaskName) { if ($TaskName -eq 'Aeos recovery') { @{State='Ready'} } }
+$failedCommands.Remove('config')
+$operations.Clear()
+Remove-Shell
+Assert-Operations "$mandatory,revert shortcuts,revert --group ai,config,uninstall waku"
+# Interrupted after removing waku but before setup.ps1 could write removed.txt.
+$operations.Clear()
+Remove-Shell
+Assert-Operations "$mandatory,revert shortcuts,revert --group ai,config"
+$receiptText = $validReceipt
 'Installer recovery checks passed.'
 
 $version = '0.13.4.0'
@@ -349,7 +397,7 @@ Set-Content -LiteralPath "$programs\aeos\owner.txt" -Value 'S-1-0-0'
 $realPrograms = $env:ProgramW6432
 try {
     $env:ProgramW6432 = $programs
-    & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PSScriptRoot\prepare.ps1" -WakuVersion 0.13.4
+    & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$scripts\prepare.ps1" -WakuVersion 0.13.4
     if ($LASTEXITCODE -ne 2) { throw "Expected prepare.ps1 to refuse another account. Got $LASTEXITCODE." }
 
     $savedLocal = $env:LOCALAPPDATA
@@ -357,7 +405,7 @@ try {
         $env:LOCALAPPDATA = $programs
         Set-Content -LiteralPath "$programs\aeos\owner.txt" -Value @([Security.Principal.WindowsIdentity]::GetCurrent().User.Value,'different')
         Set-Content -LiteralPath "$programs\aeos\installation.json" -Value $validReceipt
-        & "$PSScriptRoot\prepare.ps1" -WakuVersion 0.13.4
+        & "$scripts\prepare.ps1" -WakuVersion 0.13.4
         if ($LASTEXITCODE -ne 5) { throw 'Expected mismatched receipt to block upgrade before recovery' }
     } finally {
         $env:LOCALAPPDATA = $savedLocal
@@ -388,8 +436,8 @@ try {
         Set-Content -LiteralPath "$programs\aeos\shell\modules\a b.qml" -Value 'old' -NoNewline
         Set-Content -LiteralPath "$programs\aeos\shell-files.txt" -Value 'EARLIER shell.qml'
         $installedWaku = '0.13.4.0'
-        foreach ($name in 'receipt.ps1', 'upgrade.ps1', 'assets.ps1', 'setup.ps1', 'user.ps1') { Copy-Item -LiteralPath "$PSScriptRoot\$name" -Destination $programs }
-        Set-Content -LiteralPath "$programs\prepare.ps1" -Value ([IO.File]::ReadAllText("$PSScriptRoot\prepare.ps1").Replace('aeosctl.exe', 'aeosctl.cmd'))
+        foreach ($name in 'receipt.ps1', 'upgrade.ps1', 'assets.ps1', 'setup.ps1', 'user.ps1') { Copy-Item -LiteralPath "$scripts\$name" -Destination $programs }
+        Set-Content -LiteralPath "$programs\prepare.ps1" -Value ([IO.File]::ReadAllText("$scripts\prepare.ps1").Replace('aeosctl.exe', 'aeosctl.cmd'))
         # An update installer leaves out the large files, so it refuses an installation without them.
         Set-Content -LiteralPath "$programs\build.json" -Value '{"wakuPackage":"","font":"","wallpapers":""}'
         & "$programs\prepare.ps1" -WakuVersion 0.13.4 -Update
@@ -412,8 +460,15 @@ try {
         & "$programs\prepare.ps1" -WakuVersion 0.13.4
         if ($LASTEXITCODE -ne 8) { throw "Expected a failed rollback to stop the installer. Got $LASTEXITCODE." }
         Set-Content -LiteralPath "$backup\scripts\setup.ps1" -Value "Remove-Item '$backup\state.txt'; Set-Content '$programs\aeos\undone.txt' `$args[1]"
+        Set-Content -LiteralPath "$backup\state.txt" -Value 'complete'
+        & "$programs\prepare.ps1" -WakuVersion 0.13.4 -Update -Silent
+        if ($LASTEXITCODE -ne 7 -or !(Test-Path "$backup\state.txt")) { throw 'Silent setup ran pending choices' }
+        & "$programs\prepare.ps1" -WakuVersion 0.13.4 -RecoverOnly
+        if ($LASTEXITCODE -or (Test-Path "$backup\state.txt") -or (Get-Content "$programs\aeos\undone.txt") -ne 'UndoUpgrade') {
+            throw 'Expected recovery before opening the wizard without starting another upgrade'
+        }
         $agentChecks = 0
-        . "$PSScriptRoot\assets.ps1"
+        . "$scripts\assets.ps1"
         $pictures = "$programs\aeos\shell\wallpapers"
         New-Item -ItemType Directory -Path "$pictures\b\c" | Out-Null
         foreach ($file in @('b\c\one.png', 'one'), @('b\two.png', 'two'), @('a.png', '')) { [IO.File]::WriteAllText("$pictures\$($file[0])", $file[1]) }
@@ -458,7 +513,7 @@ try {
         ${function:Remove-Item} = $recordRemoval
     }
     # Versions through Beta 6 list the Windows settings in status. Later ones list them in config.
-    Set-Content -LiteralPath "$programs\options.ps1" -Value ([IO.File]::ReadAllText("$PSScriptRoot\options.ps1").Replace('aeosctl.exe', 'aeosctl.cmd'))
+    Set-Content -LiteralPath "$programs\options.ps1" -Value ([IO.File]::ReadAllText("$scripts\options.ps1").Replace('aeosctl.exe', 'aeosctl.cmd'))
     $changes = '"changes":[{"change":"animations","recorded":true,"applied":true},{"change":"recall","recorded":false,"applied":false}]'
     Set-Content -LiteralPath "$programs\aeos\settings.json" -Value '{"look":{"theme":"ocean","font":"Arial","customThemes":{"Ocean":{},"ocean":{}}},"keys":{"modifier":"alt"},"tiling":{"layout":"float"}}'
     foreach ($command in 'status','config') {
@@ -474,7 +529,7 @@ try {
     [IO.File]::Delete("$programs\aeos\owner.txt")
     $installedWaku = '0.13.3.0'
     $operations.Clear()
-    & "$PSScriptRoot\prepare.ps1" -WakuVersion 0.13.4
+    & "$scripts\prepare.ps1" -WakuVersion 0.13.4
     if ($LASTEXITCODE -ne 3) { throw "Expected prepare.ps1 to refuse another waku version. Got $LASTEXITCODE." }
     Assert-Operations ''
 } finally {
@@ -593,6 +648,9 @@ try {
     if ($kept -join ',' -ne 'overview-key') { throw "Expected only applied, kept changes this agent offers. Got $($kept -join ',')." }
     $ImportSettings = $false
     if (@(Get-KeptChanges).Count) { throw 'Expected kept changes only on import' }
+    $KeepGroups = ''
+    Save-KeptChanges
+    if (Test-Path -LiteralPath $keptChanges) { throw 'Expected an uninstall retry to forget the changes kept in the first attempt' }
 
     [IO.File]::Delete($settings)
     $ImportSettings = $true
@@ -634,13 +692,27 @@ $installId = 'test'
 $installedWaku = $version
 $KeepGroups = $Changes = $Restore = ''
 $KeepSnap = $KeepAnimations = $KeepWallpaper = $DeleteSettings = $Clean = $Rollback = $ImportSettings = $false
+$account = [Security.Principal.WindowsIdentity]::GetCurrent()
 $client = {
     if ('quit' -in $args) { $script:shellRuns = $false }
+    if ('enable' -in $args) {
+        $script:shellTask = [pscustomobject]@{
+            TaskName = 'waku'; Actions = @{Arguments = "--config-home $config"}; Triggers = @('sign-in')
+            Settings = [pscustomobject]@{RestartCount = 0; RestartInterval = ''}
+        }
+    }
+    if ('disable' -in $args) { $script:shellTask = $null }
     $script:LASTEXITCODE = if ('status' -in $args -and !$shellRuns) { 2 } else { 0 }
     if ('status' -in $args -and $shellRuns) { 'running; pid=1; error=none' }
 }
 function Start-Process { $script:shellRuns = $true; @{HasExited = $false} }
-function Get-ScheduledTask { }
+# A task cmdlet without a stand-in would load its module, which replaces the other stand-ins and changes real tasks.
+Import-Module Microsoft.PowerShell.Management, Microsoft.PowerShell.Utility
+$PSModuleAutoLoadingPreference = 'None'
+function Get-ScheduledTask($TaskName) { $shellTask | Where-Object { !$TaskName -or $_.TaskName -in $TaskName } }
+function Export-ScheduledTask { 'startup task' }
+function New-ScheduledTaskTrigger { [pscustomobject]@{Delay = ''} }
+function Set-ScheduledTask($InputObject) { $script:shellTask = $InputObject }
 function Get-Process { }
 function Start-ScheduledTask { $script:shellRuns = $true }
 $failedCommands.Clear()
@@ -668,6 +740,7 @@ function Reset-Installation {
     Set-ItemProperty -Path $desktopKey -Name Wallpaper -Value 'C:\Pictures\mine.png'
     New-ItemProperty -Path "$virtualDesktops\one" -Name Wallpaper -PropertyType String -Value '' -Force | Out-Null
     $script:state = @{id=$installId; package=$null; font=$false; shell=$false; startup=$false}
+    $script:shellTask = $null
     Set-Package @{'shell.qml'='1'; 'wallpapers\a.png'='a'; 'wallpapers\b.png'='b'}
     $script:Mode = 'Install'
 }
@@ -698,16 +771,20 @@ try {
     'Installer receipt checks passed.'
 
     # A failed first install leaves nothing that blocks the next one.
-    foreach ($failure in 'Copy-Item', 'move') {
+    $saveTask = ${function:Set-ScheduledTask}
+    foreach ($failure in 'Copy-Item', 'move', 'startup') {
         Reset-Installation
         Prepare-Install
         if ($failure -eq 'Copy-Item') {
             function Copy-Item($Destination) { Write-File "$Destination\shell.qml" '1'; throw 'disk full' }
-        } else {
+        } elseif ($failure -eq 'move') {
             function Switch-Shell { throw 'denied' }
+        } else {
+            function Set-ScheduledTask { throw 'denied' }
         }
         $errorMessage = try { Install-Shell } catch { $_.Exception.Message }
         if ($failure -eq 'Copy-Item') { Microsoft.PowerShell.Management\Remove-Item function:Copy-Item }
+        ${function:Set-ScheduledTask} = $saveTask
         . $loadFunctions 'user.ps1'
         if ($errorMessage -notmatch 'disk full|denied') { throw "Expected the install to fail. Got $errorMessage." }
         $Mode = 'Remove'
@@ -723,6 +800,8 @@ try {
     # Upgrades keep added files and back up edited ones.
     Reset-Installation
     Install-Shell
+    $retries = "$($shellTask.Triggers.Count) $($shellTask.Triggers[-1].Delay) $($shellTask.Settings.RestartCount) $($shellTask.Settings.RestartInterval)"
+    if ($retries -ne '2 PT5S 3 PT1M') { throw "Expected startup to try again if the shell can't start. Got $retries." }
     Write-File "$config\wallpapers\mine.png" 'mine'
     Write-File "$config\shell.qml" 'edited'
     Write-File "$config\wallpapers\c.png" 'my c'
@@ -770,6 +849,11 @@ try {
     $Mode = 'Remove'
     Remove-Shell
     Assert-Folder "$root\local\Programs" 'aeos.new\mine.txt=mine, aeos.old\mine.txt=mine, aeos\wallpapers\mine.png=mine' 'Expected unrelated folders to stay'
+    & {
+        function Get-AppxPackage { }
+        $client = { throw 'Uninstall retry called the missing wakuc.exe' }
+        Remove-Shell
+    }
     Reset-Installation
     Write-File "$config.old\shell.qml" 'old'
     Write-File "$config.old\modules\Aeos\Bar\qmldir" 'module'

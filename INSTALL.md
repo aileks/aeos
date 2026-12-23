@@ -21,7 +21,7 @@ These happen as part of a normal install:
 - The Windows taskbar is hidden, and the Aeos bar reserves its own space at the edge of the screen. waku, the engine Aeos runs on, does this and restores the taskbar when it exits.
 - The agent tiles windows and gives each monitor nine workspaces. It hides the windows of workspaces that aren't shown with an undocumented Windows interface, the one Explorer uses for virtual desktops. It records each window before hiding it. Windows' own virtual desktops are left alone.
 - When floating windows share a workspace with visible tiles, the agent turns on Always on Top for the floating windows. They stay pinned when focus changes and can cover other apps and their dialogs. Fullscreen apps take precedence on their monitor. Switching to the Float layout or minimizing the last tile removes the agent's pins on that workspace. Recovery removes only pins the agent set.
-- waku and Iosevka NF are installed, and Aeos starts when you sign in. An upgrade updates waku if Aeos installed it. During an upgrade, a temporary scheduled task with administrator rights can [restore the previous version](#upgrades) at sign-in. The shell writes a diagnostics log to `%LOCALAPPDATA%\aeos\waku.log`, up to 20 MiB with its old copies. It holds your screen layout and Aeos's paths, but no window titles.
+- waku and Iosevka NF are installed, and Aeos starts when you sign in. If Windows can't start the shell at sign-in, it tries again after five seconds, then up to three times, one minute apart. An upgrade updates waku if Aeos installed it. During an upgrade, a temporary scheduled task with administrator rights can [restore the previous version](#upgrades) at sign-in. The shell writes a diagnostics log to `%LOCALAPPDATA%\aeos\waku.log`, up to 20 MiB with its old copies. It holds your screen layout and Aeos's paths, but no window titles.
 - A helper program runs with administrator rights. It is installed in `%ProgramFiles%\aeos` and started at every sign-in by a scheduled task, without a UAC prompt. If it crashes, Windows retries up to three times, one minute apart. It applies and undoes the changes Aeos makes to Windows.
 - The agent turns off Snap Layouts, Snap Assist, and window minimize and restore animations. Some changes may need a new sign-in.
 - The agent watches all keyboard input to provide Aeos's shortcuts, listed in [docs/KEYS.md](docs/KEYS.md). If you choose Win as the modifier, tapping the Windows key alone no longer opens Start. Ctrl+Esc still opens Start.
@@ -112,11 +112,14 @@ Run the installer as the account that installed Aeos. Leave the agent and shell 
 
 Each release has two installers for x64 and two for ARM64. Files with `update` in their name are about 4 MB and only work on a PC that already has Aeos. They leave out waku, Iosevka NF, and the wallpapers. If your installed copies differ from the ones the new version needs, setup stops before it changes anything and asks you to use the full installer.
 
-Before it changes anything, setup copies the installed version to `%ProgramFiles%\aeos\upgrade` and adds a temporary scheduled task named "Aeos recovery". This needs at least 500 MB of free space. Setup then installs the new version and checks that the agent and shell start. If a check fails, it retries for about 15 seconds. Once both work, it deletes the backup and the task.
+Before it changes anything, setup copies the installed version to `%ProgramFiles%\aeos\upgrade` and adds a temporary scheduled task named "Aeos recovery". This needs at least 500 MB of free space. Setup then installs the new version and checks that the agent and shell start. If a check fails, it retries for about 15 seconds. Setup deletes the backup and task after it finishes your Windows choices.
 
-If the upgrade fails, setup restores the previous version, its waku version, your settings, and the startup tasks. If the PC restarts or setup closes partway through, "Aeos recovery" does the same at your next sign-in. You can also run the installer again. Workspaces, tasks, notes, timer data, and the record of Windows changes stay.
+If setup closes or the PC restarts, recovery runs at your next sign-in or when you run the installer again, whichever comes first.
 
-If setup can't restore the previous version, it keeps the backup and tries again at the next sign-in. Check `%ProgramFiles%\aeos\setup.log` for the reason. If windows are missing, press Win+Ctrl+Alt+Backspace. If uninstall finds an unfinished upgrade, it restores the previous version and asks you to uninstall again.
+- Before the new version passes its startup checks, a failure or interruption restores the previous version, its waku version, your settings, and the startup tasks. Workspaces, tasks, notes, timer data, and the record of Windows changes stay.
+- After the checks pass, recovery keeps the new version and finishes pending Windows changes. It asks again before removing any remaining apps or features. Choose No to skip those removals permanently.
+
+If recovery fails, setup keeps the backup and tries again at the next sign-in. Check `%ProgramFiles%\aeos\setup.log` for the reason. If windows are missing, press Win+Ctrl+Alt+Backspace.
 
 Upgrades keep files you added under `%LOCALAPPDATA%\Programs\aeos`. If you edited a bundled file or added a file that conflicts with the new version, check `%LOCALAPPDATA%\aeos\shell-backup` for your copy before making further changes. Later backups of the same file get a number, such as `shell.qml.2`.
 
@@ -144,6 +147,7 @@ Choose how to update in the installer or in Settings > Updates.
 - "What's new" in Settings > Updates shows the changes in the available update, or in your installed version if there is none.
 - You can delay an update, or skip one version. Skipped versions stay available in Settings > Updates.
 - Pop-ups wait while Do Not Disturb or a fullscreen app is active.
+- While recovery is pending, Aeos postpones installation and keeps the download. A notification and Settings > Updates explain how to finish setup.
 - If setup restores your previous version, Aeos tells you and leaves that build alone. Settings > Updates shows the reason and lets you try again.
 - Development builds and trials don't update.
 
@@ -171,6 +175,7 @@ If setup restores your previous version, the next `update check` says why. If yo
 - To undo recorded changes as well, run `& "$env:ProgramFiles\aeos\aeosctl.exe" revert-all`. With the agent stopped, open PowerShell as administrator under the installing account and append `--offline`. Safe Mode recovery is untested.
 - To use a restore point, open System Restore (`rstrui.exe`). Restoring system settings, the registry, and installed programs also undoes changes other programs made since that point.
 - Uninstall lists the Windows changes Aeos made and asks whether to keep them, then whether to keep your settings. It always tries to show hidden windows, restore Windows notification banners, and undo Aeos automatic sign-in, including deleting its saved password. It tries every step even if one fails. If any step fails, Aeos stays installed and uninstall lists what failed, so you can retry.
+- If an upgrade still needs to roll back, uninstall restores the previous version and asks you to uninstall again. After the startup checks pass, uninstall discards unfinished choices and asks about changes already made. You can retry an interrupted uninstall even if it already removed waku.
 - Uninstall also stops if it cannot verify the installation receipt. Restore `%LOCALAPPDATA%\aeos\installation.json` from a backup of the same installation, then retry. Tasks, day notes, and timer state stay in `%LOCALAPPDATA%\aeos`, even if you delete your settings. If you keep the wallpaper, uninstall keeps its image file. Deleting preferences also removes temporary settings files and backups of your preferences.
 - If the shell fails to start three times in a row at sign-in, the agent disables its shortcuts and window management and tries to show hidden windows.
 

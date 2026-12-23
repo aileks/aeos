@@ -172,6 +172,29 @@ function Get-UpdateManifest([string]$Root, [string]$Folder, [string]$Type, [stri
     } | ConvertTo-Json -Depth 4
 }
 
+<#
+.SYNOPSIS
+Signs Manifest with the minisign key in UPDATE_SIGNING_KEY, then checks the signature against the public keys
+Aeos trusts. The signature goes beside the manifest, with .sig added.
+#>
+function Add-ManifestSignature([string]$Manifest, [string]$TrustedKeys) {
+    if (!$env:UPDATE_SIGNING_KEY) { throw 'UPDATE_SIGNING_KEY is empty. See Update Signing in AGENTS.md.' }
+    $key = [IO.Path]::GetTempFileName()
+    try {
+        [IO.File]::WriteAllText($key, "$env:UPDATE_SIGNING_KEY`n")
+        $null | minisign -S -W -s $key -m $Manifest -x "$Manifest.sig" -t 'Aeos update manifest' | Out-Null
+        if ($LASTEXITCODE) { throw 'Could not sign the manifest' }
+    } finally { [IO.File]::Delete($key) }
+    foreach ($line in [IO.File]::ReadAllLines($TrustedKeys)) {
+        $public = $line.Trim()
+        if (!$public -or $public.StartsWith('#')) { continue }
+        minisign -V -q -P $public -m $Manifest -x "$Manifest.sig" 2>$null | Out-Null
+        if (!$LASTEXITCODE) { return }
+    }
+    [IO.File]::Delete("$Manifest.sig")
+    throw "The signing key matches no key in $(Split-Path $TrustedKeys -Leaf)"
+}
+
 function Invoke-GitHub {
     $reply = gh @args
     if ($LASTEXITCODE) { throw "gh $($args[0..1] -join ' ') failed" }
