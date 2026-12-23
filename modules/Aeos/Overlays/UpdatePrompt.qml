@@ -61,8 +61,7 @@ ShellOverlay {
         Caption {
             width: parent.width
             wrapMode: Text.Wrap
-            color: Colors.textMuted
-            text: root.isInstall ? "Aeos will restart. Your windows and settings stay. Windows asks for administrator rights." : "Aeos now has stable releases. Your next update comes when Stable is newer than your build. You can change this later in Settings > Updates."
+            text: root.isInstall ? "Aeos will restart" : "Aeos now has stable releases. Your next update comes when Stable is newer than your build. You can change this later in Settings > Updates."
         }
         Flow {
             width: parent.width
