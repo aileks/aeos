@@ -45,7 +45,7 @@ wallpapers/<family>/       wallpapers that ship with Aeos (Dustveil's lives here
 icons/                     the Aeos icon: aeos.svg is the source, and tools/icon.py generates aeos.ico from it
 tools/dev.ps1              PowerShell 7 setup, trial runs, checks, and installer builds
 tools/build.ps1            downloads the packages, builds the agent, and compiles both installers
-tools/release.ps1          rules for versions, notes, packages, and publishing, shared with CI
+tools/release.ps1          rules for versions, notes, packages, signing, and publishing, shared with CI
 tools/lint.ps1             qmlformat and qmllint against waku's type files
 tools/icon.py              renders icons/aeos.svg to icons/aeos.ico with PySide6
 tests/test.py              PySide6 tests for settings, themes, notifications, agenda, timer, weather, calendar, launcher, workspace, pop-up, update, and key logic
@@ -54,7 +54,7 @@ tests/test-setup.ps1       tests for elevated and per-user setup, uninstall, and
 tests/test-upgrade.ps1     tests that interrupt upgrades, rollbacks, and recovery
 tests/test-release.ps1     tests for tools/release.ps1
 agent/                     Rust workspace for aeos-agent-core, aeos-agent, aeosctl, and aeos-update. aeos-update finds, checks, downloads, and starts updates. aeosctl update runs it. Its trusted keys are in aeos-update/update-keys.txt. Layouts, BSP splits, and workspaces live in aeos-agent-core/src/{layout,bsp,workspaces}.rs. Windows operations live in aeos-agent/src/wm/.
-installer/                 only what goes into the installers: Inno Setup, the waku release Aeos targets (WAKU_VERSION), the checks before setup (prepare.ps1), current choices (options.ps1), shared receipt validation (receipt.ps1), upgrade backup and restore (upgrade.ps1), checks for the files an update installer leaves out (assets.ps1), manifest signing (sign.sh), elevated setup, and per-user setup
+installer/                 only what goes into the installers: Inno Setup, the waku release Aeos targets (WAKU_VERSION), the checks before setup (prepare.ps1), current choices (options.ps1), shared receipt validation (receipt.ps1), upgrade backup and restore (upgrade.ps1), checks for the files an update installer leaves out (assets.ps1), elevated setup, and per-user setup
 .github/workflows/build.yml  Windows checks, installers, signing, and publishing for pushes to main, version tags, and manual runs. See Continuous Integration
 ```
 
@@ -156,11 +156,11 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 - Only the sign job can read the signing key, and it can't change the repository. The publish job can change releases, but it can't read the key.
 - The Nightly release's description is only a full changelog link from the latest version tag to `nightly`. GitHub lists versions first among releases from the same day, so a Nightly can appear below a version released that day.
 - A Nightly's manifest goes up after GitHub confirms its installers. The earlier build stays complete until then. A rebuild of a published commit never replaces its installers.
-- `tools/release.ps1` holds the rules for versions, notes, packages, and publishing. It runs in PowerShell 7 on Windows and Linux. `tests/test-release.ps1` tests it.
+- `tools/release.ps1` holds the rules for versions, notes, packages, signing, and publishing. It runs in PowerShell 7. The tag and publish jobs use it on Linux, and the others on Windows. `tests/test-release.ps1` tests it.
 
 ### Update Signing
 
-Update manifests are signed with [minisign](https://jedisct1.github.io/minisign/) 2. Versions before 2.0 can't use its keys. Aeos trusts only the public keys in `agent/crates/aeos-update/update-keys.txt`. Only the maintainer creates or handles private keys. Never ask for one, read one, or put one in the repo, a log, or a command.
+Update manifests are signed with [minisign](https://jedisct1.github.io/minisign/) 2. Versions before 2.0 can't use its keys. The sign job runs on Windows with the native minisign. Aeos trusts only the public keys in `agent/crates/aeos-update/update-keys.txt`. Only the maintainer creates or handles private keys. Never ask for one, read one, or put one in the repo, a log, or a command.
 
 - Keep two keys. The `UPDATE_SIGNING_KEY` secret holds the one in use. It belongs to the `signing` environment on GitHub, which allows only `main` and `v*` tags. The backup's private key stays offline. List both public keys.
 - **To replace a key**, add the new public key and release that while still signing with the old key. Change the secret once users have had time to update. Remove the old public key in a later release.
@@ -177,7 +177,7 @@ Update manifests are signed with [minisign](https://jedisct1.github.io/minisign/
 - Tests must leave the real Windows settings alone. They run on a desktop with Aeos installed. Skip or replace calls that change Windows under `cfg!(test)`, unless the test is ignored by default.
 - `.\tools\dev.ps1 run`, `status`, and `stop` start, check, and stop a trial bar from the clone.
 - Build installers with `.\tools\dev.ps1 installer`. See [Installer Builds](docs/DEVELOPMENT.md#installer-builds) for its options. Generated packages and downloaded dependencies stay in the ignored `installer/build/` folder.
-- Run `actionlint` after changing a workflow. `.\tools\dev.ps1 check` doesn't run `installer/sign.sh`. After changing it, test it with a temporary key and the minisign version in `build.yml`.
+- Run `actionlint` after changing a workflow. `.\tools\dev.ps1 check` uses a stand-in for minisign. After changing `Add-ManifestSignature`, test it with a temporary key and the minisign version in `build.yml`.
 - `agent/crates/aeos-update/tests/` holds a manifest from `Get-UpdateManifest`, signed with a throwaway key. If the manifest format changes, write and sign a new one.
 - Check that every link you add in a doc resolves, including anchors.
 - When you add, remove or change a key binding, update [docs/KEYS.md](docs/KEYS.md) in the same change.
