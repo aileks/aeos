@@ -1507,6 +1507,24 @@ class UpdateTests(InstalledShellTests):
             (False, "One line."), (True, "Fixes"), (False, "\u2022 Press Mod in BSP, see Keys."), (False, "\u2022 a")])
 
 
+class MonthGridTests(InstalledShellTests):
+    def test_the_highlight_follows_the_date_and_the_month_stays(self):
+        month = self.shell.create("""
+            import QtQuick
+            import Aeos.Ui
+            MonthGrid {
+                readonly property string month: shown.getFullYear() + "-" + (shown.getMonth() + 1)
+                readonly property bool isCurrent: now.toDateString() === new Date().toDateString()
+                function open(day: string): void { now = new Date(day + "T12:00:00"); monthShift = 2; }
+            }
+        """)
+        for day, shown in ("2020-01-31", "2020-3"), ("2019-12-31", "2020-2"):
+            month.open(day)
+            self.assertEqual((month.property("month"), month.property("isCurrent")), (shown, False))
+            month.followDate()
+            self.assertEqual((month.property("month"), month.property("isCurrent")), (shown, True))
+
+
 class HoverHintTests(InstalledShellTests):
     def test_hints_follow_the_window_corner_setting(self):
         self.shell.window.show()

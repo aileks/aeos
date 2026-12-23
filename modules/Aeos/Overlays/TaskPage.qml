@@ -82,7 +82,6 @@ Column {
                     spacing: Tokens.spacing
                     MonthGrid {
                         id: month
-                        now: new Date()
                         selectedDay: root.day
                         onPicked: date => {
                             root.day = date;

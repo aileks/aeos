@@ -41,7 +41,7 @@ Text {
     TapHandler {
         onTapped: {
             root.now = new Date();
-            month.monthShift = 0;
+            month.showDay("");
             popup.toggle();
         }
     }
@@ -149,7 +149,6 @@ Text {
         }
         MonthGrid {
             id: month
-            now: root.now
             onPicked: day => {
                 Agenda.selectedDay = day;
                 popup.toggle();

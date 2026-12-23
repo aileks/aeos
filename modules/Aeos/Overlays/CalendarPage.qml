@@ -28,7 +28,6 @@ Flickable {
         spacing: Tokens.spacing
         MonthGrid {
             id: month
-            now: new Date()
             selectedDay: Agenda.selectedDay
             onPicked: day => Agenda.selectedDay = day
         }
