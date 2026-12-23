@@ -1252,6 +1252,24 @@ class UpdateTests(InstalledShellTests):
         self.assertEqual((self.updates.property("prompt"), self.updates.property("problem")), ("", ""))
         self.assertGreater(self.prompts()["remindAt"], self.now * 1000)
 
+    def test_retrying_a_failed_update_only_reports_a_new_failure(self):
+        self.set_mode("install")
+        failed = self.status(True, failure="The agent did not stop")
+        self.updates.advance()
+        self.answer("status", **failed)
+        self.updates.advance()
+        self.updates.call("install", None)
+        self.answer("install", error="Canceled", canceled=True)
+        self.updates.advance()
+        self.updates.call("install", None)
+        self.answer("install")
+        self.updates.advance()
+        self.assertEqual(self.announcements(), ["Beta 10 wasn't installed"])
+        self.updates.call("run", "status")
+        self.answer("status", **failed)
+        self.updates.advance()
+        self.assertEqual(self.announcements(), ["Beta 10 wasn't installed"] * 2)
+
     def test_a_busy_updater_is_tried_again_only_on_the_next_tick(self):
         self.updates.advance()
         self.answer("status", error="Aeos setup is running", temporary=True)

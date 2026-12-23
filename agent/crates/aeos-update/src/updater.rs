@@ -288,6 +288,8 @@ impl Updater {
             commit: ready.update.commit.clone(),
             started: now(),
         });
+        // This attempt decides whether the build failed. Closing setup must not bring the old failure back.
+        let failed = state.failed.take();
         self.save_state(state)?;
         match start(&ready.installer) {
             Ok(setup) => {
@@ -300,6 +302,7 @@ impl Updater {
             }
             Err(error) => {
                 state.installing = None;
+                state.failed = failed;
                 self.save_state(state)?;
                 Err(error)
             }

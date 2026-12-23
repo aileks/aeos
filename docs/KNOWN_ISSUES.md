@@ -18,8 +18,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Updates
 
-- **Retrying an update can repeat the previous rollback warning.** After a rollback, choose "Try again" and confirm. In offscreen Qt, both starting setup and canceling the administrator prompt repeated the earlier "wasn't installed" message. `Updates.install` clears the notification record while the previous failure is still in memory.
-
 - **"What's new" can show notes for the wrong build.** Leave the notes open while a check finds a newer version. In offscreen Qt, the heading changed from Beta 9 to Beta 10 while the text still described Beta 9. `WhatsNew.qml` loads the notes when the window opens. Reopening it refreshes them.
 
 ## Workspaces and Tiling

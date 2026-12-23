@@ -123,9 +123,11 @@ QtObject {
                     recoveryPending: true
                 });
                 postpone();
-            } else if (reply?.canceled || !error)
+            } else if (reply?.canceled || !error) {
+                if (!error)
+                    forgetFailure();
                 remindIfAutomatic();
-            else
+            } else
                 announced("Couldn't start the update", error);
             if (!reply?.canceled)
                 problem = reply?.recoveryPending ? "" : error;
@@ -246,6 +248,18 @@ QtObject {
         remember(Schedule.remind(id, Date.now(), status?.signedIn));
     }
 
+    /** Setup is trying the build again, so only a new failure is worth a notification. */
+    function forgetFailure(): void {
+        remember({
+            reportedFailure: ""
+        });
+        status = Object.assign({}, status, {
+            update: Object.assign({}, update, {
+                failure: null
+            })
+        });
+    }
+
     /** An automatic pop-up comes back in an hour if the user cancels, or closes setup after it starts. */
     function remindIfAutomatic(): void {
         if (settings.mode === "install")
@@ -290,9 +304,6 @@ QtObject {
 
     function install(): void {
         prompt = "";
-        remember({
-            reportedFailure: ""
-        });
         run("install", true);
     }
 
