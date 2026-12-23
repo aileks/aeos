@@ -536,7 +536,7 @@ impl Manager {
         let fullscreen = self.state.windows.values().any(|window| window.fullscreen);
         self.forget_fullscreen();
         self.save();
-        let recovered = self.recover_windows();
+        let recovered = self.release_windows();
         if fullscreen {
             self.pause("Window management stopped.".into(), None);
             self.apply();
@@ -550,6 +550,12 @@ impl Manager {
     fn recover_windows(&mut self) -> Result<()> {
         let pins = self.pins.restore();
         self.hidden.show_all(&mut self.cloaker).and(pins)
+    }
+
+    /// Like `recover_windows`, for when the agent stops managing windows.
+    fn release_windows(&mut self) -> Result<()> {
+        let pins = self.pins.restore();
+        self.hidden.release_all(&mut self.cloaker).and(pins)
     }
 
     fn timer(&mut self, id: usize) {
@@ -645,8 +651,31 @@ impl Manager {
             .monitors
             .iter()
             .map(|m| m.work));
-        self.state.set_displays(&displays);
+        for id in self.state.set_displays(&displays) {
+            self.follow_display(id);
+        }
         changed
+    }
+
+    /// Windows can leave a floating window behind when its display returns. The layout places the others.
+    fn follow_display(&mut self, id: WindowId) {
+        let window = platform::hwnd(id);
+        let Some((target, _)) = self.state.locate(id) else {
+            return;
+        };
+        let current = self.index_of(platform::monitor_of(window));
+        if current == target
+            || self.state.is_tiled(id, &self.tiling)
+            || self.state.windows[&id].fullscreen
+            || platform::is_minimized(window)
+        {
+            return;
+        }
+        if let Some(frame) = platform::frame(window) {
+            let from = self.state.monitors[current].work;
+            let to = self.state.monitors[target].work;
+            platform::place(window, frame.moved_between(from, to));
+        }
     }
 
     fn index_of(&self, handle: HMONITOR) -> usize {
@@ -1574,7 +1603,7 @@ impl Manager {
                     "Workspace switching is disabled until the agent restarts.".into(),
                     None,
                 );
-                let recovered = self.recover_windows();
+                let recovered = self.release_windows();
                 self.apply();
                 recovered.map_err(|e| e.to_string())?;
             }

@@ -800,58 +800,79 @@ fn run_hook(
     Err("Hook message loop stopped.".into())
 }
 
-fn run_actions(receiver: Receiver<(Instant, Action)>) {
-    wm::platform::per_monitor_aware();
+/// Runs window actions at once. The others wait in their own queue, because the shell can be slow to answer.
+fn split_actions(
+    receiver: Receiver<(Instant, Action)>,
+    commands: Sender<(Instant, Action)>,
+    mut manage: impl FnMut(Instant, Action),
+) {
+    for (pressed, action) in receiver {
+        if action.manages_windows() {
+            manage(pressed, action);
+        } else if commands.send((pressed, action)).is_err() {
+            DROPPED.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
+
+fn manage_windows(pressed: Instant, action: Action) {
+    if !is_active() {
+        DROPPED.fetch_add(1, Ordering::Relaxed);
+        return;
+    }
+    let started = Instant::now();
+    wm::key(action);
+    record_result(pressed, started, action, None);
+}
+
+fn run_commands(receiver: Receiver<(Instant, Action)>) {
     let mut discard_before = None;
     for (pressed, action) in receiver {
         if !is_active() || discard_before.is_some_and(|cutoff| pressed < cutoff) {
             DROPPED.fetch_add(1, Ordering::Relaxed);
             continue;
         }
+        let (shell, since) = with_bindings(|b| (b.shell.clone(), b.shell_since))
+            .unwrap_or_else(|| (vec![], Instant::now()));
+        if matches!(action, Action::Shell(_)) && pressed < since {
+            DROPPED.fetch_add(1, Ordering::Relaxed);
+            continue;
+        }
         let started = Instant::now();
-        let result = if action.manages_windows() {
-            wm::key(action);
-            Ok(())
-        } else {
-            let (shell, since) = with_bindings(|b| (b.shell.clone(), b.shell_since))
-                .unwrap_or_else(|| (vec![], Instant::now()));
-            if matches!(action, Action::Shell(_)) && pressed < since {
-                DROPPED.fetch_add(1, Ordering::Relaxed);
-                continue;
-            }
-            // A custom command may open no window, so only apps give the next window the focus.
-            let launches = match action {
-                Action::Terminal => true,
-                Action::Shell(index) => shell
-                    .get(usize::from(index))
-                    .is_some_and(|id| settings::is_app(id)),
-                _ => false,
-            };
-            if launches {
-                wm::launching();
-            }
-            let sent = action
-                .wakuc_args(&shell)
-                .ok_or_else(|| "This action has no shell command.".into())
-                .and_then(|args| crate::waku::send(&args))
-                .map(|_| ());
-            if launches && sent.is_err() {
-                wm::launch_failed();
-            }
-            sent
+        // A custom command may open no window, so only apps give the next window the focus.
+        let launches = match action {
+            Action::Terminal => true,
+            Action::Shell(index) => shell
+                .get(usize::from(index))
+                .is_some_and(|id| settings::is_app(id)),
+            _ => false,
         };
+        if launches {
+            wm::launching();
+        }
+        let sent = action
+            .wakuc_args(&shell)
+            .ok_or_else(|| "This action has no shell command.".into())
+            .and_then(|args| crate::waku::send(&args));
+        if launches && sent.is_err() {
+            wm::launch_failed();
+        }
         if started.elapsed() >= crate::waku::TIMEOUT {
             discard_before = Some(Instant::now());
         }
-        let error = result.err().map(|e| e.to_string());
-        if let Some(history) = DIAGNOSTICS.lock().unwrap().as_mut() {
-            if history.len() == 32 {
-                history.pop_front();
-            }
-            history.push_back(json!({"action":format!("{action:?}"),"queueMs":started.duration_since(pressed).as_millis(),
-                "durationMs":started.elapsed().as_millis(),"error":error}));
-        }
+        let error = sent.err().map(|e| e.to_string());
+        record_result(pressed, started, action, error.as_deref());
         *COMMAND_ERROR.lock().unwrap() = error;
+    }
+}
+
+fn record_result(pressed: Instant, started: Instant, action: Action, error: Option<&str>) {
+    if let Some(history) = DIAGNOSTICS.lock().unwrap().as_mut() {
+        if history.len() == 32 {
+            history.pop_front();
+        }
+        history.push_back(json!({"action":format!("{action:?}"),"queueMs":started.duration_since(pressed).as_millis(),
+            "durationMs":started.elapsed().as_millis(),"error":error}));
     }
 }
 
@@ -951,7 +972,9 @@ pub fn start() {
         return;
     }
     let (sender, receiver) = channel();
-    thread::spawn(move || run_actions(receiver));
+    let (commands, command_receiver) = channel();
+    thread::spawn(move || split_actions(receiver, commands, manage_windows));
+    thread::spawn(move || run_commands(command_receiver));
     let (drags, drag_receiver) = channel();
     thread::spawn(move || drag::run(drag_receiver));
     thread::spawn(move || {
@@ -1001,6 +1024,32 @@ mod tests {
     }
 
     const MASK: [(u16, bool); 2] = [(MASK_KEY, false), (MASK_KEY, true)];
+
+    #[test]
+    fn window_shortcuts_do_not_wait_for_the_shell() {
+        let (sender, receiver) = channel();
+        let (commands, waiting) = channel();
+        let pressed = Instant::now();
+        for action in [
+            Action::Launcher,
+            Action::Goto(2),
+            Action::Terminal,
+            Action::Close,
+        ] {
+            sender.send((pressed, action)).unwrap();
+        }
+        drop(sender);
+        let mut managed = vec![];
+        // Nothing reads the shell's queue, like during a command that gets no answer.
+        split_actions(receiver, commands, |_, action| managed.push(action));
+        assert_eq!(managed, [Action::Goto(2), Action::Close]);
+        assert!(
+            waiting
+                .iter()
+                .map(|(_, action)| action)
+                .eq([Action::Launcher, Action::Terminal])
+        );
+    }
 
     #[test]
     fn nested_input_passes_through_without_panicking() {

@@ -8,7 +8,7 @@ use windows::{
             Authorization::ConvertSidToStringSidW,
             *,
         },
-        System::Threading::*,
+        System::{Pipes::ImpersonateNamedPipeClient, Threading::*},
         UI::{Shell::IsUserAnAdmin, WindowsAndMessaging::GetWindowThreadProcessId},
     },
     core::{HSTRING, PWSTR},
@@ -81,6 +81,41 @@ pub fn check_client(pid: u32) -> Result<()> {
         return Err("Wrong account".into());
     }
     Ok(())
+}
+
+/// Whether the program at the other end of a pipe runs as administrator. Read a request from it first.
+/// Its process ID can't tell, because Windows can give the ID to another program meanwhile.
+pub fn is_client_elevated(pipe: HANDLE) -> Result<bool> {
+    let mut handle = HANDLE::default();
+    let opened = unsafe {
+        ImpersonateNamedPipeClient(pipe)?;
+        let opened = OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, true, &mut handle);
+        RevertToSelf().expect("stop acting as the client");
+        opened
+    };
+    opened?;
+    let token = Owned(handle);
+    let mut level = SECURITY_IMPERSONATION_LEVEL::default();
+    let mut elevation = TOKEN_ELEVATION::default();
+    let mut size = 0;
+    unsafe {
+        GetTokenInformation(
+            token.0,
+            TokenImpersonationLevel,
+            Some((&raw mut level).cast()),
+            size_of::<SECURITY_IMPERSONATION_LEVEL>() as u32,
+            &mut size,
+        )?;
+        GetTokenInformation(
+            token.0,
+            TokenElevation,
+            Some((&raw mut elevation).cast()),
+            size_of::<TOKEN_ELEVATION>() as u32,
+            &mut size,
+        )?;
+    }
+    // Any program can get a copy of the user's administrator token that only identifies them.
+    Ok(level.0 >= SecurityImpersonation.0 && elevation.TokenIsElevated != 0)
 }
 
 /// Start time of a process in 100 ns steps since 1601.

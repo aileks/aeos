@@ -220,11 +220,10 @@ fn sync(state: &mut State, root: &Key) -> Result<Vec<String>> {
     Ok(managed)
 }
 
-pub fn status(request: Request, client: Option<u32>) -> Result<serde_json::Value> {
+pub fn status(request: Request, pid: u32) -> Result<serde_json::Value> {
     let duration = catalog::message_duration_ms()?;
     let received = Instant::now();
     let listening = if matches!(request, Request::NotificationListener { .. }) {
-        let pid = client.ok_or("Missing listener process")?;
         let reply = crate::waku::send(&[
             "call".into(),
             "aeos".into(),

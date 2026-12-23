@@ -112,8 +112,23 @@ fn connect(path: &str) -> Result<File> {
     Ok(pipe)
 }
 
+/// A pipe in PIPE_NOWAIT mode takes nothing while waku isn't ready to read.
+fn write(pipe: &mut File, mut bytes: &[u8], deadline: Instant) -> Result<()> {
+    while !bytes.is_empty() {
+        let written = pipe.write(bytes)?;
+        bytes = &bytes[written..];
+        if written == 0 {
+            if Instant::now() >= deadline {
+                return Err("Shell command timed out.".into());
+            }
+            thread::sleep(Duration::from_millis(2));
+        }
+    }
+    Ok(())
+}
+
 fn exchange(mut pipe: File, line: &str, deadline: Instant) -> Result<String> {
-    pipe.write_all(line.as_bytes())?;
+    write(&mut pipe, line.as_bytes(), deadline)?;
     let mut response = Vec::new();
     let mut buffer = [0; 1024];
     while Instant::now() < deadline {
@@ -219,6 +234,11 @@ mod tests {
     use super::*;
     use aeos_agent_core::keys::Action;
     use interprocess::local_socket::{GenericNamespaced, ListenerOptions, prelude::*};
+    use std::os::windows::io::{FromRawHandle, OwnedHandle};
+    use windows::Win32::{
+        Storage::FileSystem::PIPE_ACCESS_DUPLEX,
+        System::Pipes::{CreateNamedPipeW, PIPE_TYPE_BYTE},
+    };
 
     #[test]
     fn matches_waku_protocol() -> Result<()> {
@@ -301,6 +321,42 @@ mod tests {
         let pipe = connect(&format!(r"\\.\pipe\{name}"))?;
         drop(listener.accept()?);
         assert!(exchange(pipe, "status\n", Instant::now() + TIMEOUT).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_command_waits_until_the_shell_is_ready_to_read() -> Result<()> {
+        let path = format!(r"\\.\pipe\aeos-waku-unready-{}", std::process::id());
+        // Without a buffer, the pipe takes a write only while its server is reading.
+        let server = File::from(unsafe {
+            OwnedHandle::from_raw_handle(
+                CreateNamedPipeW(
+                    &HSTRING::from(path.as_str()),
+                    PIPE_ACCESS_DUPLEX,
+                    PIPE_TYPE_BYTE,
+                    1,
+                    0,
+                    0,
+                    0,
+                    None,
+                )
+                .0,
+            )
+        });
+        let client = connect(&path)?;
+        let shell = thread::spawn(move || {
+            let mut server = server;
+            thread::sleep(Duration::from_millis(100));
+            let mut line = [0; 7];
+            server.read_exact(&mut line).unwrap();
+            server.write_all(b"ok\n").unwrap();
+            line
+        });
+        assert_eq!(
+            exchange(client, "status\n", Instant::now() + TIMEOUT)?,
+            "ok"
+        );
+        assert_eq!(&shell.join().unwrap(), b"status\n");
         Ok(())
     }
 

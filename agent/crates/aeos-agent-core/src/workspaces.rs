@@ -54,11 +54,6 @@ impl Workspace {
         self.tiles.contains(&id) || self.floats.contains(&id)
     }
 
-    #[cfg(test)]
-    fn is_empty(&self) -> bool {
-        self.tiles.is_empty() && self.floats.is_empty()
-    }
-
     fn remove_tile(&mut self, id: WindowId, area: Rect) {
         self.tiles.retain(|&tile| tile != id);
         self.tree.remove(id, area);
@@ -171,6 +166,41 @@ impl Monitor {
         &self.workspaces[self.active]
     }
 
+    /// Drops windows that `keep` refuses and values that can't be used, and splits for every tile.
+    fn repair(
+        &mut self,
+        windows: &BTreeMap<WindowId, Window>,
+        recent: &[WindowId],
+        mut keep: impl FnMut(WindowId) -> bool,
+    ) {
+        self.workspaces.resize_with(COUNT, Workspace::default);
+        self.active = self.active.min(COUNT - 1);
+        for space in &mut self.workspaces {
+            space.tiles.retain(|&id| keep(id));
+            space.floats.retain(|&id| keep(id));
+            space.focused = space.focused.filter(|&id| space.holds(id));
+            space.ratio = space.ratio.map(|r| r.clamp(RATIO_MIN, RATIO_MAX));
+            let tiles = &space.tiles;
+            space
+                .sizes
+                .retain(|id, size| tiles.contains(id) && size.is_finite() && *size > 0.0);
+            space.tree.repair();
+            let gone: Vec<_> = space
+                .tree
+                .windows()
+                .filter(|id| !tiles.contains(id))
+                .collect();
+            for id in gone {
+                space.tree.remove(id, self.work);
+            }
+            for id in tiles.clone() {
+                if !space.tree.windows().any(|tile| tile == id) {
+                    space.split_for(id, self.work, recent, windows);
+                }
+            }
+        }
+    }
+
     /// Gap in this monitor's pixels.
     fn gap(&self, gap: i32) -> i32 {
         (f64::from(gap) * f64::from(self.dpi) / 96.0).round() as i32
@@ -191,6 +221,9 @@ pub struct Window {
     /// A floating window's bounds before fullscreen. Tiles return to their slot.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub restore: Option<Rect>,
+    /// The disconnected display this window goes back to. Moving the window clears it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    home: Option<String>,
 }
 
 fn takes_tile(windows: &BTreeMap<WindowId, Window>, id: WindowId) -> bool {
@@ -234,6 +267,9 @@ pub struct Workspaces {
     pub windows: BTreeMap<WindowId, Window>,
     /// Windows by focus, most recent first.
     pub recent: Vec<WindowId>,
+    /// Displays as they were when they disconnected, to restore when they return.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    disconnected: Vec<Monitor>,
 }
 
 fn step(index: usize, count: usize, order: Order) -> usize {
@@ -266,7 +302,7 @@ impl Workspaces {
         };
         self.logon_time = logon_time;
         if !same_session {
-            for monitor in &mut self.monitors {
+            for monitor in self.monitors.iter_mut().chain(&mut self.disconnected) {
                 monitor.active = 0;
                 for space in &mut monitor.workspaces {
                     space.reset_sizes();
@@ -475,6 +511,9 @@ impl Workspaces {
         }
         let had_focus = self.recent.first() == Some(&id);
         let (_, floating) = self.detach(id)?;
+        if let Some(window) = self.windows.get_mut(&id) {
+            window.home = None;
+        }
         let to = (monitor, workspace);
         if floating {
             self.space(to).floats.push(id);
@@ -808,10 +847,12 @@ impl Workspaces {
         }
     }
 
-    /// Disconnected displays leave their windows on the same workspace numbers on the primary.
-    pub fn set_displays(&mut self, displays: &[Display]) {
+    /// Disconnected displays leave their windows on the same workspace numbers on the primary. A
+    /// display that returns gets back its workspaces and the windows that weren't moved since.
+    /// Returns those windows.
+    pub fn set_displays(&mut self, displays: &[Display]) -> Vec<WindowId> {
         if displays.is_empty() {
-            return;
+            return vec![];
         }
         let mut old = std::mem::take(&mut self.monitors);
         for display in displays {
@@ -825,17 +866,79 @@ impl Workspaces {
             self.monitors.push(monitor);
         }
         for gone in old {
-            // `retain` repairs saved workspace counts after this, so either side can be longer.
-            let count = self.monitors[0].workspaces.len();
-            for (number, space) in gone.workspaces.into_iter().enumerate().take(count) {
-                for id in space.tiles {
-                    self.add_tile((0, number), id);
+            self.disconnect(gone);
+        }
+        (0..self.monitors.len())
+            .flat_map(|index| self.reconnect(index))
+            .collect()
+    }
+
+    fn disconnect(&mut self, gone: Monitor) {
+        // `retain` repairs saved workspace counts after this, so either side can be longer.
+        let count = self.monitors[0].workspaces.len();
+        for (number, space) in gone.workspaces.iter().enumerate().take(count) {
+            for id in space.tiles.iter().chain(&space.floats) {
+                if let Some(window) = self.windows.get_mut(id) {
+                    window.home.get_or_insert_with(|| gone.device.clone());
                 }
-                let target = self.space((0, number));
-                target.floats.extend(space.floats);
-                target.focused = target.focused.or(space.focused);
+            }
+            for &id in &space.tiles {
+                self.add_tile((0, number), id);
+            }
+            let target = self.space((0, number));
+            target.floats.extend(&space.floats);
+            target.focused = target.focused.or(space.focused);
+        }
+        self.disconnected.push(gone);
+    }
+
+    fn reconnect(&mut self, index: usize) -> Vec<WindowId> {
+        let device = &self.monitors[index].device;
+        let Some(place) = self.disconnected.iter().position(|m| m.device == *device) else {
+            return vec![];
+        };
+        let saved = self.disconnected.remove(place);
+        let mut returning = BTreeSet::new();
+        for id in saved
+            .workspaces
+            .iter()
+            .flat_map(|space| space.tiles.iter().chain(&space.floats))
+        {
+            if let Some(window) = self.windows.get_mut(id)
+                && window.home.take_if(|home| *home == saved.device).is_some()
+            {
+                returning.insert(*id);
             }
         }
+        // The user can float or tile a window while its display is away.
+        let floating: Vec<(WindowId, bool)> = returning
+            .iter()
+            .map(|&id| (id, self.is_floating(id)))
+            .collect();
+        for &id in &returning {
+            self.detach(id);
+        }
+        let monitor = &mut self.monitors[index];
+        monitor.active = saved.active;
+        monitor.workspaces = saved.workspaces;
+        let mut missing = returning;
+        monitor.repair(&self.windows, &self.recent, |id| missing.remove(&id));
+        for space in &mut monitor.workspaces {
+            if space.tiles.is_empty() {
+                space.reset_sizes();
+            }
+        }
+        for &(id, floats) in &floating {
+            self.set_floating(id, floats);
+        }
+        // Don't hide the window in use.
+        if let Some(&id) = self.recent.first()
+            && let Some((monitor, workspace)) = self.locate(id)
+            && monitor == index
+        {
+            self.monitors[index].active = workspace;
+        }
+        floating.into_iter().map(|(id, _)| id).collect()
     }
 
     /// Puts every window on its monitor's shown workspace, so none stays hidden.
@@ -888,39 +991,11 @@ impl Workspaces {
         self.windows.retain(|&id, window| keep(id, window));
         let mut devices = BTreeSet::new();
         self.monitors.retain(|m| devices.insert(m.device.clone()));
-        let windows = &self.windows;
         let mut seen = BTreeSet::new();
         for monitor in &mut self.monitors {
-            monitor.workspaces.resize_with(COUNT, Workspace::default);
-            monitor.active = monitor.active.min(COUNT - 1);
-            for space in &mut monitor.workspaces {
-                space
-                    .tiles
-                    .retain(|id| windows.contains_key(id) && seen.insert(*id));
-                space
-                    .floats
-                    .retain(|id| windows.contains_key(id) && seen.insert(*id));
-                space.focused = space.focused.filter(|&id| space.holds(id));
-                space.ratio = space.ratio.map(|r| r.clamp(RATIO_MIN, RATIO_MAX));
-                let tiles = &space.tiles;
-                space
-                    .sizes
-                    .retain(|id, size| tiles.contains(id) && size.is_finite() && *size > 0.0);
-                space.tree.repair();
-                let gone: Vec<_> = space
-                    .tree
-                    .windows()
-                    .filter(|id| !tiles.contains(id))
-                    .collect();
-                for id in gone {
-                    space.tree.remove(id, monitor.work);
-                }
-                for id in tiles.clone() {
-                    if !space.tree.windows().any(|tile| tile == id) {
-                        space.split_for(id, monitor.work, &self.recent, windows);
-                    }
-                }
-            }
+            monitor.repair(&self.windows, &self.recent, |id| {
+                self.windows.contains_key(&id) && seen.insert(id)
+            });
         }
         self.windows.retain(|id, _| seen.contains(id));
         // Removing from `seen` also drops repeats.
@@ -1540,18 +1615,120 @@ mod tests {
     }
 
     #[test]
-    fn a_removed_display_hands_its_workspaces_to_the_primary() {
+    fn a_removed_display_lends_its_workspaces_to_the_primary_until_it_returns() {
         let mut state = two_monitors();
         state.add(1, ID, 0, None, false);
         state.add(2, ID, 1, Some(4), false);
         state.add(3, ID, 1, Some(0), true);
-        state.set_displays(&[display("one", 0)]);
+        let before = state.clone();
+        assert!(state.set_displays(&[display("one", 0)]).is_empty());
         assert_eq!(state.monitors.len(), 1);
         assert_eq!(state.locate(2), Some((0, 4)));
         assert_eq!(state.locate(3), Some((0, 0)));
+        assert_eq!(
+            state.set_displays(&[display("one", 0), display("two", 1000)]),
+            [2, 3]
+        );
+        assert_eq!(state, before);
+    }
+
+    #[test]
+    fn a_returning_display_gets_back_its_layouts_and_splits_after_a_restart() {
+        let mut state = two_monitors();
+        let both = [display("one", 0), display("two", 1000)];
+        state.add(9, ID, 0, None, false);
+        for id in 1..=4 {
+            state.add(id, ID, 1, Some(2), false);
+            state.focused(id);
+        }
+        state.monitors[1].workspaces[2].layout = Some(Layout::Bsp);
+        state.resize(1, Some(1), Size::Grow, &tiling());
+        state.monitors[1].workspaces[5].layout = Some(Layout::Columns);
+        let slots = state.slots(1, &tiling());
+        // It can return as the primary, or after the agent restarted.
+        state.set_displays(&both[..1]);
+        let json = serde_json::to_string(&state).unwrap();
+        let mut read: Workspaces = serde_json::from_str(&json).unwrap();
+        read.set_displays(&both[..1]);
+        read.retain(|_, _| true);
+        assert_eq!(
+            read.set_displays(&[both[1].clone(), both[0].clone()]),
+            [1, 2, 3, 4]
+        );
+        assert_eq!(read.slots(0, &tiling()), slots);
+        assert_eq!(read.monitors[0].workspaces[5].layout, Some(Layout::Columns));
+        assert_eq!(read.locate(9), Some((1, 0)));
+    }
+
+    #[test]
+    fn windows_moved_or_closed_while_a_display_is_away_do_not_return_to_it() {
+        let mut state = two_monitors();
+        for id in 1..=5 {
+            state.add(id, ID, 1, None, false);
+        }
+        state.set_displays(&[display("one", 0)]);
+        state.send(1, None, 6);
+        state.remove(2);
+        state.add(2, ID, 0, None, false);
+        state.set_floating(3, true);
+        state.add(6, ID, 0, None, false);
+        assert_eq!(
+            state.set_displays(&[display("one", 0), display("two", 1000)]),
+            [3, 4, 5]
+        );
+        assert_eq!(state.locate(1), Some((0, 6)));
+        assert_eq!(state.locate(2), Some((0, 0)));
+        assert_eq!(state.locate(6), Some((0, 0)));
+        assert!(state.is_floating(3));
+        assert_eq!(state.monitors[1].workspaces[0].tiles, [4, 5]);
+        let tree = &state.monitors[1].workspaces[0].tree;
+        assert_eq!(tree.windows().collect::<Vec<_>>(), [4, 5]);
+    }
+
+    #[test]
+    fn each_window_returns_to_its_own_display_in_any_order() {
+        let displays = [
+            display("one", 0),
+            display("two", 1000),
+            display("three", 2000),
+        ];
+        for order in [[0, 2, 1], [0, 1, 2], [1, 2, 0], [2, 0, 1]] {
+            let mut state = Workspaces::default();
+            state.set_displays(&displays);
+            for (monitor, id) in [(0, 1), (1, 2), (2, 3)] {
+                state.add(id, ID, monitor, None, false);
+            }
+            // Three's window stays on one, then follows it to two.
+            state.set_displays(&displays[..2]);
+            state.set_displays(&displays[1..2]);
+            for connected in 1..=3 {
+                let mut now: Vec<_> = order[..connected]
+                    .iter()
+                    .map(|&i| displays[i].clone())
+                    .collect();
+                if !order[..connected].contains(&1) {
+                    now.push(displays[1].clone());
+                }
+                state.set_displays(&now);
+            }
+            for (device, id) in [("one", 1), ("two", 2), ("three", 3)] {
+                let (monitor, _) = state.locate(id).unwrap();
+                assert_eq!(state.monitors[monitor].device, device, "{order:?}");
+            }
+            assert!(state.disconnected.is_empty());
+        }
+    }
+
+    #[test]
+    fn the_window_in_use_stays_shown_when_its_display_returns() {
+        let mut state = two_monitors();
+        state.add(1, ID, 1, Some(3), false);
+        state.switch(1, 0);
+        state.set_displays(&[display("one", 0)]);
+        state.focused(1);
         state.set_displays(&[display("one", 0), display("two", 1000)]);
-        assert_eq!(state.locate(2), Some((0, 4)));
-        assert!(state.monitors[1].workspaces.iter().all(Workspace::is_empty));
+        assert_eq!(state.locate(1), Some((1, 3)));
+        assert!(state.is_shown(1));
     }
 
     #[test]

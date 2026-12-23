@@ -5,8 +5,16 @@ use super::{cloak, pins::Pins, platform};
 use crate::{Result, journal};
 use aeos_agent_core::workspaces::{Identity, WindowId};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, path::PathBuf, thread};
+use std::{
+    collections::BTreeMap,
+    path::PathBuf,
+    thread,
+    time::{Duration, Instant},
+};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
+
+/// How long a window its app hid gets to show itself, so Aeos can uncloak it.
+const REVEAL_WAIT: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -59,6 +67,24 @@ fn uncloak(id: WindowId, cloaker: &mut Option<cloak::Cloaker>) -> Result<Outcome
         result?;
     } else if platform::is_cloaked(window) {
         return Ok(Outcome::HiddenByApp);
+    }
+    Ok(Outcome::Shown)
+}
+
+/// Shows a window its app hid just long enough to uncloak it, then hides it again.
+fn uncloak_hidden(id: WindowId, cloaker: &mut Option<cloak::Cloaker>) -> Result<Outcome> {
+    let window = platform::hwnd(id);
+    let deadline = Instant::now() + REVEAL_WAIT;
+    platform::set_visible(window, true);
+    while platform::is_cloaked(window) && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(10));
+        if platform::is_visible(window) {
+            let _ = cloak::set(cloaker, window, false);
+        }
+    }
+    platform::set_visible(window, false);
+    if platform::is_cloaked(window) {
+        return Err("An app that hid its window isn't responding".into());
     }
     Ok(Outcome::Shown)
 }
@@ -155,6 +181,17 @@ impl Hidden {
         })
     }
 
+    /// Leaves no window cloaked, for when nothing watches the windows afterward. Fails if one still is.
+    pub fn release_all(&mut self, cloaker: &mut Option<cloak::Cloaker>) -> Result<()> {
+        self.restore_all(Saved::read, |id| {
+            platform::send_to_back(platform::hwnd(id));
+            match uncloak(id, cloaker)? {
+                Outcome::HiddenByApp => uncloak_hidden(id, cloaker),
+                outcome => Ok(outcome),
+            }
+        })
+    }
+
     fn restore_all(
         &mut self,
         mut read: impl FnMut(WindowId) -> Result<Option<Saved>>,
@@ -190,7 +227,7 @@ pub fn recover() -> Result<()> {
     thread::spawn(|| -> std::result::Result<(), String> {
         let initialized = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
         let pins = Pins::load().and_then(|mut pins| pins.restore());
-        let hidden = Hidden::load().and_then(|mut hidden| hidden.show_all(&mut None));
+        let hidden = Hidden::load().and_then(|mut hidden| hidden.release_all(&mut None));
         let result = hidden.and(pins).map_err(|e| e.to_string());
         if initialized {
             unsafe { CoUninitialize() };

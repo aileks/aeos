@@ -412,7 +412,16 @@ pub struct Entry {
 
 pub type Journal = BTreeMap<Change, Entry>;
 
-#[derive(Debug, Serialize, Deserialize)]
+/// Something that affects all accounts, so an administrator has to approve it first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Approval {
+    SystemProtection,
+    #[serde(untagged)]
+    Change(Change),
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Request {
     /// Every Windows setting in the catalog and its current state.
@@ -450,6 +459,8 @@ pub enum Request {
     ConfigureSignIn,
     /// Turn on System Protection for the Windows drive, once the user agreed.
     EnableSystemProtection,
+    /// Allow changes for all accounts. Only an elevated program can ask for this.
+    Approve(Vec<Approval>),
     PrepareWallpaper {
         path: String,
         lock_screen: bool,

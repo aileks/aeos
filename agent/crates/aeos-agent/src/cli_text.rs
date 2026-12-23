@@ -10,6 +10,7 @@ pub fn answer(command: &Command, reply: &Value) -> String {
         Command::SquareCorners => format!("Square corners: {}", state(&reply["square"])),
         Command::ConfigureSignIn => "Automatic sign-in is set up.".into(),
         Command::EnableSystemProtection => "System Protection is on.".into(),
+        Command::Approve { .. } => "Approved.".into(),
         Command::PrepareWallpaper { .. } => "Recorded the current wallpaper.".into(),
         Command::ConfirmWallpaper => "Wallpaper change confirmed.".into(),
         Command::FocusDelay { ms } => format!("Focus delay set to {ms} ms."),

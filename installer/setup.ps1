@@ -198,9 +198,33 @@ function Clear-SetupTask {
 
 <#
 .SYNOPSIS
+Approves the changes for all accounts picked in the wizard, because setup already runs as administrator.
+If this fails, Windows asks for each change.
+#>
+function Approve-Changes($Controller = "$app\aeosctl.exe") {
+    $picked = @($Changes -split ',' | Where-Object { $_ })
+    if (!$picked -and !$EnableSystemProtection) { return }
+    # The agent can still be starting.
+    for ($attempt = 0; $attempt -lt 20; $attempt++) {
+        try {
+            $listed = & $Controller config --json | ConvertFrom-Json
+            if (!$LASTEXITCODE -and $listed.ok) {
+                $names = @($listed.changes | Where-Object { $_.allAccounts -and $_.change -in $picked } | ForEach-Object { $_.change })
+                if ($EnableSystemProtection) { $names += 'system-protection' }
+                if ($names) { & $Controller approve @names --json | Out-Null }
+                return
+            }
+        } catch { }
+        Start-Sleep -Milliseconds 500
+    }
+}
+
+<#
+.SYNOPSIS
 Keeps the new version. Returns 2 if something is left for the user to check.
 #>
 function Complete-Upgrade {
+    Approve-Changes
     $result = Invoke-UserSetup -Step FinishUpgrade
     Remove-UpgradeBackup
     $result
@@ -284,6 +308,7 @@ try {
         if ($resume) {
             Invoke-UserSetup -Step Recover | Out-Null
         } else {
+            if ($Mode -eq 'Install') { Approve-Changes }
             $result = Invoke-UserSetup
             if ($Mode -eq 'Install') { exit $result }
             if ($Mode -eq 'Upgrade') {

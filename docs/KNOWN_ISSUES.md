@@ -6,7 +6,7 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Security
 
-- **The elevated agent accepts changes from other programs running as the same user.** `pipe::handle` checks the client's account. For machine-wide settings, `execute_change` accepts the request without checking which program sent it. Removal confirmation is a field in the request. Review the authorization checks for these commands separately from automatic sign-in, which requires a Windows prompt.
+- **Any program running as the user could make changes for all accounts.** The agent now refuses these until an administrator approves them, and `aeosctl` asks through a UAC prompt. Tests cover which changes need approval and how the agent recognizes an elevated client. The prompt still needs a check on an installed build, from Settings, a terminal, and setup.
 
 - **The installer trusts a result file the user can change.** `Invoke-UserSetup` in `setup.ps1` reads `%LOCALAPPDATA%\aeos\setup-result.txt` after a zero task exit code. Each step needs a result with its own random ID, so a stale result fails. Another program running as the same user can still read the ID from the task and write a success, which could let uninstall delete recovery records.
 
@@ -16,13 +16,11 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **An interrupted install can leave changes out of the receipt.** In a setup fixture, stop after installing waku, copying the font, or enabling startup, before the next `Save-Receipt`. `Install-Shell` records each of these after the change. Rollback uses the older receipt and can skip cleanup.
 
-- **Recovery can report success with a window still hidden.** The Rust test `a_window_its_app_hid_stays_recorded_without_failing_recovery` passes with one entry left in the journal. `Hidden::restore_all` expects a later window event to finish recovery. Uninstall stops the agent and deletes the journal. Check an app that hides a window on an inactive workspace and shows it again after uninstall.
-
 - **A silent uninstall still asks questions.** `aeos.iss` uses `MsgBox` for the prompts about keeping Windows changes and settings. Inno Setup shows those even with `/VERYSILENT /SUPPRESSMSGBOXES`. Uninstall silently in a VM.
 
 ## Workspaces and Tiling
 
-- **A reconnected monitor doesn't get its windows back.** Disconnect a monitor, such as one that disconnects when turned off, then reconnect it. `Workspaces::set_displays` moves its windows to the same workspace numbers on the primary monitor and adds the returning monitor with empty workspaces. Its layouts and splits are lost too. The Rust test `a_removed_display_hands_its_workspaces_to_the_primary` expects this, so decide whether to change it.
+- **A reconnected monitor didn't get its windows back.** `Workspaces::set_displays` now remembers a disconnected monitor and gives back its windows, layouts, and splits. Only Rust tests with made-up displays cover this. Check it with a second monitor that disconnects when it is turned off, including floating windows and a restart while it is off.
 
 - **Central Command can miss workspace errors.** In offscreen Qt, a snapshot with `stateError` and a failed query with `error` both left `WorkspaceState.error` empty. `WorkspaceState.read` skips the first field and clears the error for failed queries. Compare Settings > Tiling with `aeosctl windows` after a save failure.
 
@@ -38,25 +36,15 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **An older shortcut list can replace a newer one.** Run a settings reload while changing an optional shortcut. `keys::set_feature` copies the bindings, releases the lock, and calls `use_bindings` later. A reload can finish between those steps. Compare `aeosctl keys` with the saved bindings.
 
-- **A slow shell command can discard a later window shortcut.** Delay a shell reply until `waku::TIMEOUT`, then press a workspace shortcut during the wait. In `keys::run_actions`, the cutoff drops every queued action pressed before the timeout ended, including ones the agent handles locally.
-
-- **A failed shell command can show "failed to write whole buffer".** After installing Beta 7 in a Windows 11 Home VM, Settings > Keys showed this under "Agent" while the agent was running. The text is Rust's error for a write that sent nothing. `waku::connect` sets the pipe to `PIPE_NOWAIT`, so `write_all` in `waku::exchange` can fail this way if waku isn't ready to read. The shortcut or command is lost, and the message doesn't say so.
-
 ## Settings and Notifications
 
 - **Restoring the wallpaper can leave sync enabled.** With a read-only settings fixture, offscreen Qt sent the restore request while `wallpaperSync` stayed on. `ThemeSync.stopWallpaperSync` ignores a failed save, and "Restore original" continues. The next shell start can replace the restored picture.
 
 - **A failed settings reset can look like nothing happened.** Simulate a failed file deletion and a successful read. `Preferences.removeFile` reloads the old settings without reporting the deletion error. If PowerShell cannot start, there is no startup timeout either.
 
-- **A missed notification check can clear pending pop-ups.** Queue two notifications, then simulate a listener timeout. `ToastWindow.qml` clears `managedApps`, and `notifications.js` drops the queue. The next successful check treats those IDs as history. Check the bell for messages that never appeared as pop-ups.
-
 - **The calendar can keep yesterday highlighted.** Leave Central Command open on Calendar across midnight. `CalendarPage.qml` supplies `new Date()` once, and `MonthGrid.showDay` refreshes it when the page opens or the selection changes. Compare the highlight with the bar clock.
 
 - **One unknown setting rejects the whole settings file.** Add an unknown key to `settings.json`, then restart the shell. `merge` in `settings.js` throws, so the shell uses the defaults and can't save until the file is fixed.
-
-- **The focus timer stops after a failed save.** Start the timer, then make `timer.json` read-only before the period ends. `FocusTimer.tick` stops while `problem` is set. The countdown freezes, and the period doesn't end until another save succeeds.
-
-- **Weather isn't retried for 30 minutes after a failed request.** Start the shell without a network connection, then connect. `WeatherFeed.qml` requests the forecast when the location or units load, then every 30 minutes.
 
 ## Command Line
 

@@ -1,4 +1,4 @@
-use crate::{Result, execute, identity};
+use crate::{Client, Result, execute, identity};
 use aeos_agent_core::Request;
 use interprocess::{
     local_socket::{GenericNamespaced, ListenerOptions, Stream, prelude::*},
@@ -28,9 +28,13 @@ const REQUEST_WAIT: Duration = Duration::from_secs(5);
 /// Restore points and app removals can take minutes.
 const ANSWER_WAIT: Duration = Duration::from_secs(300);
 
+fn raw(stream: &Stream) -> HANDLE {
+    let Stream::NamedPipe(pipe) = stream;
+    HANDLE(pipe.inner().as_handle().as_raw_handle())
+}
+
 fn read(stream: &mut Stream, wait: Duration, limit: usize) -> Result<Vec<u8>> {
-    let Stream::NamedPipe(pipe) = &*stream;
-    let handle = HANDLE(pipe.inner().as_handle().as_raw_handle());
+    let handle = raw(stream);
     let deadline = Instant::now() + wait;
     let mut buffer = [0; 16 * 1024];
     let mut bytes = Vec::new();
@@ -61,10 +65,9 @@ fn read(stream: &mut Stream, wait: Duration, limit: usize) -> Result<Vec<u8>> {
 fn handle(stream: &mut Stream) -> Result<Value> {
     let pid = stream.peer_creds()?.pid().ok_or("Missing client PID")?;
     identity::check_client(pid)?;
-    execute(
-        serde_json::from_slice(&read(stream, REQUEST_WAIT, MAX_REQUEST_BYTES)?)?,
-        Some(pid),
-    )
+    let request = serde_json::from_slice(&read(stream, REQUEST_WAIT, MAX_REQUEST_BYTES)?)?;
+    let is_elevated = identity::is_client_elevated(raw(stream))?;
+    execute(request, Client { pid, is_elevated })
 }
 
 pub fn serve() -> Result<()> {
@@ -167,6 +170,8 @@ pub fn ask(request: Request, wait: Duration) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows::Win32::Storage::FileSystem::{SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT};
 
     #[test]
     fn current_user_can_query_the_catalog_without_changing_windows() -> Result<()> {
@@ -188,6 +193,28 @@ mod tests {
             client.join().unwrap()["changes"].as_array().unwrap().len(),
             aeos_agent_core::CATALOG.len()
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_client_is_elevated_only_with_a_token_the_agent_can_use() -> Result<()> {
+        let name = format!("aeos-test-elevated-{}", std::process::id());
+        let listener = listener(name.clone())?;
+        // By default, the agent can act as its client. The other client only identifies itself.
+        for (flags, expected) in [
+            (0, identity::elevated()),
+            (SECURITY_SQOS_PRESENT.0 | SECURITY_IDENTIFICATION.0, false),
+        ] {
+            let mut client = fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .custom_flags(flags)
+                .open(format!(r"\\.\pipe\{name}"))?;
+            client.write_all(b"\"config\"\n")?;
+            let mut stream = listener.accept()?;
+            read(&mut stream, REQUEST_WAIT, 100)?;
+            assert_eq!(identity::is_client_elevated(raw(&stream))?, expected);
+        }
         Ok(())
     }
 

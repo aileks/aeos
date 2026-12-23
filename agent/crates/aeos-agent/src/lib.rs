@@ -1,4 +1,5 @@
 mod active_tracking;
+mod approval;
 mod catalog;
 mod drag;
 mod found;
@@ -19,7 +20,9 @@ mod wallpaper;
 mod wm;
 mod wmi;
 
-use aeos_agent_core::{CATALOG, Change, FOCUS_DELAY_MAX_MS, Group, Request, debloat, theme};
+use aeos_agent_core::{
+    Approval, CATALOG, Change, FOCUS_DELAY_MAX_MS, Group, Request, Step, debloat, theme,
+};
 use serde_json::{Value, json};
 use std::{
     error::Error,
@@ -39,11 +42,25 @@ const BUILD: Option<&str> = option_env!("AEOS_COMMIT");
 pub use pipe::{send, serve};
 pub use status::status;
 
-fn execute(request: Request, client: Option<u32>) -> Result<Value> {
+/// The program that sent a request.
+#[derive(Clone, Copy)]
+struct Client {
+    pid: u32,
+    is_elevated: bool,
+}
+
+fn execute(request: Request, client: Client) -> Result<Value> {
     match request {
         Request::Notifications | Request::NotificationListener { .. } => {
             join_multithreaded_apartment()?;
-            notifications::status(request, client)
+            notifications::status(request, client.pid)
+        }
+        Request::Approve(approvals) => {
+            if !client.is_elevated {
+                return Err("Run this as administrator".into());
+            }
+            approval::grant(approvals);
+            Ok(json!({"ok":true}))
         }
         Request::Keys => Ok(keys::status()),
         Request::Reload => Ok(keys::reload()),
@@ -76,11 +93,11 @@ fn execute(request: Request, client: Option<u32>) -> Result<Value> {
         | Request::ApplyGroup(_)
         | Request::ConfirmedApplyGroup { .. }
         | Request::RevertGroup(_)
-        | Request::RevertAll) => execute_change(request),
+        | Request::RevertAll) => execute_change(request, client),
     }
 }
 
-fn execute_change(request: Request) -> Result<Value> {
+fn execute_change(request: Request, client: Client) -> Result<Value> {
     // A Windows password dialog must not block recovery or other Windows changes.
     let setup = if matches!(request, Request::ConfigureSignIn) {
         join_multithreaded_apartment()?;
@@ -130,12 +147,22 @@ fn execute_change(request: Request) -> Result<Value> {
         }
         Request::RevertGroup(group) => return Ok(undo_changes(group_changes(group))),
         Request::EnableSystemProtection => {
+            if !client.is_elevated && !approval::is_granted(Approval::SystemProtection) {
+                return Ok(needs_approval(&[Approval::SystemProtection]));
+            }
             restore::enable_protection()?;
+            approval::use_up(Approval::SystemProtection);
             return Ok(json!({"ok":true}));
         }
         _ => {}
     }
     let mut state = journal::State::load()?;
+    if !client.is_elevated {
+        let missing = missing_approvals(&state, &request);
+        if !missing.is_empty() {
+            return Ok(needs_approval(&missing));
+        }
+    }
     match request {
         Request::PrepareWallpaper { path, lock_screen } => {
             let (current, lock_screen_error) = state.prepare_wallpaper(&path, lock_screen)?;
@@ -183,6 +210,39 @@ fn execute_change(request: Request) -> Result<Value> {
         _ => unreachable!("Only Windows changes reach execute_change"),
     }
     Ok(json!({"ok":true}))
+}
+
+/// `aeosctl` asks Windows for these approvals, then repeats the request.
+fn needs_approval(approvals: &[Approval]) -> Value {
+    json!({"ok":false,"needsApproval":approvals,
+        "error":"Changes for all accounts need an administrator's approval"})
+}
+
+fn missing_approvals(state: &journal::State, request: &Request) -> Vec<Approval> {
+    let (changes, confirmed) = match request {
+        Request::Apply(change) => (vec![*change], vec![]),
+        Request::ConfirmedApply(change) => (vec![*change], vec![*change]),
+        Request::ApplyGroup(group) => (group_defaults(state, *group), vec![]),
+        Request::ConfirmedApplyGroup { group, removals } => {
+            (group_defaults(state, *group), removals.clone())
+        }
+        _ => return vec![],
+    };
+    approval::missing(changes, |change| {
+        let step = || -> Result<Option<Step>> {
+            if skip_reason(state, change, confirmed.contains(&change))?.is_some() {
+                return Ok(None);
+            }
+            let recorded = state.entries.get(&change);
+            Ok(Some(aeos_agent_core::apply(
+                change,
+                catalog::read(change)?,
+                recorded,
+            )))
+        };
+        // Ask if Windows doesn't say what the change would do.
+        step().map_or(true, |step| matches!(step, Some(Step::Apply(_))))
+    })
 }
 
 fn undo_changes(changes: Vec<Change>) -> Value {
@@ -314,6 +374,7 @@ fn apply(
     }
     let step = aeos_agent_core::apply(change, catalog::read(change)?, state.entries.get(&change));
     state.change(change, step)?;
+    approval::use_up(Approval::Change(change));
     let theme = *THEME
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -364,17 +425,21 @@ fn skip_reason(
 }
 
 fn apply_group(state: &mut journal::State, group: Group, removals: &[Change]) -> Value {
+    results(group_defaults(state, group), |change| {
+        apply(state, change, removals.contains(&change))
+    })
+}
+
+/// The changes that turning on the whole group applies.
+fn group_defaults(state: &journal::State, group: Group) -> Vec<Change> {
     let win = keys::modifier() == aeos_agent_core::keys::Modifier::Win;
     let keep_ctrl = state.entries.contains_key(&Change::CapsCtrl);
-    let defaults = group_changes(group)
+    group_changes(group)
         .into_iter()
         .filter(|change| change.in_group_default())
         .filter(|change| !keep_ctrl || *change != Change::CapsEscape)
         .filter(|change| win || !aeos_agent_core::keys::is_windows_key(*change))
-        .collect();
-    results(defaults, |change| {
-        apply(state, change, removals.contains(&change))
-    })
+        .collect()
 }
 
 fn group_changes(group: Group) -> Vec<Change> {
@@ -417,7 +482,11 @@ pub fn offline_revert() -> Result<Value> {
         return Err("Run offline recovery as administrator".into());
     }
     let _lock = identity::single_instance()?;
-    execute(Request::RevertAll, None)
+    let client = Client {
+        pid: std::process::id(),
+        is_elevated: true,
+    };
+    execute(Request::RevertAll, client)
 }
 
 #[cfg(test)]

@@ -212,6 +212,21 @@ if (Confirm-Owner $aeosctl) { throw 'Rollback without an owner should stop befor
 $Rollback = $false
 Assert-Operations $mandatory
 
+$configReply = '{"ok":true,"changes":[{"change":"recall","allAccounts":true},{"change":"paint-ai","allAccounts":true},{"change":"overview-key","allAccounts":false}]}'
+foreach ($case in
+    @{changes = 'overview-key,wallpaper-sync,recall'; expected = 'config,approve recall'},
+    @{changes = 'recall'; protection = $true; expected = 'config,approve recall system-protection'},
+    @{changes = 'overview-key'; expected = 'config'},
+    @{changes = ''; expected = ''}) {
+    $Changes = $case.changes
+    $EnableSystemProtection = [bool]$case.protection
+    $operations.Clear()
+    Approve-Changes $aeosctl
+    Assert-Operations $case.expected
+}
+$Changes = $configReply = ''
+$EnableSystemProtection = $false
+
 $failure = '{"ok":false,"error":"failed to revert"}'
 foreach ($reply in $failure, '{"ok":false,"failed":[]}', '{"ok":false,"failed":{"change":"copilot-app"}}',
     '{"ok":false,"failed":[null,{"change":"widgets-app"}]}', '{"ok":false,"failed":[{}]}',
@@ -563,6 +578,11 @@ try {
     if ($failures.Count -ne 2 -or $failures[0] -ne 'Could not apply paint-ai. Change paused. Check System Protection and retry.' -or
         $failures[1] -ne 'Unknown change missing') { throw "Expected the reason for each failed change. Got $($failures -join '; ')." }
     $failedCommands.Clear()
+    $configReply = '{"ok":true,"changes":[{"change":"paint-ai","allAccounts":true,"applied":false},{"change":"recall","allAccounts":true,"applied":true}]}'
+    $operations.Clear()
+    if (@(Set-Changes @('paint-ai','recall')).Count) { throw 'Expected an import to skip changes for all accounts' }
+    Assert-Operations 'config,apply recall'
+    $configReply = '{"ok":true,"changes":[{"change":"paint-ai"},{"change":"overview-key"}]}'
     $EnableSystemProtection = $true
     $operations.Clear()
     if (@(Set-Changes @('paint-ai')).Count) { throw 'Expected no failures' }

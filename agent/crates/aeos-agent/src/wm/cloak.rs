@@ -239,6 +239,43 @@ pub(super) mod tests {
         }
     }
 
+    /// Uninstall stops the agent and deletes its records after this, so nothing can uncloak the window later.
+    #[test]
+    #[ignore = "shows a window on the desktop"]
+    fn a_window_its_app_hid_is_not_cloaked_after_the_last_recovery() {
+        let (sender, windows) = std::sync::mpsc::channel();
+        std::thread::spawn(move || unsafe {
+            sender.send(platform::id(test_window())).unwrap();
+            pump(Duration::from_secs(10));
+        });
+        let id = windows.recv().unwrap();
+        let window = platform::hwnd(id);
+        let settle = || std::thread::sleep(Duration::from_millis(200));
+        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).unwrap() };
+        let mut cloaker = None;
+        let (mut hidden, path) = test_journal("cloak-uninstall");
+        hidden
+            .add([(id, Saved::read(id).unwrap().unwrap())])
+            .unwrap();
+        set(&mut cloaker, window, true).unwrap();
+        settle();
+        unsafe {
+            let _ = ShowWindowAsync(window, SW_HIDE);
+        }
+        settle();
+        hidden.release_all(&mut cloaker).unwrap();
+        settle();
+        assert!(!platform::is_visible(window));
+        unsafe {
+            let _ = ShowWindowAsync(window, SW_SHOWNOACTIVATE);
+        }
+        settle();
+        assert!(platform::is_visible(window));
+        assert!(!platform::is_cloaked(window));
+        assert!(hidden.ids().is_empty());
+        std::fs::remove_file(path).unwrap();
+    }
+
     /// Requires Explorer and a desktop session. Run with `cargo test -p aeos-agent -- --ignored cloak`.
     #[test]
     #[ignore = "shows a window on the desktop"]

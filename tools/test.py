@@ -953,6 +953,113 @@ class WorkspaceStateTests(InstalledShellTests):
         self.assertEqual(state.property("shown"), "3,2")
 
 
+class NotificationPopupTests(InstalledShellTests):
+    def setUp(self):
+        super().setUp()
+        self.popup = self.shell.create("""
+            import QtQml
+            import waku.services as S
+            import Aeos.Overlays
+            ToastWindow {
+                readonly property string title: current?.title ?? ""
+                function receive(ids: var): void {
+                    S.NotificationFeed.notifications.values = ids.map(id => ({
+                        id, aumid: "App", appName: "App", appIcon: "", summary: "Message " + id, body: ""
+                    }));
+                }
+                function next(): void { dismiss(); }
+            }
+        """)
+
+    def answer(self, **reply):
+        """Answers the next check. Without a reply, the check fails."""
+        self.shell.create("import QtQml\nimport Aeos.Settings\nQtObject { Component.onCompleted: Surfaces.notificationSettingsChanged() }")
+        deadline = time.time() + 5
+        check = None
+        while check is None and time.time() < deadline:
+            app.processEvents()
+            check = next((process for process in self.shell.host.processes
+                          if process.property("running") and "--listener" in process.property("command").toVariant()), None)
+        check.finish(json.dumps(reply) if reply else "", 0 if reply else 1)
+        app.processEvents()
+
+    def test_waiting_pop_ups_survive_a_failed_check(self):
+        managed = {"ok": True, "enabled": True, "bannersDisabled": True, "managedApps": ["App"], "durationMs": 5000}
+        self.answer(**managed)
+        self.popup.receive([1])
+        app.processEvents()
+        self.popup.receive([2, 1])
+        app.processEvents()
+        self.assertEqual(self.popup.property("title"), "Message 1")
+        self.answer()
+        self.assertEqual(self.popup.property("title"), "Message 1")
+        self.popup.receive([3, 2, 1])
+        app.processEvents()
+        self.answer(**managed)
+        for title in ("Message 2", "Message 3", ""):
+            self.popup.next()
+            self.assertEqual(self.popup.property("title"), title)
+        self.popup.receive([4, 3, 2, 1])
+        app.processEvents()
+        self.assertEqual(self.popup.property("title"), "Message 4")
+        self.answer(ok=True, enabled=False, bannersDisabled=False, managedApps=[], durationMs=5000)
+        self.assertEqual(self.popup.property("title"), "")
+
+
+class ServiceFailureTests(InstalledShellTests):
+    def test_weather_is_tried_again_soon_after_a_failed_request(self):
+        weather = self.shell.create("""
+            import QtQml
+            import Aeos.Services
+            QtObject {
+                readonly property real minutes: WeatherFeed.refresh.interval / 60000
+                function answer(json: string): void { WeatherFeed.refreshRequest.received(JSON.parse(json)); }
+            }
+        """)
+        self.assertEqual(weather.property("minutes"), 30)
+        waits = []
+        for _ in range(7):
+            weather.answer("null")
+            waits.append(weather.property("minutes"))
+        self.assertEqual(waits, [1, 2, 4, 8, 16, 30, 30])
+        weather.answer(json.dumps(weather_response()))
+        self.assertEqual(weather.property("minutes"), 30)
+
+    def test_a_focus_period_ends_even_if_the_timer_cannot_be_saved(self):
+        timer = self.shell.create("""
+            import QtQml
+            import Aeos.Services
+            QtObject {
+                id: root
+                property var finished: []
+                readonly property bool running: FocusTimer.tick.running
+                readonly property string label: FocusTimer.label
+                readonly property string countdown: FocusTimer.countdown
+                function start(milliseconds: int): void { FocusTimer.change({ deadline: Date.now() + milliseconds }); }
+                function check(): void { FocusTimer.check(); }
+                readonly property Connections connections: Connections {
+                    target: FocusTimer
+                    function onFinished(period: string): void { root.finished = root.finished.concat(period); }
+                }
+            }
+        """)
+        app.processEvents()
+        timer.start(50)
+        self.shell.host.writable = False
+        timer.start(100)
+        self.assertTrue(timer.property("running"))
+        time.sleep(0.1)
+        for _ in range(3):
+            timer.check()
+        self.assertEqual(timer.property("finished").toVariant(), ["Focus"])
+        self.assertEqual(timer.property("countdown"), "00:00:00")
+        self.assertTrue(timer.property("running"))
+        self.shell.host.writable = True
+        timer.check()
+        self.assertEqual(timer.property("finished").toVariant(), ["Focus"])
+        self.assertEqual((timer.property("label"), timer.property("running")), ("Short break", False))
+
+
 class UpdateTests(InstalledShellTests):
     COMMIT = "0123456789abcdef0123456789abcdef01234567"
 
@@ -1476,14 +1583,18 @@ class AgendaTests(unittest.TestCase):
         self.assertEqual(logic.sortedTasks(json.dumps(tasks), "All"), "invalid")
 
 
+def weather_response():
+    return dict(
+        current=dict(temperature_2m=7, relative_humidity_2m=70, weather_code=0, is_day=0, wind_speed_10m=9, wind_direction_10m=315),
+        daily=dict(time=["2026-12-31"] + [f"2027-01-0{i}" for i in range(1, 7)],
+                   temperature_2m_max=[10, 8.6, 7, 6, 5, 4, 3],
+                   temperature_2m_min=[2, -1.8, -2, -3, -4, -5, -6],
+                   weather_code=[3, 61, 2, 1, 3, 71, 0]))
+
+
 class WeatherTests(unittest.TestCase):
     def setUp(self):
-        self.response = dict(
-            current=dict(temperature_2m=7, relative_humidity_2m=70, weather_code=0, is_day=0, wind_speed_10m=9, wind_direction_10m=315),
-            daily=dict(time=["2026-12-31"] + [f"2027-01-0{i}" for i in range(1, 7)],
-                       temperature_2m_max=[10, 8.6, 7, 6, 5, 4, 3],
-                       temperature_2m_min=[2, -1.8, -2, -3, -4, -5, -6],
-                       weather_code=[3, 61, 2, 1, 3, 71, 0]))
+        self.response = weather_response()
 
     def test_five_days_after_today_keep_the_city_dates_and_conditions(self):
         forecast = json.loads(logic.forecast(json.dumps(self.response)))
