@@ -188,6 +188,9 @@ QtObject {
         return Overview.entries(spaces(lists), listed.map(hwnd => ({ hwnd: hwnd, title: "w" + hwnd, icon: "i" })))
             .map(entry => entry.workspace + ":" + (entry.window ? entry.window.hwnd + entry.window.title : "-")).join(",");
     }
+    function belongsTo(window: string, app: string): bool {
+        return Switcher.belongsTo(JSON.parse(window), JSON.parse(app));
+    }
     function selection(lists: var, moved: var, focused: double, active: int): int {
         const entry = moved.length ? { workspace: moved[0], window: moved[1] ? { hwnd: moved[1] } : null } : null;
         return Overview.selection(Overview.entries(spaces(lists), []), entry, focused, active);
@@ -1978,6 +1981,26 @@ class SwitcherTests(unittest.TestCase):
         self.assertEqual(logic.switcherStep(0, 3, -1), 2)
         self.assertEqual(logic.switcherStep(2, 3, 1), 0)
         self.assertEqual(logic.switcherStep(0, 0, 1), -1)
+
+
+class LaunchTests(unittest.TestCase):
+    def test_a_focused_window_is_matched_to_the_app_that_owns_it(self):
+        def shortcut(target):
+            return {"isStoreApp": False, "aumid": "", "command": [target, "--flag"]}
+
+        store = {"isStoreApp": True, "aumid": "Spotify_1!App", "command": ["explorer.exe", "shell:AppsFolder\\Spotify_1!App"]}
+        firefox = {"exe": "firefox.exe", "uniqueId": "aumid:308046B0AF4A39CB"}
+        explorer = {"exe": "explorer.exe", "uniqueId": "explorer:C:\\"}
+        for window, entry, expected in (
+            (firefox, shortcut("C:\\Program Files\\Mozilla Firefox\\Firefox.exe"), True),
+            (firefox, shortcut("C:\\Windows\\notepad.exe"), False),
+            ({"exe": "Spotify.exe", "uniqueId": "aumid:spotify_1!app"}, store, True),
+            (explorer, store, False),
+            ({"exe": "Discord.exe", "uniqueId": "path:c:\\discord.exe"}, shortcut("C:\\Discord\\Update.exe"), False),
+            (None, store, False),
+            (firefox, None, False),
+        ):
+            self.assertEqual(logic.belongsTo(json.dumps(window), json.dumps(entry)), expected, (window, entry))
 
 
 class OverviewTests(unittest.TestCase):

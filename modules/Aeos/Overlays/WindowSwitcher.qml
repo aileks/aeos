@@ -56,6 +56,10 @@ ShellOverlay {
             S.WindowControl.activate(target.hwnd);
     }
 
+    function focusedWindow(): var {
+        return tracked.focusedWindow();
+    }
+
     WindowList {
         id: tracked
         window: tiles.Window.window

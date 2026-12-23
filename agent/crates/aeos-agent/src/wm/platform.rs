@@ -222,6 +222,11 @@ pub struct Facts {
     pub resizable: bool,
 }
 
+/// Full path of the program that owns a window.
+pub fn program(window: HWND) -> Option<String> {
+    identity::image_path(identity(window)?.pid).ok()
+}
+
 pub fn facts(window: HWND) -> Option<Facts> {
     if unsafe { GetAncestor(window, GA_ROOT) } != window {
         return None;

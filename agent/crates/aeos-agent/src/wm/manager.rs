@@ -373,12 +373,25 @@ struct Manager {
     /// Windows placed despite covering their monitor, after leaving fullscreen.
     force: BTreeSet<WindowId>,
     moving: Option<(WindowId, Rect)>,
-    /// Until when the next new window takes the focus, after a shortcut started an app.
-    launch_until: Option<Instant>,
+    /// A shortcut started an app, so its new window takes the focus.
+    launch: Option<Launch>,
     focus_check: Option<FocusCheck>,
     notify: Sender<Notice>,
     /// The shown workspaces the shell last heard about.
     told: String,
+}
+
+struct Launch {
+    until: Instant,
+    /// The only program whose window takes the focus. Without one, the next new window does.
+    program: Option<String>,
+}
+
+impl Launch {
+    fn opened(&self, window: HWND) -> bool {
+        Instant::now() < self.until
+            && (self.program.is_none() || self.program == platform::program(window))
+    }
 }
 
 impl Manager {
@@ -422,7 +435,7 @@ impl Manager {
             fullscreen_apps: BTreeMap::new(),
             force: BTreeSet::new(),
             moving: None,
-            launch_until: None,
+            launch: None,
             focus_check: None,
             notify,
             told: String::new(),
@@ -845,9 +858,9 @@ impl Manager {
             return;
         }
         let launched = self
-            .launch_until
-            .take()
-            .is_some_and(|until| Instant::now() < until);
+            .launch
+            .take_if(|launch| launch.opened(window))
+            .is_some();
         if launched || platform::foreground() == window {
             self.state.focused(id);
         }
@@ -1044,7 +1057,7 @@ impl Manager {
             return;
         }
         // The launched app may have reused this window, so the next new one isn't its.
-        self.launch_until = None;
+        self.launch = None;
         if self.state.focused(id) {
             self.apply();
         }
@@ -1445,7 +1458,15 @@ impl Manager {
                 self.apply();
             }
             Command::Launching(started) => {
-                self.launch_until = started.then(|| Instant::now() + LAUNCH_WAIT);
+                self.launch = started.then(|| Launch {
+                    until: Instant::now() + LAUNCH_WAIT,
+                    program: None,
+                });
+            }
+            Command::LaunchReusesFocus => {
+                if let Some(launch) = &mut self.launch {
+                    launch.program = platform::program(platform::foreground());
+                }
             }
             Command::Stop(_) => {}
         }
@@ -2240,9 +2261,27 @@ mod tests {
         let reused = visible_window()?;
         let id = scene.assign(&reused, 0);
         scene.manager.command(Command::Launching(true));
-        assert!(scene.manager.launch_until.is_some());
+        assert!(scene.manager.launch.is_some());
         scene.manager.came_to_front(id);
-        assert!(scene.manager.launch_until.is_none());
+        assert!(scene.manager.launch.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn a_launch_that_reuses_the_focus_only_focuses_its_own_windows() -> Result<()> {
+        let window = visible_window()?;
+        let until = Instant::now() + LAUNCH_WAIT;
+        let own = platform::program(window.0);
+        assert!(own.is_some());
+        let other = Some(r"C:\Windows\notepad.exe".to_owned());
+        for (until, program, expected) in [
+            (until, None, true),
+            (until, own, true),
+            (until, other, false),
+            (Instant::now(), None, false),
+        ] {
+            assert_eq!(Launch { until, program }.opened(window.0), expected);
+        }
         Ok(())
     }
 

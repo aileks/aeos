@@ -18,7 +18,7 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Shortcuts
 
-- **An unrelated window can take focus after an app shortcut.** With an app already focused, use its shortcut to reuse that window. Open another app within five seconds. Windows reports no focus change, so Aeos can focus the new window. Switching focus to an existing window clears the pending request.
+- **An unrelated window can take focus after a shortcut for an app with its own launcher.** Discord's shortcut starts `Update.exe`, for example, so `Switcher.belongsTo` can't match it to the focused window. With such an app already focused, use its shortcut to reuse that window. Open another app within five seconds. Aeos can focus the new window.
 
 ## Command Line
 

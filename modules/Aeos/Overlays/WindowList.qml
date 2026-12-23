@@ -22,9 +22,25 @@ Instantiator {
         return listed;
     }
 
+    /** The window with the keyboard, or null if the taskbar doesn't list it. */
+    function focusedWindow(): var {
+        const foreground = S.WindowControl.foreground();
+        for (let row = 0; row < count; ++row) {
+            const entry = objectAt(row) as ListedWindow;
+            if (entry && entry.running && entry.hwnd === foreground)
+                return {
+                    exe: entry.exe,
+                    uniqueId: entry.uniqueId
+                };
+        }
+        return null;
+    }
+
     component ListedWindow: QtObject {
         required property double hwnd
         required property string title
+        required property string exe
+        required property string uniqueId
         required property url iconUrl
         required property bool active
         required property bool running

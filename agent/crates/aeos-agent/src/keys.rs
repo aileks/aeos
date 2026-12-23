@@ -863,8 +863,12 @@ fn run_commands(receiver: Receiver<(Instant, Action)>) {
             .wakuc_args(&shell)
             .ok_or_else(|| "This action has no shell command.".into())
             .and_then(|args| crate::waku::send(&args));
-        if launches && sent.is_err() {
-            wm::launch_failed();
+        if launches {
+            match &sent {
+                Ok(reply) if reply.trim() == "focused" => wm::launch_reuses_focus(),
+                Ok(_) => {}
+                Err(_) => wm::launch_failed(),
+            }
         }
         if started.elapsed() >= crate::waku::TIMEOUT {
             discard_before = Some(Instant::now());

@@ -58,6 +58,8 @@ enum Command {
     Reload,
     /// A shortcut is starting an app, or the shell refused to start it.
     Launching(bool),
+    /// The app being started already has the focus, so it may not open a window.
+    LaunchReusesFocus,
     Stop(Sender<()>),
 }
 
@@ -172,6 +174,12 @@ pub fn launching() {
 /// The shell didn't start the app, so a later window keeps its own focus.
 pub fn launch_failed() {
     let _ = post(Command::Launching(false));
+}
+
+/// Windows reports no focus change when the app reuses the focused window. Only its own windows may take
+/// the focus from then on.
+pub fn launch_reuses_focus() {
+    let _ = post(Command::LaunchReusesFocus);
 }
 
 pub fn reload() {

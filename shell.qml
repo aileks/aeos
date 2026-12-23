@@ -8,6 +8,7 @@ import Aeos.Settings
 import Aeos.Services
 import Aeos.Overlays
 import "modules/Aeos/Settings/settings.js" as Settings
+import "modules/Aeos/Overlays/switcher.js" as Switcher
 
 ShellRoot {
     maximizedAutoHideEnabled: true
@@ -31,9 +32,14 @@ ShellRoot {
         function notificationListener(pid: string): string {
             return toasts.notificationListener(pid);
         }
-        /** The agent's keyboard hook starts the terminal here, so it doesn't run elevated. */
-        function terminal(): void {
+        /**
+         * The agent's keyboard hook starts the terminal here, so it doesn't run elevated. Like runBinding,
+         * this returns "focused" if the app already has the focus, because it may not open a window.
+         */
+        function terminal(): string {
+            const isFocused = switcherWindow.focusedWindow()?.exe.toLowerCase() === "windowsterminal.exe";
             S.Shell.start("wt");
+            return isFocused ? "focused" : "started";
         }
         function toggle(name: string): void {
             Surfaces.toggle(name);
@@ -53,14 +59,17 @@ ShellRoot {
             WorkspaceState.refresh();
         }
         /** Launch as the user because the agent runs elevated. */
-        function runBinding(id: string): void {
+        function runBinding(id: string): string {
             const action = Preferences.current?.shellActions[id];
             if (!action)
-                return;
-            if (action.type === "app")
-                S.AppsService.launch(action.target);
-            else
+                return "unknown";
+            if (action.type !== "app") {
                 S.Shell.command(action.target);
+                return "started";
+            }
+            const isFocused = Switcher.belongsTo(switcherWindow.focusedWindow(), S.AppsService.byId(action.target));
+            S.AppsService.launch(action.target);
+            return isFocused ? "focused" : "started";
         }
         /** Windows can deny focus to the agent while allowing the shell to set it. */
         function focusWindow(hwnd: string): void {
