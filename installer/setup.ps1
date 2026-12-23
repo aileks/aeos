@@ -228,6 +228,42 @@ function Approve-Changes($Controller = "$app\aeosctl.exe") {
     } catch { }
 }
 
+function Read-Record([string]$Name) {
+    $path = "$app\$Name.json"
+    if (!(Test-Path -LiteralPath $path)) { return }
+    $record = $null
+    try { $record = [IO.File]::ReadAllText($path) | ConvertFrom-Json } catch { }
+    if ($record -isnot [pscustomobject]) { throw "Could not read $Name.json." }
+    $record.PSObject.Properties | ForEach-Object { $_.Name }
+}
+
+<#
+.SYNOPSIS
+Checks the agent's records before uninstall deletes them. Any program the user runs can write the result
+user.ps1 reports, but changing these records takes an administrator.
+#>
+function Confirm-Restored([switch]$OnlyRequired) {
+    if ((Read-Record "hidden-$sid") -or (Read-Record "pins-$sid")) { throw 'Aeos has not restored every window.' }
+    $changes = @(Read-Record "changes-$sid") + @(Read-Record 'changes-machine')
+    $left = @($changes | Where-Object { $_ -in 'notification-popups','automatic-sign-in' })
+    if (!$OnlyRequired) {
+        # Windows may no longer have these apps to register again.
+        $kept = @('copilot-app','widgets-app')
+        if ($KeepSnap) { $kept += 'snap-assist','snap-bar','snap-flyout' }
+        if ($KeepAnimations) { $kept += 'animations' }
+        if ($KeepWallpaper) { $kept += 'wallpaper','all-desktops-wallpaper','lock-screen' }
+        $groups = $KeepGroups -split ','
+        if ('all' -in $groups -or 'sign-in' -in $groups) { $kept += 'sign-in-background' }
+        $changes = @($changes | Where-Object { $_ -notin $kept -and $_ -notin $left })
+        if ($KeepGroups -and $changes) {
+            $kept = @((Get-AgentSettings).changes | Where-Object { $_.group -and ('all' -in $groups -or $_.group -in $groups) } | ForEach-Object { $_.change })
+            $changes = @($changes | Where-Object { $_ -notin $kept })
+        }
+        $left += $changes
+    }
+    if ($left) { throw "Aeos has not undone these changes: $($left -join ', ')." }
+}
+
 function Save-UpgradeChoices($Choices) {
     $path = "$upgradeFolder\choices.json"
     [IO.File]::WriteAllText("$path.tmp", ($Choices | ConvertTo-Json))
@@ -448,6 +484,7 @@ try {
         # A restart between attempts can hide windows again.
         if ($resume) {
             Invoke-UserSetup -Step Recover | Out-Null
+            Confirm-Restored -OnlyRequired
         } else {
             if ($Mode -eq 'Install') { Approve-Changes }
             $result = Invoke-UserSetup
@@ -465,6 +502,7 @@ try {
             }
         }
         if ($Mode -eq 'Remove' -and !$resume) {
+            Confirm-Restored
             Set-Content -LiteralPath $removed -Value (Get-Content -LiteralPath $owner -Tail 1)
         }
     }

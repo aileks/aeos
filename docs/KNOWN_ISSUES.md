@@ -4,10 +4,6 @@ Entries describe what the code does, what local tests reproduced, or what users 
 
 Local reproductions use test data. Check installation, recovery, and Windows changes on a restorable desktop.
 
-## Security
-
-- **The installer trusts a result file the user can change.** `Invoke-UserSetup` in `setup.ps1` reads `%LOCALAPPDATA%\aeos\setup-result.txt` after a zero task exit code. Each step needs a result with its own random ID, so a stale result fails. Another program running as the same user can still read the ID from the task and write a success, which could let uninstall delete recovery records.
-
 ## Installation and Recovery
 
 - **A silent uninstall still asks questions.** `aeos.iss` uses `MsgBox` for the prompts about keeping Windows changes and settings. Inno Setup shows those even with `/VERYSILENT /SUPPRESSMSGBOXES`. Uninstall silently in a VM.

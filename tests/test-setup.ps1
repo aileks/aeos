@@ -260,6 +260,50 @@ foreach ($case in
 $Changes = $configReply = ''
 $EnableSystemProtection = $false
 
+# Uninstall checks the agent's records itself, because the user's programs can write a successful result.
+& {
+    $app = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
+    New-Item -ItemType Directory -Path $app | Out-Null
+    function Test-Path($LiteralPath) { [IO.File]::Exists($LiteralPath) }
+    function Get-AgentSettings {
+        '{"changes":[{"change":"recall","group":"ai"},{"change":"overview-key","group":"panels"},{"change":"snap-bar","group":null}]}' | ConvertFrom-Json
+    }
+    $everything = @{KeepSnap = $true; KeepAnimations = $true; KeepWallpaper = $true; KeepGroups = 'all'}
+    try {
+        foreach ($case in
+            @{},
+            @{changes = '{}'; machine = '{}'; hidden = '{}'; pins = '{}'},
+            @{changes = '{"copilot-app":{}}'},
+            @{hidden = '{"12":{}}'; left = 'every window'},
+            @{pins = '{"12":{}}'; left = 'every window'},
+            @{pins = '{"12":{}}'; required = $true; left = 'every window'},
+            @{changes = '{"snap-bar":{},"animations":{}}'; left = ': snap-bar, animations.'},
+            @{changes = '{"snap-bar":{}}'; keep = @{KeepGroups = 'all'}; left = ': snap-bar.'},
+            @{changes = '{"snap-bar":{},"animations":{},"lock-screen":{},"sign-in-background":{},"overview-key":{}}'; machine = '{"recall":{}}'; keep = $everything},
+            @{changes = '{"shortcuts":{}}'; keep = $everything; left = ': shortcuts.'},
+            @{changes = '{"notification-popups":{}}'; machine = '{"automatic-sign-in":{}}'; keep = $everything; left = ': notification-popups, automatic-sign-in.'},
+            @{changes = '{"overview-key":{}}'; machine = '{"recall":{}}'; keep = @{KeepGroups = 'panels'}; left = ': recall.'},
+            @{changes = '{"overview-key":{}}'; required = $true},
+            @{changes = '{"automatic-sign-in":{}}'; required = $true; left = ': automatic-sign-in.'},
+            @{changes = '{"snap-bar"'; left = 'read changes-test'},
+            @{machine = ''; left = 'read changes-machine'},
+            @{hidden = 'null'; left = 'read hidden-test'}) {
+            $records = @{'changes-test' = $case.changes; 'changes-machine' = $case.machine; 'hidden-test' = $case.hidden; 'pins-test' = $case.pins}
+            foreach ($name in $records.Keys) {
+                [IO.File]::Delete("$app\$name.json")
+                if ($null -ne $records[$name]) { [IO.File]::WriteAllText("$app\$name.json", $records[$name]) }
+            }
+            $KeepSnap = $KeepAnimations = $KeepWallpaper = $false
+            $KeepGroups = ''
+            if ($case.keep) { foreach ($name in $case.keep.Keys) { Set-Variable $name $case.keep[$name] } }
+            [string]$errorMessage = try { Confirm-Restored -OnlyRequired:([bool]$case.required) } catch { $_.Exception.Message }
+            if (($errorMessage -and !$case.left) -or $errorMessage -notlike "*$($case.left)*") {
+                throw "Expected '$($case.left)' for $($case | ConvertTo-Json -Compress). Got '$errorMessage'."
+            }
+        }
+    } finally { [IO.Directory]::Delete($app, $true) }
+}
+
 $failure = '{"ok":false,"error":"failed to revert"}'
 foreach ($reply in $failure, '{"ok":false,"failed":[]}', '{"ok":false,"failed":{"change":"copilot-app"}}',
     '{"ok":false,"failed":[null,{"change":"widgets-app"}]}', '{"ok":false,"failed":[{}]}',

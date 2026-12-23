@@ -456,6 +456,7 @@ try {
         # An interrupted uninstall leaves its task behind. During recovery, uninstall also drops the choices.
         foreach ($isRecovering in $false, $true) {
             if ($isRecovering) { Start-CleanUpgrade } else { Reset-World }
+            foreach ($name in 'changes', 'hidden') { Write-File "$app\$name-$sid.json" '{}' }
             $world.tasks[$setup] = "-File `"$app\user.ps1`" -Mode Remove"
             if ((Invoke-Setup Remove) -ne 0) { throw "Expected uninstall to finish. Got $([IO.File]::ReadAllText($log))" }
             if ($userRuns -join ',' -ne 'Remove,Finish') { throw "Expected uninstall to run no choices. Got $userRuns" }
@@ -467,6 +468,17 @@ try {
         $world.tasks[$setup] = 'another program'
         if ((Invoke-Setup Remove) -ne 1 -or $userRuns.Count -or $world.tasks[$setup] -ne 'another program' -or
             [IO.File]::ReadAllText($log) -notmatch 'already in use') { throw 'Expected another program''s task to stop uninstall' }
+
+        # A successful result doesn't let uninstall delete records of changes that are still in effect.
+        foreach ($isResuming in $false, $true) {
+            Reset-World
+            Write-File "$app\hidden-$sid.json" '{}'
+            Write-File "$app\changes-$sid.json" '{"automatic-sign-in":{}}'
+            if ($isResuming) { Write-File "$app\removed.txt" $installId }
+            if ((Invoke-Setup Remove) -ne 1 -or [IO.File]::ReadAllText($log) -notmatch 'automatic-sign-in') { throw 'Expected uninstall to stop while a change is recorded' }
+            if (!(Test-Path "$app\changes-$sid.json") -or !(Test-Path "$app\owner.txt") -or !$world.tasks.ContainsKey($agent)) { throw 'Expected Aeos to stay installed' }
+            if ($isResuming -ne (Test-Path "$app\removed.txt")) { throw 'Expected the user cleanup to stay unfinished' }
+        }
 
         # Two recoveries, or a recovery and an uninstall, never run together.
         Start-CleanUpgrade
