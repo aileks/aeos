@@ -365,7 +365,10 @@ fn main() -> ExitCode {
         },
         ref command => run(command.clone()),
     };
-    let reply = result.unwrap_or_else(|e| json!({"ok":false,"error":e.to_string()}));
+    // Setup stops the agent for a while, so the shell doesn't warn about it.
+    let reply = result.unwrap_or_else(
+        |e| json!({"ok":false,"error":e.to_string(),"setupRunning":aeos_agent::setup_is_running()}),
+    );
     let ok = reply["ok"] == true;
     if cli.json {
         println!("{reply}");

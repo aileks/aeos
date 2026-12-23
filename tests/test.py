@@ -1053,6 +1053,25 @@ class NotificationPopupTests(InstalledShellTests):
         check.finish(json.dumps(reply) if reply else "", 0 if reply else 1)
         app.processEvents()
 
+    def test_a_stopped_agent_is_reported_except_during_setup(self):
+        self.popup.showAgentStatus()
+        agent = next(process for process in self.shell.host.processes if "keys" in process.property("command").toVariant())
+
+        def check(**reply):
+            agent.check("")
+            agent.finish(json.dumps(reply), 0 if reply["ok"] else 1)
+            app.processEvents()
+            title = self.popup.property("title")
+            self.popup.next()
+            return title
+
+        stopped = {"ok": False, "error": "The Aeos agent isn't running", "setupRunning": False}
+        during_setup = {**stopped, "setupRunning": True}
+        running = {"ok": True, "active": True, "actions": [], "extras": []}
+        self.assertEqual(check(**running), "Agent running")
+        self.assertEqual([check(**during_setup) for _ in range(3)] + [check(**running)], [""] * 4)
+        self.assertEqual([check(**stopped), check(**stopped), check(**running)], ["", "Agent unavailable", "Agent reconnected"])
+
     def test_waiting_pop_ups_survive_a_failed_check(self):
         managed = {"ok": True, "enabled": True, "bannersDisabled": True, "managedApps": ["App"], "durationMs": 5000}
         self.answer(**managed)

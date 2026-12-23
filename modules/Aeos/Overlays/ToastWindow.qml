@@ -38,7 +38,7 @@ CornerOverlay {
         property bool requested: false
         onFinished: {
             const recovered = failures >= 2 && reachable;
-            failures = reachable ? 0 : failures + 1;
+            failures = reachable || isSetupRunning ? 0 : failures + 1;
             if (requested || recovered || failures === 2) {
                 root.alerts = root.alerts.concat({
                     app: "Aeos",

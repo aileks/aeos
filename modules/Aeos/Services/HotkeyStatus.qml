@@ -13,6 +13,8 @@ AgentProcess {
     property string bindingError: ""
     property bool canRestart: false
     property bool reachable: false
+    /** Setup stops the agent while it replaces files. */
+    property bool isSetupRunning: false
     property string restartError: ""
     property bool reloadPending: false
     signal finished
@@ -48,6 +50,7 @@ AgentProcess {
         }
         checked = true;
         reachable = reply?.ok === true;
+        isSetupRunning = reply?.setupRunning === true;
         if (!reply?.ok) {
             detail = "Check the Aeos agent in Task Scheduler.";
             canRestart = false;
