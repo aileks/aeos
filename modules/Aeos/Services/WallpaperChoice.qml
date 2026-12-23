@@ -119,18 +119,16 @@ QtObject {
                 root.restoreFailed = args[0] === "revert" && args[1] !== "lock-screen";
             } else if (reply.current !== undefined) {
                 root.queue = [["confirm-wallpaper"]].concat(root.queue);
-                if (root.shows(reply.current)) {
-                    root.lockScreenError = reply.lockScreenError ?? "";
-                    root.includesLockScreen = args.includes("--lock-screen") && !root.lockScreenError;
-                    S.Wallpapers.setLockScreen = root.includesLockScreen;
-                    if (S.Wallpapers.setWallpaperAllDesktops(args[1])) {
-                        if (!root.shows(args[1]))
-                            root.waitFor(args[1]);
-                    } else if (root.shows(args[1])) {
-                        // waku refuses until Windows lists the desktops, which it doesn't on a new account.
-                        // The agent set the only desktop, so this just adds the lock screen.
-                        S.Wallpapers.setWallpaper(args[1]);
-                    }
+                root.lockScreenError = reply.lockScreenError ?? "";
+                root.includesLockScreen = args.includes("--lock-screen") && !root.lockScreenError;
+                S.Wallpapers.setLockScreen = root.includesLockScreen;
+                if (S.Wallpapers.setWallpaperAllDesktops(args[1])) {
+                    if (!root.shows(args[1]))
+                        root.waitFor(args[1]);
+                } else if (root.shows(args[1])) {
+                    // waku refuses until Windows lists the desktops, which it doesn't on a new account.
+                    // The agent set the only desktop, so this just adds the lock screen.
+                    S.Wallpapers.setWallpaper(args[1]);
                 }
             } else if (args[0] === "confirm-wallpaper") {
                 S.Wallpapers.refresh();

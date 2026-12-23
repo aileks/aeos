@@ -21,6 +21,21 @@ const VIRTUAL_DESKTOPS: &str =
 const DESKTOPS: &str =
     r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops\Desktops";
 
+/// The recorded original when Aeos can't save what the desktop shows. Never a path.
+pub const WINDOWS_DEFAULT: &str = "Windows default";
+
+/// Aeos couldn't put the current background back.
+#[derive(Debug)]
+pub struct NotRestorable(&'static str);
+
+impl std::fmt::Display for NotRestorable {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+impl std::error::Error for NotRestorable {}
+
 fn with_desktop<T>(action: impl FnOnce(&IDesktopWallpaper) -> Result<T>) -> Result<T> {
     unsafe {
         CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
@@ -90,13 +105,16 @@ pub fn current() -> Result<Value> {
     let id = desktop_id(VIRTUAL_DESKTOPS)?;
     with_desktop(|desktop| unsafe {
         let status = desktop.GetStatus()?;
-        if status.contains(DSS_SLIDESHOW) || status.contains(DSS_DISABLED_BY_REMOTE_SESSION) {
-            return Err("Cannot restore a slideshow or remote wallpaper".into());
+        if status.contains(DSS_DISABLED_BY_REMOTE_SESSION) {
+            return Err("Windows hides the wallpaper in this remote session".into());
+        }
+        if status.contains(DSS_SLIDESHOW) {
+            return Err(NotRestorable("Cannot restore a slideshow").into());
         }
         // A null monitor ID only returns a path when all monitors share one image.
         let raw = desktop.GetWallpaper(PCWSTR::null())?;
         if raw.is_null() {
-            return Err("Expected one static wallpaper across all monitors".into());
+            return Err(NotRestorable("Expected one static wallpaper across all monitors").into());
         }
         let text = raw.to_string();
         CoTaskMemFree(Some(raw.0.cast()));
@@ -104,12 +122,14 @@ pub fn current() -> Result<Value> {
         let path = if text.is_empty() && is_solid_color()? {
             text
         } else {
-            local_image(&text).map_err(
-                |_| "The current background must be a solid color or one local image across all monitors",
-            )?
+            local_image(&text).map_err(|_| {
+                NotRestorable(
+                    "The current background must be a solid color or one local image across all monitors",
+                )
+            })?
         };
         if !path.is_empty() && !Path::new(&path).is_file() {
-            return Err("The current wallpaper file is missing".into());
+            return Err(NotRestorable("The current wallpaper file is missing").into());
         }
         if desktop_id(VIRTUAL_DESKTOPS)? != id {
             return Err("Virtual desktop changed".into());
@@ -164,23 +184,30 @@ fn desktops_agree(key: &str, path: &str) -> Result<()> {
             Err(e) => return Err(format!("Cannot read a virtual desktop's wallpaper: {e}").into()),
         };
         if !image.is_empty() && !image.replace('/', "\\").eq_ignore_ascii_case(path) {
-            return Err(
-                "Virtual desktops show different wallpapers. Give them one image first".into(),
-            );
+            return Err("Virtual desktops show different wallpapers".into());
         }
     }
     Ok(())
 }
 
-pub fn current_synced() -> Result<Value> {
+/// The current desktop's wallpaper, whatever the others show.
+pub fn shown() -> Result<Value> {
     let Value::Wallpaper { path, .. } = current()? else {
         unreachable!()
     };
-    // Windows uses a solid color on every virtual desktop.
-    if !path.is_empty() {
-        desktops_agree(VIRTUAL_DESKTOPS, &path)?;
-    }
     Ok(Value::AllDesktops { all_desktops: path })
+}
+
+/// Fails if the virtual desktops show different wallpapers.
+pub fn current_synced() -> Result<Value> {
+    let shown = shown()?;
+    // Windows uses a solid color on every virtual desktop.
+    if let Value::AllDesktops { all_desktops } = &shown
+        && !all_desktops.is_empty()
+    {
+        desktops_agree(VIRTUAL_DESKTOPS, all_desktops)?;
+    }
+    Ok(shown)
 }
 
 /// Forgets the images of the virtual desktops under `key`.
@@ -223,15 +250,27 @@ fn restore_solid_color() -> Result<()> {
     set_user_wallpaper("")
 }
 
-/// The current desktop alone cannot confirm an all-desktops restore.
 fn restore_synced(path: &str) -> Result<()> {
     if path.is_empty() {
         return restore_solid_color();
     }
-    let path = local_image(path)?;
-    if !Path::new(&path).is_file() {
-        return Err("The original wallpaper file is missing".into());
+    match local_image(path) {
+        Ok(path) if Path::new(&path).is_file() => restore_image(path),
+        _ => restore_windows_default(),
     }
+}
+
+/// Spotlight, as on a new account, or the picture Windows 11 comes with.
+fn restore_windows_default() -> Result<()> {
+    if crate::spotlight::enable().is_ok() {
+        return Ok(());
+    }
+    let folder = crate::restore::windows_folder()?;
+    restore_image(format!(r"{folder}\Web\Wallpaper\Windows\img0.jpg"))
+}
+
+/// The current desktop alone cannot confirm an all-desktops restore.
+fn restore_image(path: String) -> Result<()> {
     let is_only_desktop = is_only_desktop()?;
     let sent = crate::waku::send(&[
         "call".into(),

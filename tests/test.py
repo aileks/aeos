@@ -1671,6 +1671,16 @@ class WallpaperTests(InstalledShellTests):
             self.answer(ok=ok, error=message)
             self.assertEqual(find_item(page, "text", message).property("color"), page.property(color))
 
+    def test_applies_over_a_wallpaper_waku_and_the_agent_see_differently(self):
+        self.shell.host.shown_wallpaper = "C:/mine.png"
+        self.wallpaper.apply("C:/new.png")
+        self.answer(ok=True, current="C:/other.png")
+        # It waits for Windows only after setting the wallpaper.
+        self.assertEqual(len(self.requests()), 1)
+        self.shell.host.shown_wallpaper = "C:/new.png"
+        QTest.qWait(300)
+        self.assertEqual(self.requests()[1:], [["confirm-wallpaper"]])
+
     def test_applies_over_a_solid_color(self):
         self.shell.host.shown_wallpaper = ""
         self.wallpaper.apply("C:/new.png")
