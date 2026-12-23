@@ -40,8 +40,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Settings and Notifications
 
-- **The timer can announce the wrong next period.** Make the timer file read-only just before a focus period ends. In offscreen Qt, the notification said "Focus complete" and "Focus is ready". `FocusTimer.check` signals completion even when saving the next period fails, and `ToastWindow` reads the old label.
-
 - **Restoring the wallpaper can leave sync enabled.** With a read-only settings fixture, offscreen Qt sent the restore request while `wallpaperSync` stayed on. `ThemeSync.stopWallpaperSync` ignores a failed save, and "Restore original" continues. The next shell start can replace the restored picture.
 
 - **A failed settings reset can look like nothing happened.** Simulate a failed file deletion and a successful read. `Preferences.removeFile` reloads the old settings without reporting the deletion error. If PowerShell cannot start, there is no startup timeout either.

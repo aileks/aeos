@@ -8,6 +8,7 @@ LocalStore {
     filename: "timer.json"
     initial: Periods.initial()
     validate: Periods.valid
+    worksWithoutFile: true
     property real now: Date.now()
     readonly property var settings: Preferences.current?.timer
     readonly property var task: Agenda.active.find(entry => entry.id === contents.task)
@@ -15,8 +16,6 @@ LocalStore {
     readonly property string countdown: settings ? Periods.display(Math.ceil(Periods.remaining(contents, settings, now) / 1000)) : ""
     readonly property string stopwatch: Periods.display(Math.floor(Periods.elapsed(contents, now) / 1000))
     signal finished(string period)
-    /** Deadline of the last period reported as finished. A failed save leaves that period in place. */
-    property real reported: 0
 
     function change(changes: var): void {
         now = Date.now();
@@ -67,10 +66,8 @@ LocalStore {
             completed = Periods.names[current.period];
             return Periods.advance(current, settings.sessions);
         });
-        if (completed && reported !== deadline) {
-            reported = deadline;
+        if (completed)
             finished(completed);
-        }
     }
     readonly property Timer tick: Timer {
         interval: 1000
