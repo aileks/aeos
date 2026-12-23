@@ -188,6 +188,10 @@ QtObject {
         return Overview.entries(spaces(lists), listed.map(hwnd => ({ hwnd: hwnd, title: "w" + hwnd, icon: "i" })))
             .map(entry => entry.workspace + ":" + (entry.window ? entry.window.hwnd + entry.window.title : "-")).join(",");
     }
+    function selection(lists: var, moved: var, focused: double, active: int): int {
+        const entry = moved.length ? { workspace: moved[0], window: moved[1] ? { hwnd: moved[1] } : null } : null;
+        return Overview.selection(Overview.entries(spaces(lists), []), entry, focused, active);
+    }
     function workspaceStep(lists: var, index: int, delta: int): int {
         return Overview.workspaceStep(Overview.entries(spaces(lists), []), index, delta, lists.length);
     }
@@ -1977,6 +1981,14 @@ class SwitcherTests(unittest.TestCase):
 
 
 class OverviewTests(unittest.TestCase):
+    def test_a_refresh_keeps_the_entry_the_user_moved_to(self):
+        lists = [[1, 2], [], [3]]
+        for moved, focused, active, expected in (
+            ([], 2, 3, 1), ([], 9, 3, 3), ([], 9, 7, -1),
+            ([3, 3], 2, 1, 3), ([1, 3], 2, 1, 3), ([2, 0], 2, 1, 2), ([3, 8], 2, 1, 3), ([7, 8], 2, 1, 1),
+        ):
+            self.assertEqual(logic.selection(lists, moved, focused, active), expected, moved)
+
     def test_empty_workspaces_get_an_entry_and_windows_keep_the_taskbar_icon(self):
         self.assertEqual(logic.overviewEntries([[2, 9], [], [1]], [1, 2, 3]), "1:2w2,1:9t9,2:-,3:1w1")
 

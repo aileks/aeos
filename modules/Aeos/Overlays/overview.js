@@ -22,6 +22,19 @@ function entries(workspaces, listed) {
     return result;
 }
 
+/**
+ * Stays on the entry the user moved to, by its window or else its workspace. Without one, picks the
+ * focused window or the active workspace.
+ */
+function selection(entries, moved, focused, active) {
+    const ofWindow = hwnd => entries.findIndex(entry => entry.window?.hwnd === hwnd);
+    const ofWorkspace = number => entries.findIndex(entry => entry.workspace === number);
+    const choices = [ofWindow(focused), ofWorkspace(active)];
+    if (moved)
+        choices.unshift(moved.window ? ofWindow(moved.window.hwnd) : -1, ofWorkspace(moved.workspace));
+    return choices.find(index => index >= 0) ?? -1;
+}
+
 /** First entry of the workspace delta away, wrapping at both ends. Workspaces are 1 to count. */
 function workspaceStep(entries, index, delta, count) {
     if (!entries[index] || count < 1)

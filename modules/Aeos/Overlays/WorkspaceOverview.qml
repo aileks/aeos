@@ -14,6 +14,8 @@ ShellOverlay {
 
     property var entries: []
     property int selected: -1
+    /** Whether the user moved the selection since the overview opened. */
+    property bool hasMoved: false
     property double lastFocused: 0
     property var dragged: null
     property var monitor: null
@@ -21,15 +23,21 @@ ShellOverlay {
     readonly property int columns: 3
 
     onVisibleChanged: if (visible) {
+        hasMoved = false;
         WorkspaceState.refresh();
         refresh();
     }
 
     function refresh(): void {
+        const moved = hasMoved ? entries[selected] : null;
         monitor = WorkspaceState.monitorFor(WorkspaceState.current) ?? WorkspaceState.monitors[0] ?? null;
         entries = Overview.entries(workspaces, windowList.snapshot());
-        const focused = entries.findIndex(entry => entry.window?.hwnd === lastFocused);
-        selected = focused >= 0 ? focused : entries.findIndex(entry => entry.workspace === monitor?.active);
+        selected = Overview.selection(entries, moved, lastFocused, monitor?.active);
+    }
+
+    function select(index: int): void {
+        selected = index;
+        hasMoved = true;
     }
 
     function choose(index: int): void {
@@ -72,10 +80,10 @@ ShellOverlay {
     Item {
         anchors.fill: parent
         focus: true
-        Keys.onLeftPressed: root.selected = Switcher.step(root.selected, root.entries.length, -1)
-        Keys.onRightPressed: root.selected = Switcher.step(root.selected, root.entries.length, 1)
-        Keys.onUpPressed: root.selected = Overview.workspaceStep(root.entries, root.selected, -root.columns, root.workspaces.length)
-        Keys.onDownPressed: root.selected = Overview.workspaceStep(root.entries, root.selected, root.columns, root.workspaces.length)
+        Keys.onLeftPressed: root.select(Switcher.step(root.selected, root.entries.length, -1))
+        Keys.onRightPressed: root.select(Switcher.step(root.selected, root.entries.length, 1))
+        Keys.onUpPressed: root.select(Overview.workspaceStep(root.entries, root.selected, -root.columns, root.workspaces.length))
+        Keys.onDownPressed: root.select(Overview.workspaceStep(root.entries, root.selected, root.columns, root.workspaces.length))
         Keys.onReturnPressed: root.choose(root.selected)
         Keys.onEnterPressed: root.choose(root.selected)
     }
