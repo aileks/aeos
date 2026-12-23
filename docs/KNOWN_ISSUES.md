@@ -8,17 +8,15 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **The elevated agent accepts changes from other programs running as the same user.** `pipe::handle` checks the client's account. For machine-wide settings, `execute_change` accepts the request without checking which program sent it. Removal confirmation is a field in the request. Review the authorization checks for these commands separately from automatic sign-in, which requires a Windows prompt.
 
-- **The installer trusts a result file the user can change.** `Invoke-UserSetup` in `setup.ps1` reads `%LOCALAPPDATA%\aeos\setup-result.txt` after a zero task exit code. Each step now needs a result with its own random ID, so a stale result fails. Another program running as the same user can still read the ID from the task and write a success, which could let uninstall delete recovery records.
+- **The installer trusts a result file the user can change.** `Invoke-UserSetup` in `setup.ps1` reads `%LOCALAPPDATA%\aeos\setup-result.txt` after a zero task exit code. Each step needs a result with its own random ID, so a stale result fails. Another program running as the same user can still read the ID from the task and write a success, which could let uninstall delete recovery records.
 
 ## Installation and Recovery
 
-- **A hard reset can lose part of an upgrade backup.** `Save-UserState` in `user.ps1` backs up the user's settings, receipt, and startup tasks without writing them to disk right away, because that needs elevation. If the PC loses power within about a minute, the copies could be incomplete. This comes from reading the code. A reset while setup copied files restored Beta 7 in a VM.
+- **A hard reset can lose part of an upgrade backup.** `Save-UserState` in `user.ps1` backs up the user's settings, receipt, and startup tasks without writing them to disk right away, because that needs elevation. If the PC loses power within about a minute, the copies could be incomplete. A reset while setup copied files restored Beta 7 in a VM.
 
 - **An interrupted install can leave changes out of the receipt.** In a setup fixture, stop after installing waku, copying the font, or enabling startup, before the next `Save-Receipt`. `Install-Shell` records each of these after the change. Rollback uses the older receipt and can skip cleanup.
 
 - **Recovery can report success with a window still hidden.** The Rust test `a_window_its_app_hid_stays_recorded_without_failing_recovery` passes with one entry left in the journal. `Hidden::restore_all` expects a later window event to finish recovery. Uninstall stops the agent and deletes the journal. Check an app that hides a window on an inactive workspace and shows it again after uninstall.
-
-- **A slow startup can undo a good upgrade.** `Wait-Healthy` in `user.ps1` gives the agent and shell 15 seconds to pass their check, including a three-second recheck. An upgrade that takes longer is rolled back. Delay the shell's start in a VM.
 
 - **A silent uninstall still asks questions.** `aeos.iss` uses `MsgBox` for the prompts about keeping Windows changes and settings. Inno Setup shows those even with `/VERYSILENT /SUPPRESSMSGBOXES`. Uninstall silently in a VM.
 
@@ -36,13 +34,13 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Shortcuts
 
-- **An unrelated window can take focus after an app shortcut.** With an app already focused, use its shortcut to reuse that window. Open another app within five seconds. Windows reports no focus change, so Aeos can focus the new window. Switching focus to an existing window now clears the pending request.
+- **An unrelated window can take focus after an app shortcut.** With an app already focused, use its shortcut to reuse that window. Open another app within five seconds. Windows reports no focus change, so Aeos can focus the new window. Switching focus to an existing window clears the pending request.
 
 - **An older shortcut list can replace a newer one.** Run a settings reload while changing an optional shortcut. `keys::set_feature` copies the bindings, releases the lock, and calls `use_bindings` later. A reload can finish between those steps. Compare `aeosctl keys` with the saved bindings.
 
 - **A slow shell command can discard a later window shortcut.** Delay a shell reply until `waku::TIMEOUT`, then press a workspace shortcut during the wait. In `keys::run_actions`, the cutoff drops every queued action pressed before the timeout ended, including ones the agent handles locally.
 
-- **A failed shell command can show "failed to write whole buffer".** After installing Beta 7 in a Windows 11 Home VM, Settings > Keys showed this under "Agent" while the agent was running. The text is Rust's error for a write that sent nothing. `waku::connect` sets the pipe to `PIPE_NOWAIT`, so `write_all` in `waku::exchange` can fail this way if waku isn't ready to read. The shortcut or command is lost, and the message doesn't say so. The current code is the same.
+- **A failed shell command can show "failed to write whole buffer".** After installing Beta 7 in a Windows 11 Home VM, Settings > Keys showed this under "Agent" while the agent was running. The text is Rust's error for a write that sent nothing. `waku::connect` sets the pipe to `PIPE_NOWAIT`, so `write_all` in `waku::exchange` can fail this way if waku isn't ready to read. The shortcut or command is lost, and the message doesn't say so.
 
 ## Settings and Notifications
 
@@ -74,7 +72,7 @@ These are costs visible in the code. Measure their impact before changing behavi
 
 - **Day notes read and write the whole file on each edit.** Type in a large notes fixture. The text field in `CalendarPage.qml` calls `Agenda.saveNote` on each change. `LocalStore.update` reloads, validates, and rewrites all notes with blocking file access. Measure typing latency and writes per word.
 
-- **Showing many windows still writes the journal once per window.** Switch to a workspace with many hidden windows. `Hidden::restore` calls `remove` for each recovered window. Each save serializes the remaining entries and calls `sync_all`. Count writes separately for hiding and showing.
+- **Showing many windows writes the journal once per window.** Switch to a workspace with many hidden windows. `Hidden::restore` calls `remove` for each recovered window. Each save serializes the remaining entries and calls `sync_all`. Count writes separately for hiding and showing.
 
 - **Layout calculations run twice during a normal update.** Trace `Manager::apply` with no windows to hide. `hide_others` builds a full plan through `others`, then `apply` builds another for placement. In BSP, `Tree::live` also rescans and removes entries for each excluded window. Compare layouts with many minimized tiles.
 
@@ -98,7 +96,7 @@ These are costs visible in the code. Measure their impact before changing behavi
 
 Consider starting the agent with normal user permissions and offering "Restart as administrator" and "Always run as administrator", as [PowerToys does](https://learn.microsoft.com/en-us/windows/powertoys/administrator). This would limit how long Aeos runs with administrator rights. Setup currently registers the agent at the highest run level, and `pipe::serve` exits without elevation.
 
-- **Elevated apps.** Windows restricts [simulated input](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput) and [window messages](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-postmessagew) sent to higher-privilege apps. Remaps, Super+drag resizing, and closing an elevated window can fail. Test tiling, pinning, workspace switching, and the recovery shortcut with an elevated app in focus.
+- **Elevated apps.** Windows restricts [simulated input](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput) and [window messages](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-postmessagew) sent to higher-privilege apps. Remaps, Mod+drag resizing, and closing an elevated window can fail. Test tiling, pinning, workspace switching, and the recovery shortcut with an elevated app in focus.
 - **Windows changes.** Installation would still need administrator rights. Machine-wide policies, restore points, and automatic sign-in would need an elevation prompt or an elevated agent. Keep the fixed catalog of allowed changes and the agent's Windows password prompt. Keep app launches in the normal shell.
 - **Storage and recovery.** The agent records workspace assignments, hidden windows, pins, and Windows changes beside the executable in `%ProgramFiles%\aeos`. A normal agent needs writable storage for its own state. Keep privileged recovery records protected and separate.
 - **Switching modes.** Require administrator approval to change the elevated sign-in task. Before restarting, restore hidden windows and release pins or verify the next agent can recover them. Test upgrades, uninstall, and offline recovery with changes recorded in both modes.

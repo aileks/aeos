@@ -13,6 +13,8 @@
 
 <p align="center">
   <a href="https://github.com/aileks/aeos/releases"><img src="https://img.shields.io/github/v/release/aileks/aeos?include_prereleases&filter=v*&label=latest" alt="Latest release"></a>
+  <a href="https://github.com/aileks/aeos/releases/tag/nightly"><img src="https://img.shields.io/github/last-commit/aileks/aeos/nightly?label=nightly" alt="Latest Nightly"></a>
+  <a href="https://github.com/aileks/aeos/actions/workflows/build.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/aileks/aeos/build.yml?branch=main&label=nightly%20build" alt="Nightly build status"></a>
 </p>
 
 > [!WARNING]
@@ -23,7 +25,7 @@
 
 ## Install
 
-Download the installer for your PC from the [releases page](https://github.com/aileks/aeos/releases). Choose the newest beta. Aeos Nightly includes changes between releases and can have more bugs. See [INSTALL.md](INSTALL.md) for specific information.
+Download the installer for your PC from the [releases page](https://github.com/aileks/aeos/releases). Choose the newest beta. Aeos Nightly includes changes between releases and can have more bugs. See [Installing](INSTALL.md#installing) for the steps.
 
 ## Undoing Changes
 
@@ -59,10 +61,12 @@ To work on just one part, add `shell`, `installer`, or `agent` to both commands.
 
 | Command | What It Does |
 | --- | --- |
-| `.\tools\dev.ps1 run` | Start a trial with live reload. Follow [First Run](INSTALL.md#first-run) to install waku and the font first. |
+| `.\tools\dev.ps1 run` | Start a trial with live reload. [Install waku and the font](docs/DEVELOPMENT.md#before-the-first-trial) first. |
 | `.\tools\dev.ps1 status` | Check the trial from a second terminal. |
 | `.\tools\dev.ps1 stop` | Stop the trial. |
-| `.\tools\dev.ps1 installer` | Build the x64 installers with Inno Setup 6. See [Installer Builds](INSTALL.md#installer-builds) for details. |
+| `.\tools\dev.ps1 installer` | Build the x64 installers. |
+
+See [Development](docs/DEVELOPMENT.md) for trial runs, other installer builds, and installer testing.
 
 ## License
 

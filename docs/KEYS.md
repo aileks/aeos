@@ -103,6 +103,8 @@ If the shell fails to start 3 times in a row at sign-in, the agent leaves the ke
 
 ## Troubleshooting
 
+`aeosctl` isn't on your PATH. In PowerShell, use the full path, such as `& "$env:ProgramFiles\aeos\aeosctl.exe" keys`.
+
 Check Settings > Keys or run `aeosctl keys` to see why custom shortcuts were rejected. If the agent can't read or parse `settings.json` during a reload, it keeps the current shortcuts and tiling settings. At startup it uses defaults if it can't read the file. See the [known shortcut issues](KNOWN_ISSUES.md#shortcuts).
 
 For intermittent shortcuts, run `aeosctl keys diagnose`, try the shortcut, then run the command again. Compare the number of matches and dropped actions. The last 32 actions include queue time, command duration, and errors. The counters cover the agent's lifetime. Action history starts on request and stays in memory. Run `aeosctl keys stop-diagnostics` to clear it and stop recording.

@@ -11,7 +11,7 @@ Aeos is a desktop shell for **Windows 11 only**, written in QML on [waku](https:
 
 Windows 11 x64 is available for development. Run safe local checks first. Coordinate disruptive tests with the maintainer. Start installed testing with recovery on a restorable desktop. Record unavailable hardware and untested cases separately from passes.
 
-Use the [trial flags](INSTALL.md#first-run), reserve bar space to keep window titles accessible, and stop trial instances afterward. A trial has temporary storage but can still reach an installed agent.
+Start trials with the [trial flags](docs/DEVELOPMENT.md#starting-a-trial), which keep window titles reachable, and stop them afterward. A trial has temporary storage but can still reach an installed agent.
 
 ## Project Layout
 
@@ -19,11 +19,12 @@ Use the [trial flags](INSTALL.md#first-run), reserve bar space to keep window ti
 
 | File | What it holds |
 | --- | --- |
-| [README.md](README.md) | What Aeos is, short warnings, the release badge, and local development instructions. |
-| [INSTALL.md](INSTALL.md) | The full **disclaimer** about the changes Aeos makes to Windows, risks, recovery, the manual first run, installer builds, upgrades, and updates. |
+| [README.md](README.md) | What Aeos is, short warnings, the release and Nightly badges, and the tools and commands for local development. |
+| [INSTALL.md](INSTALL.md) | For users: the full **disclaimer** about the changes Aeos makes to Windows, risks, installing, upgrades, updates, recovery, and uninstall. |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | For developers: trial runs, installer builds, and installer testing. Keep these out of INSTALL.md. |
 | [CHANGELOG.md](CHANGELOG.md) | One entry per released version, newest first. Release builds and GitHub releases read their notes from it. |
 | `docs/unreleased.md` | Draft notes for the next release. Git ignores this file. Create it if missing. Use short bullets under New Features and Fixes. |
-| `docs/CHECKS.md` | Local check results and pending tests. Git ignores this file. Create it if missing. |
+| `docs/CHECKS.md` | Pending tests, then local check results by topic. Git ignores this file. Create it if missing. Replace a result when a newer one covers it. |
 | [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | Known issues grouped by topic, with reproduction steps and evidence. Cite report sources only when they are GitHub issues. Keep audit dates out of the list. |
 | [LICENSE](LICENSE) | GPL-3.0, which covers all of Aeos. |
 | [docs/KEYS.md](docs/KEYS.md) | The default key bindings. Update it whenever a binding changes. |
@@ -166,7 +167,7 @@ Update manifests are signed with [minisign](https://jedisct1.github.io/minisign/
 - Record bugs and evidence in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) before fixing them. Once a fix is verified, log it in `docs/unreleased.md` and remove the issue. Keep results and pending checks in `docs/CHECKS.md`. Distinguish local builds, hosted builds, and installed tests.
 - Tests must leave the real Windows settings alone. They run on a desktop with Aeos installed. Skip or replace calls that change Windows under `cfg!(test)`, unless the test is ignored by default.
 - `.\tools\dev.ps1 run`, `status`, and `stop` start, check, and stop a trial bar from the clone.
-- Build installers with `.\tools\dev.ps1 installer`. Add `-Architecture arm64` for ARM64. Add `-Type release` for an installer labeled with the Aeos version, or `-Type nightly` for one labeled with the commit. Generated packages and downloaded dependencies stay in the ignored `installer/build/` folder.
+- Build installers with `.\tools\dev.ps1 installer`. See [Installer Builds](docs/DEVELOPMENT.md#installer-builds) for its options. Generated packages and downloaded dependencies stay in the ignored `installer/build/` folder.
 - Run `actionlint` after changing a workflow. `.\tools\dev.ps1 check` doesn't run `installer/sign.sh`. After changing it, test it with a temporary key and the minisign version in `build.yml`.
 - `agent/crates/aeos-update/tests/` holds a manifest from `Get-UpdateManifest`, signed with a throwaway key. If the manifest format changes, write and sign a new one.
 - Check that every link you add in a doc resolves, including anchors.
@@ -178,7 +179,7 @@ Update manifests are signed with [minisign](https://jedisct1.github.io/minisign/
 - In the shell, installer, and CLI, use short labels and plain status text. Avoid restating a selected value or explaining an obvious action. Add helper text under a control only when the maintainer asks for it. Keep unfamiliar shortcuts, warnings, and recovery steps beside the relevant control.
 - Use Enable and Disable for actions and Enabled and Disabled for states. Reserve parentheses in labels for `(requires reboot)` and `(requires relog)`. Show All accounts separately. Use Not installed when the row already names the app.
 
-- Key docs use all-uppercase file names (`README.md`, `INSTALL.md`, `AGENTS.md`, `CLAUDE.md`, `LICENSE`, `CHANGELOG.md`, `docs/KEYS.md`, `docs/KNOWN_ISSUES.md`). Other docs use lowercase names.
+- Key docs use all-uppercase file names (`README.md`, `INSTALL.md`, `AGENTS.md`, `CLAUDE.md`, `LICENSE`, `CHANGELOG.md`, `docs/DEVELOPMENT.md`, `docs/KEYS.md`, `docs/KNOWN_ISSUES.md`). Other docs use lowercase names.
 - **US English.** Plain words, short sentences, one idea per sentence.
 - **No em dashes or en dashes.** Use hyphens, commas or new sentences.
 - Don't invent terms or named concepts. Describe things literally.
