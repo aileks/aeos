@@ -29,6 +29,8 @@ pub enum Error {
     Refused(u16),
     /// Setup or another update command is running.
     Busy,
+    /// An earlier upgrade still has steps to finish or undo.
+    RecoveryPending,
     /// A development build, or no installation beside this program.
     NotOfficial,
     NotDownloaded,
@@ -55,6 +57,9 @@ impl fmt::Display for Error {
                 )
             }
             Error::Busy => f.write_str("Aeos setup or another update command is running."),
+            Error::RecoveryPending => f.write_str(
+                "Update postponed. Aeos needs to finish an earlier installation. Sign out and back in or run the installer again.",
+            ),
             Error::NotOfficial => f.write_str("Only installed official builds can update."),
             Error::NotDownloaded => {
                 f.write_str("No update is downloaded. Run aeosctl update download.")

@@ -107,6 +107,9 @@ Column {
             text: prompts.remindAfterSignIn ? "At next sign-in" : root.displayMoment(prompts.remindAt)
         }
         Notice {
+            text: Updates.recoveryPending ? (root.update ? "Update postponed. " : "") + Updates.recoveryMessage : ""
+        }
+        Notice {
             text: root.update?.failure ? "Setup went back to " + Updates.status.installed.display + ". " + root.update.failure : ""
         }
         Notice {
@@ -153,7 +156,7 @@ Column {
             Segment {
                 visible: !!root.update?.isDownloaded
                 text: root.update?.failure ? "Try again" : "Install"
-                enabled: !root.isBusy && !root.update?.needsWaku
+                enabled: !root.isBusy && !root.update?.needsWaku && !Updates.recoveryPending
                 onClicked: Updates.confirm()
             }
             Segment {
