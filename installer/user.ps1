@@ -49,8 +49,21 @@ $previous = "$config-$installId.old"
 $userBackup = "$folder\upgrade-$installId"
 $startupTasks = 'waku', 'waku keys'
 
+<#
+.SYNOPSIS
+Writes a file to the disk now, because a hard reset can lose what Windows still holds in memory.
+Save-ToDisk in upgrade.ps1 needs administrator rights.
+#>
+function Write-ToDisk([string]$Path, [byte[]]$Bytes) {
+    $file = [IO.File]::Create($Path)
+    try {
+        $file.Write($Bytes, 0, $Bytes.Length)
+        $file.Flush($true)
+    } finally { $file.Dispose() }
+}
+
 function Save-Receipt {
-    [IO.File]::WriteAllText("$receipt.tmp", ($state | ConvertTo-Json), $utf8)
+    Write-ToDisk "$receipt.tmp" $utf8.GetBytes(($state | ConvertTo-Json))
     if (Test-Path -LiteralPath $receipt) {
         [IO.File]::Replace("$receipt.tmp", $receipt, [NullString]::Value)
     } else {
@@ -91,6 +104,10 @@ function Test-PackageFailures($Failed) {
 function Invoke-Agent {
     $answer = & $aeosctl @args --json | ConvertFrom-Json
     if ($answer.ok -is [bool]) {
+        if ($args[0] -eq 'revert') {
+            $restored = if ($args[1] -eq '--group') { $answer.done } elseif ($answer.ok -and !$answer.unchanged) { $args[1] }
+            foreach ($change in $restored) { Write-Step "${change}: Restored" }
+        }
         if (!$LASTEXITCODE -and $answer.ok) { return }
         if ($LASTEXITCODE -and !$answer.ok -and $args[0] -eq 'revert' -and $args[1] -eq '--group' -and
             (Test-PackageFailures $answer.failed)) { return }
@@ -145,6 +162,7 @@ function Set-Changes([string[]]$Requested) {
             $entry = $status.changes | Where-Object { $_.change -eq $change }
             if (!$entry) { throw "Unknown change $change" }
             if ($entry.unavailable) {
+                if ($entry.confirm -and $entry.unavailable -ne 'Not installed') { throw $entry.unavailable }
                 Write-Step "${change}: Skipped. $($entry.unavailable)"
                 continue
             }
@@ -189,7 +207,6 @@ function Restore-Choices {
         foreach ($target in $targets) {
             try {
                 Invoke-Agent revert $target
-                Write-Step "${target}: Restored"
             } catch {
                 Write-Step "${target}: Failed. $($_.Exception.Message)"
                 "Could not restore $target. Check aeosctl config."
@@ -370,24 +387,32 @@ function Prepare-Install {
     Update-Settings
 }
 
+function Test-FontInstalled {
+    Add-Type -AssemblyName System.Drawing
+    'Iosevka NF' -in [Drawing.Text.InstalledFontCollection]::new().Families.Name
+}
+
 function Install-Shell {
     $package = Get-CompatibleWaku
+    # Each change is saved first, so rollback and uninstall undo it even if setup is interrupted.
+    # Windows picks the rest of waku's package name.
+    if (!$package) { $state.package = "JanDeDobbeleer.Waku_${version}_" }
     Save-Receipt
     if (!$package) { Install-Waku }
     if ((Get-AppxPackage JanDeDobbeleer.Waku).Version -ne $version) { throw 'Unexpected waku version' }
-    Add-Type -AssemblyName System.Drawing
-    if ('Iosevka NF' -notin [Drawing.Text.InstalledFontCollection]::new().Families.Name -and !(Test-Path -LiteralPath $fontFile)) {
+    if (!(Test-FontInstalled) -and !(Test-Path -LiteralPath $fontFile)) {
         Write-Step 'Installing the Iosevka NF font'
-        New-Item -ItemType Directory -Force -Path (Split-Path $fontFile) | Out-Null
-        Copy-Item -LiteralPath "$app\IosevkaNerdFont-Regular.ttf" -Destination $fontFile
-        if (!(Test-Path $fontKey)) { New-Item -Path $fontKey | Out-Null }
-        New-ItemProperty -Path $fontKey -Name $fontName -PropertyType String -Value $fontFile | Out-Null
         $state.font = $true
         Save-Receipt
+        New-Item -ItemType Directory -Force -Path (Split-Path $fontFile) | Out-Null
+        # Uninstall only removes a font that matches the shipped one, so never leave part of it there.
+        Write-ToDisk "$fontFile.tmp" ([IO.File]::ReadAllBytes("$app\IosevkaNerdFont-Regular.ttf"))
+        [IO.File]::Move("$fontFile.tmp", $fontFile)
+        if (!(Test-Path $fontKey)) { New-Item -Path $fontKey | Out-Null }
+        New-ItemProperty -Path $fontKey -Name $fontName -PropertyType String -Value $fontFile | Out-Null
     }
     Write-Step 'Copying the shell'
     New-Shell
-    # Saved first, so rollback removes the shell even if the next step is interrupted.
     $state.shell = $true
     Save-Receipt
     Switch-Shell
@@ -409,7 +434,6 @@ function Install-Shell {
         Write-Step "${change}: Done"
     }
     Write-Step 'Adding Aeos to startup'
-    # Saved first, so rollback removes the task even if the next step fails.
     $state.startup = $true
     Save-Receipt
     Enable-Startup
@@ -508,14 +532,14 @@ function Save-UserState {
     if (Test-Path -LiteralPath $userBackup) { Remove-Item -LiteralPath $userBackup -Recurse -Force }
     New-Item -ItemType Directory -Path $userBackup | Out-Null
     foreach ($file in $settings, $receipt) {
-        if (Test-Path -LiteralPath $file) { Copy-Item -LiteralPath $file -Destination $userBackup }
+        if (Test-Path -LiteralPath $file) { Write-ToDisk "$userBackup\$(Split-Path $file -Leaf)" ([IO.File]::ReadAllBytes($file)) }
     }
     foreach ($name in $startupTasks) {
         if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) {
-            Export-ScheduledTask -TaskName $name | Set-Content -LiteralPath "$userBackup\$name.xml" -Encoding Unicode
+            Write-ToDisk "$userBackup\$name.xml" $utf8.GetBytes((Export-ScheduledTask -TaskName $name))
         }
     }
-    [IO.File]::WriteAllText("$userBackup\ready", '')
+    Write-ToDisk "$userBackup\ready" @()
 }
 
 <#
@@ -557,7 +581,7 @@ function Restore-UserState {
     foreach ($file in $settings, $receipt) {
         $saved = "$userBackup\$(Split-Path $file -Leaf)"
         if (Test-Path -LiteralPath $saved) {
-            Copy-Item -LiteralPath $saved -Destination "$file.undo" -Force
+            Write-ToDisk "$file.undo" ([IO.File]::ReadAllBytes($saved))
             Move-Item -LiteralPath "$file.undo" -Destination $file -Force
         } elseif (Test-Path -LiteralPath $file) {
             Remove-Item -LiteralPath $file
@@ -569,7 +593,7 @@ function Restore-UserState {
     }
     foreach ($name in $startupTasks) {
         if (Test-Path -LiteralPath "$userBackup\$name.xml") {
-            Register-ScheduledTask -TaskName $name -Xml (Get-Content -LiteralPath "$userBackup\$name.xml" -Raw) -Force | Out-Null
+            Register-ScheduledTask -TaskName $name -Xml ([IO.File]::ReadAllText("$userBackup\$name.xml")) -Force | Out-Null
         } else {
             $task = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
             if ($task -and (Test-StartupOwner $task.Actions.Arguments)) { Unregister-ScheduledTask -TaskName $name -Confirm:$false }
@@ -754,9 +778,10 @@ function Remove-Shell {
             }
         }
     }
+    if ($installed.font -and (Test-Path -LiteralPath "$fontFile.tmp")) { Remove-Item -LiteralPath "$fontFile.tmp" }
     if ($installed.font -and (Test-Path -LiteralPath $fontFile) -and
         (Get-FileHash -LiteralPath $fontFile).Hash -eq (Get-FileHash -LiteralPath "$app\IosevkaNerdFont-Regular.ttf").Hash) {
-        if ((Get-ItemPropertyValue -Path $fontKey -Name $fontName -ErrorAction SilentlyContinue) -eq $fontFile) {
+        if ((Get-ItemProperty -Path $fontKey -Name $fontName -ErrorAction SilentlyContinue).$fontName -eq $fontFile) {
             Remove-ItemProperty -Path $fontKey -Name $fontName
         }
         Remove-Item -LiteralPath $fontFile
@@ -770,8 +795,10 @@ function Remove-Shell {
             }
         }
     }
-    if ($installed.package -and $installed.package -eq $package.PackageFullName) {
-        Remove-AppxPackage -Package $installed.package
+    # An interrupted installation saves only the start of the name.
+    if ($installed.package -and "$($package.PackageFullName)" -like "$($installed.package)*") {
+        Write-Step 'Removing waku'
+        Remove-AppxPackage -Package $package.PackageFullName
     }
 }
 

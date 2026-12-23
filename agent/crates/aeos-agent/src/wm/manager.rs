@@ -1,7 +1,9 @@
 //! Shell COM calls pump messages and can reenter the window manager.
 //! Callbacks must queue events and leave state changes to the main loop.
 
-use super::{Ask, Command, LIFECYCLE, MANAGER, WAKE, cloak, hidden, pins::Pins, platform, set_off};
+use super::{
+    Ask, Command, LIFECYCLE, MANAGER, WAKE, cloak, hidden, pins::Pins, platform, set_off, take,
+};
 use crate::{Result, active_tracking, identity, journal, settings};
 use aeos_agent_core::{
     geometry::Rect,
@@ -292,7 +294,7 @@ pub(super) fn run(sender: Sender<Command>, commands: Receiver<Command>, started:
     let _ = started.send(());
     if let Some(reason) = crate::keys::disabled() {
         set_off(reason);
-        if let Err(error) = hidden::recover() {
+        if let Err(error) = hidden::recover().and_then(hidden::check_released) {
             set_off(&format!("{reason} Window recovery failed: {error}"));
         }
         return;
@@ -371,12 +373,25 @@ struct Manager {
     /// Windows placed despite covering their monitor, after leaving fullscreen.
     force: BTreeSet<WindowId>,
     moving: Option<(WindowId, Rect)>,
-    /// Until when the next new window takes the focus, after a shortcut started an app.
-    launch_until: Option<Instant>,
+    /// A shortcut started an app, so its new window takes the focus.
+    launch: Option<Launch>,
     focus_check: Option<FocusCheck>,
     notify: Sender<Notice>,
     /// The shown workspaces the shell last heard about.
     told: String,
+}
+
+struct Launch {
+    until: Instant,
+    /// The only program whose window takes the focus. Without one, the next new window does.
+    program: Option<String>,
+}
+
+impl Launch {
+    fn opened(&self, window: HWND) -> bool {
+        Instant::now() < self.until
+            && (self.program.is_none() || self.program == platform::program(window))
+    }
 }
 
 impl Manager {
@@ -420,7 +435,7 @@ impl Manager {
             fullscreen_apps: BTreeMap::new(),
             force: BTreeSet::new(),
             moving: None,
-            launch_until: None,
+            launch: None,
             focus_check: None,
             notify,
             told: String::new(),
@@ -540,7 +555,7 @@ impl Manager {
         let fullscreen = self.state.windows.values().any(|window| window.fullscreen);
         self.forget_fullscreen();
         self.save();
-        let recovered = self.release_windows();
+        let recovered = self.release_windows().and_then(hidden::check_released);
         if fullscreen {
             self.pause("Window management stopped.".into(), None);
             self.apply();
@@ -557,9 +572,10 @@ impl Manager {
     }
 
     /// Like `recover_windows`, for when the agent stops managing windows.
-    fn release_windows(&mut self) -> Result<()> {
+    fn release_windows(&mut self) -> Result<usize> {
         let pins = self.pins.restore();
-        self.hidden.release_all(&mut self.cloaker).and(pins)
+        let cloaked = self.hidden.release_all(&mut self.cloaker)?;
+        pins.map(|()| cloaked)
     }
 
     fn timer(&mut self, id: usize) {
@@ -843,9 +859,9 @@ impl Manager {
             return;
         }
         let launched = self
-            .launch_until
-            .take()
-            .is_some_and(|until| Instant::now() < until);
+            .launch
+            .take_if(|launch| launch.opened(window))
+            .is_some();
         if launched || platform::foreground() == window {
             self.state.focused(id);
         }
@@ -1042,7 +1058,7 @@ impl Manager {
             return;
         }
         // The launched app may have reused this window, so the next new one isn't its.
-        self.launch_until = None;
+        self.launch = None;
         if self.state.focused(id) {
             self.apply();
         }
@@ -1233,7 +1249,10 @@ impl Manager {
         {
             if self.hidden.contains(placement.window) {
                 active_tracking::pause();
-                match self.hidden.show(placement.window, &mut self.cloaker) {
+                match self
+                    .hidden
+                    .show_unsaved(placement.window, &mut self.cloaker)
+                {
                     Ok(hidden::Outcome::Shown) => {}
                     Ok(hidden::Outcome::Closed | hidden::Outcome::HiddenByApp) => {
                         self.untrack(placement.window);
@@ -1247,6 +1266,12 @@ impl Manager {
                 }
             }
             self.place(placement);
+        }
+        if let Err(error) = self.hidden.save_shown()
+            && self.paused.is_none()
+        {
+            self.suspend(&error.to_string());
+            return;
         }
         self.sync_pins();
         self.changed();
@@ -1422,9 +1447,10 @@ impl Manager {
 
     fn command(&mut self, command: Command) {
         match command {
-            Command::Ask(ask, reply) => {
-                let answer = self.ask(ask);
-                let _ = reply.send(answer);
+            Command::Ask(pending, reply) => {
+                if let Some(ask) = take(&pending) {
+                    let _ = reply.send(self.ask(ask));
+                }
             }
             Command::Key(action) => self.key(action),
             Command::Float(id, reply) => {
@@ -1442,7 +1468,15 @@ impl Manager {
                 self.apply();
             }
             Command::Launching(started) => {
-                self.launch_until = started.then(|| Instant::now() + LAUNCH_WAIT);
+                self.launch = started.then(|| Launch {
+                    until: Instant::now() + LAUNCH_WAIT,
+                    program: None,
+                });
+            }
+            Command::LaunchReusesFocus => {
+                if let Some(launch) = &mut self.launch {
+                    launch.program = platform::program(platform::foreground());
+                }
             }
             Command::Stop(_) => {}
         }
@@ -1613,7 +1647,9 @@ impl Manager {
                 );
                 let recovered = self.release_windows();
                 self.apply();
-                recovered.map_err(|e| e.to_string())?;
+                return recovered
+                    .map(hidden::released_reply)
+                    .map_err(|e| e.to_string());
             }
         }
         Ok(json!({"ok":true}))
@@ -2237,9 +2273,27 @@ mod tests {
         let reused = visible_window()?;
         let id = scene.assign(&reused, 0);
         scene.manager.command(Command::Launching(true));
-        assert!(scene.manager.launch_until.is_some());
+        assert!(scene.manager.launch.is_some());
         scene.manager.came_to_front(id);
-        assert!(scene.manager.launch_until.is_none());
+        assert!(scene.manager.launch.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn a_launch_that_reuses_the_focus_only_focuses_its_own_windows() -> Result<()> {
+        let window = visible_window()?;
+        let until = Instant::now() + LAUNCH_WAIT;
+        let own = platform::program(window.0);
+        assert!(own.is_some());
+        let other = Some(r"C:\Windows\notepad.exe".to_owned());
+        for (until, program, expected) in [
+            (until, None, true),
+            (until, own, true),
+            (until, other, false),
+            (Instant::now(), None, false),
+        ] {
+            assert_eq!(Launch { until, program }.opened(window.0), expected);
+        }
         Ok(())
     }
 

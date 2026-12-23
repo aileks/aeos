@@ -56,6 +56,13 @@ foreach ($name in 'Copy-Item', 'Move-Item', 'Remove-Item', 'New-Item', 'Set-Cont
         if (`$MyInvocation.ExpectingInput) { `$input | $module\$name @args } else { $module\$name @args }
     "))
 }
+$realWrite = ${function:Write-ToDisk}
+$written = [Collections.Generic.List[string]]::new()
+function Write-ToDisk([string]$Path, [byte[]]$Bytes) {
+    Use-Change "write $(Split-Path $Path -Leaf)"
+    & $realWrite $Path $Bytes
+    $written.Add($Path)
+}
 function Start-Sleep { }
 function Get-Process($Name) { if ($Name -contains 'aeos-agent' -and $world.agent) { 'running' } }
 function Wait-Process { }
@@ -103,7 +110,10 @@ function Add-AppxPackage($Path, [switch]$ForceUpdateFromAnyVersion, [switch]$For
     $world.waku = [IO.File]::ReadAllText($Path)
 }
 function Get-CimInstance { if ($world.shell) { @{CommandLine = "waku.exe --config-home $config"; ProcessId = 1} } }
-function Stop-Process($Id, $Name, [switch]$Force) { if ($Id) { $world.shell = $null } }
+function Stop-Process($Id, $Name, [switch]$Force) {
+    if ($Id) { $world.shell = $null }
+    if ($Name -eq 'aeos-update') { $world.updaterStoppedAfterMove = !(Test-Path -LiteralPath "$app\aeos-update.exe") }
+}
 function reg.exe($Verb, $Key, $File) {
     $global:LASTEXITCODE = 0
     if ($Verb -eq 'export') { [IO.File]::WriteAllText($File, $world.entry) }
@@ -152,7 +162,7 @@ function Invoke-UserSetup([string]$Step = 'Upgrade') {
 
 function Get-Package([string]$Name, [string]$Waku) {
     @{
-        'aeos-agent.exe' = $Name; 'aeosctl.exe' = $Name; 'WAKU_VERSION' = $Waku; 'waku.msix' = "$Waku.0"
+        'aeos-agent.exe' = $Name; 'aeosctl.exe' = $Name; 'aeos-update.exe' = $Name; 'WAKU_VERSION' = $Waku; 'waku.msix' = "$Waku.0"
         'build.json' = "{`"commit`":`"$Name`"}"; "only-$Name.ps1" = $Name
         'shell\shell.qml' = $Name; 'shell\version.txt' = $Name; "shell\modules\$Name.qml" = $Name
     }
@@ -232,6 +242,29 @@ try {
     $new = Get-World
     $total = $changeCount
     if ($new -match 'old\.qml|aeos-test|shell-backup|state\.txt|Aeos recovery|keys\.conf|version old' -or $new -notmatch 'mine\.png=mine' -or $new -notmatch 'waku=2\.0\.0\.0') { throw "Unexpected upgrade result:`n$new" }
+
+    # The ready file says the other copies are on the disk.
+    Reset-World
+    $written.Clear()
+    Save-UserState
+    $copies = @(Get-ChildItem -LiteralPath $userBackup | ForEach-Object { $_.FullName })
+    if ($copies.Count -ne 5 -or ($copies | Where-Object { $_ -notin $written }) -or $written[-1] -ne "$userBackup\ready") {
+        throw "Expected the whole backup on the disk, then its ready file. Got $($written -join ', ')."
+    }
+
+    # Beta 8's shell starts the updater again whenever setup stops it, so setup has to replace it while it runs.
+    Reset-World
+    Copy-Item "$env:SystemRoot\System32\PING.EXE" "$app\aeos-update.exe"
+    $running = Start-Process "$app\aeos-update.exe" '-n 60 127.0.0.1' -WindowStyle Hidden -PassThru
+    try {
+        Invoke-Prepare
+        try { Write-File "$app\aeos-update.exe" 'new' } catch { throw "Expected setup to replace a running updater. Got $($_.Exception.Message)" }
+        if ($running.HasExited) { throw 'Expected the updater to still run' }
+        if (!$world.updaterStoppedAfterMove) { throw 'Expected setup to stop the updater after moving it' }
+    } finally {
+        $running.Kill()
+        $running.WaitForExit()
+    }
 
     # A shell that shows an error or stops answering, and an agent that setup couldn't replace.
     foreach ($failure in 'broken shell', 'hung', 'old agent') {
@@ -328,6 +361,13 @@ try {
             @{change=$name; confirm=$name -ne 'overview-key'; applied="apply $name --confirm-removal" -in $actions}
         }
         @{ok=$true; changes=$entries} | ConvertTo-Json
+    }
+    & {
+        function Get-AgentSettings { @{changes = @(@{change = 'recall'; unavailable = $reason}, @{change = 'copilot-app'; applied = $true})} }
+        foreach ($reason in 'Not installed', 'Could not check. Try again.') {
+            $left = @(Get-PendingRemovals 'remove recall', 'remove copilot-app') -join ','
+            if ($left -ne "$(if ($reason -ne 'Not installed') { 'remove recall' })") { throw "Expected only a finished removal to go when Recall is '$reason'. Got $left." }
+        }
     }
     function Get-AgentSettings { & $aeosctl config --json | ConvertFrom-Json }
     function Confirm-Removals($Pending) { $prompts.Add($Pending -join ','); $accept }
@@ -440,6 +480,7 @@ try {
         # An interrupted uninstall leaves its task behind. During recovery, uninstall also drops the choices.
         foreach ($isRecovering in $false, $true) {
             if ($isRecovering) { Start-CleanUpgrade } else { Reset-World }
+            foreach ($name in 'changes', 'hidden') { Write-File "$app\$name-$sid.json" '{}' }
             $world.tasks[$setup] = "-File `"$app\user.ps1`" -Mode Remove"
             if ((Invoke-Setup Remove) -ne 0) { throw "Expected uninstall to finish. Got $([IO.File]::ReadAllText($log))" }
             if ($userRuns -join ',' -ne 'Remove,Finish') { throw "Expected uninstall to run no choices. Got $userRuns" }
@@ -451,6 +492,17 @@ try {
         $world.tasks[$setup] = 'another program'
         if ((Invoke-Setup Remove) -ne 1 -or $userRuns.Count -or $world.tasks[$setup] -ne 'another program' -or
             [IO.File]::ReadAllText($log) -notmatch 'already in use') { throw 'Expected another program''s task to stop uninstall' }
+
+        # A successful result doesn't let uninstall delete records of changes that are still in effect.
+        foreach ($isResuming in $false, $true) {
+            Reset-World
+            Write-File "$app\hidden-$sid.json" '{}'
+            Write-File "$app\changes-$sid.json" '{"automatic-sign-in":{}}'
+            if ($isResuming) { Write-File "$app\removed.txt" $installId }
+            if ((Invoke-Setup Remove) -ne 1 -or [IO.File]::ReadAllText($log) -notmatch 'automatic-sign-in') { throw 'Expected uninstall to stop while a change is recorded' }
+            if (!(Test-Path "$app\changes-$sid.json") -or !(Test-Path "$app\owner.txt") -or !$world.tasks.ContainsKey($agent)) { throw 'Expected Aeos to stay installed' }
+            if ($isResuming -ne (Test-Path "$app\removed.txt")) { throw 'Expected the user cleanup to stay unfinished' }
+        }
 
         # Two recoveries, or a recovery and an uninstall, never run together.
         Start-CleanUpgrade

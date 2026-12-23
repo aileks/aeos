@@ -49,6 +49,7 @@ QtObject {
         filename: "update/prompts.json"
         initial: Schedule.initial()
         validate: Schedule.valid
+        worksWithoutFile: true
     }
 
     property var queued: []
@@ -106,6 +107,9 @@ QtObject {
         process.isManual = isManual;
         if (operation === "check" || operation === "download")
             problem = "";
+        // The updater describes the build it knows now, which can be newer than when this was queued.
+        if (operation === "notes")
+            notesCommit = notesBuild.commit;
         received = 0;
         updater.request(operation === "install" ? ["install", "--confirm"] : [operation]);
     }
@@ -122,9 +126,11 @@ QtObject {
                     recoveryPending: true
                 });
                 postpone();
-            } else if (reply?.canceled || !error)
+            } else if (reply?.canceled || !error) {
+                if (!error)
+                    forgetFailure();
                 remindIfAutomatic();
-            else
+            } else
                 announced("Couldn't start the update", error);
             if (!reply?.canceled)
                 problem = reply?.recoveryPending ? "" : error;
@@ -245,6 +251,18 @@ QtObject {
         remember(Schedule.remind(id, Date.now(), status?.signedIn));
     }
 
+    /** Setup is trying the build again, so only a new failure is worth a notification. */
+    function forgetFailure(): void {
+        remember({
+            reportedFailure: ""
+        });
+        status = Object.assign({}, status, {
+            update: Object.assign({}, update, {
+                failure: null
+            })
+        });
+    }
+
     /** An automatic pop-up comes back in an hour if the user cancels, or closes setup after it starts. */
     function remindIfAutomatic(): void {
         if (settings.mode === "install")
@@ -289,9 +307,6 @@ QtObject {
 
     function install(): void {
         prompt = "";
-        remember({
-            reportedFailure: ""
-        });
         run("install", true);
     }
 
@@ -299,6 +314,7 @@ QtObject {
         if (!notesBuild)
             return;
         if (update?.notes) {
+            queued = queued.filter(entry => entry.operation !== "notes");
             notesCommit = update.commit;
             notes = update.notes;
             notesProblem = "";
@@ -307,6 +323,7 @@ QtObject {
         }
         if (notesCommit === notesBuild.commit && !notesProblem)
             return;
+        queued = queued.filter(entry => entry.operation !== "notes");
         notesCommit = notesBuild.commit;
         hasNotes = false;
         notes = "";

@@ -119,6 +119,9 @@ Column {
             objectName: "updateProblem"
             text: Updates.problem
         }
+        Notice {
+            text: Updates.prompts.problem
+        }
         Column {
             width: Tokens.popupWidth
             spacing: Tokens.pillSpacing

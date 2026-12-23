@@ -68,7 +68,8 @@ QtObject {
         // monitorsChanged handlers need the new current monitor.
         current = connected ? reply.current ?? 0 : 0;
         monitors = connected ? Workspaces.withShown(reply.monitors, shownSince) : [];
-        statusError = reply?.ok === true ? reply.suspended ?? reply.settingsError ?? reply.reason ?? "" : "";
+        const problems = reply?.ok === true ? [reply.suspended, reply.settingsError, reply.stateError, reply.reason] : [reply?.error || "Agent unavailable"];
+        statusError = problems.filter(Boolean).join("\n");
     }
 
     readonly property AgentProcess query: AgentProcess {

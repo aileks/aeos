@@ -7,7 +7,7 @@ import "../Services/agenda.js" as Logic
 
 Column {
     id: root
-    required property date now
+    property date now: new Date()
     property string selectedDay: ""
     signal picked(string day)
     property int monthShift: 0
@@ -25,10 +25,32 @@ Column {
         horizontalAlignment: Text.AlignHCenter
     }
 
+    function monthsBetween(from: date, to: date): int {
+        return (to.getFullYear() - from.getFullYear()) * 12 + to.getMonth() - from.getMonth();
+    }
     function showDay(day: string): void {
         now = new Date();
-        const date = day ? new Date(day + "T12:00:00") : now;
-        monthShift = (date.getFullYear() - now.getFullYear()) * 12 + date.getMonth() - now.getMonth();
+        monthShift = day ? monthsBetween(now, new Date(day + "T12:00:00")) : 0;
+    }
+    /** Moves the highlight after midnight and keeps the month on screen. */
+    function followDate(): void {
+        const today = new Date();
+        // A new date rebuilds the grid, so leave it alone the rest of the day.
+        if (Logic.dateKey(today) === Logic.dateKey(now))
+            return;
+        const passed = monthsBetween(now, today);
+        now = today;
+        monthShift -= passed;
+    }
+    Timer {
+        interval: 60020 - Date.now() % 60000
+        running: root.visible
+        triggeredOnStart: true
+        repeat: true
+        onTriggered: {
+            root.followDate();
+            interval = 60020 - Date.now() % 60000;
+        }
     }
     Row {
         Segment {

@@ -26,7 +26,9 @@ use aeos_agent_core::{
 use serde_json::{Value, json};
 use std::{
     error::Error,
-    sync::{Mutex, OnceLock},
+    sync::{Mutex, MutexGuard, OnceLock, TryLockError},
+    thread,
+    time::{Duration, Instant},
 };
 use windows::Win32::System::Com::{CO_MTA_USAGE_COOKIE, CoIncrementMTAUsage};
 pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -39,6 +41,7 @@ static THEME: Mutex<Option<theme::Theme>> = Mutex::new(None);
 /// Commit build.ps1 compiled the agent from, so an upgrade can tell which agent is running.
 const BUILD: Option<&str> = option_env!("AEOS_COMMIT");
 
+pub use identity::setup_is_running;
 pub use pipe::{send, serve};
 pub use status::status;
 
@@ -97,7 +100,25 @@ fn execute(request: Request, client: Client) -> Result<Value> {
     }
 }
 
+fn lock_until(changing: &Mutex<()>, deadline: Instant) -> Result<MutexGuard<'_, ()>> {
+    loop {
+        match changing.try_lock() {
+            Ok(guard) => return Ok(guard),
+            Err(TryLockError::Poisoned(error)) => return Ok(error.into_inner()),
+            Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
+                thread::sleep(Duration::from_millis(20));
+            }
+            Err(TryLockError::WouldBlock) => {
+                return Err(
+                    "Aeos is still making another change. Try again when it finishes.".into(),
+                );
+            }
+        }
+    }
+}
+
 fn execute_change(request: Request, client: Client) -> Result<Value> {
+    let deadline = Instant::now() + pipe::CHANGE_WAIT;
     // A Windows password dialog must not block recovery or other Windows changes.
     let setup = if matches!(request, Request::ConfigureSignIn) {
         join_multithreaded_apartment()?;
@@ -105,10 +126,16 @@ fn execute_change(request: Request, client: Client) -> Result<Value> {
     } else {
         None
     };
-    let _changing = CHANGING.lock().unwrap_or_else(|e| e.into_inner());
+    let _changing = lock_until(&CHANGING, deadline)?;
     if matches!(request, Request::RevertAll) {
         return Ok(revert_all(
-            || wm::request(&Request::RestoreWindows).map(|_| ()),
+            || {
+                let reply = wm::request(&Request::RestoreWindows)?;
+                match reply["error"].as_str() {
+                    Some(error) => Err(error.into()),
+                    None => Ok(()),
+                }
+            },
             || {
                 join_multithreaded_apartment()?;
                 let mut changes = Vec::new();
@@ -142,8 +169,8 @@ fn execute_change(request: Request, client: Client) -> Result<Value> {
     join_multithreaded_apartment()?;
     match request {
         Request::Revert(change) => {
-            journal::State::for_change(change)?.undo(change)?;
-            return Ok(json!({"ok":true}));
+            let restored = journal::State::for_change(change)?.undo(change)?;
+            return Ok(json!({"ok":true,"unchanged":!restored}));
         }
         Request::RevertGroup(group) => return Ok(undo_changes(group_changes(group))),
         Request::EnableSystemProtection => {
@@ -184,7 +211,7 @@ fn execute_change(request: Request, client: Client) -> Result<Value> {
         }
         Request::Apply(change) | Request::ConfirmedApply(change) => {
             let confirmed = matches!(request, Request::ConfirmedApply(_));
-            if let Some(reason) = apply(&mut state, change, confirmed)? {
+            if let Outcome::Skipped(reason) = apply(&mut state, change, confirmed)? {
                 return Err(reason.into());
             }
         }
@@ -247,9 +274,12 @@ fn missing_approvals(state: &journal::State, request: &Request) -> Vec<Approval>
 
 fn undo_changes(changes: Vec<Change>) -> Value {
     results(changes, |change| {
-        journal::State::for_change(change)?
-            .undo(change)
-            .map(|()| None)
+        let restored = journal::State::for_change(change)?.undo(change)?;
+        Ok(if restored {
+            Outcome::Done
+        } else {
+            Outcome::Unchanged
+        })
     })
 }
 
@@ -346,13 +376,18 @@ fn config(state: &journal::State) -> Result<Value> {
         "lockScreenRecorded":state.entries.contains_key(&Change::LockScreen)}))
 }
 
-fn apply(
-    state: &mut journal::State,
-    change: Change,
-    confirmed: bool,
-) -> Result<Option<&'static str>> {
+/// What a request did to one change.
+#[derive(Debug, PartialEq)]
+enum Outcome {
+    Done,
+    /// Aeos had nothing recorded to restore.
+    Unchanged,
+    Skipped(&'static str),
+}
+
+fn apply(state: &mut journal::State, change: Change, confirmed: bool) -> Result<Outcome> {
     if change == Change::NotificationPopups {
-        return notifications::enable(state).map(|()| None);
+        return notifications::enable(state).map(|()| Outcome::Done);
     }
     if change == Change::AutomaticSignIn {
         return Err("Use Settings > Windows to set up automatic sign-in".into());
@@ -364,7 +399,7 @@ fn apply(
         return Err("This change cannot be applied as a switch".into());
     }
     if let Some(reason) = skip_reason(state, change, confirmed)? {
-        return Ok(Some(reason));
+        return Ok(Outcome::Skipped(reason));
     }
     if aeos_agent_core::HOOK_CHANGES.contains(&change) {
         keys::check_feature(change)?;
@@ -381,17 +416,13 @@ fn apply(
     if let Some(theme) = theme
         && change.themed()
     {
-        sync(state, change, &theme)?;
+        return sync(state, change, &theme);
     }
-    Ok(None)
+    Ok(Outcome::Done)
 }
 
 /// Gives a recorded theme change the theme's colors. Skips a value changed in Windows.
-fn sync(
-    state: &mut journal::State,
-    change: Change,
-    theme: &theme::Theme,
-) -> Result<Option<&'static str>> {
+fn sync(state: &mut journal::State, change: Change, theme: &theme::Theme) -> Result<Outcome> {
     let step = theme::sync(
         change,
         theme,
@@ -399,9 +430,9 @@ fn sync(
         state.entries.get(&change),
     );
     if step == aeos_agent_core::Step::Conflict {
-        return Ok(Some("Changed outside Aeos"));
+        return Ok(Outcome::Skipped("Changed outside Aeos"));
     }
-    state.change(change, step).map(|()| None)
+    state.change(change, step).map(|()| Outcome::Done)
 }
 
 fn skip_reason(
@@ -451,15 +482,13 @@ fn group_changes(group: Group) -> Vec<Change> {
 }
 
 /// Attempt every change, even after a failure.
-fn results(
-    changes: Vec<Change>,
-    mut step: impl FnMut(Change) -> Result<Option<&'static str>>,
-) -> Value {
+fn results(changes: Vec<Change>, mut step: impl FnMut(Change) -> Result<Outcome>) -> Value {
     let (mut done, mut skipped, mut failed) = (vec![], vec![], vec![]);
     for change in changes {
         match step(change) {
-            Ok(None) => done.push(json!(change)),
-            Ok(Some(reason)) => skipped.push(json!({"change":change,"reason":reason})),
+            Ok(Outcome::Done) => done.push(json!(change)),
+            Ok(Outcome::Unchanged) => {}
+            Ok(Outcome::Skipped(reason)) => skipped.push(json!({"change":change,"reason":reason})),
             Err(e) => failed.push(json!({"change":change,"error":e.to_string()})),
         }
     }
@@ -523,6 +552,22 @@ mod tests {
     }
 
     #[test]
+    fn a_change_waits_for_another_one_until_its_client_gives_up() -> Result<()> {
+        let changing = Mutex::new(());
+        let other = changing.lock().unwrap();
+        assert!(lock_until(&changing, Instant::now()).is_err());
+        thread::scope(|scope| {
+            let waiting = scope
+                .spawn(|| lock_until(&changing, Instant::now() + Duration::from_secs(10)).is_ok());
+            thread::sleep(Duration::from_millis(50));
+            assert!(!waiting.is_finished());
+            drop(other);
+            assert!(waiting.join().unwrap());
+        });
+        Ok(())
+    }
+
+    #[test]
     fn revert_all_lists_each_failed_change() {
         let reply = revert_all(
             || Ok(()),
@@ -531,7 +576,7 @@ mod tests {
                     vec![Change::EdgeArrange, Change::Animations],
                     |change| match change {
                         Change::EdgeArrange => Err("Windows did not retain the change".into()),
-                        _ => Ok(None),
+                        _ => Ok(Outcome::Done),
                     },
                 ))
             },
@@ -544,7 +589,28 @@ mod tests {
                 "error": "Windows settings recovery failed: edge-arrange: Windows did not retain the change"
             })
         );
-        let done = revert_all(|| Ok(()), || Ok(results(vec![], |_| Ok(None))));
+        let done = revert_all(|| Ok(()), || Ok(results(vec![], |_| Ok(Outcome::Done))));
         assert_eq!(done, json!({"ok":true,"failed":[]}));
+    }
+
+    fn empty_state() -> Result<journal::State> {
+        let missing = std::env::temp_dir().join("aeos-no-journal");
+        journal::State::load_from(missing.clone(), missing)
+    }
+
+    #[test]
+    fn a_revert_without_a_record_changes_nothing() -> Result<()> {
+        assert!(!empty_state()?.undo(Change::EdgeArrange)?);
+        let changes = vec![Change::EdgeArrange, Change::Animations];
+        let reply = results(changes, |change| {
+            Ok(if change == Change::Animations {
+                Outcome::Unchanged
+            } else {
+                Outcome::Done
+            })
+        });
+        assert_eq!(reply["done"], json!(["edge-arrange"]));
+        assert_eq!(reply["skipped"], json!([]));
+        Ok(())
     }
 }

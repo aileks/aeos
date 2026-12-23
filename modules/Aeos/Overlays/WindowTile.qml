@@ -11,7 +11,12 @@ Rectangle {
     property bool live: true
     radius: Tokens.radius
     color: selected ? Colors.selection : "transparent"
-    border.color: selected ? Colors.accent : "transparent"
+    border.color: selected ? Colors.accent : hover.hovered ? Colors.textMuted : "transparent"
+
+    HoverHandler {
+        id: hover
+        cursorShape: Qt.PointingHandCursor
+    }
 
     WindowThumbnail {
         id: thumbnail

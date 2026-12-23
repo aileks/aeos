@@ -11,7 +11,7 @@ use windows::{
         System::{Pipes::ImpersonateNamedPipeClient, Threading::*},
         UI::{Shell::IsUserAnAdmin, WindowsAndMessaging::GetWindowThreadProcessId},
     },
-    core::{HSTRING, PWSTR},
+    core::{HSTRING, PWSTR, w},
 };
 
 pub struct Owned(pub(crate) HANDLE);
@@ -47,6 +47,18 @@ pub fn single_instance() -> Result<Owned> {
             return Err("Agent already running".into());
         }
         Ok(handle)
+    }
+}
+
+/// aeos.iss creates this mutex.
+pub fn setup_is_running() -> bool {
+    match unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, w!("AeosSetup")) } {
+        Ok(mutex) => {
+            drop(Owned(mutex));
+            true
+        }
+        // Any other error means it exists but belongs to an elevated process.
+        Err(error) => error.code() != ERROR_FILE_NOT_FOUND.to_hresult(),
     }
 }
 

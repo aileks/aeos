@@ -12,8 +12,8 @@ use aeos_agent_core::{Request, keys::Action, workspaces::WindowId};
 use serde_json::{Value, json};
 use std::{
     sync::{
-        Mutex,
-        mpsc::{Sender, channel},
+        Arc, Mutex,
+        mpsc::{Receiver, Sender, channel},
     },
     thread,
     time::Duration,
@@ -42,14 +42,24 @@ enum Ask {
     Restore,
 }
 
+/// The manager takes a request to start it. The caller takes it back to cancel it.
+type Pending = Arc<Mutex<Option<Ask>>>;
+type Answer = std::result::Result<Value, String>;
+
+fn take(pending: &Pending) -> Option<Ask> {
+    pending.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
 enum Command {
-    Ask(Ask, Sender<std::result::Result<Value, String>>),
+    Ask(Pending, Sender<Answer>),
     Key(Action),
     Float(WindowId, Sender<()>),
     Dropped(WindowId),
     Reload,
     /// A shortcut is starting an app, or the shell refused to start it.
     Launching(bool),
+    /// The app being started already has the focus, so it may not open a window.
+    LaunchReusesFocus,
     Stop(Sender<()>),
 }
 
@@ -104,16 +114,16 @@ pub fn request(request: &Request) -> Result<Value> {
     let snapshot = matches!(ask, Ask::Snapshot);
     let (reply, answer) = channel();
     let recovery = restore.then(|| LIFECYCLE.lock().unwrap_or_else(|e| e.into_inner()));
-    let posted = post(Command::Ask(ask, reply))?;
+    let pending = Arc::new(Mutex::new(Some(ask)));
+    let posted = post(Command::Ask(pending.clone(), reply))?;
     if !posted && restore {
-        hidden::recover()?;
-        return Ok(json!({"ok":true}));
+        return Ok(hidden::released_reply(hidden::recover()?));
     }
     drop(recovery);
     if posted {
-        return Ok(answer
-            .recv_timeout(ANSWER_WAIT)
-            .map_err(|_| "The window manager didn't answer")??);
+        // Recovery stays in line, because hidden windows must come back even if that takes longer.
+        let cancel = (!restore).then_some(&pending);
+        return Ok(wait_for(&answer, cancel, ANSWER_WAIT)?);
     }
     let reason = OFF_REASON
         .lock()
@@ -124,6 +134,19 @@ pub fn request(request: &Request) -> Result<Value> {
         return Ok(json!({"ok":true, "active":false, "reason":reason, "monitors":[]}));
     }
     Err(reason.into())
+}
+
+/// Cancels a request the manager didn't start in time, so it can't run after the caller gave up.
+/// One that has started gets as long again to finish.
+fn wait_for(answer: &Receiver<Answer>, cancel: Option<&Pending>, wait: Duration) -> Answer {
+    let late = "The window manager didn't answer";
+    if let Ok(answer) = answer.recv_timeout(wait) {
+        return answer;
+    }
+    if cancel.is_none_or(|pending| take(pending).is_some()) {
+        return Err(late.into());
+    }
+    answer.recv_timeout(wait).map_err(|_| late)?
 }
 
 pub fn key(action: Action) {
@@ -152,6 +175,12 @@ pub fn launch_failed() {
     let _ = post(Command::Launching(false));
 }
 
+/// Windows reports no focus change when the app reuses the focused window. Only its own windows may take
+/// the focus from then on.
+pub fn launch_reuses_focus() {
+    let _ = post(Command::LaunchReusesFocus);
+}
+
 pub fn reload() {
     let _ = post(Command::Reload);
 }
@@ -167,11 +196,47 @@ pub fn stop(reason: &str) {
             let _ = done.recv_timeout(ANSWER_WAIT);
         }
         Ok(false) => {
-            if let Err(error) = hidden::recover() {
+            if let Err(error) = hidden::recover().and_then(hidden::check_released) {
                 set_off(&format!("{reason} Window recovery failed: {error}"));
             }
         }
         Err(_) => {}
     }
     crate::active_tracking::unpaused(|| ());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const WAIT: Duration = Duration::from_millis(200);
+
+    fn pending() -> Pending {
+        Arc::new(Mutex::new(Some(Ask::CycleLayout(1))))
+    }
+
+    #[test]
+    fn a_request_that_timed_out_never_runs() {
+        let (_reply, answer) = channel();
+        let request = pending();
+        assert!(wait_for(&answer, Some(&request), WAIT).is_err());
+        assert!(take(&request).is_none());
+        // Recovery has nothing to cancel.
+        let recovery = pending();
+        assert!(wait_for(&answer, None, WAIT).is_err());
+        assert!(take(&recovery).is_some());
+    }
+
+    #[test]
+    fn a_request_that_started_gets_time_to_finish() {
+        let (reply, answer) = channel();
+        let request = pending();
+        assert!(take(&request).is_some());
+        let manager = thread::spawn(move || {
+            thread::sleep(WAIT + WAIT / 4);
+            let _ = reply.send(Ok(json!({"ok":true})));
+        });
+        assert!(wait_for(&answer, Some(&request), WAIT).is_ok());
+        manager.join().unwrap();
+    }
 }

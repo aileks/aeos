@@ -263,7 +263,7 @@ pub(super) mod tests {
             let _ = ShowWindowAsync(window, SW_HIDE);
         }
         settle();
-        hidden.release_all(&mut cloaker).unwrap();
+        assert_eq!(hidden.release_all(&mut cloaker).unwrap(), 0);
         settle();
         assert!(!platform::is_visible(window));
         unsafe {

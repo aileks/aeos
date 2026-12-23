@@ -32,13 +32,12 @@ QtObject {
             WallpaperChoice.restoreLockScreen();
     }
 
-    /** Prevent startup from replacing the wallpaper restored by Revert all. */
-    function stopWallpaperSync(): void {
-        if (wallpaperSync || lockScreenSync)
-            Preferences.change("look", {
-                wallpaperSync: false,
-                lockScreenSync: false
-            });
+    /** Prevents startup from replacing a restored wallpaper. Returns false if sync couldn't be turned off. */
+    function stopWallpaperSync(): bool {
+        return !wallpaperSync && !lockScreenSync || Preferences.change("look", {
+            wallpaperSync: false,
+            lockScreenSync: false
+        });
     }
     function hex(value: color): string {
         return value.toString().slice(1, 7);

@@ -86,7 +86,7 @@ enum Command {
         #[command(flatten)]
         target: Target,
         /// Confirm removal of apps or Windows features. A group removes only the listed changes,
-        /// as in --confirm-removal=copilot,recall.
+        /// as in --confirm-removal=copilot-app,recall.
         #[arg(long, num_args = 0..=1, require_equals = true, value_delimiter = ',',
             value_parser = parse_name::<Change>)]
         confirm_removal: Option<Vec<Change>>,
@@ -365,7 +365,10 @@ fn main() -> ExitCode {
         },
         ref command => run(command.clone()),
     };
-    let reply = result.unwrap_or_else(|e| json!({"ok":false,"error":e.to_string()}));
+    // Setup stops the agent for a while, so the shell doesn't warn about it.
+    let reply = result.unwrap_or_else(
+        |e| json!({"ok":false,"error":e.to_string(),"setupRunning":aeos_agent::setup_is_running()}),
+    );
     let ok = reply["ok"] == true;
     if cli.json {
         println!("{reply}");
@@ -384,6 +387,7 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use clap::CommandFactory;
 
     fn apply(args: &[&str]) -> Result<Request, String> {
         let cli = Cli::try_parse_from(["aeosctl", "apply"].iter().chain(args))
@@ -421,6 +425,23 @@ mod tests {
         );
         assert!(Cli::try_parse_from(["aeosctl", "approve"]).is_err());
         assert!(Cli::try_parse_from(["aeosctl", "approve", "everything"]).is_err());
+    }
+
+    #[test]
+    fn the_removal_example_in_help_works() {
+        let mut cli = Cli::command();
+        let help = cli.find_subcommand_mut("apply").unwrap().render_help();
+        let help = help.to_string();
+        let example = help
+            .split_whitespace()
+            .find_map(|word| word.strip_prefix("--confirm-removal=copilot"))
+            .unwrap();
+        let example = format!("--confirm-removal=copilot{}", example.trim_end_matches('.'));
+        assert!(matches!(
+            apply(&["--group", "ai", &example]),
+            Ok(Request::ConfirmedApplyGroup { removals, .. })
+                if removals == [Change::CopilotApp, Change::Recall]
+        ));
     }
 
     #[test]

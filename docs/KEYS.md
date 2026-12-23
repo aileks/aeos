@@ -92,7 +92,7 @@ These work while the corresponding option is enabled in the installer or Setting
 | Win+A | toggle quick settings; needs the quick settings widget on the bar | Aeos panels |
 | Win+N | toggle the notification popup | Aeos panels |
 | Win+X | toggle the power-user menu | Aeos panels |
-| Alt+Tab | open the window switcher, or move to the next window; release Alt to switch | Aeos panels |
+| Alt+Tab | open the window switcher, or move to the next window; release Alt or click a window to switch | Aeos panels |
 | Alt+Shift+Tab | open the window switcher, or move to the previous window | Aeos panels |
 | Esc (switcher open) | close the window switcher without switching | Aeos panels |
 | Win+Tab | show the nine workspaces on the focused monitor. Click or press Enter to choose a window or workspace. Drag a window to move it. | Aeos panels |

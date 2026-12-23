@@ -3,7 +3,7 @@ import waku
 import waku.services as S
 import Aeos.Settings
 
-/** Tasks, notes, or timer state. Trials keep their own copy in memory across QML reloads. */
+/** Tasks, notes, timer state, or update reminders. Trials keep their own copy in memory across QML reloads. */
 S.FileView {
     id: root
     required property string filename
@@ -13,6 +13,13 @@ S.FileView {
     property var contents: initial
     property string problem: ""
     property bool ready: !Preferences.installed
+    /**
+     * Whether changes apply even if the file is damaged or can't be saved. The next save replaces the
+     * file, so leave this off for anything the user wrote.
+     */
+    property bool worksWithoutFile: false
+    /** The last change is only in memory, so the file is older. */
+    property bool isUnsaved: false
     path: Preferences.installed ? Preferences.folder + "/" + filename : ""
     atomicWrites: true
     blockAllReads: true
@@ -35,7 +42,7 @@ S.FileView {
         if (!ready)
             return false;
         // Pick up edits or deletions before the file watcher fires, without resetting the editor.
-        if (Preferences.installed)
+        if (Preferences.installed && !isUnsaved)
             reload();
         if (!ready)
             return false;
@@ -49,11 +56,12 @@ S.FileView {
             setText(JSON.stringify(next, null, 4));
         else
             trial.json = JSON.stringify(next);
-        if (problem)
+        isUnsaved = problem !== "" && worksWithoutFile;
+        if (problem && !isUnsaved)
             return false;
         stored = next;
         contents = next;
-        return true;
+        return !isUnsaved;
     }
     function load(json: string): void {
         try {
@@ -64,11 +72,13 @@ S.FileView {
             problem = "";
             ready = true;
         } catch (e) {
-            ready = false;
-            problem = "Invalid " + filename + ". Saving disabled.";
+            ready = worksWithoutFile;
+            problem = "Invalid " + filename + (worksWithoutFile ? ". The next change replaces it." : ". Saving disabled.");
         }
     }
     onFileChanged: {
+        if (isUnsaved)
+            return;
         reload();
         if (ready)
             contents = stored;
@@ -80,7 +90,7 @@ S.FileView {
             problem = "";
             ready = true;
         } else {
-            ready = false;
+            ready = worksWithoutFile;
             problem = "Cannot open " + filename;
         }
     }

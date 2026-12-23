@@ -260,6 +260,50 @@ foreach ($case in
 $Changes = $configReply = ''
 $EnableSystemProtection = $false
 
+# Uninstall checks the agent's records itself, because the user's programs can write a successful result.
+& {
+    $app = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
+    New-Item -ItemType Directory -Path $app | Out-Null
+    function Test-Path($LiteralPath) { [IO.File]::Exists($LiteralPath) }
+    function Get-AgentSettings {
+        '{"changes":[{"change":"recall","group":"ai"},{"change":"overview-key","group":"panels"},{"change":"snap-bar","group":null}]}' | ConvertFrom-Json
+    }
+    $everything = @{KeepSnap = $true; KeepAnimations = $true; KeepWallpaper = $true; KeepGroups = 'all'}
+    try {
+        foreach ($case in
+            @{},
+            @{changes = '{}'; machine = '{}'; hidden = '{}'; pins = '{}'},
+            @{changes = '{"copilot-app":{}}'},
+            @{hidden = '{"12":{}}'; left = 'every window'},
+            @{pins = '{"12":{}}'; left = 'every window'},
+            @{pins = '{"12":{}}'; required = $true; left = 'every window'},
+            @{changes = '{"snap-bar":{},"animations":{}}'; left = ': snap-bar, animations.'},
+            @{changes = '{"snap-bar":{}}'; keep = @{KeepGroups = 'all'}; left = ': snap-bar.'},
+            @{changes = '{"snap-bar":{},"animations":{},"lock-screen":{},"sign-in-background":{},"overview-key":{}}'; machine = '{"recall":{}}'; keep = $everything},
+            @{changes = '{"shortcuts":{}}'; keep = $everything; left = ': shortcuts.'},
+            @{changes = '{"notification-popups":{}}'; machine = '{"automatic-sign-in":{}}'; keep = $everything; left = ': notification-popups, automatic-sign-in.'},
+            @{changes = '{"overview-key":{}}'; machine = '{"recall":{}}'; keep = @{KeepGroups = 'panels'}; left = ': recall.'},
+            @{changes = '{"overview-key":{}}'; required = $true},
+            @{changes = '{"automatic-sign-in":{}}'; required = $true; left = ': automatic-sign-in.'},
+            @{changes = '{"snap-bar"'; left = 'read changes-test'},
+            @{machine = ''; left = 'read changes-machine'},
+            @{hidden = 'null'; left = 'read hidden-test'}) {
+            $records = @{'changes-test' = $case.changes; 'changes-machine' = $case.machine; 'hidden-test' = $case.hidden; 'pins-test' = $case.pins}
+            foreach ($name in $records.Keys) {
+                [IO.File]::Delete("$app\$name.json")
+                if ($null -ne $records[$name]) { [IO.File]::WriteAllText("$app\$name.json", $records[$name]) }
+            }
+            $KeepSnap = $KeepAnimations = $KeepWallpaper = $false
+            $KeepGroups = ''
+            if ($case.keep) { foreach ($name in $case.keep.Keys) { Set-Variable $name $case.keep[$name] } }
+            [string]$errorMessage = try { Confirm-Restored -OnlyRequired:([bool]$case.required) } catch { $_.Exception.Message }
+            if (($errorMessage -and !$case.left) -or $errorMessage -notlike "*$($case.left)*") {
+                throw "Expected '$($case.left)' for $($case | ConvertTo-Json -Compress). Got '$errorMessage'."
+            }
+        }
+    } finally { [IO.Directory]::Delete($app, $true) }
+}
+
 $failure = '{"ok":false,"error":"failed to revert"}'
 foreach ($reply in $failure, '{"ok":false,"failed":[]}', '{"ok":false,"failed":{"change":"copilot-app"}}',
     '{"ok":false,"failed":[null,{"change":"widgets-app"}]}', '{"ok":false,"failed":[{}]}',
@@ -299,8 +343,18 @@ foreach ($command in $mandatory.Split(',') + 'revert shortcuts') {
 Assert-Operations "$mandatory,revert shortcuts,revert --group ai"
 
 $failedCommands.Clear()
-$failedCommands['revert --group web-and-cloud'] = '{"ok":false,"failed":[{"change":"widgets-app"}]}'
+$failedCommands['revert --group web-and-cloud'] = '{"ok":false,"done":["edge-arrange"],"failed":[{"change":"widgets-app"}]}'
+$steps = $userSteps
 Invoke-Agent revert --group web-and-cloud
+Invoke-Agent revert animations
+& {
+    $aeosctl = { $script:LASTEXITCODE = 0; '{"ok":true,"unchanged":true}' }
+    Invoke-Agent revert shortcuts
+}
+$restored = [IO.File]::ReadAllLines($steps) -join '|'
+[IO.File]::Delete($steps)
+$steps = $null
+if ($restored -ne 'edge-arrange: Restored|animations: Restored') { throw "Expected only the restored settings in the step list. Got $restored." }
 $Restore = 'copilot-app,wallpaper-sync,animations'
 $failedCommands['revert copilot-app'] = '{"ok":false,"failed":[{"change":"copilot-app"}]}'
 $failedCommands['revert wallpaper'] = $failure
@@ -644,6 +698,13 @@ try {
     Assert-Operations 'config,enable-system-protection,apply paint-ai'
     $EnableSystemProtection = $false
     $configReply = '{"ok":true,"changes":[{"change":"overview-key"},{"change":"square-corners"},{"change":"copilot-app","confirm":true}]}'
+    $ImportSettings = $false
+    foreach ($reason in 'Not installed', 'Could not check. Try again.') {
+        $configReply = "{`"ok`":true,`"changes`":[{`"change`":`"recall`",`"confirm`":true,`"unavailable`":`"$reason`"}]}"
+        if ("$(Set-Changes @('recall'))" -ne "$(if ($reason -ne 'Not installed') { $reason })") { throw "Expected a removal to fail only if Windows didn't say what is installed" }
+    }
+    $ImportSettings = $true
+    $configReply = '{"ok":true,"changes":[{"change":"overview-key"},{"change":"square-corners"},{"change":"copilot-app","confirm":true}]}'
     $kept = @(Get-KeptChanges)
     if ($kept -join ',' -ne 'overview-key') { throw "Expected only applied, kept changes this agent offers. Got $($kept -join ',')." }
     $ImportSettings = $false
@@ -772,9 +833,33 @@ try {
 
     # A failed first install leaves nothing that blocks the next one.
     $saveTask = ${function:Set-ScheduledTask}
-    foreach ($failure in 'Copy-Item', 'move', 'startup') {
+    $writeToDisk = ${function:Write-ToDisk}
+    $fontFile = "$root\local\Fonts\font.ttf"
+    $fontKey = "$testKey\Fonts"
+    $fontName = 'test'
+    $getPackage = ${function:Get-AppxPackage}
+    $addPackage = ${function:Add-AppxPackage}
+    $removePackage = ${function:Remove-AppxPackage}
+    function Get-AppxPackage { if ($wakuName) { @{Version=$version; PackageFullName=$wakuName} } }
+    function Add-AppxPackage {
+        $script:wakuName = "JanDeDobbeleer.Waku_${version}_x64__id"
+        if ($failure -eq 'waku') { throw 'denied' }
+    }
+    function Remove-AppxPackage($Package) { if ($Package -eq $wakuName) { $script:wakuName = $null } }
+    foreach ($failure in 'waku', 'font copy', 'font name', 'Copy-Item', 'move', 'startup') {
         Reset-Installation
+        [IO.File]::WriteAllText("$app\IosevkaNerdFont-Regular.ttf", 'font')
+        $wakuName = $null
+        function Test-FontInstalled { $false }
         Prepare-Install
+        if ($failure -eq 'font copy') {
+            function Write-ToDisk($Path, $Bytes) {
+                if ($Path -ne "$fontFile.tmp") { & $writeToDisk $Path $Bytes; return }
+                [IO.File]::WriteAllText($Path, 'fo')
+                throw 'disk full'
+            }
+        }
+        if ($failure -eq 'font name') { function New-ItemProperty { throw 'denied' } }
         if ($failure -eq 'Copy-Item') {
             function Copy-Item($Destination) { Write-File "$Destination\shell.qml" '1'; throw 'disk full' }
         } elseif ($failure -eq 'move') {
@@ -784,6 +869,7 @@ try {
         }
         $errorMessage = try { Install-Shell } catch { $_.Exception.Message }
         if ($failure -eq 'Copy-Item') { Microsoft.PowerShell.Management\Remove-Item function:Copy-Item }
+        if ($failure -eq 'font name') { Microsoft.PowerShell.Management\Remove-Item function:New-ItemProperty }
         ${function:Set-ScheduledTask} = $saveTask
         . $loadFunctions 'user.ps1'
         if ($errorMessage -notmatch 'disk full|denied') { throw "Expected the install to fail. Got $errorMessage." }
@@ -795,7 +881,13 @@ try {
         $Mode = 'Install'
         Prepare-Install
         Assert-Folder "$root\local\Programs" '' "Expected rollback after $failure to clean up"
+        Assert-Folder "$root\local\Fonts" '' "Expected rollback after $failure to remove the font"
+        if ($wakuName -or (Get-Item $fontKey -ErrorAction SilentlyContinue).ValueCount) { throw "Expected rollback after $failure to remove waku and the font's entry" }
     }
+    ${function:Get-AppxPackage} = $getPackage
+    ${function:Add-AppxPackage} = $addPackage
+    ${function:Remove-AppxPackage} = $removePackage
+    $fontFile = "$root\font.ttf"
 
     # Upgrades keep added files and back up edited ones.
     Reset-Installation

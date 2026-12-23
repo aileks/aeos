@@ -80,7 +80,7 @@ var updateModes = ["disabled", "download", "install"];
 var updateFrequencies = ["daily", "weekly", "monthly"];
 var sections = ["start", "center", "end"];
 var mediaScrollModes = ["always", "hover"];
-/** Ignore old settings until their section is saved, then drop them. */
+/** Settings of older versions, dropped when their section is saved. */
 var retired = ["wallpapers"];
 
 function merge(defaults, overrides) {
@@ -98,11 +98,9 @@ function merge(defaults, overrides) {
         throw new Error("Expected a settings object");
     const result = Object.assign({}, defaults);
     for (const key of Object.keys(overrides)) {
-        if (!Object.prototype.hasOwnProperty.call(defaults, key)) {
-            if (retired.includes(key))
-                continue;
-            throw new Error("Unknown setting " + key);
-        }
+        // A typo or a newer version's setting must not reset the others. It stays in the file.
+        if (!Object.prototype.hasOwnProperty.call(defaults, key))
+            continue;
         if (key === "shortcuts") {
             const shortcuts = overrides[key];
             if (!Array.isArray(shortcuts) || !shortcuts.every(validShortcut))

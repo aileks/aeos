@@ -11,11 +11,18 @@ use std::{
     io::{self, Read, Write},
     os::windows::io::{AsHandle, AsRawHandle},
     path::PathBuf,
+    sync::mpsc::{self, RecvTimeoutError},
     thread,
     time::{Duration, Instant},
 };
 use widestring::U16CString;
-use windows::Win32::{Foundation::HANDLE, System::Pipes::PeekNamedPipe};
+use windows::Win32::{
+    Foundation::HANDLE,
+    System::{
+        IO::CancelIoEx,
+        Pipes::{DisconnectNamedPipe, PeekNamedPipe},
+    },
+};
 
 fn name() -> Result<String> {
     Ok(format!("aeos-{}", identity::sid()?))
@@ -24,9 +31,13 @@ fn name() -> Result<String> {
 const MAX_REQUEST_BYTES: usize = 64 * 1024;
 /// Allow for workspace snapshots with hundreds of window titles.
 pub(crate) const MAX_ANSWER_BYTES: usize = 8 * 1024 * 1024;
-const REQUEST_WAIT: Duration = Duration::from_secs(5);
+/// How long a client gets to send its request, and to read the answer.
+const CLIENT_WAIT: Duration = Duration::from_secs(5);
 /// Restore points and app removals can take minutes.
 const ANSWER_WAIT: Duration = Duration::from_secs(300);
+/// How long a change waits for another one. Clients wait longer, so a change never starts after its
+/// client gave up.
+pub(crate) const CHANGE_WAIT: Duration = Duration::from_secs(290);
 
 fn raw(stream: &Stream) -> HANDLE {
     let Stream::NamedPipe(pipe) = stream;
@@ -62,10 +73,33 @@ fn read(stream: &mut Stream, wait: Duration, limit: usize) -> Result<Vec<u8>> {
     Err("Missing or invalid agent response".into())
 }
 
+/// Hangs up on a client that stops reading, because its thread would otherwise wait for it forever.
+fn reply(stream: &mut Stream, answer: &Value, wait: Duration) -> Result<()> {
+    let line = format!("{answer}\n");
+    let pipe = raw(stream).0 as usize;
+    let (written, is_written) = mpsc::channel::<()>();
+    let result = thread::scope(|scope| {
+        scope.spawn(move || {
+            // The write can be between two calls, so cancel until it ends.
+            while is_written.recv_timeout(wait) == Err(RecvTimeoutError::Timeout) {
+                let _ = unsafe { CancelIoEx(HANDLE(pipe as *mut _), None) };
+            }
+        });
+        let result = stream.write_all(line.as_bytes());
+        drop(written);
+        result
+    });
+    if result.is_err() {
+        // Otherwise closing the pipe waits for the client to read the rest.
+        let _ = unsafe { DisconnectNamedPipe(raw(stream)) };
+    }
+    Ok(result?)
+}
+
 fn handle(stream: &mut Stream) -> Result<Value> {
     let pid = stream.peer_creds()?.pid().ok_or("Missing client PID")?;
     identity::check_client(pid)?;
-    let request = serde_json::from_slice(&read(stream, REQUEST_WAIT, MAX_REQUEST_BYTES)?)?;
+    let request = serde_json::from_slice(&read(stream, CLIENT_WAIT, MAX_REQUEST_BYTES)?)?;
     let is_elevated = identity::is_client_elevated(raw(stream))?;
     execute(request, Client { pid, is_elevated })
 }
@@ -93,7 +127,7 @@ pub fn serve() -> Result<()> {
         thread::spawn(move || {
             let result =
                 handle(&mut stream).unwrap_or_else(|e| json!({"ok":false,"error":e.to_string()}));
-            let _ = writeln!(stream, "{result}");
+            let _ = reply(&mut stream, &result, CLIENT_WAIT);
         });
     }
     Ok(())
@@ -212,7 +246,7 @@ mod tests {
                 .open(format!(r"\\.\pipe\{name}"))?;
             client.write_all(b"\"config\"\n")?;
             let mut stream = listener.accept()?;
-            read(&mut stream, REQUEST_WAIT, 100)?;
+            read(&mut stream, CLIENT_WAIT, 100)?;
             assert_eq!(identity::is_client_elevated(raw(&stream))?, expected);
         }
         Ok(())
@@ -244,10 +278,34 @@ mod tests {
             });
             let mut stream = listener.accept()?;
             let _client = client.join().unwrap();
-            Ok(read(&mut stream, REQUEST_WAIT, 100))
+            Ok(read(&mut stream, CLIENT_WAIT, 100))
         };
         assert_eq!(read_message(100)??.len(), 100);
         assert!(read_message(101)?.is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_client_that_stops_reading_does_not_keep_the_agent_waiting() -> Result<()> {
+        let name = format!("aeos-test-reply-{}", std::process::id());
+        let listener = listener(name.clone())?;
+        let connect = || Stream::connect(name.as_str().to_ns_name::<GenericNamespaced>().unwrap());
+        let answer = json!("x".repeat(1024 * 1024));
+
+        let _client = connect()?;
+        let mut stream = listener.accept()?;
+        let started = Instant::now();
+        assert!(reply(&mut stream, &answer, Duration::from_millis(100)).is_err());
+        drop(stream);
+        assert!(started.elapsed() < CLIENT_WAIT);
+
+        let mut client = connect()?;
+        let mut stream = listener.accept()?;
+        let received = thread::spawn(move || {
+            read(&mut client, CLIENT_WAIT, MAX_ANSWER_BYTES).map_or(0, |bytes| bytes.len())
+        });
+        reply(&mut stream, &answer, CLIENT_WAIT)?;
+        assert_eq!(received.join().unwrap(), 1024 * 1024 + 3);
         Ok(())
     }
 

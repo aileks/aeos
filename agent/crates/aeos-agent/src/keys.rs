@@ -85,6 +85,9 @@ struct Bindings {
 }
 
 static BINDINGS: Mutex<Option<Bindings>> = Mutex::new(None);
+/// Held from reading the settings or bindings until the new ones are in place, so an older list can't
+/// replace a newer one. The keyboard hook never takes it.
+static UPDATING: Mutex<()> = Mutex::new(());
 /// Divert the next shortcut to Settings. Esc sends None.
 static RECORDING: Mutex<Option<Sender<Option<Chord>>>> = Mutex::new(None);
 
@@ -102,6 +105,7 @@ pub fn features() -> Features {
 }
 
 pub fn set_feature(change: Change, on: bool) {
+    let _updating = UPDATING.lock().unwrap_or_else(|e| e.into_inner());
     FEATURES.store(features().with(change, on).0, Ordering::SeqCst);
     let (modifier, overrides, shell, settings_error) = {
         let bindings = BINDINGS.lock().unwrap_or_else(|e| e.into_inner());
@@ -259,9 +263,14 @@ pub(crate) fn modifier() -> Modifier {
 }
 
 pub fn reload() -> Value {
-    use_settings(settings::keys());
+    reload_from(settings::keys);
     wm::reload();
     status()
+}
+
+fn reload_from(read: impl FnOnce() -> std::result::Result<settings::Keys, String>) {
+    let _updating = UPDATING.lock().unwrap_or_else(|e| e.into_inner());
+    use_settings(read());
 }
 
 /// Keeps the current shortcuts when the settings file can't be read, as the shell does.
@@ -628,7 +637,8 @@ impl HookState {
             return false;
         }
         let pressed = message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN;
-        if !pressed || !features().contains(Change::SuperDrag) {
+        // With Alt as the modifier, a click on the open switcher looks like the start of a drag.
+        if !pressed || self.switcher_open || !features().contains(Change::SuperDrag) {
             return false;
         }
         self.modifiers.forget_missed_releases();
@@ -854,8 +864,12 @@ fn run_commands(receiver: Receiver<(Instant, Action)>) {
             .wakuc_args(&shell)
             .ok_or_else(|| "This action has no shell command.".into())
             .and_then(|args| crate::waku::send(&args));
-        if launches && sent.is_err() {
-            wm::launch_failed();
+        if launches {
+            match &sent {
+                Ok(reply) if reply.trim() == "focused" => wm::launch_reuses_focus(),
+                Ok(_) => {}
+                Err(_) => wm::launch_failed(),
+            }
         }
         if started.elapsed() >= crate::waku::TIMEOUT {
             discard_before = Some(Instant::now());
@@ -1074,6 +1088,22 @@ mod tests {
     }
 
     #[test]
+    fn a_click_on_the_switcher_is_not_a_drag_with_alt_as_the_modifier() {
+        let _shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+        use_bindings(Modifier::Alt, Overrides::new(), vec![], None);
+        let before = features();
+        FEATURES.store(before.with(Change::SuperDrag, true).0, Ordering::SeqCst);
+        let mut state = HookState::new(channel().0, channel().0);
+        state.handle(physical(VK_LMENU.0, true));
+        let point = Point { x: 0, y: 0 };
+        state.switcher_open = true;
+        assert!(!state.handle_mouse(WM_LBUTTONDOWN, point));
+        state.switcher_open = false;
+        assert!(state.handle_mouse(WM_LBUTTONDOWN, point));
+        FEATURES.store(before.0, Ordering::SeqCst);
+    }
+
+    #[test]
     fn caps_release_survives_remap_changes_and_physical_ctrl() {
         let mut state = HookState::new(channel().0, channel().0);
         let ctrl = VK_LCONTROL.0;
@@ -1275,6 +1305,29 @@ mod tests {
         assert_eq!(pressed(b'X'), None);
         assert_eq!(status()["bindingError"], error);
         Ok(())
+    }
+
+    #[test]
+    fn changing_a_feature_never_brings_back_older_bindings() {
+        let _shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+        reload_from(|| Ok(saved_keys("Win+Y", None)));
+        let done = std::sync::Arc::new(AtomicBool::new(false));
+        let stop = done.clone();
+        let changes = thread::spawn(move || {
+            while !stop.load(Ordering::SeqCst) {
+                set_feature(Change::PowerUserKey, true);
+                set_feature(Change::PowerUserKey, false);
+            }
+        });
+        let stale = (0..20).any(|turn| {
+            let (keys, key) = [("Win+Y", b'Y'), ("Win+U", b'U')][turn % 2];
+            reload_from(|| Ok(saved_keys(keys, None)));
+            thread::sleep(Duration::from_micros(200));
+            pressed(key) != Some(Action::Close)
+        });
+        done.store(true, Ordering::SeqCst);
+        changes.join().unwrap();
+        assert!(!stale);
     }
 
     #[test]

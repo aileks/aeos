@@ -90,9 +90,8 @@ ShellOverlay {
             if (!root.reverting)
                 return;
             root.reverting = false;
-            if (WindowsTools.agentReverted(reply))
-                ThemeSync.stopWallpaperSync();
-            root.revertError = WindowsTools.revertFailure(reply, exitCode, exitStatus === S.Process.NormalExit);
+            const isSaved = !WindowsTools.agentReverted(reply) || ThemeSync.stopWallpaperSync();
+            root.revertError = WindowsTools.revertFailure(reply, exitCode, exitStatus === S.Process.NormalExit) || (isSaved ? "" : Preferences.saveError || Preferences.error);
             if (!root.revertError)
                 root.hide();
         }

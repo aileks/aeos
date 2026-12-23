@@ -13,6 +13,13 @@ ShellOverlay {
         contentItem.Window.window?.requestActivate();
         Updates.loadNotes();
     }
+    Connections {
+        target: Updates
+        enabled: root.visible
+        function onNotesBuildChanged(): void {
+            Updates.loadNotes();
+        }
+    }
     Column {
         id: body
         anchors.centerIn: parent

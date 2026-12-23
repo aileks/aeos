@@ -181,13 +181,35 @@ var
   StepList: TNewMemo;
   LastStep: String;
 
+function MessageBox(Owner: HWND; Text, Caption: String; Flags: Cardinal): Integer;
+  external 'MessageBoxW@user32.dll stdcall';
+
+// Inno Setup's own message has no owner while another program has the focus, such as the shell the scripts
+// started, so it can open behind the window. A silent setup has no window to cover it. A silent uninstall
+// must not call this.
+procedure ShowAboveWindow(Text: String; Icon: TMsgBoxType);
+var
+  Flags: Cardinal;
+begin
+  if not IsUninstaller and WizardSilent then begin
+    SuppressibleMsgBox(Text, Icon, MB_OK, IDOK);
+    exit;
+  end;
+  // MB_SETFOREGROUND with MB_ICONERROR or MB_ICONINFORMATION.
+  if Icon = mbError then Flags := $10010 else Flags := $10040;
+  if IsUninstaller then
+    MessageBox(UninstallProgressForm.Handle, Text, SetupMessage(msgUninstallAppTitle), Flags)
+  else
+    MessageBox(WizardForm.Handle, Text, SetupMessage(msgSetupAppTitle), Flags);
+end;
+
 // Shows and logs what setup is doing. Several files can belong to one step.
 procedure AddStep(Step: String);
 begin
   if (Trim(Step) = '') or (Step = LastStep) then exit;
   LastStep := Step;
   Log(Step);
-  if not IsUninstaller then StepList.Lines.Add(Step);
+  StepList.Lines.Add(Step);
 end;
 
 // A failed installation can leave setup's files behind, without an owner or records of changes to undo.
@@ -229,8 +251,12 @@ begin
   end;
 #endif
   Result := Upgrade or not DirExists(Folder) or IsLeftover(Folder);
-  if not Result then
-    MsgBox('An Aeos folder without an installation already exists. Remove it before installing.', mbError, MB_OK);
+  if not Result then begin
+    if WizardSilent then
+      Log('An Aeos folder without an installation already exists.')
+    else
+      MsgBox('An Aeos folder without an installation already exists. Remove it before installing.', mbError, MB_OK);
+  end;
   // Recover before the wizard reads the current Windows choices.
   if Upgrade and FileExists(Folder + '\upgrade\state.txt') then begin
     Result := False;
@@ -521,6 +547,29 @@ begin
   ShellExecAsOriginalUser('open', ExpandConstant('{log}'), '', '', SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
+// Shows the steps below the progress bar.
+procedure CreateStepList(Page: TNewNotebookPage; Bar: TNewProgressBar);
+begin
+  StepList := TNewMemo.Create(Page);
+  StepList.Parent := Page;
+  StepList.Left := Bar.Left;
+  StepList.Top := Bar.Top + Bar.Height + ScaleY(12);
+  StepList.Width := Bar.Width;
+  StepList.Height := Page.ClientHeight - StepList.Top;
+  StepList.ReadOnly := True;
+  StepList.TabStop := False;
+  StepList.ScrollBars := ssVertical;
+end;
+
+procedure InitializeUninstallProgressForm();
+begin
+  with UninstallProgressForm do begin
+    ProgressBar.Top := StatusLabel.Top + StatusLabel.Height + ScaleY(6);
+    CreateStepList(InstallingPage, ProgressBar);
+    StepList.Height := StepList.Height - ScaleY(12);
+  end;
+end;
+
 procedure AddStepList;
 var
   Link: TNewStaticText;
@@ -534,14 +583,7 @@ begin
   StepLabel.Left := WizardForm.StatusLabel.Left;
   StepLabel.Caption := 'Installing Aeos...';
   WizardForm.ProgressGauge.Top := StepLabel.Top + StepLabel.Height + ScaleY(6);
-  StepList := TNewMemo.Create(WizardForm);
-  StepList.Parent := WizardForm.InstallingPage;
-  StepList.Top := WizardForm.ProgressGauge.Top + WizardForm.ProgressGauge.Height + ScaleY(12);
-  StepList.Width := WizardForm.InstallingPage.ClientWidth;
-  StepList.Height := WizardForm.InstallingPage.ClientHeight - StepList.Top;
-  StepList.ReadOnly := True;
-  StepList.TabStop := False;
-  StepList.ScrollBars := ssVertical;
+  CreateStepList(WizardForm.InstallingPage, WizardForm.ProgressGauge);
   Link := TNewStaticText.Create(WizardForm);
   Link.Parent := WizardForm.FinishedPage;
   Link.Caption := 'View log';
@@ -733,7 +775,7 @@ begin
   if Code <> 2 then exit;
   Reason := SetupErrors();
   if Reason = '' then ReadSetupLog(ExpandConstant('{localappdata}\aeos\setup.log'), Reason);
-  SuppressibleMsgBox('Aeos was installed, but setup could not finish some changes:' + #13#10 + Reason, mbInformation, MB_OK, IDOK);
+  ShowAboveWindow('Aeos was installed, but setup could not finish some changes:' + #13#10 + Reason, mbInformation);
 end;
 
 function IsRemoval(Change: String): Boolean;
@@ -980,7 +1022,7 @@ end;
 procedure DeinitializeSetup();
 begin
   if UpgradeStarted then
-    SuppressibleMsgBox('Aeos was not upgraded.' + #13#10#13#10 + UndoUpgrade(), mbError, MB_OK, IDOK);
+    ShowAboveWindow('Aeos was not upgraded.' + #13#10#13#10 + UndoUpgrade(), mbError);
 end;
 
 // False means the agent did not answer. An empty list can still be a valid reply.
@@ -1005,13 +1047,12 @@ begin
   end;
 end;
 
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+function UninstallChoices(): String;
 var
-  Args, List, Question: String;
+  List, Question: String;
   Removals: Boolean;
 begin
-  if CurUninstallStep <> usUninstall then exit;
-  Args := '-Mode Remove';
+  Result := '';
   if not AppliedChanges(List, Removals) then
     Question := 'Keep the Windows changes Aeos made?'
   else if List <> '' then begin
@@ -1022,10 +1063,21 @@ begin
     Question := '';
   if (Question <> '') and (MsgBox(Question + #13#10#13#10 + 'Aeos always undoes automatic sign-in.',
     mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES) then
-    Args := Args + ' -KeepSnap -KeepAnimations -KeepWallpaper -KeepGroups all';
+    Result := ' -KeepSnap -KeepAnimations -KeepWallpaper -KeepGroups all';
   if MsgBox('Keep your Aeos settings?', mbConfirmation, MB_YESNO) = IDNO then
-    Args := Args + ' -DeleteSettings';
-  if RunSetup(Args) <> 0 then
-    RaiseException('Uninstall did not finish. Aeos stays installed, so you can run the uninstaller again.' + #13#10 +
-      SetupErrors());
+    Result := Result + ' -DeleteSettings';
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Args, Failure: String;
+begin
+  if CurUninstallStep <> usUninstall then exit;
+  Args := '-Mode Remove';
+  // MsgBox shows even in a silent uninstall.
+  if not UninstallSilent() then Args := Args + UninstallChoices();
+  if RunSetup(Args) = 0 then exit;
+  Failure := 'Uninstall did not finish. Aeos stays installed, so you can run the uninstaller again.' + #13#10 + SetupErrors();
+  if UninstallSilent() then Log(Failure) else ShowAboveWindow(Failure, mbError);
+  Abort();
 end;

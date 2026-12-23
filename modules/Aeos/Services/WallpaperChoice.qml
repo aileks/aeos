@@ -11,6 +11,7 @@ QtObject {
     property string selected: ""
     readonly property bool busy: agent.running || picker.running || appliedCheck.running
     property string message: ""
+    property bool isError: false
     /** The lock screen needs the user, so the page links to its Windows settings. */
     property bool offersLockScreenSettings: false
     /** A restore failed, so the next restore step keeps its message. */
@@ -23,9 +24,17 @@ QtObject {
     property int checksLeft: 0
     property var queue: []
     readonly property bool supported: S.Wallpapers.available
+    function report(text: string): void {
+        message = text;
+        isError = false;
+    }
+    function fail(text: string): void {
+        message = text;
+        isError = true;
+    }
     function choose(path: string): void {
         if (!Settings.localImage(path)) {
-            message = "Choose a local JPG, PNG, BMP, or WebP image.";
+            fail("Choose a local JPG, PNG, BMP, or WebP image.");
             return;
         }
         selected = path.replace(/\\/g, "/");
@@ -105,7 +114,7 @@ QtObject {
         onExited: {
             const args = command.slice(1, -1);
             if (!reply?.ok) {
-                root.message = reply?.error ?? "Agent unavailable";
+                root.fail(reply?.error ?? "Agent unavailable");
                 root.offersLockScreenSettings = args[1] === "lock-screen" || root.message.includes("Settings > Lock screen");
                 root.restoreFailed = args[0] === "revert" && args[1] !== "lock-screen";
             } else if (reply.current !== undefined) {
@@ -114,20 +123,24 @@ QtObject {
                     root.lockScreenError = reply.lockScreenError ?? "";
                     root.includesLockScreen = args.includes("--lock-screen") && !root.lockScreenError;
                     S.Wallpapers.setLockScreen = root.includesLockScreen;
-                    if (!S.Wallpapers.setWallpaperAllDesktops(args[1]))
-                        root.message = "Couldn't set the wallpaper on all desktops.";
-                    else if (!root.shows(args[1]))
-                        root.waitFor(args[1]);
+                    if (S.Wallpapers.setWallpaperAllDesktops(args[1])) {
+                        if (!root.shows(args[1]))
+                            root.waitFor(args[1]);
+                    } else if (root.shows(args[1])) {
+                        // waku refuses until Windows lists the desktops, which it doesn't on a new account.
+                        // The agent set the only desktop, so this just adds the lock screen.
+                        S.Wallpapers.setWallpaper(args[1]);
+                    }
                 }
             } else if (args[0] === "confirm-wallpaper") {
                 S.Wallpapers.refresh();
                 // waku only logs a failed lock screen change.
-                root.message = root.includesLockScreen ? "Wallpaper applied. Check the lock screen in Windows Settings." : root.lockScreenError ? "Wallpaper applied. Lock screen unchanged: " + root.lockScreenError : "Wallpaper applied.";
+                root.report(root.includesLockScreen ? "Wallpaper applied. Check the lock screen in Windows Settings." : root.lockScreenError ? "Wallpaper applied. Lock screen unchanged: " + root.lockScreenError : "Wallpaper applied.");
                 root.offersLockScreenSettings = root.includesLockScreen || root.lockScreenError !== "";
             } else if (args[0] === "revert") {
                 S.Wallpapers.refresh();
                 if (!root.restoreFailed || args[1] === "lock-screen")
-                    root.message = args[1] === "lock-screen" ? "Lock screen restored." : "Original wallpaper restored.";
+                    root.report(args[1] === "lock-screen" ? "Lock screen restored." : "Original wallpaper restored.");
             }
             Qt.callLater(root.next);
         }

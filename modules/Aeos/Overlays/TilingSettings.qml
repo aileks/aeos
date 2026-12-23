@@ -105,24 +105,18 @@ Column {
         value: root.tiling.gap
         minimum: 0
         maximum: 200
-        onEdited: number => {
-            if (number !== value)
-                Preferences.change("tiling", {
-                    gap: number
-                });
-        }
+        onEdited: number => Preferences.change("tiling", {
+                gap: number
+            })
     }
     IntegerSetting {
         label: "Main + Stack main area in percent"
         value: Math.round(root.tiling.ratio * 100)
         minimum: 10
         maximum: 90
-        onEdited: number => {
-            if (number / 100 !== root.tiling.ratio)
-                Preferences.change("tiling", {
-                    ratio: number / 100
-                });
-        }
+        onEdited: number => Preferences.change("tiling", {
+                ratio: number / 100
+            })
     }
     SaveNotice {
         settings: ["tiling.gap", "tiling.ratio"]

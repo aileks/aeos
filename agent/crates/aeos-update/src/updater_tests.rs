@@ -413,6 +413,18 @@ fn a_rolled_back_update_says_why_it_failed() {
         "The shell reported an error: shell.qml:1"
     );
 
+    let ready = fixture.updater.prepare().unwrap();
+    let canceled = fixture.updater.launch(ready, |_| Err(Error::Canceled));
+    assert!(canceled.is_err());
+    assert!(failure().is_some());
+
+    // Setup closes before it changes anything.
+    let file = OpenOptions::new().write(true).open(&log).unwrap();
+    file.set_modified(yesterday).unwrap();
+    drop(file);
+    fixture.start_setup();
+    assert_eq!(failure(), None);
+
     // The next attempt works.
     fixture.start_setup();
     fixture.set_installed(COMMIT, 42);

@@ -223,6 +223,14 @@ fn write_dwords(values: &[RegistryValue], value: &Value) -> Result<()> {
     Ok(())
 }
 
+/// Whether Windows picks the accent color from the wallpaper.
+pub fn automatic_accent() -> Result<Option<u32>> {
+    let Value::Dwords { dwords } = read_dwords(&theme::ACCENT_VALUES[theme::AUTOMATIC..])? else {
+        unreachable!()
+    };
+    Ok(dwords[0])
+}
+
 fn read_accent() -> Result<Value> {
     let palette = optional(
         CURRENT_USER

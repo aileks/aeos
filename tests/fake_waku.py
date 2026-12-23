@@ -84,6 +84,7 @@ QtObject {
     function hide(): void { visible = false; }
 }
 """,
+    "WindowThumbnail": "import QtQuick\nItem { property real hwnd; property bool active; property bool available }",
     "ScreenList": "pragma Singleton\nimport QtQml\nQtObject { property var screens: []; property var primary: null }",
     "WlrKeyboardFocus": "import QtQml\nQtObject { enum Mode { None, OnDemand } }",
     "WlrLayer": "import QtQml\nQtObject { enum Layer { Top, Overlay } }",
@@ -261,6 +262,26 @@ QtObject {
 """,
     "AppsService": "pragma Singleton\nimport QtQml\nQtObject { property bool ready }",
     "ControlCenter": "pragma Singleton\nimport QtQml\nQtObject { property bool dndActive }",
+    "TaskbarService": "pragma Singleton\nimport QtQml\nQtObject {}",
+    "TaskbarModel": """
+import QtQml.Models
+ListModel {
+    property var service
+    property var window
+    property bool grouping
+    property bool showOnlyVisible
+    property bool strictFiltering
+    property bool monitorExclusive
+}
+""",
+    "WindowControl": """
+pragma Singleton
+import QtQml
+QtObject {
+    property real activated
+    function activate(hwnd: real): void { activated = hwnd; }
+}
+""",
     "Cpu": "import QtQml\nQtObject { property int interval }",
     "Memory": "import QtQml\nQtObject { property int interval }",
     "Disks": "import QtQml\nQtObject { property int interval }",
@@ -277,6 +298,7 @@ QtObject {
     function setWallpaperAllDesktops(path: string): bool {
         return host.wallpaperAccepted;
     }
+    function setWallpaper(path: string): void { host.setCurrentDesktop(path); }
 }
 """,
 }
@@ -308,11 +330,16 @@ class Host(QObject):
         self.writable = True
         self.shown_wallpaper = "C:/old.png"
         self.wallpaper_accepted = True
+        self.current_desktop_sets = []
         self.processes = []
         self.commands = []
 
     wallpaper = Property(str, lambda self: self.shown_wallpaper)
     wallpaperAccepted = Property(bool, lambda self: self.wallpaper_accepted)
+
+    @Slot(str)
+    def setCurrentDesktop(self, path):
+        self.current_desktop_sets.append(path)
 
     @Slot(str, result=str)
     def env(self, name):

@@ -1,5 +1,5 @@
 use crate::{Result, catalog, identity, restore};
-use aeos_agent_core::{Change, Journal, Step, Value, revert_change};
+use aeos_agent_core::{Change, Journal, Step, Value, revert_change, theme};
 use std::{
     fs,
     io::{ErrorKind, Write},
@@ -70,6 +70,9 @@ impl State {
         let mut entries: Journal =
             read(&path).map_err(|e| format!("Current account Windows changes journal: {e}"))?;
         entries.retain(|change, _| !change.affects_all_accounts());
+        if let Some(entry) = entries.get_mut(&Change::AccentColor) {
+            theme::add_automatic_accent(entry, catalog::automatic_accent()?);
+        }
         Ok(Self {
             user_path: Some(path),
             machine_path: None,
@@ -178,13 +181,19 @@ impl State {
         let Value::AllDesktops { all_desktops } = current else {
             unreachable!()
         };
-        if !all_desktops.is_empty() {
+        // Changing only this desktop would leave several with different images if waku then refuses to
+        // set them all, and restoring them needs waku too.
+        if !all_desktops.is_empty() && !crate::wallpaper::is_only_desktop()? {
             return Ok((all_desktops, lock_screen_error));
         }
-        // Windows ignores an image for all desktops while the background is a solid color (seen on
-        // Windows 11 Home), so show the image on this desktop first.
-        crate::wallpaper::set_user_wallpaper(&target)?;
-        Ok((target, lock_screen_error))
+        // waku can't set a desktop Windows hasn't listed, as on a new account, and its call for all of
+        // them keeps a solid color. Show the image here first.
+        match crate::wallpaper::set_user_wallpaper(&target) {
+            Ok(()) => Ok((target, lock_screen_error)),
+            Err(error) if all_desktops.is_empty() => Err(error),
+            // The shell may still be able to set it.
+            Err(_) => Ok((all_desktops, lock_screen_error)),
+        }
     }
 
     /// Without a record of the original, the lock screen stays as it is and only the wallpaper
@@ -266,10 +275,16 @@ impl State {
         Ok(())
     }
 
-    pub fn undo(&mut self, change: Change) -> Result<()> {
-        if !self.entries.contains_key(&change) {
-            return Ok(());
+    /// Returns false if Aeos hasn't recorded the change, so there's nothing to restore.
+    pub fn undo(&mut self, change: Change) -> Result<bool> {
+        let is_recorded = self.entries.contains_key(&change);
+        if is_recorded {
+            self.restore(change)?;
         }
+        Ok(is_recorded)
+    }
+
+    fn restore(&mut self, change: Change) -> Result<()> {
         if change == Change::NotificationPopups {
             return crate::notifications::disable(self);
         }
@@ -282,7 +297,14 @@ impl State {
             let original = self.entries[&change].original.clone();
             return self.change(change, Step::Restore(original));
         }
-        let current = catalog::read(change)?;
+        let current = match catalog::read(change) {
+            // Desktops with different pictures can't be read as one value.
+            Err(_) if change == Change::AllDesktopsWallpaper => {
+                let original = self.entries[&change].original.clone();
+                return self.change(change, Step::Restore(original));
+            }
+            current => current?,
+        };
         if let Value::Wallpaper { desktop, .. } = &current
             && let Value::Wallpaper {
                 desktop: original, ..

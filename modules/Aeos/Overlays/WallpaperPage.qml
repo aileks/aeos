@@ -129,10 +129,8 @@ Column {
         Segment {
             text: "Restore original"
             enabled: Preferences.installed
-            onClicked: {
-                ThemeSync.stopWallpaperSync();
-                WallpaperChoice.restore();
-            }
+            onClicked: if (ThemeSync.stopWallpaperSync())
+                WallpaperChoice.restore()
         }
         Segment {
             visible: WallpaperChoice.offersLockScreenSettings
@@ -151,6 +149,7 @@ Column {
         width: parent.width
         wrapMode: Text.Wrap
         visible: !!text
+        color: preview.status === Image.Error || WallpaperChoice.isError ? Colors.error : Colors.text
         text: preview.status === Image.Error ? "Cannot load this image." : WallpaperChoice.message
     }
     Caption {

@@ -44,16 +44,37 @@ pub const PALETTE_NAME: &str = "AccentPalette";
 const PALETTE_LENGTH: usize = 32;
 
 /// DWORDs beside the palette, in the order `accent` fills them.
-pub const ACCENT_VALUES: [RegistryValue; 5] = [
+pub const ACCENT_VALUES: [RegistryValue; 6] = [
     user(ACCENT, "AccentColorMenu", 0),
     user(ACCENT, "StartColorMenu", 0),
     user(DWM, "AccentColor", 0),
     user(DWM, "ColorizationColor", 0),
     user(DWM, "ColorizationAfterglow", 0),
+    user(r"Control Panel\Desktop", "AutoColorization", 0),
 ];
 
 /// ColorizationAfterglow's place in `ACCENT_VALUES`.
 const AFTERGLOW: usize = 4;
+
+/// AutoColorization's place in `ACCENT_VALUES`. While it's 1, Windows replaces the accent with a color
+/// from the wallpaper whenever the wallpaper changes.
+pub const AUTOMATIC: usize = 5;
+
+/// Beta 8 and earlier didn't record AutoColorization, and never changed it.
+pub fn add_automatic_accent(entry: &mut Entry, current: Option<u32>) {
+    let values = [
+        Some(&mut entry.original),
+        Some(&mut entry.applied),
+        entry.previous.as_mut(),
+    ];
+    for value in values.into_iter().flatten() {
+        if let Value::Accent { dwords, .. } = value
+            && dwords.len() == AUTOMATIC
+        {
+            dwords.push(current);
+        }
+    }
+}
 
 /// Windows can replace ColorizationAfterglow with ColorizationColor on a color change.
 pub fn same_accent(read: &Value, written: &Value) -> bool {
@@ -67,6 +88,10 @@ pub fn same_accent(read: &Value, written: &Value) -> bool {
     else {
         return read == written;
     };
+    // Windows picks its own color again as soon as this is back on.
+    if dwords.get(AUTOMATIC) == Some(&Some(1)) {
+        return read_dwords.get(AUTOMATIC) == Some(&Some(1));
+    }
     read_palette == palette
         && read_dwords.len() == dwords.len()
         && read_dwords
@@ -138,6 +163,7 @@ fn accent(rgb: u32, current: &Value) -> Value {
             Some(abgr(rgb)),
             Some(colorization),
             Some(colorization),
+            Some(0),
         ],
     }
 }
@@ -203,7 +229,7 @@ mod tests {
         old.extend([0xEF, 0x69, 0x50, 0]);
         let current = Value::Accent {
             palette: old,
-            dwords: vec![None; 5],
+            dwords: vec![None; 6],
         };
         let Value::Accent { palette, dwords } = target(Change::AccentColor, &DARK, &current) else {
             panic!()
@@ -212,6 +238,26 @@ mod tests {
         assert_eq!(&palette[28..], &[0xEF, 0x69, 0x50, 0]);
         assert_eq!(dwords[0], Some(0xFF45_7584));
         assert_eq!(dwords[3], Some(0xC484_7545));
+        assert_eq!(dwords[AUTOMATIC], Some(0));
+    }
+
+    #[test]
+    fn automatic_accent_is_added_to_older_records_and_restored() {
+        let accent = |dwords: &[Option<u32>]| Value::Accent {
+            palette: vec![1; 32],
+            dwords: dwords.to_vec(),
+        };
+        let mut entry = Entry {
+            original: accent(&[Some(1); 5]),
+            applied: accent(&[Some(2); 5]),
+            previous: None,
+        };
+        add_automatic_accent(&mut entry, Some(1));
+        add_automatic_accent(&mut entry, Some(0));
+        assert_eq!(entry.original, accent(&[Some(1); 6]));
+        let picked_by_windows = [Some(9), Some(9), Some(9), Some(9), Some(9), Some(1)];
+        assert!(same_accent(&accent(&picked_by_windows), &entry.original));
+        assert!(!same_accent(&accent(&[Some(0); 6]), &entry.original));
     }
 
     #[test]
