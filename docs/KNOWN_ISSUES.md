@@ -12,7 +12,7 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Installation and Recovery
 
-- **Uninstall could get stuck after an interruption.** A retry ran the missing `wakuc.exe` if waku was already gone, or stopped at the "Aeos user setup" task the first attempt left behind. Uninstall now removes waku last, clears its own leftover task, and skips steps that are already done. Tests with stand-ins cover both. Retry an interrupted uninstall on an installed build.
+- **Uninstall could get stuck after removing waku.** A retry ran the missing `wakuc.exe` even though both startup tasks were gone. Uninstall now removes waku last and skips steps that are already done. Tests with stand-ins cover the retry. Retry an uninstall interrupted after waku is gone on an installed build.
 
 - **Recovery could skip Windows choices from a clean upgrade.** After an interruption, the recovery task ran without the choices from the wizard. Setup now saves them in `upgrade\choices.json` before it marks the upgrade complete, and recovery finishes the ones that are left. Tests with stand-ins stop at each change after the startup check. Interrupt a clean upgrade on an installed build, then check the prompt for unfinished removals.
 
