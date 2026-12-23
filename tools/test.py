@@ -1116,6 +1116,26 @@ class UpdateTests(InstalledShellTests):
         self.assertEqual((self.updates.property("prompt"), self.updates.property("problem")), ("", ""))
         self.assertGreater(self.prompts()["remindAt"], self.now * 1000)
 
+    def test_a_busy_updater_is_tried_again_only_on_the_next_tick(self):
+        self.updates.advance()
+        self.answer("status", error="Aeos setup is running", temporary=True)
+        self.assertIsNone(self.running())
+        self.updates.advance()
+        self.answer("status", **self.status())
+        self.assertIsNone(self.running())
+
+    def test_the_pop_up_stays_closed_once_setup_starts(self):
+        self.set_mode("install")
+        self.updates.advance()
+        self.answer("status", **self.status(True))
+        self.assertEqual(self.updates.property("prompt"), "install")
+        self.updates.call("install", None)
+        self.answer("install")
+        self.assertEqual((self.updates.property("prompt"), self.running()), ("", None))
+        self.updates.advance()
+        self.assertEqual((self.updates.property("prompt"), self.running()), ("", None))
+        self.assertGreater(self.prompts()["remindAt"], self.now * 1000)
+
     def test_stable_is_offered_once(self):
         self.updates.advance()
         self.answer("status", **{**self.status(), "hasStable": True})

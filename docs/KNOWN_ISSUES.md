@@ -24,10 +24,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Updates
 
-- **The shell keeps restarting the updater while setup is open.** While setup runs, `aeos-update status` fails with a temporary error. `Updates.finish` then calls `advance`, which runs `status` again at once. An offscreen Qt test stopped after 50 runs in a row. It happened after an "Automatic install" update started, and when the shell started while setup was still open. A running `aeos-update.exe` could also stop setup from replacing that file, which hasn't been tested. Beta 8 has this bug.
-
-- **The install prompt can reopen after the update starts.** With "Automatic install", choose to install within five seconds of the last status check. In offscreen Qt, the prompt opened again as soon as the updater reported that setup had started.
-
 - **A failed update can be offered again without an explanation.** Run `aeos-update status` after setup starts but before it creates the `AeosSetup` mutex. `settle` in `updater.rs` removes the recorded attempt. If setup then rolls back, Aeos doesn't report the failure and can offer the same build again.
 
 ## Workspaces and Tiling
