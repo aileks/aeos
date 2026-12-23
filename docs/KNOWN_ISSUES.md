@@ -36,8 +36,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **An older shortcut list can replace a newer one.** Run a settings reload while changing an optional shortcut. `keys::set_feature` copies the bindings, releases the lock, and calls `use_bindings` later. A reload can finish between those steps. Compare `aeosctl keys` with the saved bindings.
 
-- **A failed shell command can show "failed to write whole buffer".** After installing Beta 7 in a Windows 11 Home VM, Settings > Keys showed this under "Agent" while the agent was running. The text is Rust's error for a write that sent nothing. `waku::connect` sets the pipe to `PIPE_NOWAIT`, so `write_all` in `waku::exchange` can fail this way if waku isn't ready to read. The shortcut or command is lost, and the message doesn't say so.
-
 ## Settings and Notifications
 
 - **Restoring the wallpaper can leave sync enabled.** With a read-only settings fixture, offscreen Qt sent the restore request while `wallpaperSync` stayed on. `ThemeSync.stopWallpaperSync` ignores a failed save, and "Restore original" continues. The next shell start can replace the restored picture.
