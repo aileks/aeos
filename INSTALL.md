@@ -171,6 +171,7 @@ If setup restores your previous version, the next `update check` says why. If yo
 - To undo recorded changes as well, run `& "$env:ProgramFiles\aeos\aeosctl.exe" revert-all`. With the agent stopped, open PowerShell as administrator under the installing account and append `--offline`. Safe Mode recovery is untested.
 - To use a restore point, open System Restore (`rstrui.exe`). Restoring system settings, the registry, and installed programs also undoes changes other programs made since that point.
 - Uninstall lists the Windows changes Aeos made and asks whether to keep them, then whether to keep your settings. It always tries to show hidden windows, restore Windows notification banners, and undo Aeos automatic sign-in, including deleting its saved password. It tries every step even if one fails. If any step fails, Aeos stays installed and uninstall lists what failed, so you can retry.
+- You can retry an interrupted uninstall even if it already removed waku.
 - Uninstall also stops if it cannot verify the installation receipt. Restore `%LOCALAPPDATA%\aeos\installation.json` from a backup of the same installation, then retry. Tasks, day notes, and timer state stay in `%LOCALAPPDATA%\aeos`, even if you delete your settings. If you keep the wallpaper, uninstall keeps its image file. Deleting preferences also removes temporary settings files and backups of your preferences.
 - If the shell fails to start three times in a row at sign-in, the agent disables its shortcuts and window management and tries to show hidden windows.
 

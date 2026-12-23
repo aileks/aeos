@@ -12,7 +12,7 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 ## Installation and Recovery
 
-- **Uninstall can get stuck after removing waku.** If Aeos installed waku, uninstall while keeping settings and a group of Windows changes. In a PowerShell test with stand-ins, `aeosctl config` failed in `Save-KeptChanges` after package removal, before setup could write `removed.txt`. On retry, `Remove-Shell` read the original startup flag and tried to run the missing `wakuc.exe` even though both startup tasks were gone.
+- **Uninstall could get stuck after an interruption.** A retry ran the missing `wakuc.exe` if waku was already gone, or stopped at the "Aeos user setup" task the first attempt left behind. Uninstall now removes waku last, clears its own leftover task, and skips steps that are already done. Tests with stand-ins cover both. Retry an interrupted uninstall on an installed build.
 
 - **Recovery can skip Windows choices from a clean upgrade.** Interrupt setup after it marks the upgrade complete but before `FinishUpgrade`. The recovery task starts `UndoUpgrade` without `-Clean`, `-Restore`, or `-Changes`. With stand-ins, recovery kept the new version and removed the backup without calling `Restore-Choices` or `Set-Changes`. Old choices can stay in effect and new ones can be missed.
 

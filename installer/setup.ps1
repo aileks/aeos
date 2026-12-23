@@ -267,7 +267,7 @@ function Undo-Upgrade {
 
 try {
     if ($PSScriptRoot -ne $(if ($Mode -eq 'UndoUpgrade') { "$upgradeFolder\scripts" } else { $app })) { throw 'Unexpected installation directory' }
-    if ($Mode -ne 'UndoUpgrade' -and (Get-ScheduledTask -TaskName $setup -ErrorAction SilentlyContinue)) { throw 'Setup task name already in use' }
+    if ($Mode -in 'Install', 'Upgrade' -and (Get-ScheduledTask -TaskName $setup -ErrorAction SilentlyContinue)) { throw 'Setup task name already in use' }
     $settings = @{ AllowStartIfOnBatteries = $true; DontStopIfGoingOnBatteries = $true; ExecutionTimeLimit = [TimeSpan]::Zero }
     $policy = New-ScheduledTaskSettingsSet @settings
     if ($Mode -eq 'Install') {
@@ -278,6 +278,8 @@ try {
     }
     if ($Mode -eq 'UndoUpgrade') { exit (Undo-Upgrade) }
     if ($Mode -eq 'Remove') {
+        # An interrupted attempt can leave its task behind.
+        Clear-SetupTask
         $state = Get-UpgradeState
         if ($state -eq 'complete') { Complete-Upgrade | Out-Null }
         if ($state -eq 'started') {

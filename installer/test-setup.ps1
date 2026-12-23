@@ -35,6 +35,7 @@ $before = [datetime]'2026-01-01'
 $run = $before.AddMinutes(1)
 $userResult = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
 $steps = $userSteps = "$userResult.steps"
+$keptChanges = "$userResult.kept"
 $utf8 = [Text.UTF8Encoding]::new($false)
 $shownText = [Collections.Generic.List[string]]::new()
 function Show-Step([string]$Text) { $shownText.Add($Text) }
@@ -200,7 +201,11 @@ $client = {
 function Test-Path($LiteralPath) { $LiteralPath -eq $receipt -and $null -ne $receiptText }
 function Get-Content($LiteralPath, [switch]$Raw) { $receiptText }
 function Remove-Item($LiteralPath) { $operations.Add("remove $LiteralPath") }
-function Get-ScheduledTask($TaskName) { @{Actions=@{Arguments="--config-home $config"}} }
+function Get-ScheduledTask { @{TaskName='waku'; Actions=@{Arguments="--config-home $config"}} }
+function Stop-Process { }
+function Wait-Process { }
+function Get-AppxPackage { if ($hasPackage) { @{PackageFullName='owned'} } }
+function Remove-AppxPackage { $operations.Add('uninstall waku'); $script:hasPackage = $false }
 
 $owner = 'owner.txt'
 $operations.Clear()
@@ -313,12 +318,27 @@ foreach ($receiptText in $validReceipt, $validReceipt.Replace('"test"','{"value"
     Assert-Operations "$mandatory,revert shortcuts,revert --group ai,--config-home shell startup disable,config,remove installation.json"
 }
 foreach ($other in 'shell-other', '"shell other"', 'C:\shell', '') {
-    function Get-ScheduledTask($TaskName) { @{Actions=@{Arguments="--config-home $other --no-keys --log-file shell\waku.log"}} }
+    function Get-ScheduledTask { @{TaskName='waku keys'; Actions=@{Arguments="--config-home $other --no-keys --log-file shell\waku.log"}} }
     $errorMessage = try { Remove-Shell } catch { $_.Exception.Message }
     if ($errorMessage -notmatch 'Another waku configuration owns startup') { throw "Expected the startup task for '$other' to stay" }
 }
-function Get-ScheduledTask($TaskName) { @{Actions=@{Arguments="--config-home `"$config`" --no-keys"}} }
+function Get-ScheduledTask { @{TaskName='waku'; Actions=@{Arguments="--config-home `"$config`" --no-keys"}} }
 Remove-Shell
+$receiptText = $validReceipt.Replace('null','"owned"')
+$hasPackage = $true
+$failedCommands['config'] = $failure
+$errorMessage = try { Remove-Shell } catch { $_.Exception.Message }
+if (!$hasPackage -or $errorMessage -notmatch 'changes to keep') { throw 'Removed waku before saving kept changes' }
+function Get-ScheduledTask($TaskName) { if ($TaskName -eq 'Aeos recovery') { @{State='Ready'} } }
+$failedCommands.Remove('config')
+$operations.Clear()
+Remove-Shell
+Assert-Operations "$mandatory,revert shortcuts,revert --group ai,config,uninstall waku"
+# Interrupted after removing waku but before setup.ps1 could write removed.txt.
+$operations.Clear()
+Remove-Shell
+Assert-Operations "$mandatory,revert shortcuts,revert --group ai,config"
+$receiptText = $validReceipt
 'Installer recovery checks passed.'
 
 $version = '0.13.4.0'
@@ -593,6 +613,9 @@ try {
     if ($kept -join ',' -ne 'overview-key') { throw "Expected only applied, kept changes this agent offers. Got $($kept -join ',')." }
     $ImportSettings = $false
     if (@(Get-KeptChanges).Count) { throw 'Expected kept changes only on import' }
+    $KeepGroups = ''
+    Save-KeptChanges
+    if (Test-Path -LiteralPath $keptChanges) { throw 'Expected an uninstall retry to forget the changes kept in the first attempt' }
 
     [IO.File]::Delete($settings)
     $ImportSettings = $true
@@ -770,6 +793,11 @@ try {
     $Mode = 'Remove'
     Remove-Shell
     Assert-Folder "$root\local\Programs" 'aeos.new\mine.txt=mine, aeos.old\mine.txt=mine, aeos\wallpapers\mine.png=mine' 'Expected unrelated folders to stay'
+    & {
+        function Get-AppxPackage { }
+        $client = { throw 'Uninstall retry called the missing wakuc.exe' }
+        Remove-Shell
+    }
     Reset-Installation
     Write-File "$config.old\shell.qml" 'old'
     Write-File "$config.old\modules\Aeos\Bar\qmldir" 'module'

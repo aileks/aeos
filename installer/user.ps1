@@ -702,12 +702,17 @@ function Remove-Shell {
     }
     if ($failures.Count) { throw ($failures -join "`n") }
     if ($installed.startup) {
-        foreach ($task in Get-ScheduledTask -TaskName 'waku','waku keys' -ErrorAction SilentlyContinue) {
+        $tasks = @(Get-ScheduledTask -TaskPath '\' -ErrorAction Stop | Where-Object { $_.TaskName -in 'waku','waku keys' })
+        foreach ($task in $tasks) {
             if (!(Test-StartupOwner $task.Actions.Arguments)) { throw 'Another waku configuration owns startup' }
         }
-        & $client --config-home $config startup disable
-        if ($LASTEXITCODE) { throw 'Could not disable startup' }
+        if ($tasks) {
+            & $client --config-home $config startup disable
+            if ($LASTEXITCODE) { throw 'Could not disable startup' }
+        }
     }
+    if (!$Rollback -and !$DeleteSettings) { Save-KeptChanges }
+    $package = Get-AppxPackage JanDeDobbeleer.Waku
     Write-Step 'Removing the shell'
     # An update check can be using its folder.
     Stop-Process -Name aeos-update -Force -ErrorAction SilentlyContinue
@@ -716,7 +721,7 @@ function Remove-Shell {
         if (Test-Path -LiteralPath $copy) { Remove-Item -LiteralPath $copy -Recurse -Force }
     }
     if ($installed.shell -and (Test-Path -LiteralPath $config)) {
-        Stop-Shell
+        if ($package) { Stop-Shell }
         foreach ($log in Get-ChildItem -LiteralPath $folder -File | Where-Object Name -Match '^waku\.log(\.[1-3])?$') { Remove-Item -LiteralPath $log.FullName }
         Stop-Keys
         Remove-Keys
@@ -746,9 +751,6 @@ function Remove-Shell {
         }
         Remove-Item -LiteralPath $fontFile
     }
-    if ($installed.package -and $installed.package -eq (Get-AppxPackage JanDeDobbeleer.Waku).PackageFullName) {
-        Remove-AppxPackage -Package $installed.package
-    }
     if ($Rollback) {
         Restore-Preferences
     } elseif ($DeleteSettings) {
@@ -757,8 +759,9 @@ function Remove-Shell {
                 Remove-Item -LiteralPath $file.FullName
             }
         }
-    } else {
-        Save-KeptChanges
+    }
+    if ($installed.package -and $installed.package -eq $package.PackageFullName) {
+        Remove-AppxPackage -Package $installed.package
     }
 }
 
@@ -774,6 +777,8 @@ Saves the applied changes in kept groups, since uninstall deletes the agent's re
 that record, frame and key changes stop and Theme Sync stops following the theme.
 #>
 function Save-KeptChanges {
+    # An interrupted uninstall can have saved another choice.
+    [IO.File]::Delete($keptChanges)
     $kept = Get-KeptGroups
     if (!$kept) { return }
     $status = & $aeosctl config --json | ConvertFrom-Json

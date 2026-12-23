@@ -1,5 +1,6 @@
 # Runs the real upgrade and rollback functions in temporary folders, with stand-ins for Windows tasks,
-# waku, the agent, and the registry. Then it stops both at every change they make and recovers.
+# waku, the agent, and the registry. Then it stops both at every change they make and recovers. The stand-ins
+# change $world without a scope, because $script: means setup.ps1 while that runs.
 $ErrorActionPreference = 'Stop'
 $source = $PSScriptRoot
 foreach ($file in 'receipt.ps1', 'user.ps1', 'setup.ps1', 'upgrade.ps1') {
@@ -12,7 +13,7 @@ foreach ($file in 'receipt.ps1', 'user.ps1', 'setup.ps1', 'upgrade.ps1') {
 }
 
 $root = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
-$app = "$root\app"
+$app = "$root\aeos"
 $upgradeFolder = "$app\upgrade"
 $sid = 'S-1'
 $agent = 'Aeos agent'
@@ -42,10 +43,10 @@ function Write-File([string]$Path, [string]$Text) {
 }
 
 # Every change goes through one of these. Once $stopAt is reached, all of them fail, as if the PC lost power.
-$changes = $stopAt = 0
+$changeCount = $stopAt = 0
 function Use-Change([string]$Name) {
-    $script:changes++
-    if ($stopAt -and $script:changes -ge $stopAt) { throw "stopped at $Name" }
+    $script:changeCount++
+    if ($stopAt -and $script:changeCount -ge $stopAt) { throw "stopped at $Name" }
 }
 foreach ($name in 'Copy-Item', 'Move-Item', 'Remove-Item', 'New-Item', 'Set-Content', 'Add-Content') {
     $module = 'Microsoft.PowerShell.Management'
@@ -55,71 +56,72 @@ foreach ($name in 'Copy-Item', 'Move-Item', 'Remove-Item', 'New-Item', 'Set-Cont
     "))
 }
 function Start-Sleep { }
-function Get-Process($Name) { if ($Name -contains 'aeos-agent' -and $script:world.agent) { 'running' } }
+function Get-Process($Name) { if ($Name -contains 'aeos-agent' -and $world.agent) { 'running' } }
 function Wait-Process { }
 function Get-ScheduledTask($TaskName) {
     foreach ($name in $TaskName) {
-        if ($script:world.tasks.ContainsKey($name)) {
-            $running = switch ($name) { $agent { $script:world.agent } 'waku' { $script:world.shell } }
-            [pscustomobject]@{TaskName = $name; State = $(if ($running) { 'Running' } else { 'Ready' }); Actions = [pscustomobject]@{Arguments = $script:world.tasks[$name]}}
+        if ($world.tasks.ContainsKey($name)) {
+            $running = switch ($name) { $agent { $world.agent } 'waku' { $world.shell } }
+            [pscustomobject]@{TaskName = $name; State = $(if ($running) { 'Running' } else { 'Ready' }); Actions = [pscustomobject]@{Arguments = $world.tasks[$name]}}
         }
     }
 }
 function Show-Step { }
 function Save-ToDisk { }
-function Export-ScheduledTask($TaskName) { $script:world.tasks[$TaskName] }
+function Export-ScheduledTask($TaskName) { $world.tasks[$TaskName] }
 function New-ScheduledTaskAction($Execute, $Argument) { $Argument }
 function New-ScheduledTaskPrincipal { }
 function New-ScheduledTaskTrigger { }
 function New-ScheduledTaskSettingsSet { }
 function Register-ScheduledTask($TaskName, $Xml, $Action, $Principal, $Trigger, $Settings, [switch]$Force) {
+    if ($world.tasks.ContainsKey($TaskName) -and !$Force) { throw "$TaskName already exists" }
     Use-Change "register $TaskName"
-    $script:world.tasks[$TaskName] = if ($Xml) { $Xml.Trim() } else { $Action }
+    $world.tasks[$TaskName] = if ($Xml) { $Xml.Trim() } else { $Action }
 }
 function Unregister-ScheduledTask($TaskName, $Confirm) {
     Use-Change "unregister $TaskName"
-    $script:world.tasks.Remove($TaskName)
+    $world.tasks.Remove($TaskName)
 }
 function Start-ScheduledTask($TaskName) {
     Use-Change "start $TaskName"
-    if ($TaskName -eq $agent) { $script:world.agent = [IO.File]::ReadAllText("$app\aeos-agent.exe") }
-    if ($TaskName -eq 'waku' -and !$script:world.shell -and (Test-Path -LiteralPath "$config\shell.qml")) { $script:world.shell = [IO.File]::ReadAllText("$config\shell.qml") }
+    if ($TaskName -eq $agent) { $world.agent = [IO.File]::ReadAllText("$app\aeos-agent.exe") }
+    if ($TaskName -eq 'waku' -and !$world.shell -and (Test-Path -LiteralPath "$config\shell.qml")) { $world.shell = [IO.File]::ReadAllText("$config\shell.qml") }
 }
 function Stop-ScheduledTask($TaskName) {
     Use-Change "stop $TaskName"
-    if ($TaskName -eq $agent) { $script:world.agent = $null }
+    if ($TaskName -eq $agent) { $world.agent = $null }
 }
-function Get-AppxPackage { @{Version = $script:world.waku; PackageFullName = "waku_$($script:world.waku)"} }
+function Get-AppxPackage { @{Version = $world.waku; PackageFullName = "waku_$($world.waku)"} }
 function Add-AppxPackage($Path, [switch]$ForceUpdateFromAnyVersion, [switch]$ForceApplicationShutdown) {
     Use-Change 'install waku'
-    if (!$script:world.hung) { $script:world.shell = $null }
-    $script:world.waku = [IO.File]::ReadAllText($Path)
+    if (!$world.hung) { $world.shell = $null }
+    $world.waku = [IO.File]::ReadAllText($Path)
 }
-function Get-CimInstance { if ($script:world.shell) { @{CommandLine = "waku.exe --config-home $config"; ProcessId = 1} } }
-function Stop-Process($Id, $Name, [switch]$Force) { if ($Id) { $script:world.shell = $null } }
+function Get-CimInstance { if ($world.shell) { @{CommandLine = "waku.exe --config-home $config"; ProcessId = 1} } }
+function Stop-Process($Id, $Name, [switch]$Force) { if ($Id) { $world.shell = $null } }
 function reg.exe($Verb, $Key, $File) {
-    $script:LASTEXITCODE = 0
-    if ($Verb -eq 'export') { [IO.File]::WriteAllText($File, $script:world.entry) }
-    if ($Verb -eq 'import') { Use-Change 'import'; $script:world.entry = [IO.File]::ReadAllText($Key) }
+    $global:LASTEXITCODE = 0
+    if ($Verb -eq 'export') { [IO.File]::WriteAllText($File, $world.entry) }
+    if ($Verb -eq 'import') { Use-Change 'import'; $world.entry = [IO.File]::ReadAllText($Key) }
 }
 $aeosctl = {
-    $script:LASTEXITCODE = 0
+    $global:LASTEXITCODE = 0
     if ($args[0] -ne 'status') { return '{"ok":true}' }
     $script:checks++
-    $agentStatus = if ($script:world.agent) { @{running = $true; build = $script:world.agent} } else { @{running = $false} }
+    $agentStatus = if ($world.agent) { @{running = $true; build = $world.agent} } else { @{running = $false} }
     @{agent = $agentStatus} | ConvertTo-Json
 }
 $client = {
-    $script:LASTEXITCODE = 0
+    $global:LASTEXITCODE = 0
     if ('startup' -in $args) {
         Use-Change "startup $($args -join ' ')"
-        if ('disable' -in $args) { $startupTasks | ForEach-Object { $script:world.tasks.Remove($_) } }
-        else { $script:world.tasks['waku'] = "--config-home $config --version $version" }
+        if ('disable' -in $args) { $startupTasks | ForEach-Object { $world.tasks.Remove($_) } }
+        else { $world.tasks['waku'] = "--config-home $config --version $version" }
     } elseif ('quit' -in $args) {
-        if (!$script:world.hung) { $script:world.shell = $null }
-    } elseif (!$script:world.shell) {
-        $script:LASTEXITCODE = 2
-    } elseif ($script:world.shell -match 'broken') {
+        if (!$world.hung) { $world.shell = $null }
+    } elseif (!$world.shell) {
+        $global:LASTEXITCODE = 2
+    } elseif ($world.shell -match 'broken') {
         'running; pid=1; error=shell.qml:1 broken'
     } else {
         'running; pid=1; error=none'
@@ -147,7 +149,7 @@ function Get-Package([string]$Name, [string]$Waku) {
     }
 }
 function Reset-World {
-    $script:stopAt = $script:changes = 0
+    $script:stopAt = $script:changeCount = 0
     if (Test-Path -LiteralPath $root) { [IO.Directory]::Delete($root, $true) }
     $script:world = @{
         tasks = @{$agent = 'old agent task'; 'waku' = "--config-home $config --version old"; 'waku keys' = "--config-home $config"}
@@ -181,12 +183,12 @@ function Install-Package([string]$Name) {
     Remove-Item -LiteralPath "$app\shell" -Recurse
     $files = Get-Package $Name '2.0.0'
     foreach ($file in $files.Keys) { Use-Change "install $file"; Write-File "$app\$file" $files[$file] }
-    $script:world.entry = 'new entry'
+    $world.entry = 'new entry'
 }
 function Invoke-Upgrade([string]$Name = 'new') {
     Invoke-Prepare
     Install-Package $Name
-    Register-ScheduledTask -TaskName $agent -Action 'new agent task'
+    Register-ScheduledTask -TaskName $agent -Action 'new agent task' -Force
     Start-Agent
     # Records the new agent writes. A rollback keeps them, except the workspaces from before the upgrade.
     Write-File "$app\changes-$sid.json" 'new changes'
@@ -218,7 +220,7 @@ try {
     $old = Get-World
     Invoke-Upgrade
     $new = Get-World
-    $total = $changes
+    $total = $changeCount
     if ($new -match 'old\.qml|aeos-test|shell-backup|state\.txt|Aeos recovery|keys\.conf|version old' -or $new -notmatch 'mine\.png=mine' -or $new -notmatch 'waku=2\.0\.0\.0') { throw "Unexpected upgrade result:`n$new" }
 
     # A shell that shows an error or stops answering, and an agent that setup couldn't replace.
@@ -279,7 +281,7 @@ try {
         $undoing = $false
         try { Invoke-Upgrade } catch { }
         $undoing = $true
-        $changes = 0
+        $changeCount = 0
         $stopAt = $points
         $stopped = try { Undo-Upgrade | Out-Null; $null } catch { $_.Exception.Message }
         $stopAt = 0
@@ -292,6 +294,49 @@ try {
     } while ($stopped)
     if ($points -lt 20) { throw "Expected more rollback steps than $points" }
     "Interrupted rollback checks passed at $points points."
+
+    # The rest runs setup.ps1 itself, to cover its checks.
+    $savedEnvironment = $env:ProgramFiles, $env:LOCALAPPDATA, $env:PSModulePath
+    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $userRuns = [Collections.Generic.List[string]]::new()
+    function Get-ScheduledTaskInfo { @{LastRunTime = $userRuns.Count; LastTaskResult = 0} }
+    function Write-VolumeCache { }
+    $startTask = ${function:Start-ScheduledTask}
+    function Start-ScheduledTask($TaskName) {
+        if ($TaskName -ne $setup) { & $startTask $TaskName; return }
+        if ($world.tasks[$setup] -notmatch ' -Mode (\S+) .* -ResultId (\S+)') { throw 'Unexpected user setup arguments' }
+        $userRuns.Add($Matches[1])
+        [IO.File]::WriteAllText("$folder\setup-result.txt", "$($Matches[2]) 0")
+    }
+    function Invoke-Setup([string]$Mode, [string]$From = $app) {
+        # Without the steps it would print here.
+        [IO.File]::WriteAllText("$From\setup.ps1", [IO.File]::ReadAllText("$source\setup.ps1").Replace('[Console]::Out.WriteLine($Text)', '').Replace('[Console]::OutputEncoding =', '$null ='))
+        [IO.File]::Copy("$source\upgrade.ps1", "$From\upgrade.ps1", $true)
+        $userRuns.Clear()
+        $global:LASTEXITCODE = 0
+        & "$From\setup.ps1" -Mode $Mode
+        $LASTEXITCODE
+    }
+    try {
+        $env:ProgramFiles = $root
+        $env:LOCALAPPDATA = "$root\local"
+
+        # An interrupted uninstall leaves its task behind.
+        Reset-World
+        $world.tasks[$setup] = "-File `"$app\user.ps1`" -Mode Remove"
+        if ((Invoke-Setup Remove) -ne 0) { throw "Expected uninstall to finish. Got $([IO.File]::ReadAllText($log))" }
+        if ($userRuns -join ',' -ne 'Remove,Finish') { throw "Expected both uninstall steps. Got $userRuns" }
+        $tasksLeft = $agent, $setup | Where-Object { $world.tasks.ContainsKey($_) }
+        if ($tasksLeft -or (Test-Path "$app\owner.txt")) { throw "Expected uninstall to clean up. Left $tasksLeft" }
+
+        Reset-World
+        $world.tasks[$setup] = 'another program'
+        if ((Invoke-Setup Remove) -ne 1 -or $userRuns.Count -or $world.tasks[$setup] -ne 'another program' -or
+            [IO.File]::ReadAllText($log) -notmatch 'already in use') { throw 'Expected another program''s task to stop uninstall' }
+    } finally {
+        $env:ProgramFiles, $env:LOCALAPPDATA, $env:PSModulePath = $savedEnvironment
+    }
+    'Setup uninstall checks passed.'
 } finally {
     if ([IO.Directory]::Exists($root)) { [IO.Directory]::Delete($root, $true) }
 }
