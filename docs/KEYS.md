@@ -44,7 +44,7 @@ Use Mod+Shift+arrows to rearrange BSP windows.
 
 Each monitor has nine workspaces. Opening an app that a rule assigns to a workspace shows that workspace. Focusing a window on a hidden workspace, for example from the taskbar or Alt+Tab, shows its workspace.
 
-When a monitor disconnects, its windows move to the same workspaces on the primary monitor. They go back with their layout when it returns, except windows you moved to another workspace.
+When a monitor disconnects, its windows keep their workspace numbers on the next connected monitor. Aeos follows the previous screen order from left to right, then top to bottom. After the last monitor, it wraps to the first. When a monitor returns, it gets its windows and layouts back. Windows you moved yourself stay where you put them.
 
 ## Custom Shortcuts
 

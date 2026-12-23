@@ -438,7 +438,7 @@ impl Manager {
         manager.use_tiling(settings::tiling());
         manager.pins.restore()?;
         let previously_hidden = manager.hidden.restore_at_start(&mut manager.cloaker)?;
-        manager.read_displays();
+        let (_, moved) = manager.read_displays();
         manager.state.retain(|id, saved| {
             let window = platform::hwnd(id);
             if let Some(hidden) = previously_hidden.get(&id) {
@@ -452,6 +452,10 @@ impl Manager {
                     && !platform::is_cloaked(window)
             }
         });
+        // Windows can reuse a saved handle. Only move windows that passed the identity check.
+        for id in moved {
+            manager.follow_display(id);
+        }
         for (id, window) in &mut manager.state.windows {
             if let Some(saved) = previously_hidden.get(id) {
                 window.class.clone_from(&saved.class);
@@ -566,9 +570,12 @@ impl Manager {
             }
             DISPLAY_TIMER | PANEL_TIMER => {
                 self.window.stop_timer(id);
-                let changed = self.read_displays();
+                let (changed, moved) = self.read_displays();
                 if id == PANEL_TIMER && !changed {
                     return;
+                }
+                for id in moved {
+                    self.follow_display(id);
                 }
                 self.apply();
                 self.window.start_timer(SETTLE_TIMER, SETTLE_MS);
@@ -631,11 +638,12 @@ impl Manager {
         self.quiet_until = Instant::now() + QUIET;
     }
 
-    /// Returns whether a work area changed. Opening a waku popup shouldn't retile apps.
-    fn read_displays(&mut self) -> bool {
+    /// Reports display or work area changes and the windows that switched displays.
+    /// Opening a waku popup shouldn't retile apps.
+    fn read_displays(&mut self) -> (bool, Vec<WindowId>) {
         let list = platform::displays();
         if list.is_empty() {
-            return false;
+            return (false, vec![]);
         }
         self.handles = list.iter().map(|&(handle, _)| handle).collect();
         let mut displays: Vec<Display> = list.into_iter().map(|(_, display)| display).collect();
@@ -646,19 +654,16 @@ impl Manager {
                 }
             }
         }
-        let changed = displays.iter().map(|d| d.work).ne(self
+        let changed = displays.iter().map(|d| (&d.device, d.work)).ne(self
             .state
             .monitors
             .iter()
-            .map(|m| m.work));
-        for id in self.state.set_displays(&displays) {
-            self.follow_display(id);
-        }
-        changed
+            .map(|m| (&m.device, m.work)));
+        (changed, self.state.set_displays(&displays))
     }
 
-    /// Windows can leave a floating window behind when its display returns. The layout places the others.
-    fn follow_display(&mut self, id: WindowId) {
+    /// Windows can put a floating window on a different display. The layout places the others.
+    fn follow_display(&self, id: WindowId) {
         let window = platform::hwnd(id);
         let Some((target, _)) = self.state.locate(id) else {
             return;
@@ -964,6 +969,9 @@ impl Manager {
             return;
         }
         self.state.set_minimized(id, away);
+        if !away {
+            self.follow_display(id);
+        }
         if away && self.state.is_shown(id) {
             self.quiet();
         }
