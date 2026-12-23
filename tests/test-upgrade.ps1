@@ -345,6 +345,13 @@ try {
         }
         @{ok=$true; changes=$entries} | ConvertTo-Json
     }
+    & {
+        function Get-AgentSettings { @{changes = @(@{change = 'recall'; unavailable = $reason}, @{change = 'copilot-app'; applied = $true})} }
+        foreach ($reason in 'Not installed', 'Could not check. Try again.') {
+            $left = @(Get-PendingRemovals 'remove recall', 'remove copilot-app') -join ','
+            if ($left -ne "$(if ($reason -ne 'Not installed') { 'remove recall' })") { throw "Expected only a finished removal to go when Recall is '$reason'. Got $left." }
+        }
+    }
     function Get-AgentSettings { & $aeosctl config --json | ConvertFrom-Json }
     function Confirm-Removals($Pending) { $prompts.Add($Pending -join ','); $accept }
     function Approve-Changes { }

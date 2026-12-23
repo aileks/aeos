@@ -312,7 +312,8 @@ function Get-PendingRemovals([string[]]$Pending) {
         } else {
             $entry = $status.changes | Where-Object { $_.change -eq $name }
             if (!$entry) { throw "Could not check $name." }
-            if (!$entry.applied -and !$entry.unavailable) { $action }
+            # The agent can also fail to check whether Recall is there.
+            if (!$entry.applied -and $entry.unavailable -ne 'Not installed') { $action }
         }
     }
 }

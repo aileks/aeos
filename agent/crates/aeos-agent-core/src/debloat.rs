@@ -234,7 +234,8 @@ pub fn startup_disabled(current: &Value) -> Value {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Found {
     pub edge: bool,
-    pub recall: bool,
+    /// None if Windows didn't say.
+    pub recall: Option<bool>,
     pub onedrive: bool,
 }
 
@@ -250,7 +251,10 @@ pub fn unavailable(
     }
     let missing = match change {
         Change::EdgeCopilot | Change::EdgePrompts => !found.edge,
-        Change::Recall => !found.recall,
+        Change::Recall => match found.recall {
+            Some(is_installed) => !is_installed,
+            None => return Some("Could not check. Try again."),
+        },
         Change::OneDriveStartup => !found.onedrive,
         Change::CopilotApp | Change::WidgetsApp => *current == Value::Absent,
         _ => false,
@@ -270,7 +274,17 @@ mod tests {
             Some("Not installed")
         );
         assert!(unavailable(Change::EdgePrompts, none, &Value::Absent, true).is_none());
-        assert!(unavailable(Change::Recall, none, &Value::Absent, false).is_some());
+        for (recall, reason) in [
+            (Some(true), None),
+            (Some(false), Some("Not installed")),
+            (None, Some("Could not check. Try again.")),
+        ] {
+            let found = Found { recall, ..none };
+            assert_eq!(
+                unavailable(Change::Recall, found, &Value::Absent, false),
+                reason
+            );
+        }
         assert!(unavailable(Change::WidgetsApp, none, &Value::Number(1), false).is_none());
         assert!(unavailable(Change::CopilotApp, none, &Value::Absent, false).is_some());
         assert!(unavailable(Change::AdvertisingId, none, &Value::Absent, false).is_none());

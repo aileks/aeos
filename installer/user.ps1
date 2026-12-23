@@ -158,6 +158,7 @@ function Set-Changes([string[]]$Requested) {
             $entry = $status.changes | Where-Object { $_.change -eq $change }
             if (!$entry) { throw "Unknown change $change" }
             if ($entry.unavailable) {
+                if ($entry.confirm -and $entry.unavailable -ne 'Not installed') { throw $entry.unavailable }
                 Write-Step "${change}: Skipped. $($entry.unavailable)"
                 continue
             }

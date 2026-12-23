@@ -7,9 +7,3 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 ## Shortcuts
 
 - **An unrelated window can take focus after a shortcut for an app with its own launcher.** Discord's shortcut starts `Update.exe`, for example, so `Switcher.belongsTo` can't match it to the focused window. With such an app already focused, use its shortcut to reuse that window. Open another app within five seconds. Aeos can focus the new window.
-
-## Performance
-
-These are costs visible in the code. Measure their impact before changing behavior.
-
-- **A slow Recall query can stall Windows settings.** Simulate a delayed WMI response. `found::query_recall` waits indefinitely, and other callers of `has_recall` wait for the same first result. An initial error is cached as absent until the agent restarts.

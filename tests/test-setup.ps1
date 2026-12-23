@@ -688,6 +688,13 @@ try {
     Assert-Operations 'config,enable-system-protection,apply paint-ai'
     $EnableSystemProtection = $false
     $configReply = '{"ok":true,"changes":[{"change":"overview-key"},{"change":"square-corners"},{"change":"copilot-app","confirm":true}]}'
+    $ImportSettings = $false
+    foreach ($reason in 'Not installed', 'Could not check. Try again.') {
+        $configReply = "{`"ok`":true,`"changes`":[{`"change`":`"recall`",`"confirm`":true,`"unavailable`":`"$reason`"}]}"
+        if ("$(Set-Changes @('recall'))" -ne "$(if ($reason -ne 'Not installed') { $reason })") { throw "Expected a removal to fail only if Windows didn't say what is installed" }
+    }
+    $ImportSettings = $true
+    $configReply = '{"ok":true,"changes":[{"change":"overview-key"},{"change":"square-corners"},{"change":"copilot-app","confirm":true}]}'
     $kept = @(Get-KeptChanges)
     if ($kept -join ',' -ne 'overview-key') { throw "Expected only applied, kept changes this agent offers. Got $($kept -join ',')." }
     $ImportSettings = $false
