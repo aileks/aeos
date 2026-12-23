@@ -92,6 +92,8 @@ fn uncloak_hidden(id: WindowId, cloaker: &mut Option<cloak::Cloaker>) -> Result<
 pub struct Hidden {
     path: PathBuf,
     windows: BTreeMap<WindowId, Saved>,
+    /// Shown windows that are still in the file.
+    shown: BTreeMap<WindowId, Saved>,
 }
 
 impl Hidden {
@@ -101,7 +103,11 @@ impl Hidden {
 
     fn load_from(path: PathBuf) -> Result<Self> {
         let windows = journal::read(&path)?;
-        Ok(Self { path, windows })
+        Ok(Self {
+            path,
+            windows,
+            shown: BTreeMap::new(),
+        })
     }
 
     fn save(&self) -> Result<()> {
@@ -150,7 +156,28 @@ impl Hidden {
 
     /// Failed queries and uncloaks leave the entry in the journal for retry.
     pub fn show(&mut self, id: WindowId, cloaker: &mut Option<cloak::Cloaker>) -> Result<Outcome> {
+        let outcome = self.show_unsaved(id, cloaker)?;
+        self.save_shown()?;
+        Ok(outcome)
+    }
+
+    /// Leaves the file alone, so showing many windows can end with one `save_shown`. If Aeos stops
+    /// before that, the next start only shows them again.
+    pub fn show_unsaved(
+        &mut self,
+        id: WindowId,
+        cloaker: &mut Option<cloak::Cloaker>,
+    ) -> Result<Outcome> {
         self.restore(id, Saved::read, |id| uncloak(id, cloaker))
+    }
+
+    /// A failed write keeps the entries for the next attempt.
+    pub fn save_shown(&mut self) -> Result<()> {
+        if self.shown.is_empty() {
+            return Ok(());
+        }
+        let shown = std::mem::take(&mut self.shown);
+        self.save().inspect_err(|_| self.windows.extend(shown))
     }
 
     fn restore(
@@ -167,8 +194,10 @@ impl Hidden {
         } else {
             Outcome::Closed
         };
-        if outcome != Outcome::HiddenByApp {
-            self.remove(id)?;
+        if outcome != Outcome::HiddenByApp
+            && let Some(saved) = self.windows.remove(&id)
+        {
+            self.shown.insert(id, saved);
         }
         Ok(outcome)
     }
@@ -202,6 +231,9 @@ impl Hidden {
             if let Err(error) = self.restore(id, &mut read, &mut show) {
                 first_error.get_or_insert(error);
             }
+        }
+        if let Err(error) = self.save_shown() {
+            first_error.get_or_insert(error);
         }
         if let Some(error) = first_error {
             let count = self.windows.len();
@@ -245,6 +277,7 @@ pub(super) fn test_journal(name: &str) -> (Hidden, PathBuf) {
     let hidden = Hidden {
         path: path.clone(),
         windows: BTreeMap::new(),
+        shown: BTreeMap::new(),
     };
     (hidden, path)
 }
@@ -308,6 +341,39 @@ mod tests {
             },
         )?;
         assert_eq!(shown, [6, 1, 4, 5]);
+        assert!(Hidden::load_from(path.clone())?.ids().is_empty());
+        fs::remove_file(path)?;
+        Ok(())
+    }
+
+    #[test]
+    fn showing_many_windows_saves_them_once_and_keeps_them_if_that_fails() -> Result<()> {
+        let (mut hidden, path) = test_journal("shown-once");
+        let saved = Saved {
+            identity: Identity {
+                pid: 10,
+                started: 42,
+            },
+            class: "Button".into(),
+        };
+        hidden.add((1..=3).map(|id| (id, saved.clone())))?;
+        hidden.restore_all(
+            |_| Ok(Some(saved.clone())),
+            |_| {
+                assert_eq!(Hidden::load_from(path.clone())?.ids(), [1, 2, 3]);
+                Ok(Outcome::Shown)
+            },
+        )?;
+        assert!(Hidden::load_from(path.clone())?.ids().is_empty());
+        fs::remove_file(path)?;
+
+        hidden.add((1..=3).map(|id| (id, saved.clone())))?;
+        let path = std::mem::replace(&mut hidden.path, "missing-folder/hidden.json".into());
+        let result = hidden.restore_all(|_| Ok(Some(saved.clone())), |_| Ok(Outcome::Shown));
+        assert!(result.is_err());
+        assert_eq!(hidden.ids(), [1, 2, 3]);
+        hidden.path = path.clone();
+        hidden.restore_all(|_| Ok(Some(saved.clone())), |_| Ok(Outcome::Shown))?;
         assert!(Hidden::load_from(path.clone())?.ids().is_empty());
         fs::remove_file(path)?;
         Ok(())

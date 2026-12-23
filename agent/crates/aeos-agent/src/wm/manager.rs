@@ -1248,7 +1248,10 @@ impl Manager {
         {
             if self.hidden.contains(placement.window) {
                 active_tracking::pause();
-                match self.hidden.show(placement.window, &mut self.cloaker) {
+                match self
+                    .hidden
+                    .show_unsaved(placement.window, &mut self.cloaker)
+                {
                     Ok(hidden::Outcome::Shown) => {}
                     Ok(hidden::Outcome::Closed | hidden::Outcome::HiddenByApp) => {
                         self.untrack(placement.window);
@@ -1262,6 +1265,12 @@ impl Manager {
                 }
             }
             self.place(placement);
+        }
+        if let Err(error) = self.hidden.save_shown()
+            && self.paused.is_none()
+        {
+            self.suspend(&error.to_string());
+            return;
         }
         self.sync_pins();
         self.changed();
