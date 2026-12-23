@@ -20,6 +20,7 @@ $agent = 'Aeos agent'
 $setup = 'Aeos user setup'
 $recoveryTask = 'Aeos recovery'
 $log = "$app\setup.log"
+$userLog = "$root\local\aeos\setup.log"
 $installId = 'test'
 $folder = "$root\local\aeos"
 $config = "$root\local\Programs\aeos"
@@ -135,9 +136,13 @@ function Invoke-UserSetup([string]$Step = 'Upgrade') {
     $warnings = @(switch ($Step) {
         'Upgrade' { Update-Shell }
         'FinishUpgrade' { Complete-Shell }
+        'Choice' { Invoke-Choice }
         'UndoUpgrade' { Undo-Shell }
     })
-    if ($Step -ne 'Upgrade' -and $warnings) { return 2 }
+    if ($Step -ne 'Upgrade' -and $warnings) {
+        Set-Content -LiteralPath $userLog -Value $warnings
+        return 2
+    }
     0
 }
 
@@ -185,7 +190,7 @@ function Install-Package([string]$Name) {
     foreach ($file in $files.Keys) { Use-Change "install $file"; Write-File "$app\$file" $files[$file] }
     $world.entry = 'new entry'
 }
-function Invoke-Upgrade([string]$Name = 'new') {
+function Invoke-Upgrade([string]$Name = 'new', [switch]$StopAfterStartup) {
     Invoke-Prepare
     Install-Package $Name
     Register-ScheduledTask -TaskName $agent -Action 'new agent task' -Force
@@ -196,8 +201,9 @@ function Invoke-Upgrade([string]$Name = 'new') {
     Invoke-UserSetup | Out-Null
     [IO.File]::Delete("$app\shell-files.txt")
     [IO.File]::Delete($log)
-    Set-UpgradeState complete
-    Complete-Upgrade | Out-Null
+    Confirm-Upgrade
+    if ($StopAfterStartup) { return }
+    Complete-Upgrade -FromWizard | Out-Null
 }
 
 function Get-World {
@@ -295,7 +301,113 @@ try {
     if ($points -lt 20) { throw "Expected more rollback steps than $points" }
     "Interrupted rollback checks passed at $points points."
 
-    # The rest runs setup.ps1 itself, to cover its checks.
+    # The recovery task gets only -Mode UndoUpgrade. The wizard's variables go out of scope.
+    function Start-CleanUpgrade([int]$StopAt, [switch]$Finish) {
+        Reset-World
+        $Modifier = 'Win'
+        $Font = 'Iosevka NF'
+        $Layout = 'mainStack'
+        $Theme = 'dustveil'
+        $Clean = $EnableSystemProtection = $true
+        $Changes = 'recall,overview-key,copilot-app'
+        $Restore = 'paint-ai'
+        $script:actions = [Collections.Generic.List[string]]::new()
+        $script:prompts = [Collections.Generic.List[string]]::new()
+        $script:accept = $true
+        $script:stopBefore = $script:stopAfter = ''
+        Invoke-Upgrade -StopAfterStartup:(!$Finish)
+        if (!$Finish) { $actions.Clear() }
+    }
+    $aeosctl = {
+        $global:LASTEXITCODE = 0
+        $entries = foreach ($name in 'recall','copilot-app','overview-key') {
+            @{change=$name; confirm=$name -ne 'overview-key'; applied="apply $name --confirm-removal" -in $actions}
+        }
+        @{ok=$true; changes=$entries} | ConvertTo-Json
+    }
+    function Get-AgentSettings { & $aeosctl config --json | ConvertFrom-Json }
+    function Confirm-Removals($Pending) { $prompts.Add($Pending -join ','); $accept }
+    function Approve-Changes { }
+    function Invoke-Agent {
+        $action = $args -join ' '
+        if ($action -eq $failAction) { throw 'choice failed' }
+        Use-Change $action
+        $actions.Add($action)
+    }
+    $runChoice = (Get-Command Invoke-UpgradeChoice).ScriptBlock
+    function Invoke-UpgradeChoice($Action) {
+        if ($Action -eq $stopBefore) { throw 'interrupted' }
+        $result = & $runChoice $Action
+        if ($Action -eq $stopAfter) { throw 'interrupted' }
+        $result
+    }
+    $expected = 'revert shortcuts,revert paint-ai,enable-system-protection,apply overview-key'
+    $removed = 'apply recall --confirm-removal,apply copilot-app --confirm-removal'
+    foreach ($step in 'cleanup','restore paint-ai','protect','apply overview-key','remove recall','remove copilot-app') {
+        Start-CleanUpgrade
+        $stopBefore = $step
+        $stopped = try { Complete-Upgrade -FromWizard } catch { $_.Exception.Message }
+        if ($stopped -ne 'interrupted') { throw "Expected to stop before $step. Got $stopped" }
+        $stopBefore = ''
+        if ((Undo-Upgrade) -ne 0 -or (Get-UpgradeState)) { throw "Did not finish after $step" }
+        $wanted = if ($step -eq 'remove copilot-app') { 'remove copilot-app' } else { 'remove recall,remove copilot-app' }
+        if (($prompts -join ';') -ne $wanted -or ($actions -join ',') -ne "$expected,$removed") {
+            throw "Incorrect recovery at $step. Prompts $prompts. Actions $actions"
+        }
+    }
+    Start-CleanUpgrade
+    $stopAfter = 'remove recall'
+    $stopped = try { Undo-Upgrade } catch { $_.Exception.Message }
+    if ($stopped -ne 'interrupted') { throw "Expected a second interruption. Got $stopped" }
+    $stopAfter = ''
+    $accept = $false
+    if ((Undo-Upgrade) -ne 0 -or ($actions -join ',') -ne "$expected,apply recall --confirm-removal" -or
+        ($prompts -join ';') -ne 'remove recall,remove copilot-app;remove copilot-app' -or (Get-UpgradeState)) {
+        throw "Replayed or forgot a removal. Prompts $prompts. Actions $actions"
+    }
+    Start-CleanUpgrade
+    $failAction = 'apply overview-key'
+    if ((Complete-Upgrade -FromWizard) -ne 2 -or (Get-UpgradeState) -or $prompts.Count -or
+        (Get-Content $log -Raw) -notmatch 'choice failed' -or ($actions -join ',') -notlike "*$removed") {
+        throw 'A failed optional change must report the error and allow the other choices to finish'
+    }
+    $failAction = ''
+
+    # Power loss at every change since the startup check. Before it, a clean upgrade makes the changes tested above.
+    $saveChoices = (Get-Command Save-UpgradeChoices).ScriptBlock
+    function Save-UpgradeChoices($Choices) {
+        Use-Change 'saving choices'
+        & $saveChoices $Choices
+        Use-Change 'saved choices'
+    }
+    Start-CleanUpgrade -Finish
+    $new = Get-World
+    $total = $changeCount
+    $undone = $finished = 0
+    for ($point = $total; ; $point--) {
+        $stopped = try { Start-CleanUpgrade $point -Finish; 'nowhere' } catch { $_.Exception.Message }
+        $phase = Get-UpgradeState
+        if ($phase -eq 'started' -and !(Test-Path "$upgradeFolder\choices.json")) { break }
+        $world.agent = $world.shell = $null
+        if ($phase -or $world.tasks.ContainsKey($recoveryTask)) { Undo-Upgrade | Out-Null } else { Remove-UpgradeBackup }
+        foreach ($name in $agent, 'waku') { if (!(Get-ScheduledTask $name).State.Equals('Running')) { Start-ScheduledTask $name } }
+        $made = @($actions | Where-Object { $_ -ne 'reload' })
+        if ($phase -eq 'started') {
+            $undone++
+            [IO.File]::Delete("$app\shell-files.txt")
+            Assert-World $old "Expected the previous version after change $point, $stopped"
+            if ($made) { throw "Expected no choices before the upgrade is complete. Got $made" }
+            continue
+        }
+        $finished++
+        Assert-World $new "Expected the new version after change $point, $stopped"
+        if (($made | Select-Object -Unique) -join ',' -ne "$expected,$removed") { throw "Lost a choice at change $point, $stopped. Got $($made -join ',')" }
+        if (@($made -like '*--confirm-removal').Count -ne 2) { throw "Repeated a removal at change $point, $stopped. Got $($made -join ',')" }
+    }
+    if (!$undone -or $finished -lt 20) { throw "Expected both outcomes. Undone $undone, finished $finished." }
+    "Clean upgrade recovery checks passed at $($undone + $finished) points."
+
+    # The rest runs setup.ps1 itself, to cover its checks and their order.
     $savedEnvironment = $env:ProgramFiles, $env:LOCALAPPDATA, $env:PSModulePath
     $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $userRuns = [Collections.Generic.List[string]]::new()
@@ -321,22 +433,40 @@ try {
         $env:ProgramFiles = $root
         $env:LOCALAPPDATA = "$root\local"
 
-        # An interrupted uninstall leaves its task behind.
-        Reset-World
-        $world.tasks[$setup] = "-File `"$app\user.ps1`" -Mode Remove"
-        if ((Invoke-Setup Remove) -ne 0) { throw "Expected uninstall to finish. Got $([IO.File]::ReadAllText($log))" }
-        if ($userRuns -join ',' -ne 'Remove,Finish') { throw "Expected both uninstall steps. Got $userRuns" }
-        $tasksLeft = $agent, $setup | Where-Object { $world.tasks.ContainsKey($_) }
-        if ($tasksLeft -or (Test-Path "$app\owner.txt")) { throw "Expected uninstall to clean up. Left $tasksLeft" }
+        # An interrupted uninstall leaves its task behind. During recovery, uninstall also drops the choices.
+        foreach ($isRecovering in $false, $true) {
+            if ($isRecovering) { Start-CleanUpgrade } else { Reset-World }
+            $world.tasks[$setup] = "-File `"$app\user.ps1`" -Mode Remove"
+            if ((Invoke-Setup Remove) -ne 0) { throw "Expected uninstall to finish. Got $([IO.File]::ReadAllText($log))" }
+            if ($userRuns -join ',' -ne 'Remove,Finish') { throw "Expected uninstall to run no choices. Got $userRuns" }
+            $tasksLeft = $agent, $setup, $recoveryTask | Where-Object { $world.tasks.ContainsKey($_) }
+            if ($tasksLeft -or (Test-Path "$app\owner.txt") -or (Test-Path $upgradeFolder)) { throw "Expected uninstall to clean up. Left $tasksLeft" }
+        }
 
         Reset-World
         $world.tasks[$setup] = 'another program'
         if ((Invoke-Setup Remove) -ne 1 -or $userRuns.Count -or $world.tasks[$setup] -ne 'another program' -or
             [IO.File]::ReadAllText($log) -notmatch 'already in use') { throw 'Expected another program''s task to stop uninstall' }
+
+        # Two recoveries, or a recovery and an uninstall, never run together.
+        Start-CleanUpgrade
+        $choices = [IO.File]::ReadAllText("$upgradeFolder\choices.json")
+        $scripts = "$upgradeFolder\scripts"
+        $running = [Threading.Mutex]::new($true, "Global\AeosRecovery-$sid")
+        try {
+            if ((Invoke-Setup UndoUpgrade $scripts) -ne 7) { throw 'Expected a second recovery to wait' }
+            if ((Invoke-Setup Remove) -ne 1 -or [IO.File]::ReadAllText($log) -notmatch 'finishing an earlier installation') { throw 'Expected uninstall to wait for recovery' }
+        } finally { $running.Dispose() }
+
+        # aeosctl.exe is a stand-in that can't run, like an agent that isn't ready.
+        if ((Invoke-Setup UndoUpgrade $scripts) -ne 1 -or [IO.File]::ReadAllText($log) -notmatch 'did not answer') { throw 'Expected recovery to wait for the agent' }
+        if ($userRuns.Count -or (Get-UpgradeState) -ne 'complete' -or [IO.File]::ReadAllText("$upgradeFolder\choices.json") -ne $choices) {
+            throw 'Expected every choice to stay for the next recovery'
+        }
     } finally {
         $env:ProgramFiles, $env:LOCALAPPDATA, $env:PSModulePath = $savedEnvironment
     }
-    'Setup uninstall checks passed.'
+    'Setup recovery order checks passed.'
 } finally {
     if ([IO.Directory]::Exists($root)) { [IO.Directory]::Delete($root, $true) }
 }

@@ -30,6 +30,7 @@ $setup = 'Aeos user setup'
 $log = Join-Path $app 'setup.log'
 $userResult = "$env:LOCALAPPDATA\aeos\setup-result.txt"
 $userSteps = "$env:LOCALAPPDATA\aeos\setup-steps.txt"
+$userLog = "$env:LOCALAPPDATA\aeos\setup.log"
 # The installer reads the steps as UTF-8. Without a console there is no encoding to set.
 try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { }
 
@@ -140,7 +141,7 @@ function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(30), [str
         if ($info.LastTaskResult -ne 0) { throw "User setup could not run (task result $($info.LastTaskResult))" }
         $result = Read-UserResult $resultId
         if ($null -eq $result) { throw 'User setup ended without a result. See %LOCALAPPDATA%\aeos\setup.log.' }
-        if ($result -ne 0 -and !($result -eq 2 -and $Step -in 'Install', 'FinishUpgrade', 'UndoUpgrade')) {
+        if ($result -ne 0 -and !($result -eq 2 -and $Step -in 'Install', 'Choice', 'FinishUpgrade', 'UndoUpgrade')) {
             throw "User setup failed (exit code $result). See %LOCALAPPDATA%\aeos\setup.log."
         }
     } catch {
@@ -198,36 +199,161 @@ function Clear-SetupTask {
 
 <#
 .SYNOPSIS
+Reads the Windows settings. The agent can still be starting, so this keeps trying for about 10 seconds.
+#>
+function Get-AgentSettings($Controller = "$app\aeosctl.exe") {
+    for ($attempt = 0; $attempt -lt 20; $attempt++) {
+        try {
+            $listed = & $Controller config --json | ConvertFrom-Json
+            if (!$LASTEXITCODE -and $listed.ok) { return $listed }
+        } catch { }
+        Start-Sleep -Milliseconds 500
+    }
+    throw 'The agent did not answer'
+}
+
+<#
+.SYNOPSIS
 Approves the changes for all accounts picked in the wizard, because setup already runs as administrator.
 If this fails, Windows asks for each change.
 #>
 function Approve-Changes($Controller = "$app\aeosctl.exe") {
     $picked = @($Changes -split ',' | Where-Object { $_ })
     if (!$picked -and !$EnableSystemProtection) { return }
-    # The agent can still be starting.
-    for ($attempt = 0; $attempt -lt 20; $attempt++) {
-        try {
-            $listed = & $Controller config --json | ConvertFrom-Json
-            if (!$LASTEXITCODE -and $listed.ok) {
-                $names = @($listed.changes | Where-Object { $_.allAccounts -and $_.change -in $picked } | ForEach-Object { $_.change })
-                if ($EnableSystemProtection) { $names += 'system-protection' }
-                if ($names) { & $Controller approve @names --json | Out-Null }
-                return
-            }
-        } catch { }
-        Start-Sleep -Milliseconds 500
+    try {
+        $listed = Get-AgentSettings $Controller
+        $names = @($listed.changes | Where-Object { $_.allAccounts -and $_.change -in $picked } | ForEach-Object { $_.change })
+        if ($EnableSystemProtection) { $names += 'system-protection' }
+        if ($names) { & $Controller approve @names --json | Out-Null }
+    } catch { }
+}
+
+function Save-UpgradeChoices($Choices) {
+    $path = "$upgradeFolder\choices.json"
+    [IO.File]::WriteAllText("$path.tmp", ($Choices | ConvertTo-Json))
+    Save-ToDisk
+    if ([IO.File]::Exists($path)) {
+        [IO.File]::Replace("$path.tmp", $path, [NullString]::Value)
+    } else {
+        [IO.File]::Move("$path.tmp", $path)
     }
+    Save-ToDisk
+}
+
+# Only elevated setup writes the choices. Save them before changing the rollback decision.
+function Confirm-Upgrade {
+    if ($Clean) {
+        $picked = @($Changes -split ',' | Where-Object { $_ } | Select-Object -Unique)
+        $removals = (Get-RemovalNames).Keys
+        $pending = @(
+            'cleanup'
+            foreach ($name in ($Restore -split ',')) { if ($name) { "restore $name" } }
+            if ($EnableSystemProtection) { 'protect' }
+            foreach ($name in $picked) {
+                if ($name -in 'wallpaper-sync','lock-screen-sync') { continue }
+                if ($name -eq 'onedrive-startup' -and 'onedrive-uninstall' -in $picked) { continue }
+                if ($name -notin $removals) { "apply $name" }
+            }
+            foreach ($name in $picked) { if ($name -in $removals) { "remove $name" } }
+        )
+        Save-UpgradeChoices @{ pending = $pending; warnings = @() }
+    }
+    Set-UpgradeState complete
+}
+
+function Get-RemovalNames {
+    @{ 'copilot-app' = 'Copilot'; 'widgets-app' = 'Widgets'; recall = 'Recall (all accounts)'; 'onedrive-uninstall' = 'OneDrive' }
+}
+
+# A restart can come between a successful removal and the next save.
+function Get-PendingRemovals([string[]]$Pending) {
+    $status = Get-AgentSettings
+    foreach ($action in $Pending) {
+        $name = $action.Substring(7)
+        if ($name -notin (Get-RemovalNames).Keys) { throw 'Unknown pending removal.' }
+        if ($name -eq 'onedrive-uninstall') {
+            if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OneDriveSetup.exe') { $action }
+        } else {
+            $entry = $status.changes | Where-Object { $_.change -eq $name }
+            if (!$entry) { throw "Could not check $name." }
+            if (!$entry.applied -and !$entry.unavailable) { $action }
+        }
+    }
+}
+
+# The bar and other windows can cover a prompt that no window owns.
+function Show-Prompt([string]$Text, [string]$Buttons, [string]$Icon, [string]$Default) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $top = [Windows.Forms.Form]@{ TopMost = $true }
+    try { [Windows.Forms.MessageBox]::Show($top, $Text, 'Finish Aeos setup', $Buttons, $Icon, $Default) } finally { $top.Dispose() }
+}
+
+function Confirm-Removals([string[]]$Pending) {
+    $labels = Get-RemovalNames
+    $names = foreach ($action in $Pending) { $labels[$action.Substring(7)] }
+    $message = "An interrupted Aeos upgrade left these removals unfinished:`n`n$($names -join "`n")`n`n" +
+        "Removal deletes app settings and selected Recall snapshots. Removing OneDrive can interrupt sync and access to online files.`n`n" +
+        'Continue with these removals? Choose No to skip them permanently.'
+    (Show-Prompt $message YesNo Warning Button2) -eq 'Yes'
+}
+
+function Invoke-UpgradeChoice([string]$Action) {
+    $Changes = $Restore = ''
+    $EnableSystemProtection = $Action -eq 'protect'
+    if ($Action -eq 'cleanup') { return Invoke-UserSetup -Step FinishUpgrade }
+    if ($Action -cmatch '^restore ([a-z-]+)$') { $Restore = $Matches[1] }
+    elseif ($Action -cmatch '^(apply|remove) ([a-z-]+)$') {
+        $Changes = $Matches[2]
+        if (($Matches[1] -eq 'remove') -ne ($Changes -in (Get-RemovalNames).Keys)) { throw 'Invalid removal choice.' }
+    } elseif (!$EnableSystemProtection) { throw 'Invalid upgrade choice.' }
+    Approve-Changes
+    Invoke-UserSetup -Step Choice
 }
 
 <#
 .SYNOPSIS
-Keeps the new version. Returns 2 if something is left for the user to check.
+Keeps the new version and runs the choices that are left. Returns 2 if something is left for the user to check.
 #>
-function Complete-Upgrade {
-    Approve-Changes
-    $result = Invoke-UserSetup -Step FinishUpgrade
+function Complete-Upgrade([switch]$FromWizard) {
+    $path = "$upgradeFolder\choices.json"
+    if (!(Test-Path -LiteralPath $path)) {
+        $result = Invoke-UserSetup -Step FinishUpgrade
+        Remove-UpgradeBackup
+        return $result
+    }
+    $choices = [IO.File]::ReadAllText($path) | ConvertFrom-Json
+    if ($choices.pending -isnot [array] -or $choices.warnings -isnot [array]) { throw 'Invalid upgrade choices.' }
+    if (!$FromWizard) {
+        # A choice the agent can't answer would count as failed, so stop here and keep it for the next recovery.
+        Start-Agent
+        Get-AgentSettings | Out-Null
+    }
+    $confirmed = $FromWizard
+    while ($choices.pending.Count) {
+        if (!$confirmed -and $choices.pending[0] -like 'remove *') {
+            $choices.pending = @(Get-PendingRemovals $choices.pending)
+            if ($choices.pending.Count -and !(Confirm-Removals $choices.pending)) { $choices.pending = @() }
+            Save-UpgradeChoices $choices
+            $confirmed = $true
+            continue
+        }
+        $action = $choices.pending[0]
+        if ((Invoke-UpgradeChoice $action) -eq 2) {
+            $reason = "$(Get-Content -LiteralPath $userLog -Raw -ErrorAction SilentlyContinue)".Trim()
+            $choices.warnings += if ($reason) { $reason } else { "Could not finish: $action" }
+        }
+        $choices.pending = @($choices.pending | Select-Object -Skip 1)
+        Save-UpgradeChoices $choices
+    }
+    if ($choices.warnings.Count) {
+        Set-Content -LiteralPath $log -Value $choices.warnings
+        if (!$FromWizard) {
+            Show-Prompt "Aeos was installed, but setup could not finish some changes:`n`n$($choices.warnings -join "`n")" OK Information Button1 | Out-Null
+        }
+    }
     Remove-UpgradeBackup
-    $result
+    if ($choices.warnings.Count) { return 2 }
+    return 0
 }
 
 <#
@@ -265,9 +391,10 @@ function Undo-Upgrade {
     $result
 }
 
+
+$recoveryLock = $null
 try {
     if ($PSScriptRoot -ne $(if ($Mode -eq 'UndoUpgrade') { "$upgradeFolder\scripts" } else { $app })) { throw 'Unexpected installation directory' }
-    if ($Mode -in 'Install', 'Upgrade' -and (Get-ScheduledTask -TaskName $setup -ErrorAction SilentlyContinue)) { throw 'Setup task name already in use' }
     $settings = @{ AllowStartIfOnBatteries = $true; DontStopIfGoingOnBatteries = $true; ExecutionTimeLimit = [TimeSpan]::Zero }
     $policy = New-ScheduledTaskSettingsSet @settings
     if ($Mode -eq 'Install') {
@@ -276,19 +403,31 @@ try {
     } elseif (!(Confirm-Owner)) {
         return
     }
+    $state = Get-UpgradeState
+    if ($Mode -eq 'Remove' -and $state -eq 'started') {
+        # This replaces the scripts in $app, so the uninstaller has to start again with them.
+        & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$upgradeFolder\scripts\setup.ps1" -Mode UndoUpgrade | Out-Null
+        if ($LASTEXITCODE -notin 0, 2) { throw 'Setup could not undo an unfinished upgrade. Sign out and back in, then uninstall again.' }
+        throw 'Setup undid an unfinished upgrade. Uninstall again.'
+    }
+    if ($Mode -ne 'Install') {
+        # Recovery at sign-in, an installer, and an uninstall can all start while another one is working.
+        $isOnly = $false
+        $recoveryLock = [Threading.Mutex]::new($true, "Global\AeosRecovery-$sid", [ref]$isOnly)
+        if (!$isOnly) {
+            if ($Mode -eq 'UndoUpgrade') { exit 7 }
+            throw 'Aeos is finishing an earlier installation. Answer its prompt if it shows one, then try again.'
+        }
+    }
     if ($Mode -eq 'UndoUpgrade') { exit (Undo-Upgrade) }
     if ($Mode -eq 'Remove') {
         # An interrupted attempt can leave its task behind.
         Clear-SetupTask
-        $state = Get-UpgradeState
-        if ($state -eq 'complete') { Complete-Upgrade | Out-Null }
-        if ($state -eq 'started') {
-            # This replaces the scripts in $app, so the uninstaller has to start again with them.
-            & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$upgradeFolder\scripts\setup.ps1" -Mode UndoUpgrade | Out-Null
-            if ($LASTEXITCODE -notin 0, 2) { throw 'Setup could not undo an unfinished upgrade. Sign out and back in, then uninstall again.' }
-            throw 'Setup undid an unfinished upgrade. Uninstall again.'
+        if ($state -eq 'complete') {
+            [IO.File]::Delete("$upgradeFolder\choices.json")
+            Save-ToDisk
         }
-    }
+    } elseif (Get-ScheduledTask -TaskName $setup -ErrorAction SilentlyContinue) { throw 'Setup task name already in use' }
     if ($Mode -ne 'Remove') {
         Show-Step 'Adding the agent to startup'
         $agentPolicy = New-ScheduledTaskSettingsSet @settings -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
@@ -317,8 +456,8 @@ try {
                 [IO.File]::Delete("$app\shell-files.txt")
                 [IO.File]::Delete($log)
                 # From here on, an interruption keeps the new version.
-                Set-UpgradeState complete
-                try { $result = Complete-Upgrade } catch {
+                Confirm-Upgrade
+                try { $result = Complete-Upgrade -FromWizard } catch {
                     Set-Content -LiteralPath $log -Value $_.Exception.Message
                     exit 2
                 }
@@ -340,7 +479,7 @@ try {
         }
     }
 } catch {
-    if ($Mode -eq 'UndoUpgrade') {
+    if ($Mode -eq 'UndoUpgrade' -and $state -ne 'complete') {
         # Show hidden windows and leave the backup for the next attempt.
         Add-Content -LiteralPath $log -Value "Setup could not restore the previous version: $($_.Exception.Message)"
         try { Start-Agent; & "$app\aeosctl.exe" windows restore --json | Out-Null } catch { }
@@ -348,4 +487,6 @@ try {
         Set-Content -LiteralPath $log -Value $_.Exception.Message
     }
     exit 1
+} finally {
+    if ($recoveryLock) { $recoveryLock.Dispose() }
 }

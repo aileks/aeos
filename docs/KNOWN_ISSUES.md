@@ -14,7 +14,7 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 
 - **Uninstall could get stuck after an interruption.** A retry ran the missing `wakuc.exe` if waku was already gone, or stopped at the "Aeos user setup" task the first attempt left behind. Uninstall now removes waku last, clears its own leftover task, and skips steps that are already done. Tests with stand-ins cover both. Retry an interrupted uninstall on an installed build.
 
-- **Recovery can skip Windows choices from a clean upgrade.** Interrupt setup after it marks the upgrade complete but before `FinishUpgrade`. The recovery task starts `UndoUpgrade` without `-Clean`, `-Restore`, or `-Changes`. With stand-ins, recovery kept the new version and removed the backup without calling `Restore-Choices` or `Set-Changes`. Old choices can stay in effect and new ones can be missed.
+- **Recovery could skip Windows choices from a clean upgrade.** After an interruption, the recovery task ran without the choices from the wizard. Setup now saves them in `upgrade\choices.json` before it marks the upgrade complete, and recovery finishes the ones that are left. Tests with stand-ins stop at each change after the startup check. Interrupt a clean upgrade on an installed build, then check the prompt for unfinished removals.
 
 - **A hard reset can lose part of an upgrade backup.** `Save-UserState` in `user.ps1` backs up the user's settings, receipt, and startup tasks without writing them to disk right away, because that needs elevation. If the PC loses power within about a minute, the copies could be incomplete. A reset while setup copied files restored Beta 7 in a VM.
 

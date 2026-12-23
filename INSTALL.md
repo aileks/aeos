@@ -112,11 +112,14 @@ Run the installer as the account that installed Aeos. Leave the agent and shell 
 
 Each release has two installers for x64 and two for ARM64. Files with `update` in their name are about 4 MB and only work on a PC that already has Aeos. They leave out waku, Iosevka NF, and the wallpapers. If your installed copies differ from the ones the new version needs, setup stops before it changes anything and asks you to use the full installer.
 
-Before it changes anything, setup copies the installed version to `%ProgramFiles%\aeos\upgrade` and adds a temporary scheduled task named "Aeos recovery". This needs at least 500 MB of free space. Setup then installs the new version and checks that the agent and shell start. If a check fails, it retries for about 15 seconds. Once both work, it deletes the backup and the task.
+Before it changes anything, setup copies the installed version to `%ProgramFiles%\aeos\upgrade` and adds a temporary scheduled task named "Aeos recovery". This needs at least 500 MB of free space. Setup then installs the new version and checks that the agent and shell start. If a check fails, it retries for about 15 seconds. Setup deletes the backup and task after it finishes your Windows choices.
 
-If the upgrade fails, setup restores the previous version, its waku version, your settings, and the startup tasks. If the PC restarts or setup closes partway through, "Aeos recovery" does the same at your next sign-in. You can also run the installer again. Workspaces, tasks, notes, timer data, and the record of Windows changes stay.
+If setup closes or the PC restarts, recovery runs at your next sign-in or when you run the installer again, whichever comes first.
 
-If setup can't restore the previous version, it keeps the backup and tries again at the next sign-in. Check `%ProgramFiles%\aeos\setup.log` for the reason. If windows are missing, press Win+Ctrl+Alt+Backspace. If uninstall finds an unfinished upgrade, it restores the previous version and asks you to uninstall again.
+- Before the new version passes its startup checks, a failure or interruption restores the previous version, its waku version, your settings, and the startup tasks. Workspaces, tasks, notes, timer data, and the record of Windows changes stay.
+- After the checks pass, recovery keeps the new version and finishes pending Windows changes. It asks again before removing any remaining apps or features. Choose No to skip those removals permanently.
+
+If recovery fails, setup keeps the backup and tries again at the next sign-in. Check `%ProgramFiles%\aeos\setup.log` for the reason. If windows are missing, press Win+Ctrl+Alt+Backspace.
 
 Upgrades keep files you added under `%LOCALAPPDATA%\Programs\aeos`. If you edited a bundled file or added a file that conflicts with the new version, check `%LOCALAPPDATA%\aeos\shell-backup` for your copy before making further changes. Later backups of the same file get a number, such as `shell.qml.2`.
 
@@ -171,7 +174,7 @@ If setup restores your previous version, the next `update check` says why. If yo
 - To undo recorded changes as well, run `& "$env:ProgramFiles\aeos\aeosctl.exe" revert-all`. With the agent stopped, open PowerShell as administrator under the installing account and append `--offline`. Safe Mode recovery is untested.
 - To use a restore point, open System Restore (`rstrui.exe`). Restoring system settings, the registry, and installed programs also undoes changes other programs made since that point.
 - Uninstall lists the Windows changes Aeos made and asks whether to keep them, then whether to keep your settings. It always tries to show hidden windows, restore Windows notification banners, and undo Aeos automatic sign-in, including deleting its saved password. It tries every step even if one fails. If any step fails, Aeos stays installed and uninstall lists what failed, so you can retry.
-- You can retry an interrupted uninstall even if it already removed waku.
+- If an upgrade still needs to roll back, uninstall restores the previous version and asks you to uninstall again. After the startup checks pass, uninstall discards unfinished choices and asks about changes already made. You can retry an interrupted uninstall even if it already removed waku.
 - Uninstall also stops if it cannot verify the installation receipt. Restore `%LOCALAPPDATA%\aeos\installation.json` from a backup of the same installation, then retry. Tasks, day notes, and timer state stay in `%LOCALAPPDATA%\aeos`, even if you delete your settings. If you keep the wallpaper, uninstall keeps its image file. Deleting preferences also removes temporary settings files and backups of your preferences.
 - If the shell fails to start three times in a row at sign-in, the agent disables its shortcuts and window management and tries to show hidden windows.
 

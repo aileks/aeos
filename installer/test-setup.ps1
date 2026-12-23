@@ -111,6 +111,26 @@ $Mode = 'Upgrade'
 Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready') 2
 if ((Invoke-UserSetup -Step FinishUpgrade) -ne 2) { throw 'Expected the warning from a finished upgrade' }
 Assert-Operations 'start,unregister'
+& {
+    function Approve-Changes { }
+    $Changes = 'recall,paint-ai'
+    $Restore = 'wallpaper-sync'
+    $EnableSystemProtection = $true
+    foreach ($choice in 'restore wallpaper-sync','apply paint-ai','remove recall','protect') {
+        Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready') 2
+        if ((Invoke-UpgradeChoice $choice) -ne 2) { throw "Missing warning for $choice" }
+        $expected = switch ($choice) {
+            'restore wallpaper-sync' { ' -Restore wallpaper-sync' }
+            'apply paint-ai' { ' -Changes paint-ai' }
+            'remove recall' { ' -Changes recall' }
+            'protect' { ' -EnableSystemProtection' }
+        }
+        $actual = $setupArguments -replace '^.* -ResultId [a-f0-9]+',''
+        if ($actual -ne $expected) { throw "Expected only $expected. Got $actual." }
+    }
+    $errorMessage = try { Invoke-UpgradeChoice 'apply recall' } catch { $_.Exception.Message }
+    if ($errorMessage -ne 'Invalid removal choice.') { throw 'Treated a removal as a reversible change' }
+}
 Reset-Fixture @(@($before, 0), @($run, 0), @($run, 0)) @('Ready') 2
 $errorMessage = try { Invoke-UserSetup } catch { $_.Exception.Message }
 if ($errorMessage -notmatch 'User setup failed') { throw 'Expected a warning to fail any other step' }
@@ -228,6 +248,14 @@ foreach ($case in
     $operations.Clear()
     Approve-Changes $aeosctl
     Assert-Operations $case.expected
+}
+# Right after sign-in, the agent answers only once it has started.
+& {
+    $starting = [Collections.Queue]::new(@('', '{"ok":false}'))
+    $controller = { if ($starting.Count) { $starting.Dequeue() } else { $configReply } }
+    if ((Get-AgentSettings $controller).changes.Count -ne 3) { throw 'Expected the settings once the agent answers' }
+    $errorMessage = try { Get-AgentSettings { '{"ok":false}' } } catch { $_.Exception.Message }
+    if ($errorMessage -ne 'The agent did not answer') { throw "Expected an agent that never answers to fail. Got $errorMessage." }
 }
 $Changes = $configReply = ''
 $EnableSystemProtection = $false
@@ -432,6 +460,13 @@ try {
         & "$programs\prepare.ps1" -WakuVersion 0.13.4
         if ($LASTEXITCODE -ne 8) { throw "Expected a failed rollback to stop the installer. Got $LASTEXITCODE." }
         Set-Content -LiteralPath "$backup\scripts\setup.ps1" -Value "Remove-Item '$backup\state.txt'; Set-Content '$programs\aeos\undone.txt' `$args[1]"
+        Set-Content -LiteralPath "$backup\state.txt" -Value 'complete'
+        & "$programs\prepare.ps1" -WakuVersion 0.13.4 -Update -Silent
+        if ($LASTEXITCODE -ne 7 -or !(Test-Path "$backup\state.txt")) { throw 'Silent setup ran pending choices' }
+        & "$programs\prepare.ps1" -WakuVersion 0.13.4 -RecoverOnly
+        if ($LASTEXITCODE -or (Test-Path "$backup\state.txt") -or (Get-Content "$programs\aeos\undone.txt") -ne 'UndoUpgrade') {
+            throw 'Expected recovery before opening the wizard without starting another upgrade'
+        }
         $agentChecks = 0
         . "$PSScriptRoot\assets.ps1"
         $pictures = "$programs\aeos\shell\wallpapers"

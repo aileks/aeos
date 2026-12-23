@@ -1,5 +1,5 @@
 param(
-    [Parameter(Mandatory)][ValidateSet('Prepare','Install','Upgrade','FinishUpgrade','UndoUpgrade','Remove','Recover','Finish')][string]$Mode,
+    [Parameter(Mandatory)][ValidateSet('Prepare','Install','Upgrade','FinishUpgrade','Choice','UndoUpgrade','Remove','Recover','Finish')][string]$Mode,
     [ValidateSet('Win','Alt','CtrlAlt')][string]$Modifier = 'Win',
     [ValidatePattern('^[^"\\\x00-\x1f]{1,100}$')][string]$Font = 'Iosevka NF',
     [ValidatePattern('^[a-z-]{1,40}$')][string]$Theme = 'dustveil',
@@ -616,18 +616,18 @@ function Wait-Healthy {
 
 <#
 .SYNOPSIS
-Removes the earlier shell and makes the changes to Windows that a rollback can't take back.
+Removes the earlier shell after the startup check. Setup runs each Windows choice separately.
 #>
 function Complete-Shell {
     foreach ($copy in $previous, $userBackup) {
         if (Test-Path -LiteralPath $copy) { Remove-Item -LiteralPath $copy -Recurse -Force }
     }
     try { Invoke-Agent revert shortcuts } catch { $_.Exception.Message }
-    if (!$Clean) { return }
-    Restore-Choices
-    if ($Changes) {
-        try { Set-Changes (Split-Choices $Changes) } catch { $_.Exception.Message }
-    }
+}
+
+function Invoke-Choice {
+    if ($Restore) { Restore-Choices; return }
+    try { Set-Changes (Split-Choices $Changes) } catch { $_.Exception.Message }
 }
 
 function Undo-Shell {
@@ -822,6 +822,7 @@ try {
         }
         'Upgrade' { Update-Shell }
         'FinishUpgrade' { $warnings = @(Complete-Shell) }
+        'Choice' { $warnings = @(Invoke-Choice) }
         'UndoUpgrade' { $warnings = @(Undo-Shell) }
         'Remove' { Remove-Shell }
         'Recover' { Remove-Shell }
