@@ -1,7 +1,9 @@
 //! Shell COM calls pump messages and can reenter the window manager.
 //! Callbacks must queue events and leave state changes to the main loop.
 
-use super::{Ask, Command, LIFECYCLE, MANAGER, WAKE, cloak, hidden, pins::Pins, platform, set_off};
+use super::{
+    Ask, Command, LIFECYCLE, MANAGER, WAKE, cloak, hidden, pins::Pins, platform, set_off, take,
+};
 use crate::{Result, active_tracking, identity, journal, settings};
 use aeos_agent_core::{
     geometry::Rect,
@@ -1422,9 +1424,10 @@ impl Manager {
 
     fn command(&mut self, command: Command) {
         match command {
-            Command::Ask(ask, reply) => {
-                let answer = self.ask(ask);
-                let _ = reply.send(answer);
+            Command::Ask(pending, reply) => {
+                if let Some(ask) = take(&pending) {
+                    let _ = reply.send(self.ask(ask));
+                }
             }
             Command::Key(action) => self.key(action),
             Command::Float(id, reply) => {

@@ -5,8 +5,8 @@ use aeos_agent_core::Request;
 use serde_json::{Value, json};
 use std::{fs, time::Duration};
 
-/// Leaves the agent time to report a window manager that doesn't answer.
-const WAIT: Duration = Duration::from_secs(10);
+/// Leaves the agent time to report a window manager that doesn't answer, which takes up to 10 seconds.
+const WAIT: Duration = Duration::from_secs(15);
 
 pub fn status() -> Value {
     let agent = process(pipe::server().map(|pid| (pid, None)));
