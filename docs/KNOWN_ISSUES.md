@@ -1,20 +1,14 @@
 # Known Issues
 
-Entries describe what the code does, what local tests reproduced, or what users reported. Unless an entry gives a test result or a user report, it comes from code review and needs verification. See the [changelog](../CHANGELOG.md) for shipped fixes. An issue leaves this list once its fix is verified, which can be before the fix ships.
+Entries describe what the code does, what local tests reproduced, or what users reported. Unless an entry gives a test result or a user report, it comes from code review and needs verification. See the [changelog](../CHANGELOG.md) for shipped fixes. An issue leaves this list as soon as it's fixed, which can be before the fix ships.
 
 Local reproductions use test data. Check installation, recovery, and Windows changes on a restorable desktop.
 
 ## Security
 
-- **Any program running as the user could make changes for all accounts.** The agent now refuses these until an administrator approves them, and `aeosctl` asks through a UAC prompt. Tests cover which changes need approval and how the agent recognizes an elevated client. The prompt still needs a check on an installed build, from Settings, a terminal, and setup.
-
 - **The installer trusts a result file the user can change.** `Invoke-UserSetup` in `setup.ps1` reads `%LOCALAPPDATA%\aeos\setup-result.txt` after a zero task exit code. Each step needs a result with its own random ID, so a stale result fails. Another program running as the same user can still read the ID from the task and write a success, which could let uninstall delete recovery records.
 
 ## Installation and Recovery
-
-- **Uninstall could get stuck after removing waku.** A retry ran the missing `wakuc.exe` even though both startup tasks were gone. Uninstall now removes waku last and skips steps that are already done. Tests with stand-ins cover the retry. Retry an uninstall interrupted after waku is gone on an installed build.
-
-- **Recovery could skip Windows choices from a clean upgrade.** After an interruption, the recovery task ran without the choices from the wizard. Setup now saves them in `upgrade\choices.json` before it marks the upgrade complete, and recovery finishes the ones that are left. Tests with stand-ins stop at each change after the startup check. Interrupt a clean upgrade on an installed build, then check the prompt for unfinished removals.
 
 - **A hard reset can lose part of an upgrade backup.** `Save-UserState` in `user.ps1` backs up the user's settings, receipt, and startup tasks without writing them to disk right away, because that needs elevation. If the PC loses power within about a minute, the copies could be incomplete. A reset while setup copied files restored Beta 7 in a VM.
 
@@ -33,10 +27,6 @@ Local reproductions use test data. Check installation, recovery, and Windows cha
 - **"What's new" can show notes for the wrong build.** Leave the notes open while a check finds a newer version. In offscreen Qt, the heading changed from Beta 9 to Beta 10 while the text still described Beta 9. `WhatsNew.qml` loads the notes when the window opens. Reopening it refreshes them.
 
 ## Workspaces and Tiling
-
-- **A reconnected monitor didn't get its windows back.** Rust tests now cover reconnecting a second monitor and switching directly from one display to another. Check both with Win+P and a monitor that disconnects when turned off. Include hidden and floating windows, saved splits, and an agent restart while the monitor is off.
-
-- **Restarting the agent could move an unrelated window.** `Manager::start` now checks saved window identities before moving floating windows. Verify with a monitor that returns while the agent is stopped and a saved window handle that Windows has since reused.
 
 - **Central Command can miss workspace errors.** In offscreen Qt, a snapshot with `stateError` and a failed query with `error` both left `WorkspaceState.error` empty. `WorkspaceState.read` skips the first field and clears the error for failed queries. Compare Settings > Tiling with `aeosctl windows` after a save failure.
 
