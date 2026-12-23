@@ -35,8 +35,16 @@ Required tools:
 - PowerShell 7
 - Python 3.13 or later
 - [`jq`](https://github.com/jqlang/jq)
-- Rust for Windows
-- MSVC prerequisites (rust-init.exe provides this)
+- Inno Setup 6
+- Rust MSVC (stable)
+- Visual Studio C++ Build Tools
+
+To install them with winget, run both commands, then open a new terminal.
+
+```pwsh
+winget install -e Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+winget install -e Git.Git Microsoft.PowerShell Python.Python.3.13 jqlang.jq JRSoftware.InnoSetup Rustlang.Rustup
+```
 
 For all checks, open PowerShell 7 (`pwsh`) at the root of the clone and run both commands.
 
