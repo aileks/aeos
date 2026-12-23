@@ -182,7 +182,7 @@ impl State {
             unreachable!()
         };
         // Changing only this desktop would leave several with different images if waku then refuses to
-        // set them all, and those can't be restored.
+        // set them all, and restoring them needs waku too.
         if !all_desktops.is_empty() && !crate::wallpaper::is_only_desktop()? {
             return Ok((all_desktops, lock_screen_error));
         }
@@ -297,7 +297,14 @@ impl State {
             let original = self.entries[&change].original.clone();
             return self.change(change, Step::Restore(original));
         }
-        let current = catalog::read(change)?;
+        let current = match catalog::read(change) {
+            // Desktops with different pictures can't be read as one value.
+            Err(_) if change == Change::AllDesktopsWallpaper => {
+                let original = self.entries[&change].original.clone();
+                return self.change(change, Step::Restore(original));
+            }
+            current => current?,
+        };
         if let Value::Wallpaper { desktop, .. } = &current
             && let Value::Wallpaper {
                 desktop: original, ..

@@ -571,10 +571,14 @@ pub fn prepare_wallpaper(current: Value, target: Value, recorded: Option<&Entry>
     })
 }
 
-/// Preserve theme values changed outside Aeos, but restore partial writes.
+/// Preserve theme values changed outside Aeos, but restore partial writes and the wallpaper.
 pub fn revert_change(change: Change, current: Value, recorded: Option<&Entry>) -> Step {
     match revert(current, recorded) {
         Step::Conflict if change.themed() => Step::Forget,
+        // Apply needs one picture on every desktop, so the original is right for all of them.
+        Step::Conflict if change == Change::AllDesktopsWallpaper => {
+            recorded.map_or(Step::Done, |entry| Step::Restore(entry.original.clone()))
+        }
         step => step,
     }
 }
@@ -960,6 +964,31 @@ mod tests {
                 r#"{"theme":{"light":true,"accent":1,"border":2,"bar":3,"text":4}}"#
             )
             .is_ok()
+        );
+    }
+
+    #[test]
+    fn restoring_the_wallpaper_replaces_one_set_outside_aeos() {
+        let desktops = |path: &str| Value::AllDesktops {
+            all_desktops: path.into(),
+        };
+        let entry = Entry {
+            original: desktops("original"),
+            applied: desktops("theme"),
+            previous: None,
+        };
+        let change = Change::AllDesktopsWallpaper;
+        for (shown, step) in [
+            ("theme", Step::Restore(entry.original.clone())),
+            ("mine", Step::Restore(entry.original.clone())),
+            ("original", Step::Forget),
+        ] {
+            assert_eq!(revert_change(change, desktops(shown), Some(&entry)), step);
+        }
+        // Applying another one still leaves it alone.
+        assert_eq!(
+            prepare_wallpaper(desktops("mine"), desktops("theme"), Some(&entry)),
+            Step::Conflict
         );
     }
 
