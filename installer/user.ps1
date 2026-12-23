@@ -49,8 +49,21 @@ $previous = "$config-$installId.old"
 $userBackup = "$folder\upgrade-$installId"
 $startupTasks = 'waku', 'waku keys'
 
+<#
+.SYNOPSIS
+Writes a file to the disk now, because a hard reset can lose what Windows still holds in memory.
+Save-ToDisk in upgrade.ps1 needs administrator rights.
+#>
+function Write-ToDisk([string]$Path, [byte[]]$Bytes) {
+    $file = [IO.File]::Create($Path)
+    try {
+        $file.Write($Bytes, 0, $Bytes.Length)
+        $file.Flush($true)
+    } finally { $file.Dispose() }
+}
+
 function Save-Receipt {
-    [IO.File]::WriteAllText("$receipt.tmp", ($state | ConvertTo-Json), $utf8)
+    Write-ToDisk "$receipt.tmp" $utf8.GetBytes(($state | ConvertTo-Json))
     if (Test-Path -LiteralPath $receipt) {
         [IO.File]::Replace("$receipt.tmp", $receipt, [NullString]::Value)
     } else {
@@ -508,14 +521,14 @@ function Save-UserState {
     if (Test-Path -LiteralPath $userBackup) { Remove-Item -LiteralPath $userBackup -Recurse -Force }
     New-Item -ItemType Directory -Path $userBackup | Out-Null
     foreach ($file in $settings, $receipt) {
-        if (Test-Path -LiteralPath $file) { Copy-Item -LiteralPath $file -Destination $userBackup }
+        if (Test-Path -LiteralPath $file) { Write-ToDisk "$userBackup\$(Split-Path $file -Leaf)" ([IO.File]::ReadAllBytes($file)) }
     }
     foreach ($name in $startupTasks) {
         if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) {
-            Export-ScheduledTask -TaskName $name | Set-Content -LiteralPath "$userBackup\$name.xml" -Encoding Unicode
+            Write-ToDisk "$userBackup\$name.xml" $utf8.GetBytes((Export-ScheduledTask -TaskName $name))
         }
     }
-    [IO.File]::WriteAllText("$userBackup\ready", '')
+    Write-ToDisk "$userBackup\ready" @()
 }
 
 <#
@@ -557,7 +570,7 @@ function Restore-UserState {
     foreach ($file in $settings, $receipt) {
         $saved = "$userBackup\$(Split-Path $file -Leaf)"
         if (Test-Path -LiteralPath $saved) {
-            Copy-Item -LiteralPath $saved -Destination "$file.undo" -Force
+            Write-ToDisk "$file.undo" ([IO.File]::ReadAllBytes($saved))
             Move-Item -LiteralPath "$file.undo" -Destination $file -Force
         } elseif (Test-Path -LiteralPath $file) {
             Remove-Item -LiteralPath $file
@@ -569,7 +582,7 @@ function Restore-UserState {
     }
     foreach ($name in $startupTasks) {
         if (Test-Path -LiteralPath "$userBackup\$name.xml") {
-            Register-ScheduledTask -TaskName $name -Xml (Get-Content -LiteralPath "$userBackup\$name.xml" -Raw) -Force | Out-Null
+            Register-ScheduledTask -TaskName $name -Xml ([IO.File]::ReadAllText("$userBackup\$name.xml")) -Force | Out-Null
         } else {
             $task = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
             if ($task -and (Test-StartupOwner $task.Actions.Arguments)) { Unregister-ScheduledTask -TaskName $name -Confirm:$false }

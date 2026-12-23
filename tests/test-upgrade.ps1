@@ -56,6 +56,13 @@ foreach ($name in 'Copy-Item', 'Move-Item', 'Remove-Item', 'New-Item', 'Set-Cont
         if (`$MyInvocation.ExpectingInput) { `$input | $module\$name @args } else { $module\$name @args }
     "))
 }
+$realWrite = ${function:Write-ToDisk}
+$written = [Collections.Generic.List[string]]::new()
+function Write-ToDisk([string]$Path, [byte[]]$Bytes) {
+    Use-Change "write $(Split-Path $Path -Leaf)"
+    & $realWrite $Path $Bytes
+    $written.Add($Path)
+}
 function Start-Sleep { }
 function Get-Process($Name) { if ($Name -contains 'aeos-agent' -and $world.agent) { 'running' } }
 function Wait-Process { }
@@ -232,6 +239,15 @@ try {
     $new = Get-World
     $total = $changeCount
     if ($new -match 'old\.qml|aeos-test|shell-backup|state\.txt|Aeos recovery|keys\.conf|version old' -or $new -notmatch 'mine\.png=mine' -or $new -notmatch 'waku=2\.0\.0\.0') { throw "Unexpected upgrade result:`n$new" }
+
+    # The ready file says the other copies are on the disk.
+    Reset-World
+    $written.Clear()
+    Save-UserState
+    $copies = @(Get-ChildItem -LiteralPath $userBackup | ForEach-Object { $_.FullName })
+    if ($copies.Count -ne 5 -or ($copies | Where-Object { $_ -notin $written }) -or $written[-1] -ne "$userBackup\ready") {
+        throw "Expected the whole backup on the disk, then its ready file. Got $($written -join ', ')."
+    }
 
     # A shell that shows an error or stops answering, and an agent that setup couldn't replace.
     foreach ($failure in 'broken shell', 'hung', 'old agent') {
