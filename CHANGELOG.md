@@ -2,7 +2,7 @@
 
 ## 1.0.0-rc
 
-The RC is here! The final bugs logged in the known issues list have been fixed, plus some quality of life changes.
+The 1.0.0 RC is here! The final bugs logged in the known issues list have been fixed, plus some quality of life changes.
 
 ### New Features
 
