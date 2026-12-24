@@ -77,7 +77,7 @@ try {
     Assert-Fails { Assert-ReleaseTag $repository 'v1.0.0-beta.10' } 'first-parent history'
     Invoke-Git switch -q main
 
-    foreach ($case in @(@('1.0.0-rc', 'beta RC'), @('1.0.0', 'stable 1.0.0'))) {
+    foreach ($case in @(@('1.0.0-rc', 'beta 1.0.0 RC'), @('1.0.0', 'stable 1.0.0'))) {
         Set-Version $case[0]
         Assert-Fails { Get-BuildIdentity $repository release x64 } 'clean checkout'
         Add-Commit $case[0] | Out-Null

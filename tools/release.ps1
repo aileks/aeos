@@ -63,7 +63,7 @@ function Get-BuildIdentity([string]$Root, [string]$Type, [string]$Architecture) 
         $channel = if ($version -like '*-*') { 'beta' } else { 'stable' }
         $display = switch -Regex ($version) {
             '-beta\.(\d+)$' { "Beta $($Matches[1])" }
-            '-rc$' { 'RC' }
+            '^(.+)-rc$' { "$($Matches[1]) RC" }
             default { $version }
         }
     }
