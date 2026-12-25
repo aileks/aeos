@@ -207,13 +207,14 @@ FloatingWindow {
                             width: 1
                             height: Tokens.spacing
                         }
-                        Segment {
+                        ConfirmButton {
                             width: Tokens.popupWidth / 3
                             height: Tokens.rowHeight
                             alignment: Qt.AlignLeft
-                            text: "Reset all"
+                            label: "Reset all"
+                            confirmation: "Confirm reset"
                             hint: Preferences.installed ? "Delete your settings and use the defaults" : "Reset trial settings to defaults"
-                            onClicked: Preferences.reset()
+                            onConfirmed: Preferences.reset()
                         }
                         Caption {
                             width: Tokens.popupWidth / 3

@@ -326,11 +326,11 @@ Column {
             }
         }
     }
-    Segment {
-        text: "Revert all"
+    ConfirmButton {
+        label: "Revert all"
         hint: "Restore every Windows setting Aeos changed"
         enabled: Preferences.installed && !windows.agent.running
-        onClicked: windows.agent.run(["revert-all"])
+        onConfirmed: windows.agent.run(["revert-all"])
     }
     SectionTitle {
         visible: !windows.searching

@@ -574,16 +574,29 @@ class SavedSettingsTests(InstalledShellTests):
         self.settings.change("look", '{"fontSize": 15}')
         self.shell.settings.write_text("{", encoding="utf-8")
         self.settings.change("look", '{"fontSize": 16}')
+        reset.clicked.emit()
+        app.processEvents()
+        self.assertEqual((reset.property("text"), self.shell.settings.read_text(encoding="utf-8")), ("Confirm reset", "{"))
         self.shell.host.writable = False
         reset.clicked.emit()
         app.processEvents()
         self.assertEqual(self.current()["look"]["fontSize"], 15)
         self.assertEqual(top.property("text"), "Can't save settings. Check folder permissions.")
         self.shell.host.writable = True
-        reset.clicked.emit()
+        for _ in range(2):
+            reset.clicked.emit()
         app.processEvents()
         self.assertEqual((self.saved(), self.current()), ({}, json.loads(defaults)))
         self.assertEqual(top.property("text"), "")
+
+    def test_revert_all_asks_once(self):
+        page = self.page("WindowsSettings { width: 800; agent: WindowsStatus {} }")
+        revert = find_item(page, "text", "Revert all")
+        for expected, text in ([], "Confirm revert all"), (["revert-all"], "Revert all"):
+            revert.clicked.emit()
+            app.processEvents()
+            self.assertEqual([command[1] for command in self.shell.host.commands if command[1] == "revert-all"], expected)
+            self.assertEqual(revert.property("text"), text)
 
     def page(self, source):
         page = self.shell.create(f"import QtQuick\nimport Aeos.Services\nimport Aeos.Overlays\n{source}")
