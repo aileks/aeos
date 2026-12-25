@@ -108,7 +108,7 @@ Flickable {
                 width: upcoming.width
                 text: Agenda.notes.contents[upcoming.today]?.split("\n")[0] || "Add a note for today"
                 onClicked: {
-                    Agenda.selectedDay = upcoming.today;
+                    Agenda.select(upcoming.today);
                     root.navigate("calendar");
                 }
             }

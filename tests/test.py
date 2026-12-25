@@ -2096,6 +2096,28 @@ class SwitcherClickTests(InstalledShellTests):
                 switcher.step("cancel")
 
 
+class SelectedDayTests(InstalledShellTests):
+    def test_the_calendar_follows_today_and_keeps_a_picked_day(self):
+        agenda = self.shell.create("""
+            import QtQuick
+            import Aeos.Services
+            Item {
+                readonly property string day: Agenda.selectedDay
+                function sleepSince(date: string): void { Agenda.today = date; }
+                function select(date: string): void { Agenda.select(date); }
+                function follow(): void { Agenda.followDate(); }
+            }
+        """)
+        today = agenda.property("day")
+        yesterday = "2000-01-01"
+        agenda.select(yesterday)
+        agenda.follow()
+        self.assertEqual(agenda.property("day"), yesterday)
+        agenda.sleepSince(yesterday)
+        agenda.follow()
+        self.assertEqual(agenda.property("day"), today)
+
+
 class LaunchTests(unittest.TestCase):
     def test_a_focused_window_is_matched_to_the_app_that_owns_it(self):
         def shortcut(target):
