@@ -43,6 +43,9 @@ SetupLogging=yes
   TaskNames[Index] = Task, ChangeNames[Index] = Change, ChangeLabels[Index] = Label, \
   'Name: "' + Task + '"; Description: "' + Label + '"; Flags: unchecked'
 
+[Messages]
+FinishedRestartLabel=Restart your PC for all changes to take effect. Restart now?
+
 [Tasks]
 Name: "remaps"; Description: "Keyboard remaps"; GroupDescription: "Optional Windows settings"; Flags: unchecked
 {#Option(0, "remaps\capsescape", "caps-escape", "Use Caps Lock as Escape")}
@@ -64,10 +67,10 @@ Name: "panels"; Description: "Aeos panels"; GroupDescription: "Optional Windows 
 {#Option(47, "panels\notificationpopups", "notification-popups", "Use Aeos notification pop-ups")}
 {#Option(13, "panels\poweruserkey", "power-user-key", "Win+X power-user menu with Win modifier")}
 {#Option(14, "panels\overviewkey", "overview-key", "Win+Tab overview with Win modifier")}
-{#Option(15, "panels\classicmenu", "classic-menu", "Full right-click menu (requires relog)")}
+{#Option(15, "panels\classicmenu", "classic-menu", "Full right-click menu")}
 Name: "ai"; Description: "AI"; GroupDescription: "Optional Windows settings"; Flags: unchecked
 {#Option(16, "ai\copilotapp", "copilot-app", "Remove the Copilot app")}
-{#Option(17, "ai\recall", "recall", "Remove Recall for all accounts (requires reboot)")}
+{#Option(17, "ai\recall", "recall", "Remove Recall for all accounts")}
 {#Option(18, "ai\clicktodo", "click-to-do", "Disable Click to Do")}
 {#Option(19, "ai\paintai", "paint-ai", "Disable AI in Paint for all accounts")}
 {#Option(20, "ai\notepadai", "notepad-ai", "Disable AI in Notepad for all accounts")}
@@ -1009,6 +1012,13 @@ begin
     end else
       FailureMessage := 'Setup could not revert every change to Windows. Uninstall Aeos to try again.' + #13#10 + FailureMessage;
   end;
+end;
+
+// Offers a restart on the last page. Upgrades that keep the settings change no Windows options, and Inno
+// Setup can restart without asking after a silent setup.
+function NeedRestart(): Boolean;
+begin
+  Result := not WizardSilent and (FailureMessage = '') and (not Upgrade or CleanInstall());
 end;
 
 // An updater running setup silently has no other way to tell.

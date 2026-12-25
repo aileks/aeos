@@ -186,7 +186,7 @@ Update manifests are signed with [minisign](https://jedisct1.github.io/minisign/
 ## Docs Style
 
 - In the shell, installer, and CLI, use short labels and plain status text. Avoid restating a selected value or explaining an obvious action. Add helper text under a control only when the maintainer asks for it. Keep unfamiliar shortcuts, warnings, and recovery steps beside the relevant control.
-- Use Enable and Disable for actions and Enabled and Disabled for states. Reserve parentheses in labels for `(requires reboot)` and `(requires relog)`. Show All accounts separately. Use Not installed when the row already names the app.
+- Use Enable and Disable for actions and Enabled and Disabled for states. Don't say in a label that a change needs a restart or a new sign-in. Setup offers to restart the PC when it finishes. Show All accounts separately. Use Not installed when the row already names the app.
 
 - Key docs use all-uppercase file names (`README.md`, `INSTALL.md`, `AGENTS.md`, `CLAUDE.md`, `LICENSE`, `CHANGELOG.md`, `docs/DEVELOPMENT.md`, `docs/KEYS.md`, `docs/KNOWN_ISSUES.md`). Other docs use lowercase names.
 - **US English.** Plain words, short sentences, one idea per sentence.
