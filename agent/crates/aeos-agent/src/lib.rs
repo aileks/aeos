@@ -80,7 +80,7 @@ fn execute(request: Request, client: Client) -> Result<Value> {
         Request::StopKeyDiagnostics => Ok(keys::diagnostics(false)),
         Request::Config => {
             join_multithreaded_apartment()?;
-            config(&journal::State::load()?)
+            Ok(config(&journal::State::load()?, catalog::read))
         }
         // The shell needs its radii at sign-in, before a full config query can finish.
         Request::SquareCorners => Ok(json!({"ok":true,"square":frames::square_corners()})),
@@ -331,7 +331,11 @@ fn join_multithreaded_apartment() -> Result<()> {
         .map_err(Into::into)
 }
 
-fn config(state: &journal::State) -> Result<Value> {
+/// A setting `read` can't read shows as unavailable, so it doesn't hide the others.
+fn config(
+    state: &journal::State,
+    read: impl Fn(Change) -> Result<aeos_agent_core::Value>,
+) -> Value {
     let found = found::found();
     let mut changes = vec![];
     for &change in CATALOG {
@@ -341,14 +345,11 @@ fn config(state: &journal::State) -> Result<Value> {
                 recorded.is_some(),
             )))
         } else {
-            catalog::read(change)
+            read(change)
         };
         let (value, unreadable) = match current {
             Ok(value) => (value, None),
-            Err(_) if change.group() == Some(Group::SignIn) => {
-                (aeos_agent_core::Value::Absent, Some("Unavailable"))
-            }
-            Err(error) => return Err(error),
+            Err(_) => (aeos_agent_core::Value::Absent, Some("Unavailable")),
         };
         let unavailable = unreadable
             .or_else(|| sign_in::unavailable(change, recorded.is_some()))
@@ -369,11 +370,11 @@ fn config(state: &journal::State) -> Result<Value> {
         }
         changes.push(reply);
     }
-    Ok(json!({"ok":true,"changes":changes,
+    json!({"ok":true,"changes":changes,
         "diagnosticDataOff":found::diagnostic_data_can_be_off(),
         "wallpaperRecorded":state.entries.contains_key(&Change::Wallpaper),
         "allDesktopsWallpaperRecorded":state.entries.contains_key(&Change::AllDesktopsWallpaper),
-        "lockScreenRecorded":state.entries.contains_key(&Change::LockScreen)}))
+        "lockScreenRecorded":state.entries.contains_key(&Change::LockScreen)})
 }
 
 /// What a request did to one change.
@@ -596,6 +597,23 @@ mod tests {
     fn empty_state() -> Result<journal::State> {
         let missing = std::env::temp_dir().join("aeos-no-journal");
         journal::State::load_from(missing.clone(), missing)
+    }
+
+    #[test]
+    fn a_setting_that_cannot_be_read_does_not_hide_the_others() -> Result<()> {
+        let reply = config(&empty_state()?, |change| match change {
+            Change::AeroShake => Err("Unexpected registry value type".into()),
+            _ => Ok(aeos_agent_core::Value::Absent),
+        });
+        let changes = reply["changes"].as_array().unwrap();
+        assert_eq!(changes.len(), CATALOG.len());
+        let shown = |name: &str| {
+            let change = changes.iter().find(|change| change["change"] == name);
+            change.unwrap()["unavailable"].clone()
+        };
+        assert_eq!(shown("aero-shake"), "Unavailable");
+        assert_eq!(shown("snap-assist"), Value::Null);
+        Ok(())
     }
 
     #[test]
