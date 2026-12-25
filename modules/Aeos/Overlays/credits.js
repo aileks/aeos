@@ -19,7 +19,9 @@ var software = [
     {
         name: "Nerd Fonts",
         author: "Icons in Iosevka NF",
-        url: "https://github.com/ryanoasis/nerd-fonts"
+        url: "https://github.com/ryanoasis/nerd-fonts",
+        license: "MIT and OFL 1.1",
+        licenseUrl: "https://github.com/ryanoasis/nerd-fonts/blob/v3.5.1/LICENSE"
     }
 ];
 
