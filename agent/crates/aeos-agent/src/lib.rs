@@ -9,6 +9,7 @@ mod journal;
 mod keys;
 mod lock_screen;
 mod log;
+mod log_archive;
 mod notifications;
 mod packages;
 mod pipe;
@@ -43,6 +44,7 @@ static THEME: Mutex<Option<theme::Theme>> = Mutex::new(None);
 const BUILD: Option<&str> = option_env!("AEOS_COMMIT");
 
 pub use identity::setup_is_running;
+pub use log_archive::save as save_logs;
 pub use pipe::{send, serve};
 pub use status::status;
 
