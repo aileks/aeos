@@ -10,6 +10,8 @@ Setup can finish with "Could not apply accent-color. Windows did not retain the 
 
 This could be a race. Setup changes light and dark mode right before the accent color, and both changes make Windows update its colors. The agent reads the accent color back once, right after writing it. If Windows is still reacting to the first change and writes a color of its own, that check fails. What Windows writes isn't confirmed.
 
+After a switch between light and dark mode, Aeos now waits until the accent color has stayed the same for half a second before it changes anything else. Nobody has reproduced the failure on purpose, so it isn't clear yet that this fixes it.
+
 This loop repeats both changes 20 times. It didn't reproduce the failure in a virtual machine, but it may on another PC. The screen flashes between light and dark. It prints a line for each failure:
 
 ```powershell
@@ -23,4 +25,7 @@ foreach ($n in 1..20) {
 }
 ```
 
-After a failure, `agent.log` has a line that starts with "Windows kept". It shows the colors Windows kept and the ones Aeos wrote.
+Two lines in `agent.log` help here:
+
+- "Windows changed the accent color with the mode" means Windows did write its own color after the mode changed, and Aeos waited for it.
+- "Windows kept" follows a failure. It shows the colors Windows kept and the ones Aeos wrote.
