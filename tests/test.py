@@ -2073,6 +2073,28 @@ class SwitcherClickTests(InstalledShellTests):
         switcher.step("commit")
         self.assertEqual(switcher.property("activated"), 9)
 
+    def test_alt_tab_starts_on_the_latest_window_if_it_cannot_have_the_focus(self):
+        switcher = self.shell.create("""
+            import Aeos.Overlays
+            import Aeos.Services
+            WindowSwitcher {
+                visible: false
+                history: [7, 8]
+                function use(active: int, minimized: bool): void {
+                    const windows = [8, 7].map(hwnd => ({ hwnd, title: "", minimized: minimized && hwnd === 7 }));
+                    WorkspaceState.monitors = [{ active, workspaces: [{ number: 1, windows }, { number: 2, windows: [] }] }];
+                }
+            }
+        """)
+        for active, minimized, step, expected in (
+            (1, False, "next", 1), (2, False, "next", 0), (1, True, "next", 0), (2, False, "previous", 1),
+        ):
+            with self.subTest(active=active, minimized=minimized, step=step):
+                switcher.use(active, minimized)
+                switcher.step(step)
+                self.assertEqual(switcher.property("selected"), expected)
+                switcher.step("cancel")
+
 
 class LaunchTests(unittest.TestCase):
     def test_a_focused_window_is_matched_to_the_app_that_owns_it(self):

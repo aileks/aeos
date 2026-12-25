@@ -39,8 +39,9 @@ ShellOverlay {
         windows = Switcher.order(history, Switcher.merge(tracked.snapshot(), WorkspaceState.windows()));
         if (windows.length === 0)
             return;
-        // First window is the focused one, so Alt+Tab starts on the one before it.
-        selected = delta > 0 ? Switcher.step(0, windows.length, 1) : windows.length - 1;
+        // First window usually has the focus, so Alt+Tab starts on the one before it.
+        const focused = WorkspaceState.isAway(windows[0].hwnd) ? -1 : 0;
+        selected = delta > 0 ? Switcher.step(focused, windows.length, 1) : windows.length - 1;
         show();
     }
 

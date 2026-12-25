@@ -81,6 +81,7 @@ QtObject {
     property bool dismissOnEscape
     property bool dismissOnBlur
     signal shown
+    function show(): void { visible = true; }
     function hide(): void { visible = false; }
 }
 """,
