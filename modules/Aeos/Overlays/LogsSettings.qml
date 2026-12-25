@@ -34,6 +34,10 @@ Column {
     SectionTitle {
         text: "Logging"
     }
+    Note {
+        color: Colors.textMuted
+        text: "Logs stay on this PC. They leave out window titles, typed text, and notifications."
+    }
     Row {
         spacing: Tokens.pillSpacing
         Repeater {
@@ -54,9 +58,6 @@ Column {
     }
     Note {
         text: root.levels[root.level].records
-    }
-    Note {
-        text: "Logs stay on this PC. They leave out window titles, typed text, and notifications."
     }
     Note {
         color: Colors.warning
