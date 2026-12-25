@@ -116,6 +116,8 @@ enum Command {
         #[arg(long)]
         offline: bool,
     },
+    /// Save every log in one zip in Downloads, for a bug report.
+    Logs,
     /// Check for, download, or install an Aeos update.
     Update {
         #[command(subcommand)]
@@ -229,6 +231,7 @@ fn run(command: Command) -> aeos_agent::Result<Value> {
         Command::ConfirmWallpaper => Request::ConfirmWallpaper,
         Command::FocusDelay { ms } => Request::FocusDelay(ms),
         Command::Status => return Ok(aeos_agent::status()),
+        Command::Logs => return aeos_agent::save_logs(),
         Command::Config => Request::Config,
         Command::SquareCorners => Request::SquareCorners,
         Command::ConfigureSignIn => Request::ConfigureSignIn,

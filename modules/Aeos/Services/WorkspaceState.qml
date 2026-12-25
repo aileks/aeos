@@ -63,6 +63,11 @@ QtObject {
         return monitors.some(monitor => monitor.workspaces.some(workspace => workspace.number !== monitor.active && workspace.windows.some(window => window.hwnd === hwnd)));
     }
 
+    /** Whether a window is minimized or on a hidden workspace, so it can't have the focus. */
+    function isAway(hwnd: real): bool {
+        return isHidden(hwnd) || windows().some(window => window.hwnd === hwnd && window.minimized);
+    }
+
     function read(reply: var): void {
         const connected = reply?.ok === true && reply.active === true;
         // monitorsChanged handlers need the new current monitor.

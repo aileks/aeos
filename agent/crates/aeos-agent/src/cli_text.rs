@@ -48,6 +48,7 @@ pub fn answer(command: &Command, reply: &Value) -> String {
         Command::Revert(target) => changes("Restored", "Nothing to restore.", target, reply),
         Command::Theme { .. } => results("Synced", "No theme settings to sync.", reply),
         Command::RevertAll { .. } => "Restored every recorded change.".into(),
+        Command::Logs => format!("Saved {}", word(&reply["path"])),
         Command::Update { .. } => String::new(),
     }
 }

@@ -1,5 +1,5 @@
 param(
-    [Parameter(Mandatory)][ValidateSet('Prepare','Install','Upgrade','FinishUpgrade','Choice','UndoUpgrade','Remove','Recover','Finish')][string]$Mode,
+    [Parameter(Mandatory)][ValidateSet('Prepare','Install','Upgrade','FinishUpgrade','Choice','UndoUpgrade','Remove','Recover','Finish','Startup')][string]$Mode,
     [ValidateSet('Win','Alt','CtrlAlt')][string]$Modifier = 'Win',
     [ValidatePattern('^[^"\\\x00-\x1f]{1,100}$')][string]$Font = 'Iosevka NF',
     [ValidatePattern('^[a-z-]{1,40}$')][string]$Theme = 'dustveil',
@@ -27,7 +27,10 @@ $folder = "$env:LOCALAPPDATA\aeos"
 $config = "$env:LOCALAPPDATA\Programs\aeos"
 $settings = "$folder\settings.json"
 $receipt = "$folder\installation.json"
-$steps = "$folder\setup-steps.txt"
+# waku's log and the agent's. log.rs has the same path.
+$logs = "$folder\logs"
+# Settings runs Startup by itself, without setup to show the steps.
+$steps = if ($Mode -ne 'Startup') { "$folder\setup-steps.txt" }
 # Names of the Windows changes the user kept at uninstall. Importing settings applies them again.
 $keptChanges = "$folder\kept-changes.json"
 $fontKey = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts'
@@ -216,7 +219,16 @@ function Restore-Choices {
 }
 
 
-# keys.unavailable is obsolete since the agent's keyboard hook took over the bindings.
+# ConvertFrom-Json rejects names that differ only in case.
+function New-JsonSerializer {
+    Add-Type -AssemblyName System.Web.Extensions
+    $json = [Web.Script.Serialization.JavaScriptSerializer]::new()
+    $json.MaxJsonLength = [int]::MaxValue
+    $json
+}
+
+# keys.unavailable is obsolete since the agent's keyboard hook took over the bindings. Uninstall can put the
+# original wallpaper back, so importing settings clears look.syncedTheme to sync the theme's wallpaper again.
 function Update-Settings {
     $overrides = [pscustomobject]@{}
     $updates = [ordered]@{}
@@ -228,16 +240,16 @@ function Update-Settings {
         $hasFile = Test-Path -LiteralPath $settings
         if (!$hasFile -and $ImportSettings) { throw 'Cannot find the settings to import' }
         if (!$hasFile -and !$updates.Count) { return }
-        # ConvertFrom-Json rejects names that differ only in case.
-        Add-Type -AssemblyName System.Web.Extensions
-        $json = [Web.Script.Serialization.JavaScriptSerializer]::new()
-        $json.MaxJsonLength = [int]::MaxValue
+        $json = New-JsonSerializer
         $overrides = $json.DeserializeObject($(if ($hasFile) { [IO.File]::ReadAllText($settings) } else { '{}' }))
         if ($overrides -isnot [Collections.IDictionary]) { throw 'Invalid settings.json' }
         $removed = $false
         if ($overrides.ContainsKey('keys')) {
             if ($overrides['keys'] -isnot [Collections.IDictionary]) { throw 'Invalid key settings' }
             $removed = $overrides['keys'].Remove('unavailable')
+        }
+        if ($ImportSettings -and $overrides['look'] -is [Collections.IDictionary] -and $overrides['look'].Remove('syncedTheme')) {
+            $removed = $true
         }
         if (!$removed -and !$updates.Count) { return }
         if ($updates.Count -and $overrides['updates'] -isnot [Collections.IDictionary]) {
@@ -453,9 +465,21 @@ function Update-Waku {
     if ((Get-AppxPackage JanDeDobbeleer.Waku).Version -ne $version) { throw 'Unexpected waku version' }
 }
 
+<#
+.SYNOPSIS
+Whether the shell keeps a log. Settings nobody can read count as disabled, as they do in the agent.
+#>
+function Test-Logging {
+    if (!(Test-Path -LiteralPath $settings)) { return $true }
+    try { $saved = (New-JsonSerializer).DeserializeObject([IO.File]::ReadAllText($settings)) } catch { return $false }
+    !($saved -is [Collections.IDictionary] -and $saved['logs'] -is [Collections.IDictionary] -and $saved['logs']['level'] -eq 'disabled')
+}
+
 function Enable-Startup {
     # The agent handles shortcuts and tiling, so disable both in waku.
-    & $client --config-home $config startup enable -- --no-keys --no-tiling --log-file "$folder\waku.log"
+    $options = '--no-keys', '--no-tiling'
+    if (Test-Logging) { $options += '--log-file', "$logs\waku.log" }
+    & $client --config-home $config startup enable -- @options
     if ($LASTEXITCODE) { throw 'Could not enable startup' }
     # Windows can refuse to start a packaged app right after sign-in, and waku's task never tries again.
     # The delayed trigger does nothing if the shell is already running.
@@ -650,12 +674,33 @@ function Wait-Healthy {
 
 <#
 .SYNOPSIS
+Moves the logs of versions through 1.0.0-rc, which kept them beside the settings.
+#>
+function Move-EarlierLogs {
+    for ($number = 3; $number -ge 0; $number--) {
+        $earlier = if ($number) { "$folder\waku.log.$number" } else { "$folder\waku.log" }
+        if (!(Test-Path -LiteralPath $earlier)) { continue }
+        $moved = "$logs\waku.log.$($number + 1)"
+        # waku keeps three old copies.
+        if ($number -eq 3 -or (Test-Path -LiteralPath $moved)) {
+            Remove-Item -LiteralPath $earlier
+        } else {
+            New-Item -ItemType Directory -Path $logs -Force | Out-Null
+            Move-Item -LiteralPath $earlier -Destination $moved
+        }
+    }
+}
+
+<#
+.SYNOPSIS
 Removes the earlier shell after the startup check. Setup runs each Windows choice separately.
 #>
 function Complete-Shell {
     foreach ($copy in $previous, $userBackup) {
         if (Test-Path -LiteralPath $copy) { Remove-Item -LiteralPath $copy -Recurse -Force }
     }
+    # A log that can't move must not leave the upgrade unfinished.
+    try { Move-EarlierLogs } catch { }
     try { Invoke-Agent revert shortcuts } catch { $_.Exception.Message }
 }
 
@@ -806,6 +851,8 @@ function Finish-Removal {
     # A retry can come here again after the receipt is gone.
     if ((Test-Path -LiteralPath $receipt) -and (Get-Receipt)) { Remove-Item -LiteralPath $receipt }
     [IO.File]::Delete("$receipt.tmp")
+    # Setup has stopped the agent by now. After a failed installation, the logs help find the reason.
+    if (!$Rollback -and (Test-Path -LiteralPath $logs)) { Remove-Item -LiteralPath $logs -Recurse -Force }
 }
 
 <#
@@ -864,6 +911,7 @@ try {
         'Remove' { Remove-Shell }
         'Recover' { Remove-Shell }
         'Finish' { Finish-Removal }
+        'Startup' { if ((Get-Receipt).startup) { Enable-Startup } }
     }
     if ($warnings) {
         Set-Content -LiteralPath "$folder\setup.log" -Value $warnings
@@ -875,5 +923,5 @@ try {
     $exitCode = 1
 }
 # The task runs through conhost, which drops the exit code, so setup.ps1 reads this file.
-Set-Content -LiteralPath "$folder\setup-result.txt" -Value "$ResultId $exitCode"
+if ($ResultId) { Set-Content -LiteralPath "$folder\setup-result.txt" -Value "$ResultId $exitCode" }
 exit $exitCode

@@ -150,7 +150,7 @@ Text {
         MonthGrid {
             id: month
             onPicked: day => {
-                Agenda.selectedDay = day;
+                Agenda.select(day);
                 popup.toggle();
                 Surfaces.toggle("calendar");
             }

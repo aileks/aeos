@@ -1,5 +1,6 @@
 module Aeos.Ui
 ConfirmationBox 1.0 ConfirmationBox.qml
+ConfirmationPopup 1.0 ConfirmationPopup.qml
 FadeIn 1.0 FadeIn.qml
 HoverHint 1.0 HoverHint.qml
 Segment 1.0 Segment.qml

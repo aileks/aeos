@@ -1,4 +1,4 @@
-use crate::{Result, drag, identity, journal, settings, wm};
+use crate::{Result, drag, identity, journal, log, settings, wm};
 use aeos_agent_core::{
     Change, Features, HOOK_CHANGES,
     geometry::Point,
@@ -138,6 +138,11 @@ fn use_bindings(
             Some(custom_shortcuts_disabled(&e)),
         ),
     };
+    if let Some(error) = &error {
+        log::basic("Custom shortcuts are disabled, because one can't be used");
+        // The error can name the user's apps.
+        log::detailed(|| error.clone());
+    }
     let mut bindings = BINDINGS.lock().unwrap_or_else(|e| e.into_inner());
     let shell_since = match bindings.as_ref() {
         Some(old) if old.shell == shell => old.shell_since,
@@ -263,6 +268,9 @@ pub(crate) fn modifier() -> Modifier {
 }
 
 pub fn reload() -> Value {
+    if let Ok(level) = settings::log_level() {
+        log::use_level(level);
+    }
     reload_from(settings::keys);
     wm::reload();
     status()
@@ -771,7 +779,15 @@ fn run_hook(
             )),
         };
         INSTALLED.store(hooks.is_some(), Ordering::SeqCst);
-        *HOOK_ERROR.lock().unwrap() = result.clone().err();
+        let mut shown = HOOK_ERROR.lock().unwrap();
+        match &result {
+            Ok(()) => log::basic("Keyboard and mouse hooks installed"),
+            // It retries every minute.
+            Err(error) if shown.as_ref() != Some(error) => log::basic(error),
+            Err(_) => {}
+        }
+        *shown = result.clone().err();
+        drop(shown);
         result
     };
     let (requests, restarts) = channel();
@@ -875,12 +891,20 @@ fn run_commands(receiver: Receiver<(Instant, Action)>) {
             discard_before = Some(Instant::now());
         }
         let error = sent.err().map(|e| e.to_string());
+        if let Some(error) = &error {
+            log::basic(format!("The shell didn't run a shortcut: {error}"));
+        }
         record_result(pressed, started, action, error.as_deref());
         *COMMAND_ERROR.lock().unwrap() = error;
     }
 }
 
 fn record_result(pressed: Instant, started: Instant, action: Action, error: Option<&str>) {
+    log::detailed(|| {
+        let waited = started.duration_since(pressed).as_millis();
+        let took = started.elapsed().as_millis();
+        format!("Shortcut {action:?} waited {waited} ms and took {took} ms")
+    });
     if let Some(history) = DIAGNOSTICS.lock().unwrap().as_mut() {
         if history.len() == 32 {
             history.pop_front();
@@ -942,7 +966,15 @@ fn watch_shell_start(failures: u32) {
     };
     SHELL_READY.store(started, Ordering::Relaxed);
     let failures = if started { 0 } else { failures + 1 };
+    if started {
+        log::basic("The shell is running");
+    } else {
+        log::basic(format!(
+            "The shell didn't start in time, {failures} in a row"
+        ));
+    }
     if failures >= GUARD_LIMIT && DISABLED.set(CRASH_GUARD).is_ok() {
+        log::basic(CRASH_GUARD);
         let _ = remember_disabled();
         wm::stop(CRASH_GUARD);
     }
@@ -962,7 +994,9 @@ fn load(journal: Result<journal::State>, settings: std::result::Result<settings:
             FEATURES.store(features.0, Ordering::SeqCst);
         }
         Err(error) => {
-            let _ = JOURNAL_ERROR.set(format!("Couldn't load optional hotkey changes. {error}"));
+            let error = format!("Couldn't load optional hotkey changes. {error}");
+            log::basic(&error);
+            let _ = JOURNAL_ERROR.set(error);
         }
     }
     use_settings(settings);
@@ -973,11 +1007,13 @@ pub fn start() {
     if let Some(reason) =
         disabled_this_session().unwrap_or(Some("Could not verify the recovery state."))
     {
+        log::basic(reason);
         let _ = DISABLED.set(reason);
         return;
     }
     let failures = failed_starts();
     if failures >= GUARD_LIMIT {
+        log::basic(CRASH_GUARD);
         let _ = DISABLED.set(CRASH_GUARD);
         let _ = remember_disabled();
     }
@@ -994,6 +1030,7 @@ pub fn start() {
     thread::spawn(move || {
         let result = run_hook(HookState::new(sender, drags), RETRY_MS, install);
         if DISABLED.get() == Some(&RECOVERY) {
+            log::basic(RECOVERY);
             let _ = remember_disabled();
             wm::stop(RECOVERY);
             let result = crate::waku::send(&["taskbar".into(), "show".into()]);

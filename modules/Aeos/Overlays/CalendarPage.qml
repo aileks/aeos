@@ -16,6 +16,11 @@ Flickable {
     ScrollBar.vertical: ScrollBar {}
     onVisibleChanged: if (visible)
         month.showDay(Agenda.selectedDay)
+    /** Leaves the day alone while the user writes its note. */
+    function followDate(): void {
+        if (!note.activeFocus)
+            Agenda.followDate();
+    }
     Connections {
         target: Agenda
         function onSelectedDayChanged(): void {
@@ -29,7 +34,8 @@ Flickable {
         MonthGrid {
             id: month
             selectedDay: Agenda.selectedDay
-            onPicked: day => Agenda.selectedDay = day
+            onPicked: day => Agenda.select(day)
+            onNowChanged: root.followDate()
         }
         Column {
             id: dayView
@@ -44,6 +50,7 @@ Flickable {
                 text: Agenda.notes.problem
             }
             TextArea {
+                id: note
                 width: dayView.width
                 implicitHeight: Math.max(Tokens.rowHeight * 4, contentHeight + 2 * Tokens.padding)
                 padding: Tokens.padding
@@ -62,6 +69,7 @@ Flickable {
                 text: Agenda.notes.contents[Agenda.selectedDay] ?? ""
                 onTextChanged: if (activeFocus && text !== (Agenda.notes.contents[Agenda.selectedDay] ?? ""))
                     Agenda.saveNote(Agenda.selectedDay, text)
+                onActiveFocusChanged: root.followDate()
             }
             Caption {
                 text: "Due tasks"

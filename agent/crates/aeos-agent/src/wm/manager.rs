@@ -4,7 +4,7 @@
 use super::{
     Ask, Command, LIFECYCLE, MANAGER, WAKE, cloak, hidden, pins::Pins, platform, set_off, take,
 };
-use crate::{Result, active_tracking, identity, journal, settings};
+use crate::{Result, active_tracking, identity, journal, log, settings};
 use aeos_agent_core::{
     geometry::Rect,
     keys::{Action, Order},
@@ -319,8 +319,11 @@ pub(super) fn run(sender: Sender<Command>, commands: Receiver<Command>, started:
         Err(_) => Some("Workspaces stopped after an error.".into()),
     };
     if let Some(reason) = failure {
+        log::basic(&reason);
         set_off(&reason);
-        let _ = hidden::recover();
+        if let Err(error) = hidden::recover() {
+            log::basic(format!("Window recovery failed: {error}"));
+        }
     }
     if com {
         unsafe { CoUninitialize() };
@@ -451,9 +454,13 @@ impl Manager {
             notifier(),
         );
         manager.use_tiling(settings::tiling());
-        manager.pins.restore()?;
-        let previously_hidden = manager.hidden.restore_at_start(&mut manager.cloaker)?;
+        // A pin that a hung app keeps stays in the journal, and the next window event retries it.
+        if let Err(error) = manager.pins.restore() {
+            log::basic(error);
+        }
+        let (previously_hidden, recovered) = manager.hidden.restore_at_start(&mut manager.cloaker);
         let (_, moved) = manager.read_displays();
+        manager.log_displays();
         manager.state.retain(|id, saved| {
             let window = platform::hwnd(id);
             if let Some(hidden) = previously_hidden.get(&id) {
@@ -491,7 +498,14 @@ impl Manager {
         if manager.state.is_shown(foreground) {
             manager.state.focused(foreground);
         }
-        manager.apply();
+        match recovered {
+            Ok(()) => manager.apply(),
+            Err(error) => manager.suspend(&error.to_string()),
+        }
+        log::basic(format!(
+            "Workspaces started with {} windows",
+            manager.state.windows.len()
+        ));
         manager.window.start_timer(SETTLE_TIMER, SETTLE_MS);
         Ok(manager)
     }
@@ -590,6 +604,9 @@ impl Manager {
                 if id == PANEL_TIMER && !changed {
                     return;
                 }
+                if changed {
+                    self.log_displays();
+                }
                 for id in moved {
                     self.follow_display(id);
                 }
@@ -619,9 +636,13 @@ impl Manager {
         let Some(path) = &self.path else {
             return;
         };
-        self.save_error = journal::write(path, &self.state)
+        let error = journal::write(path, &self.state)
             .err()
             .map(|e| format!("Couldn't save workspaces: {e}"));
+        if let Some(error) = error.as_ref().filter(|_| error != self.save_error) {
+            log::basic(error);
+        }
+        self.save_error = error;
     }
 
     fn tell(&mut self, is_settled: bool) {
@@ -676,6 +697,28 @@ impl Manager {
             .iter()
             .map(|m| (&m.device, m.work)));
         (changed, self.state.set_displays(&displays))
+    }
+
+    fn log_displays(&self) {
+        let displays = self.state.monitors.iter().map(|monitor| {
+            let (bounds, work) = (monitor.bounds, monitor.work);
+            format!(
+                "{}x{} at {},{}, work area {}x{} at {},{}, {} DPI",
+                bounds.width(),
+                bounds.height(),
+                bounds.left,
+                bounds.top,
+                work.width(),
+                work.height(),
+                work.left,
+                work.top,
+                monitor.dpi
+            )
+        });
+        log::basic(format!(
+            "Displays: {}",
+            displays.collect::<Vec<_>>().join("; ")
+        ));
     }
 
     /// Windows can put a floating window on a different display. The layout places the others.
@@ -733,6 +776,7 @@ impl Manager {
             Input::Event(event, window) => self.event(event, window),
             Input::Displays => self.window.start_timer(DISPLAY_TIMER, DISPLAY_WAIT_MS),
             Input::ExplorerRestarted => {
+                log::basic("Explorer restarted");
                 self.window.start_timer(DISPLAY_TIMER, DISPLAY_WAIT_MS);
                 // Cloaks belong to the shell, so a new Explorer shows hidden windows again.
                 self.cloaker = None;
@@ -758,6 +802,7 @@ impl Manager {
                 }
             }
             Input::EndSession => {
+                log::basic("Windows is signing out or shutting down");
                 // Reveal hidden windows so users can answer save prompts during sign-out.
                 self.save();
                 if let Err(error) = self.recover_windows() {
@@ -917,6 +962,16 @@ impl Manager {
         let workspace = workspace.filter(|_| self.paused.is_none());
         self.state
             .add(id, facts.identity, monitor, workspace, floating);
+        log::detailed(|| {
+            let place = self.state.locate(id).unwrap_or_default();
+            format!(
+                "Window {id} opened: {}, class {}, monitor {}, workspace {}, floating {floating}",
+                facts.process,
+                facts.class,
+                place.0 + 1,
+                place.1 + 1
+            )
+        });
         if let Some(record) = self.state.windows.get_mut(&id) {
             record.class = facts.class;
         }
@@ -968,6 +1023,7 @@ impl Manager {
     }
 
     fn untrack(&mut self, id: WindowId) -> Option<Focus> {
+        log::detailed(|| format!("Window {id} closed or hidden by its app"));
         self.maximized.remove(&id);
         self.force.remove(&id);
         self.state.remove(id)
@@ -1182,6 +1238,7 @@ impl Manager {
             .state
             .switch(monitor, workspace)
             .ok_or("No such workspace")?;
+        log::detailed(|| format!("Monitor {} shows workspace {}", monitor + 1, workspace + 1));
         self.apply();
         self.check_switching()?;
         self.focus_shown(before, monitor, focus);
@@ -1207,21 +1264,20 @@ impl Manager {
             None
         };
         let next = self.state.send(id, monitor, workspace);
+        log::detailed(|| {
+            format!(
+                "Window {id} moved to monitor {}, workspace {}",
+                target + 1,
+                workspace + 1
+            )
+        });
         if let Some(frame) = frame
             && !self.state.is_tiled(id, &self.tiling)
+            && !self.state.windows[&id].fullscreen
         {
             let from = self.state.monitors[source].work;
             let to = self.state.monitors[target].work;
-            if let Some(restore) = self
-                .state
-                .windows
-                .get_mut(&id)
-                .and_then(|window| window.restore.as_mut())
-            {
-                *restore = restore.moved_between(from, to);
-            } else {
-                platform::place(platform::hwnd(id), frame.moved_between(from, to));
-            }
+            platform::place(platform::hwnd(id), frame.moved_between(from, to));
         }
         self.apply();
         self.check_switching()?;
@@ -1339,6 +1395,9 @@ impl Manager {
         }
         for id in stuck {
             // It stays visible, so it belongs on the shown workspace.
+            log::basic(format!(
+                "Windows won't hide window {id}, so it stays on the shown workspace"
+            ));
             self.refusals.remove(&id);
             if let Some((monitor, _)) = self.state.locate(id) {
                 let shown = self.state.monitors[monitor].active;
@@ -1359,6 +1418,7 @@ impl Manager {
             Some(pause) => pause.before,
             None => Some(self.state.clone()),
         };
+        log::basic(format!("Workspaces paused, retrying: {reason}"));
         self.pause(format!("Workspaces paused, retrying: {reason}"), before);
         // The timer retries any window this can't show yet.
         let _ = self.recover_windows();
@@ -1388,6 +1448,7 @@ impl Manager {
         self.state = before;
         self.apply();
         if self.paused.is_none() {
+            log::basic("Workspaces resumed");
             self.resume_wait = RESUME_MS;
         }
         if self.paused.is_none() && !self.state.monitors.is_empty() {
@@ -1442,6 +1503,11 @@ impl Manager {
             Err(error) => {
                 self.tiling_error = Some(format!("Tiling changes weren't loaded: {error}"));
             }
+        }
+        if let Some(error) = &self.tiling_error {
+            log::basic("Some tiling settings can't be used");
+            // The error can hold the user's window rules.
+            log::detailed(|| error.clone());
         }
     }
 
@@ -1637,6 +1703,7 @@ impl Manager {
                 self.apply();
             }
             Ask::Restore => {
+                log::basic("Window recovery requested");
                 // A forced stop would leave fullscreen windows above other apps.
                 self.forget_fullscreen();
                 self.save();
@@ -1796,10 +1863,15 @@ mod tests {
         Pins::load_from(path.clone())?.pin(id, identity)?;
         // The owning thread doesn't pump messages while the recovery thread is running.
         let journal = path.clone();
-        let failed = thread::spawn(move || Pins::load_from(journal).unwrap().restore().is_err())
-            .join()
-            .unwrap();
+        let (failed, pending) = thread::spawn(move || {
+            let mut pins = Pins::load_from(journal).unwrap();
+            (pins.restore().is_err(), pins.has_pending_releases())
+        })
+        .join()
+        .unwrap();
         assert!(failed);
+        // Nothing would confirm a pending release later, so it would block the next try.
+        assert!(!pending);
         assert!(platform::is_topmost(window.0));
         Pins::load_from(path.clone())?.restore()?;
         assert!(!platform::is_topmost(window.0));

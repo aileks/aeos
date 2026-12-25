@@ -169,8 +169,8 @@ QtObject {
     function canRunAsAdmin(entry: string): bool {
         return Launcher.canRunAsAdmin(JSON.parse(entry));
     }
-    function revertFailure(reply: string, code: int, normalExit: bool): string {
-        return WindowsTools.revertFailure(JSON.parse(reply), code, normalExit);
+    function revertFailure(reply: string): string {
+        return WindowsTools.revertFailure(JSON.parse(reply));
     }
     function windowsSetting(change: string): string {
         const setting = JSON.parse(change);
@@ -298,23 +298,19 @@ class SettingsTests(unittest.TestCase):
         for saved, applied in ((0.01, 0.1), (0.3, 0.3), (0.99, 0.9)):
             self.assertEqual(self.resolved({"tiling": {"ratio": saved}})["tiling"]["ratio"], applied)
 
-    def test_revert_all_requires_a_successful_exit_and_reply(self):
-        success = json.dumps({"ok": True})
-        self.assertEqual(logic.revertFailure(success, 0, True), "")
-        self.assertTrue(logic.revertFailure(success, 1, True))
-        self.assertTrue(logic.revertFailure(success, 0, False))
-        for reply in ("null", "{}", '{"ok":false}', '{"ok":"true"}'):
-            self.assertTrue(logic.revertFailure(reply, 0, True), reply)
+    def test_a_failed_revert_all_says_what_failed(self):
+        for reply in ("null", '{"ok":false}', '{"ok":false,"failed":[]}'):
+            self.assertEqual(logic.revertFailure(reply), "Revert all failed. Check the Aeos agent and try again.")
         for error in ("Agent unavailable", "Window recovery failed: access denied\nWindows settings recovery failed: unreadable journal"):
             reply = json.dumps({"ok": False, "error": error})
-            self.assertEqual(logic.revertFailure(reply, 1, True), error)
+            self.assertEqual(logic.revertFailure(reply), error)
         failed = [
             {"change": "edge-arrange", "error": "Windows did not retain the change"},
             {"change": "accent-color", "error": "Windows did not retain the change"},
         ]
         reply = json.dumps({"ok": False, "error": "raw", "windowError": "access denied", "failed": failed})
         self.assertEqual(
-            logic.revertFailure(reply, 1, True),
+            logic.revertFailure(reply),
             "Window recovery failed: access denied\nCouldn't restore:\n"
             "Snap at screen edges: Windows did not retain the change\n"
             "Sync accent color: Windows did not retain the change",
@@ -514,6 +510,10 @@ class InstalledShellTests(unittest.TestCase):
                     and message == f"Cannot save Aeos settings: {PERMISSION_DENIED}"
                     and Path(QUrl(context.file).toLocalFile()) == self.shell.config_home / "modules/Aeos/Settings/Preferences.qml"):
                 return
+            # Many tests make a request fail, and the shell logs that.
+            if message.startswith(("aeosctl ", "aeos-update ")) and context.file.endswith("/AgentProcess.qml"):
+                self.shell.logged.append(message)
+                return
         if self.previous_handler:
             self.previous_handler(kind, context, message)
         else:
@@ -528,6 +528,61 @@ class InstalledShellTests(unittest.TestCase):
 
     def saved(self):
         return json.loads(self.shell.settings.read_text(encoding="utf-8"))
+
+
+class LogsTests(InstalledShellTests):
+    def setUp(self):
+        super().setUp()
+        self.page = self.shell.create("import Aeos.Overlays\nLogsSettings { width: 800 }")
+        app.processEvents()
+
+    def requests(self, name):
+        return [p for p, c in zip(self.shell.host.processes, self.shell.host.commands) if name in c]
+
+    def test_turning_logging_off_and_on_updates_the_startup_task_and_says_when_it_counts(self):
+        notice = "The shell's log stops when you next sign in."
+        find_item(self.page, "text", "Detailed").clicked.emit()
+        app.processEvents()
+        self.assertEqual(self.requests("Startup"), [])
+        find_item(self.page, "text", "Disabled").clicked.emit()
+        app.processEvents()
+        self.assertEqual(self.saved()["logs"]["level"], "disabled")
+        self.assertIsNotNone(find_item(self.page, "text", notice))
+        first, = self.requests("Startup")
+        # The script reads the setting only once, so a change while it runs needs another run.
+        find_item(self.page, "text", "Basic").clicked.emit()
+        app.processEvents()
+        self.assertIsNone(find_item(self.page, "text", notice))
+        first.finish("", 0)
+        app.processEvents()
+        self.assertEqual(len(self.requests("Startup")), 2)
+        self.requests("Startup")[-1].finish("", 1)
+        app.processEvents()
+        self.assertIsNotNone(find_item(self.page, "text", "Couldn't change the shell's log. Try again."))
+
+    def test_saving_the_logs_says_where_they_are(self):
+        for reply, shown in (
+            ('{"ok": true, "path": "C:/Downloads/aeos-logs.zip"}', "Saved C:/Downloads/aeos-logs.zip"),
+            ('{"ok": false, "error": "Disk full"}', "Disk full"),
+        ):
+            find_item(self.page, "text", "Save logs").clicked.emit()
+            self.requests("logs")[-1].finish(reply, 0)
+            app.processEvents()
+            self.assertIsNotNone(find_item(self.page, "text", shown))
+
+    def test_a_repeated_failure_is_logged_once_without_shortcut_names(self):
+        agent = self.shell.create("import Aeos.Settings\nAgentProcess {}")
+        for args, error, logged in (
+            (["config"], "No agent", ["aeosctl config failed: No agent"]),
+            (["config"], "No agent", []),
+            (["keys"], "Win+P is used by signal", ["aeosctl keys failed"]),
+            (["keys"], None, []),
+            (["keys"], "Win+P is used by signal", ["aeosctl keys failed"]),
+        ):
+            self.shell.logged.clear()
+            agent.request(args)
+            agent.finish(json.dumps({"ok": error is None, "error": error}), 0)
+            self.assertEqual(self.shell.logged, logged, args)
 
 
 class SavedSettingsTests(InstalledShellTests):
@@ -574,16 +629,34 @@ class SavedSettingsTests(InstalledShellTests):
         self.settings.change("look", '{"fontSize": 15}')
         self.shell.settings.write_text("{", encoding="utf-8")
         self.settings.change("look", '{"fontSize": 16}')
+        self.confirm(reset, "Cancel")
+        self.assertEqual(self.shell.settings.read_text(encoding="utf-8"), "{")
         self.shell.host.writable = False
-        reset.clicked.emit()
-        app.processEvents()
+        self.confirm(reset, "Reset all")
         self.assertEqual(self.current()["look"]["fontSize"], 15)
         self.assertEqual(top.property("text"), "Can't save settings. Check folder permissions.")
         self.shell.host.writable = True
-        reset.clicked.emit()
-        app.processEvents()
+        self.confirm(reset, "Reset all")
         self.assertEqual((self.saved(), self.current()), ({}, json.loads(defaults)))
         self.assertEqual(top.property("text"), "")
+
+    def confirm(self, button, answer):
+        """Opens a button's pop-up, which is outside its page, and answers it."""
+        overlay = self.shell.window.contentItem()
+        before = find_items(overlay, "text", answer)
+        button.clicked.emit()
+        app.processEvents()
+        choice, = [item for item in find_items(overlay, "text", answer) if item not in before and hasattr(item, "clicked")]
+        choice.clicked.emit()
+        app.processEvents()
+        self.assertEqual(len(find_items(overlay, "text", answer)), len(before))
+
+    def test_revert_all_asks_first(self):
+        self.shell.window.show()
+        page = self.page("WindowsSettings { width: 800; agent: WindowsStatus {} }")
+        for answer, expected in ("Cancel", []), ("Revert all", ["revert-all"]):
+            self.confirm(find_item(page, "text", "Revert all"), answer)
+            self.assertEqual([command[1] for command in self.shell.host.commands if command[1] == "revert-all"], expected)
 
     def page(self, source):
         page = self.shell.create(f"import QtQuick\nimport Aeos.Services\nimport Aeos.Overlays\n{source}")
@@ -673,7 +746,8 @@ class SavedSettingsTests(InstalledShellTests):
             names = [""] if section == "shellActions" else values
             for name in names:
                 with self.subTest(section=section, setting=name):
-                    page = {"shellActions": "keys", "wallpaperSync": "wallpaper", "lockScreenSync": "wallpaper"}
+                    wallpaper = ["wallpaperSync", "syncedTheme", "lockScreenSync"]
+                    page = {"shellActions": "keys"} | dict.fromkeys(wallpaper, "wallpaper")
                     page = page.get(name or section, section)
                     window.setProperty("page", page)
                     self.settings.fail(section, name)
@@ -1770,6 +1844,35 @@ class WallpaperTests(InstalledShellTests):
             self.settle()
             self.assertEqual([request[1].split("/")[-1] for request in self.requests()[before:]], [image])
 
+    def test_startup_only_replaces_a_wallpaper_from_before_the_last_sync(self):
+        theme_sync = self.wallpaper.property("themeSync")
+
+        def start():
+            before = len(self.requests())
+            theme_sync.setProperty("sentTheme", "")
+            theme_sync.sync()
+            self.settle()
+            return [request[1].split("/")[-1] for request in self.requests()[before:]]
+
+        self.shell.host.shown_wallpaper = "C:/original.png"
+        self.settings.change("look", '{"wallpaperSync": true, "theme": "dracula"}')
+        self.settle()
+        while self.wallpaper.property("busy"):
+            self.answer(ok=False, error="")
+        self.assertEqual(self.current()["look"]["syncedTheme"], "")
+        self.assertEqual(start(), ["dracula.png"])
+        self.shell.host.shown_wallpaper = self.requests()[-1][1]
+        self.answer(ok=True, current="C:/original.png")
+        self.answer(ok=True)
+        self.assertEqual(self.current()["look"]["syncedTheme"], "dracula")
+
+        self.shell.host.shown_wallpaper = "C:/mine.png"
+        self.assertEqual(start(), [])
+        self.settings.change("look", '{"syncedTheme": ""}')
+        self.shell.host.shown_wallpaper = str(self.shell.config_home / "wallpapers/dracula/dracula.png")
+        self.assertEqual(start(), [])
+        self.assertEqual(self.current()["look"]["syncedTheme"], "dracula")
+
     def test_the_original_wallpaper_is_restored_only_once_sync_is_off(self):
         self.shell.install_wallpapers(json.loads(logic.builtInThemes()))
         self.settings.change("look", '{"wallpaperSync": true}')
@@ -1785,17 +1888,6 @@ class WallpaperTests(InstalledShellTests):
             self.assertEqual(self.current()["look"]["wallpaperSync"], not writable)
             self.assertEqual(find_item(page, "text", "Can't save settings. Check folder permissions.") is None, writable)
 
-    def test_revert_all_says_if_wallpaper_sync_is_still_on(self):
-        menu = self.shell.create("import Aeos.Overlays\nPowerUserMenu {}")
-        self.settings.change("look", '{"wallpaperSync": true}')
-        self.settle()
-        self.shell.host.writable = False
-        for _ in range(2):
-            menu.run({"action": "revert"})
-        self.started()[-1][0].finish('{"ok": true, "failed": []}', 0)
-        app.processEvents()
-        self.assertEqual(menu.property("revertError"), "Can't save settings. Check folder permissions.")
-
     def test_revert_all_stops_wallpaper_sync_only_if_the_agent_reverted(self):
         page = self.shell.create("""
             import QtQuick
@@ -1805,7 +1897,6 @@ class WallpaperTests(InstalledShellTests):
                 WindowsStatus { id: status }
             }
         """)
-        menu = self.shell.create("import Aeos.Overlays\nPowerUserMenu {}")
         failed = {"change": "recall", "error": "Access denied"}
         for reply, stops in (
             (None, False),
@@ -1813,25 +1904,19 @@ class WallpaperTests(InstalledShellTests):
             ({"ok": True, "failed": []}, True),
             ({"ok": False, "error": "x", "failed": [failed]}, True),
         ):
-            for name in "page", "menu":
-                with self.subTest(reply=reply, source=name):
-                    self.settings.change("look", '{"wallpaperSync": true, "lockScreenSync": true}')
-                    self.settle()
-                    if name == "page":
-                        page.revertAll()
-                    else:
-                        for _ in range(2):
-                            menu.run({"action": "revert"})
-                    process = [process for process, command in self.started() if command == ["revert-all"]][-1]
-                    process.finish(json.dumps(reply) if reply else "", 0 if reply and reply["ok"] else 1)
-                    app.processEvents()
-                    look = self.current()["look"]
-                    self.assertEqual([look["wallpaperSync"], look["lockScreenSync"]], [not stops] * 2)
-                    for other in self.shell.host.processes:
-                        if other.property("running"):
-                            other.finish('{"ok": false, "error": "x"}', 1)
-                    app.processEvents()
-
+            with self.subTest(reply=reply):
+                self.settings.change("look", '{"wallpaperSync": true, "lockScreenSync": true}')
+                self.settle()
+                page.revertAll()
+                process = [process for process, command in self.started() if command == ["revert-all"]][-1]
+                process.finish(json.dumps(reply) if reply else "", 0 if reply and reply["ok"] else 1)
+                app.processEvents()
+                look = self.current()["look"]
+                self.assertEqual([look["wallpaperSync"], look["lockScreenSync"]], [not stops] * 2)
+                for other in self.shell.host.processes:
+                    if other.property("running"):
+                        other.finish('{"ok": false, "error": "x"}', 1)
+                app.processEvents()
 
     def test_a_change_repeats_after_turning_on_system_protection(self):
         page = self.shell.create("""
@@ -2072,6 +2157,50 @@ class SwitcherClickTests(InstalledShellTests):
         self.assertEqual((switcher.property("activated"), switcher.property("visible")), (9, False))
         switcher.step("commit")
         self.assertEqual(switcher.property("activated"), 9)
+
+    def test_alt_tab_starts_on_the_latest_window_if_it_cannot_have_the_focus(self):
+        switcher = self.shell.create("""
+            import Aeos.Overlays
+            import Aeos.Services
+            WindowSwitcher {
+                visible: false
+                history: [7, 8]
+                function use(active: int, minimized: bool): void {
+                    const windows = [8, 7].map(hwnd => ({ hwnd, title: "", minimized: minimized && hwnd === 7 }));
+                    WorkspaceState.monitors = [{ active, workspaces: [{ number: 1, windows }, { number: 2, windows: [] }] }];
+                }
+            }
+        """)
+        for active, minimized, step, expected in (
+            (1, False, "next", 1), (2, False, "next", 0), (1, True, "next", 0), (2, False, "previous", 1),
+        ):
+            with self.subTest(active=active, minimized=minimized, step=step):
+                switcher.use(active, minimized)
+                switcher.step(step)
+                self.assertEqual(switcher.property("selected"), expected)
+                switcher.step("cancel")
+
+
+class SelectedDayTests(InstalledShellTests):
+    def test_the_calendar_follows_today_and_keeps_a_picked_day(self):
+        agenda = self.shell.create("""
+            import QtQuick
+            import Aeos.Services
+            Item {
+                readonly property string day: Agenda.selectedDay
+                function sleepSince(date: string): void { Agenda.today = date; }
+                function select(date: string): void { Agenda.select(date); }
+                function follow(): void { Agenda.followDate(); }
+            }
+        """)
+        today = agenda.property("day")
+        yesterday = "2000-01-01"
+        agenda.select(yesterday)
+        agenda.follow()
+        self.assertEqual(agenda.property("day"), yesterday)
+        agenda.sleepSince(yesterday)
+        agenda.follow()
+        self.assertEqual(agenda.property("day"), today)
 
 
 class LaunchTests(unittest.TestCase):

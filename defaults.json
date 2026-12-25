@@ -15,7 +15,7 @@
     "weather": { "location": "", "latitude": 0, "longitude": 0, "units": "Auto" },
     "timer": { "focus": 25, "shortBreak": 5, "longBreak": 15, "sessions": 4 },
     "keys": { "modifier": "win", "bindings": {} },
-    "look": { "dateFormat": "auto", "timeFormat": "auto", "theme": "dustveil", "customThemes": {}, "wallpaperSync": false, "lockScreenSync": false, "font": "Iosevka NF", "fontSize": 13, "motion": true },
+    "look": { "dateFormat": "auto", "timeFormat": "auto", "theme": "dustveil", "customThemes": {}, "wallpaperSync": false, "syncedTheme": "", "lockScreenSync": false, "font": "Iosevka NF", "fontSize": 13, "motion": true },
     "tiling": {
         "layout": "mainStack",
         "gap": 8,
@@ -25,5 +25,6 @@
         ]
     },
     "shellActions": {},
-    "updates": { "mode": "disabled", "channel": "auto", "frequency": "daily" }
+    "updates": { "mode": "disabled", "channel": "auto", "frequency": "daily" },
+    "logs": { "level": "basic" }
 }

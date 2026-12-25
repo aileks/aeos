@@ -60,3 +60,4 @@ Use a disposable Windows 11 VM with a snapshot to go back to. Read [INSTALL.md](
 - Click "View log" on the last page of setup to open its log. It stays in `%TEMP%` as `Setup Log <date> #<number>.txt`.
 - `%ProgramFiles%\aeos\setup.log` says why setup restored a previous version. `%LOCALAPPDATA%\aeos\setup.log` has the details of failed user setup steps.
 - Run `& "$env:ProgramFiles\aeos\aeosctl.exe" status` to check the agent and shell.
+- Run `& "$env:ProgramFiles\aeos\aeosctl.exe" logs` to save these and the [agent and shell logs](../INSTALL.md#logs) in one zip.

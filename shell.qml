@@ -14,6 +14,8 @@ ShellRoot {
     maximizedAutoHideEnabled: true
     // Created here, so the theme reaches the agent from startup.
     readonly property string themeSyncMessage: ThemeSync.message
+    // Created here to know whether waku started with a log.
+    readonly property bool logChangePending: Logs.isPending
     // waku copies theme.qml before the agent reports the corner setting.
     Binding {
         target: Theme
@@ -21,7 +23,7 @@ ShellRoot {
         value: Tokens.radius
     }
 
-    readonly property string agentSettings: Preferences.current ? JSON.stringify([Preferences.current.keys, Preferences.current.tiling, Preferences.current.shellActions]) : ""
+    readonly property string agentSettings: Preferences.current ? JSON.stringify([Preferences.current.keys, Preferences.current.tiling, Preferences.current.shellActions, Preferences.current.logs]) : ""
     onAgentSettingsChanged: if (agentSettings && Preferences.installed)
         Qt.callLater(reloadAgent.reload)
     HotkeyStatus {

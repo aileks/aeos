@@ -21,16 +21,16 @@ These happen as part of a normal install:
 - The Windows taskbar is hidden, and the Aeos bar reserves its own space at the edge of the screen. waku, the engine Aeos runs on, does this and restores the taskbar when it exits.
 - The agent tiles windows and gives each monitor nine workspaces. It hides the windows of workspaces that aren't shown with an undocumented Windows interface, the one Explorer uses for virtual desktops. It records each window before hiding it. Windows' own virtual desktops are left alone.
 - When floating windows share a workspace with visible tiles, the agent turns on Always on Top for the floating windows. They stay pinned when focus changes and can cover other apps and their dialogs. Fullscreen apps take precedence on their monitor. Switching to the Float layout or minimizing the last tile removes the agent's pins on that workspace. Recovery removes only pins the agent set.
-- waku and Iosevka NF are installed, and Aeos starts when you sign in. If Windows can't start the shell at sign-in, it tries again after five seconds, then up to three times, one minute apart. An upgrade updates waku if Aeos installed it. During an upgrade, a temporary scheduled task with administrator rights can [restore the previous version](#upgrades) at sign-in. The shell writes a diagnostics log to `%LOCALAPPDATA%\aeos\waku.log`, up to 20 MiB with its old copies. It holds your screen layout and Aeos's paths, but no window titles.
+- waku and Iosevka NF are installed, and Aeos starts when you sign in. If Windows can't start the shell at sign-in, it tries again after five seconds, then up to three times, one minute apart. An upgrade updates waku if Aeos installed it. During an upgrade, a temporary scheduled task with administrator rights can [restore the previous version](#upgrades) at sign-in. Aeos keeps [logs](#logs) on your PC, and you can disable them.
 - A helper program runs with administrator rights. It is installed in `%ProgramFiles%\aeos` and started at every sign-in by a scheduled task, without a UAC prompt. If it crashes, Windows retries up to three times, one minute apart. It applies and undoes the changes Aeos makes to Windows.
-- The agent turns off Snap Layouts, Snap Assist, and window minimize and restore animations. Some changes may need a new sign-in.
+- The agent turns off Snap Layouts, Snap Assist, and window minimize and restore animations.
 - The agent watches all keyboard input to provide Aeos's shortcuts, listed in [docs/KEYS.md](docs/KEYS.md). If you choose Win as the modifier, tapping the Windows key alone no longer opens Start. Ctrl+Esc still opens Start.
 - Windows shows app banners by default. The Aeos bell reads Windows notification history.
 - The default changes affect your account only. Some optional changes affect every account on the PC. Setup makes the ones you pick there. After that, Windows asks for administrator approval before Aeos makes one. Undoing a change never asks. The agent creates a System Restore point before the first of those. If System Protection is off, setup and Settings ask before turning it on for your Windows drive. If you say no, Aeos skips those changes. Silent setup never turns it on. Aeos never turns System Protection off again, because that deletes your restore points.
 
 ### Wallpaper and Weather
 
-In Settings > Wallpaper, "Apply" sets an image on every virtual desktop. With wallpaper sync enabled, switching themes applies the new theme's wallpaper even if the colors match. Both replace whatever your desktops show, even if you changed the wallpaper in Windows. Before its first change, Aeos saves the current desktop's picture or solid color. "Restore original" puts that on every desktop, so if they had different pictures, you have to set the others again yourself. If you used a slideshow or a different picture on each monitor, or if the original picture is gone, it sets the default Windows 11 picture instead. Uninstall does the same unless you keep the Windows changes. Keep the original picture available for recovery.
+In Settings > Wallpaper, "Apply" sets an image on every virtual desktop. With wallpaper sync enabled, switching themes applies the new theme's wallpaper even if the colors match. Both replace whatever your desktops show, even if you changed the wallpaper in Windows. After that, a picture you choose yourself stays until you switch themes. Before its first change, Aeos saves the current desktop's picture or solid color. "Restore original" puts that on every desktop, so if they had different pictures, you have to set the others again yourself. If you used a slideshow or a different picture on each monitor, or if the original picture is gone, it sets the default Windows 11 picture instead. Uninstall does the same unless you keep the Windows changes. Keep the original picture available for recovery.
 
 "Sync lock screen with wallpaper" requires Windows Spotlight or a local picture Aeos can restore. Otherwise, Aeos changes only the wallpaper and leaves the lock screen alone. Keep the original picture available. If it's gone, restoring sets the default Windows 11 picture. Windows applies the lock screen separately. After sync, use "Lock screen settings" to check the result in Windows Settings.
 
@@ -42,6 +42,22 @@ Automatic updates are disabled unless you choose them in the installer or in Set
 
 Aeos checks that an update is signed with its own key and that the installer matches before it starts setup. The administrator prompt still shows an unknown publisher, because the installers aren't signed with a Windows certificate.
 
+### Logs
+
+The shell and the agent write their logs to `%LOCALAPPDATA%\aeos\logs`. Each uses up to 20 MiB with its old copies. Aeos never sends them anywhere.
+
+| Level | What the logs hold |
+| --- | --- |
+| Disabled | Nothing new. Earlier logs stay until you delete them. |
+| Basic | When Aeos, its shortcuts, and its workspaces start, pause, or fail. Your Windows version, screen layout, and the Windows settings Aeos changed. The names of apps with tray icons. This is the default. |
+| Detailed | Also every request to the agent, the Aeos shortcuts you use, and when windows open, close, or move to another workspace, with their program names and window classes. If a window rule or custom shortcut can't be used, it can name that too. |
+
+No level records window titles, anything else you type, passwords, or notifications. Both can hold file paths, which include your Windows user name.
+
+Change the level in Settings > Logs. The agent follows at once. The shell's log stops or starts when you next sign in, because waku reads that choice only when it starts.
+
+For a bug report, use "Save logs" there or run `& "$env:ProgramFiles\aeos\aeosctl.exe" logs` in PowerShell. Either one puts a zip in your Downloads folder. It holds these logs, Aeos's status and last update, and its setup logs. Setup logs list the options you chose. Look through the files before you share them.
+
 ### Optional Tweaks
 
 Optional changes start unchecked on a new install. [Upgrades](#upgrades) keep your choices by default. The first ten groups are in the installer and Settings > Windows. Automatic sign-in requires a separate step in Settings. Changes marked "all accounts" affect everyone who uses the PC.
@@ -51,7 +67,7 @@ Optional changes start unchecked on a new install. [Upgrades](#upgrades) keep yo
 | Keyboard remaps | Caps Lock sends Escape or acts as Ctrl; the Copilot key opens the launcher. |
 | Mouse and pointer | Focus follows the mouse, with an optional delay and optional raising of the focused window. While Aeos moves windows under a still pointer, it pauses focus follows mouse in memory until the mouse moves again. Turn off mouse acceleration and the Sticky Keys and Filter Keys shortcut prompts. |
 | Window behavior | Move and resize windows with the modifier key and a mouse drag, which makes the agent watch mouse input too. A tiled window floats when moved this way. This group also turns off Aero Shake and arranging at screen edges and limits Windows' own Alt+Tab to windows. |
-| Aeos panels | Replace Windows banners with Aeos notification pop-ups. Use Aeos for Alt+Tab and, with Win as the modifier, Win+A, Win+N, Win+X, and Win+Tab. Show the full right-click menu after you sign in again. Planned: hide Windows' volume and brightness pop-up. |
+| Aeos panels | Replace Windows banners with Aeos notification pop-ups. Use Aeos for Alt+Tab and, with Win as the modifier, Win+A, Win+N, Win+X, and Win+Tab. Show the full right-click menu. Planned: hide Windows' volume and brightness pop-up. |
 | AI | Remove the Copilot app for your account; turn off Recall and remove its files and snapshots, for all accounts; turn off Click to Do, and AI in Paint, Notepad and Edge. Removals ask first. A removed app comes back only if Windows still has a copy, or from the Microsoft Store. |
 | Ads and suggestions | Turn off Start recommendations, suggestions in Settings, setup reminders, Windows tips, and tips on the lock screen. |
 | Web and cloud | Turn off web results in Search, Widgets and its news feed, and Edge's prompts and background running; remove Widgets for your account; stop OneDrive starting, or uninstall it. Uninstalling OneDrive can interrupt sync and access to files that are only online, and Aeos can't reinstall it. |
@@ -93,7 +109,7 @@ The agent restores the previous banner settings when you disable the option, uni
 2. Sign in to the administrator account that will use Aeos. If waku or wakukeys is running, close it.
 3. Run the installer. Windows shows an unknown publisher because the installers aren't signed with a Windows certificate.
 
-The shell starts when setup finishes. Setup lists each step while it runs. Click "View log" on the last page to open the full log. It stays in your temporary folder as `Setup Log <date> #<number>.txt`.
+The shell starts when setup finishes. Setup lists each step while it runs. After a new or clean installation, the last page offers to restart your PC so that every change takes effect. Click "View log" on the last page to open the full log. It stays in your temporary folder as `Setup Log <date> #<number>.txt`.
 
 Setup stops if it finds existing waku startup tasks. If you installed a different waku version, setup stops and offers its download page.
 
@@ -177,7 +193,7 @@ If setup restores your previous version, the next `update check` says why. If yo
 - Uninstall lists the Windows changes Aeos made and asks whether to keep them, then whether to keep your settings. It always tries to show hidden windows, restore Windows notification banners, and undo Aeos automatic sign-in, including deleting its saved password. It tries every step even if one fails. If any step fails, Aeos stays installed and uninstall lists what failed, so you can retry.
 - A silent uninstall (`/SILENT` or `/VERYSILENT`) asks nothing. It undoes the Windows changes and keeps your settings. If it fails, Aeos stays installed. Add `/LOG` to save the reason to a file.
 - If an upgrade still needs to roll back, uninstall restores the previous version and asks you to uninstall again. After the startup checks pass, uninstall discards unfinished choices and asks about changes already made. You can retry an interrupted uninstall even if it already removed waku.
-- Uninstall also stops if it cannot verify the installation receipt. Restore `%LOCALAPPDATA%\aeos\installation.json` from a backup of the same installation, then retry. Tasks, day notes, and timer state stay in `%LOCALAPPDATA%\aeos`, even if you delete your settings. If you keep the wallpaper, uninstall keeps its image file. Deleting preferences also removes temporary settings files and backups of your preferences.
+- Uninstall also stops if it cannot verify the installation receipt. Restore `%LOCALAPPDATA%\aeos\installation.json` from a backup of the same installation, then retry. Tasks, day notes, and timer state stay in `%LOCALAPPDATA%\aeos`, even if you delete your settings. If you keep the wallpaper, uninstall keeps its image file. Deleting preferences also removes temporary settings files and backups of your preferences. Uninstall always removes the logs.
 - If the shell fails to start three times in a row at sign-in, the agent disables its shortcuts and window management and tries to show hidden windows.
 
 > [!IMPORTANT]

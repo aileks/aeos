@@ -271,14 +271,13 @@ impl Hidden {
         Ok(())
     }
 
-    /// Keeps the former journal entries to check saved assignments after recovery.
+    /// Keeps the former journal entries to check saved assignments after recovery, even a failed one.
     pub fn restore_at_start(
         &mut self,
         cloaker: &mut Option<cloak::Cloaker>,
-    ) -> Result<BTreeMap<WindowId, Saved>> {
+    ) -> (BTreeMap<WindowId, Saved>, Result<()>) {
         let previously_hidden = self.windows.clone();
-        self.show_all(cloaker)?;
-        Ok(previously_hidden)
+        (previously_hidden, self.show_all(cloaker))
     }
 }
 
@@ -473,7 +472,8 @@ mod tests {
                 class: "Button".into(),
             },
         )])?;
-        let recovered = hidden.restore_at_start(&mut None)?;
+        let (recovered, result) = hidden.restore_at_start(&mut None);
+        result?;
         assert!(!hidden.contains(id));
         assert_eq!(recovered[&id].identity, identity);
         assert_ne!(Saved::read(id)?.as_ref(), Some(&recovered[&id]));

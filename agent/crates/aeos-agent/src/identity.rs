@@ -39,6 +39,44 @@ pub fn elevated() -> bool {
     unsafe { IsUserAnAdmin().as_bool() }
 }
 
+/// Gives up administrator rights on this thread for good. From then on, it can only do what any program
+/// the user runs can do.
+pub fn give_up_elevation() -> Result<()> {
+    // From WinNT.h.
+    const SE_GROUP_INTEGRITY: u32 = 0x20;
+    let mut own = HANDLE::default();
+    let mut limited = HANDLE::default();
+    let mut sid = [0u8; SECURITY_MAX_SID_SIZE as usize];
+    let mut length = sid.len() as u32;
+    let medium = PSID(sid.as_mut_ptr().cast());
+    unsafe {
+        // The new token's handle gets the same access.
+        let access = TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ADJUST_DEFAULT | TOKEN_ASSIGN_PRIMARY;
+        OpenProcessToken(GetCurrentProcess(), access, &mut own)?;
+        let own = Owned(own);
+        CreateRestrictedToken(own.0, LUA_TOKEN, None, None, None, &mut limited)?;
+        let limited = Owned(limited);
+        CreateWellKnownSid(WinMediumLabelSid, None, Some(medium), &mut length)?;
+        let label = TOKEN_MANDATORY_LABEL {
+            Label: SID_AND_ATTRIBUTES {
+                Sid: medium,
+                Attributes: SE_GROUP_INTEGRITY,
+            },
+        };
+        SetTokenInformation(
+            limited.0,
+            TokenIntegrityLevel,
+            (&raw const label).cast(),
+            size_of::<TOKEN_MANDATORY_LABEL>() as u32 + length,
+        )?;
+        ImpersonateLoggedOnUser(limited.0)?;
+    }
+    if elevated() {
+        return Err("Couldn't give up administrator rights".into());
+    }
+    Ok(())
+}
+
 pub fn single_instance() -> Result<Owned> {
     let name = HSTRING::from(format!(r"Global\Aeos-{}", sid()?));
     unsafe {

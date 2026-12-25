@@ -4,6 +4,17 @@ import "agenda.js" as Logic
 
 QtObject {
     property string selectedDay: Logic.dateKey(new Date())
+    /** The date when the day was last selected or followed. */
+    property string today: selectedDay
+    function select(day: string): void {
+        today = Logic.dateKey(new Date());
+        selectedDay = day;
+    }
+    /** After midnight, moves the selection to the new day if it was on the old one. */
+    function followDate(): void {
+        const date = Logic.dateKey(new Date());
+        select(selectedDay === today ? date : selectedDay);
+    }
     readonly property LocalStore notes: LocalStore {
         filename: "notes.json"
         initial: ({})

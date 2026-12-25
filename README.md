@@ -75,7 +75,8 @@ Aeos comes with waku and the Iosevka NF font. Setup copies their licenses to `%P
 | Project | License |
 | --- | --- |
 | [waku](https://github.com/JanDeDobbeleer/waku) by Jan De Dobbeleer | [MIT](https://github.com/JanDeDobbeleer/waku/blob/v0.13.4/LICENSE) |
-| [Iosevka](https://github.com/be5invis/Iosevka) by Belleve Invis, with icons added by [Nerd Fonts](https://github.com/ryanoasis/nerd-fonts) | [SIL Open Font License 1.1](https://github.com/ryanoasis/nerd-fonts/blob/v3.5.1/patched-fonts/Iosevka/LICENSE.md) |
+| [Iosevka](https://github.com/be5invis/Iosevka) by Belleve Invis | [SIL Open Font License 1.1](https://github.com/ryanoasis/nerd-fonts/blob/v3.5.1/patched-fonts/Iosevka/LICENSE.md) |
+| [Nerd Fonts](https://github.com/ryanoasis/nerd-fonts), for the icons in Iosevka NF | [MIT and SIL Open Font License 1.1](https://github.com/ryanoasis/nerd-fonts/blob/v3.5.1/LICENSE) |
 
 These projects made the themes and wallpapers:
 

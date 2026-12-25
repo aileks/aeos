@@ -186,6 +186,11 @@ FloatingWindow {
                                     glyph: "\ue895"
                                 },
                                 {
+                                    page: "logs",
+                                    label: "Logs",
+                                    glyph: "\ue9f9"
+                                },
+                                {
                                     page: "about",
                                     label: "About",
                                     glyph: "\ue946"
@@ -213,7 +218,14 @@ FloatingWindow {
                             alignment: Qt.AlignLeft
                             text: "Reset all"
                             hint: Preferences.installed ? "Delete your settings and use the defaults" : "Reset trial settings to defaults"
-                            onClicked: Preferences.reset()
+                            onClicked: resetConfirmation.open()
+                            ConfirmationPopup {
+                                id: resetConfirmation
+                                message: "This will undo all of your changes to Aeos. Are you sure?"
+                                detail: "Every setting goes back to its default. Your custom themes, shortcuts, apps and commands, and window rules are deleted for good. Tasks, notes, and timer data stay."
+                                action: "Reset all"
+                                onConfirmed: Preferences.reset()
+                            }
                         }
                         Caption {
                             width: Tokens.popupWidth / 3
@@ -256,6 +268,7 @@ FloatingWindow {
                                     keys: keysPage,
                                     windows: windowsPage,
                                     updates: updatesPage,
+                                    logs: logsPage,
                                     about: aboutPage
                                 })[root.page]
                         }
@@ -687,6 +700,10 @@ FloatingWindow {
     Component {
         id: updatesPage
         UpdatesSettings {}
+    }
+    Component {
+        id: logsPage
+        LogsSettings {}
     }
     Component {
         id: windowsPage

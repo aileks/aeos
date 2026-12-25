@@ -4,7 +4,6 @@ import QtQuick.Controls.Basic
 import waku.services as S
 import Aeos.Theme
 import Aeos.Settings
-import Aeos.Services
 import Aeos.Ui
 import "windowsTools.js" as WindowsTools
 
@@ -16,13 +15,6 @@ ShellOverlay {
     signal agentStatusRequested
     implicitWidth: Tokens.popupWidth
     implicitHeight: Math.min(entries.implicitHeight + 2 * Tokens.spacing, (shownScreen?.height ?? Tokens.overlayHeight) - 4 * Tokens.spacing - Tokens.barHeight)
-    property bool confirmingRevert: false
-    property bool reverting: false
-    property string revertError: ""
-    onVisibleChanged: if (!visible) {
-        confirmingRevert = false;
-        revertError = "";
-    }
 
     readonly property var aeosTools: [
         {
@@ -34,29 +26,12 @@ ShellOverlay {
             action: "agent"
         },
         {
-            label: "Revert all Windows changes",
-            action: "revert"
-        },
-        {
             label: "Aeos settings",
             action: "settings"
         }
     ]
 
     function run(entry: var): void {
-        if (entry.action === "revert") {
-            if (!Preferences.installed || reverting || revertAll.running)
-                return;
-            if (!confirmingRevert) {
-                confirmingRevert = true;
-                return;
-            }
-            confirmingRevert = false;
-            revertError = "";
-            reverting = true;
-            revertAll.request(["revert-all"]);
-            return;
-        }
         if (entry.elevated)
             elevated.start(entry.elevated);
         else if (entry.target)
@@ -78,24 +53,6 @@ ShellOverlay {
             startDetached();
         }
     }
-    AgentProcess {
-        id: revertAll
-        timeoutMode: AgentProcess.Start
-        onStartFailed: message => {
-            root.reverting = false;
-            running = false;
-            root.revertError = message;
-        }
-        onExited: (exitCode, exitStatus) => {
-            if (!root.reverting)
-                return;
-            root.reverting = false;
-            const isSaved = !WindowsTools.agentReverted(reply) || ThemeSync.stopWallpaperSync();
-            root.revertError = WindowsTools.revertFailure(reply, exitCode, exitStatus === S.Process.NormalExit) || (isSaved ? "" : Preferences.saveError || Preferences.error);
-            if (!root.revertError)
-                root.hide();
-        }
-    }
 
     component Heading: Caption {
         color: Colors.textMuted
@@ -108,15 +65,7 @@ ShellOverlay {
         height: Tokens.rowHeight
         flat: true
         alignment: Qt.AlignLeft
-        text: {
-            if (modelData.action !== "revert")
-                return modelData.label;
-            if (root.reverting)
-                return "Reverting...";
-            return root.confirmingRevert ? "Confirm revert all" : modelData.label;
-        }
-        selected: modelData.action === "revert" && root.confirmingRevert
-        enabled: modelData.action !== "revert" || (Preferences.installed && !root.reverting)
+        text: modelData.label
         onClicked: root.run(modelData)
     }
 
@@ -148,11 +97,6 @@ ShellOverlay {
             Repeater {
                 model: root.aeosTools
                 delegate: Entry {}
-            }
-            Notice {
-                width: Tokens.popupWidth - 2 * Tokens.spacing
-                text: root.revertError
-                elide: Text.ElideNone
             }
             Heading {
                 text: "Windows Settings"

@@ -4,7 +4,11 @@ use aeos_agent_core::{
     debloat::{self, Hive, RegistryValue},
     theme,
 };
-use std::ffi::c_void;
+use std::{
+    ffi::c_void,
+    thread,
+    time::{Duration, Instant},
+};
 use windows::{
     Win32::{
         Foundation::{ERROR_FILE_NOT_FOUND, LPARAM, WPARAM},
@@ -280,6 +284,43 @@ fn broadcast_colors() {
     }
 }
 
+/// How long the accent color must stay the same after a switch between light and dark mode.
+const ACCENT_SETTLES: Duration = Duration::from_millis(500);
+const ACCENT_WAIT: Duration = Duration::from_secs(3);
+
+/// Windows can still update its colors after a switch between light and dark mode, and an accent color
+/// written meanwhile could get lost. The accent change always comes after the mode, so the mode waits here.
+fn wait_for_accent() -> Result<()> {
+    let before = read_accent()?;
+    let after = wait_until_settled(before.clone(), ACCENT_SETTLES, ACCENT_WAIT, read_accent)?;
+    if after != before {
+        crate::log::basic(format!(
+            "Windows changed the accent color with the mode, from {before:?} to {after:?}"
+        ));
+    }
+    Ok(())
+}
+
+/// Returns the value once it has stayed the same for `settles`, or the last one after `wait`.
+fn wait_until_settled(
+    mut last: Value,
+    settles: Duration,
+    wait: Duration,
+    read: impl Fn() -> Result<Value>,
+) -> Result<Value> {
+    let deadline = Instant::now() + wait;
+    let mut since = Instant::now();
+    while since.elapsed() < settles && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(50));
+        let current = read()?;
+        if current != last {
+            last = current;
+            since = Instant::now();
+        }
+    }
+    Ok(last)
+}
+
 fn read_onedrive_startup() -> Result<Value> {
     let found = CURRENT_USER
         .open(debloat::ONEDRIVE_STARTUP_KEY)
@@ -387,7 +428,13 @@ pub fn write(change: Change, value: &Value) -> Result<()> {
     if change == Change::SignInBackground {
         crate::sign_in::set_background(value)?;
     } else if change == Change::WindowsMode {
+        let is_switch = read(change)? != *value;
         write_dwords(&theme::MODE, value)?;
+        broadcast_colors();
+        if is_switch {
+            // The mode has changed by now, whatever happens to the accent color.
+            let _ = wait_for_accent();
+        }
     } else if change == Change::AccentColor {
         write_accent(value)?;
     } else if matches!(
@@ -418,10 +465,7 @@ pub fn write(change: Change, value: &Value) -> Result<()> {
     } else {
         write_system_setting(change, value)?;
     }
-    if matches!(
-        change,
-        Change::WindowsMode | Change::AccentColor | Change::Transparency
-    ) {
+    if matches!(change, Change::AccentColor | Change::Transparency) {
         broadcast_colors();
     }
     let retained = read(change)?;
@@ -430,6 +474,9 @@ pub fn write(change: Change, value: &Value) -> Result<()> {
         _ => retained == *value,
     };
     if !kept {
+        if change == Change::AccentColor {
+            crate::log::basic(format!("Windows kept {retained:?} instead of {value:?}"));
+        }
         return Err("Windows did not retain the change".into());
     }
     Ok(())
@@ -503,6 +550,27 @@ pub fn message_duration_ms() -> Result<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_change_is_over_once_the_value_stays_the_same() -> Result<()> {
+        let started = Instant::now();
+        let settles = Duration::from_millis(200);
+        let wait = Duration::from_secs(5);
+        let late = || {
+            Ok(Value::Number(u32::from(
+                started.elapsed() > Duration::from_millis(100),
+            )))
+        };
+        let settled = wait_until_settled(Value::Number(0), settles, wait, late)?;
+        assert_eq!(settled, Value::Number(1));
+        assert!(started.elapsed() >= Duration::from_millis(300));
+
+        let restless = || Ok(Value::Number(started.elapsed().as_millis() as u32));
+        let started = Instant::now();
+        wait_until_settled(Value::Number(0), wait, settles, restless)?;
+        assert!(started.elapsed() < wait);
+        Ok(())
+    }
 
     #[test]
     fn restoring_the_menu_keeps_values_aeos_did_not_write() -> Result<()> {
