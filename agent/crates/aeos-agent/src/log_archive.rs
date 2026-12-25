@@ -87,13 +87,17 @@ fn write_archive(archive: &Path, files: &[(PathBuf, String)], summary: &str) -> 
                 fs::copy(from, folder.join(to))?;
             }
         }
+        // File Explorer can't read names that start with "./", which tar adds for a whole folder.
+        let names = fs::read_dir(&folder)?
+            .map(|entry| Ok(entry?.file_name()))
+            .collect::<Result<Vec<_>>>()?;
         // Windows' own tar picks the format from the file name.
         let output = Command::new(format!(r"{}\System32\tar.exe", restore::windows_folder()?))
             .args(["-a", "-c", "-f"])
             .arg(archive)
             .arg("-C")
             .arg(&folder)
-            .arg(".")
+            .args(names)
             .output()?;
         if !output.status.success() {
             let error = String::from_utf8_lossy(&output.stderr);
@@ -128,9 +132,10 @@ mod tests {
         fs::remove_dir_all(&folder)?;
         saved?;
         assert_eq!(start?, b"PK");
-        let names = String::from_utf8(listed?.stdout)?;
-        assert!(names.contains("waku.log") && names.contains("status.json"));
-        assert!(!names.contains("missing.log"));
+        let listed = String::from_utf8(listed?.stdout)?;
+        let mut names: Vec<_> = listed.lines().collect();
+        names.sort_unstable();
+        assert_eq!(names, ["setup/", "status.json", "waku.log"]);
         Ok(())
     }
 
