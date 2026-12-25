@@ -294,7 +294,8 @@ pub(super) mod tests {
                 set(&mut cloaker, window, true).unwrap();
                 pump(Duration::from_millis(200));
                 assert!(platform::is_cloaked(window));
-                let recovered = hidden.restore_at_start(&mut cloaker).unwrap();
+                let (recovered, result) = hidden.restore_at_start(&mut cloaker);
+                result.unwrap();
                 pump(Duration::from_millis(200));
                 assert!(!platform::is_cloaked(window));
                 assert!(!hidden.contains(id));

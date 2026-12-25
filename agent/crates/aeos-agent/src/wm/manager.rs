@@ -451,8 +451,9 @@ impl Manager {
             notifier(),
         );
         manager.use_tiling(settings::tiling());
-        manager.pins.restore()?;
-        let previously_hidden = manager.hidden.restore_at_start(&mut manager.cloaker)?;
+        // A pin that a hung app keeps stays in the journal, and the next window event retries it.
+        let _ = manager.pins.restore();
+        let (previously_hidden, recovered) = manager.hidden.restore_at_start(&mut manager.cloaker);
         let (_, moved) = manager.read_displays();
         manager.state.retain(|id, saved| {
             let window = platform::hwnd(id);
@@ -491,7 +492,10 @@ impl Manager {
         if manager.state.is_shown(foreground) {
             manager.state.focused(foreground);
         }
-        manager.apply();
+        match recovered {
+            Ok(()) => manager.apply(),
+            Err(error) => manager.suspend(&error.to_string()),
+        }
         manager.window.start_timer(SETTLE_TIMER, SETTLE_MS);
         Ok(manager)
     }
@@ -1788,10 +1792,15 @@ mod tests {
         Pins::load_from(path.clone())?.pin(id, identity)?;
         // The owning thread doesn't pump messages while the recovery thread is running.
         let journal = path.clone();
-        let failed = thread::spawn(move || Pins::load_from(journal).unwrap().restore().is_err())
-            .join()
-            .unwrap();
+        let (failed, pending) = thread::spawn(move || {
+            let mut pins = Pins::load_from(journal).unwrap();
+            (pins.restore().is_err(), pins.has_pending_releases())
+        })
+        .join()
+        .unwrap();
         assert!(failed);
+        // Nothing would confirm a pending release later, so it would block the next try.
+        assert!(!pending);
         assert!(platform::is_topmost(window.0));
         Pins::load_from(path.clone())?.restore()?;
         assert!(!platform::is_topmost(window.0));

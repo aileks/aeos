@@ -117,6 +117,13 @@ impl Pins {
     /// Recovery has no future window events to finish the work. Bound the wait across all apps.
     pub fn restore(&mut self) -> Result<()> {
         self.releasing.clear();
+        let result = self.wait_for_releases();
+        // If windows are still managed, the next event retries the rest.
+        self.releasing.clear();
+        result
+    }
+
+    fn wait_for_releases(&mut self) -> Result<()> {
         self.release_except(&BTreeSet::new(), None);
         let deadline = Instant::now() + Duration::from_millis(250);
         while self.has_pending_releases() {
