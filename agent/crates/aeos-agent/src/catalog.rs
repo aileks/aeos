@@ -430,6 +430,9 @@ pub fn write(change: Change, value: &Value) -> Result<()> {
         _ => retained == *value,
     };
     if !kept {
+        if change == Change::AccentColor {
+            crate::log::basic(format!("Windows kept {retained:?} instead of {value:?}"));
+        }
         return Err("Windows did not retain the change".into());
     }
     Ok(())

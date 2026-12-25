@@ -8,6 +8,7 @@ mod identity;
 mod journal;
 mod keys;
 mod lock_screen;
+mod log;
 mod notifications;
 mod packages;
 mod pipe;
@@ -53,6 +54,74 @@ struct Client {
 }
 
 fn execute(request: Request, client: Client) -> Result<Value> {
+    let name = request_name(&request);
+    let is_change = changes_windows(&request) || matches!(request, Request::Approve(_));
+    let started = Instant::now();
+    let result = answer(request, client);
+    let entry = || {
+        let took = started.elapsed().as_millis();
+        format!("Request {name} took {took} ms: {}", outcome(&result))
+    };
+    if is_change {
+        log::basic(entry());
+    } else {
+        log::detailed(entry);
+    }
+    result
+}
+
+/// The request as aeosctl sends it, without the paths and shortcut names it can hold.
+fn request_name(request: &Request) -> String {
+    match request {
+        Request::PrepareWallpaper { lock_screen, .. } => {
+            format!("prepare-wallpaper, lock screen {lock_screen}")
+        }
+        Request::RecordKey(_) => "record-key".into(),
+        request => serde_json::to_string(request).unwrap_or_default(),
+    }
+}
+
+/// Which changes worked, and why others didn't.
+fn outcome(result: &Result<Value>) -> String {
+    let reply = match result {
+        Ok(reply) => reply,
+        Err(error) => return error.to_string(),
+    };
+    let mut parts = vec![
+        match reply["error"].as_str() {
+            Some(error) if !error.is_empty() => error,
+            _ => "done",
+        }
+        .to_owned(),
+    ];
+    for field in ["skipped", "needsApproval"] {
+        if let Some(list) = reply[field].as_array().filter(|list| !list.is_empty()) {
+            parts.push(format!("{field} {}", json!(list)));
+        }
+    }
+    parts.join(", ")
+}
+
+fn changes_windows(request: &Request) -> bool {
+    matches!(
+        request,
+        Request::PrepareWallpaper { .. }
+            | Request::ConfirmWallpaper
+            | Request::ConfigureSignIn
+            | Request::EnableSystemProtection
+            | Request::FocusDelay(_)
+            | Request::Apply(_)
+            | Request::Theme(_)
+            | Request::ConfirmedApply(_)
+            | Request::Revert(_)
+            | Request::ApplyGroup(_)
+            | Request::ConfirmedApplyGroup { .. }
+            | Request::RevertGroup(_)
+            | Request::RevertAll
+    )
+}
+
+fn answer(request: Request, client: Client) -> Result<Value> {
     match request {
         Request::Notifications | Request::NotificationListener { .. } => {
             join_multithreaded_apartment()?;
@@ -84,19 +153,10 @@ fn execute(request: Request, client: Client) -> Result<Value> {
         }
         // The shell needs its radii at sign-in, before a full config query can finish.
         Request::SquareCorners => Ok(json!({"ok":true,"square":frames::square_corners()})),
-        request @ (Request::PrepareWallpaper { .. }
-        | Request::ConfirmWallpaper
-        | Request::ConfigureSignIn
-        | Request::EnableSystemProtection
-        | Request::FocusDelay(_)
-        | Request::Apply(_)
-        | Request::Theme(_)
-        | Request::ConfirmedApply(_)
-        | Request::Revert(_)
-        | Request::ApplyGroup(_)
-        | Request::ConfirmedApplyGroup { .. }
-        | Request::RevertGroup(_)
-        | Request::RevertAll) => execute_change(request, client),
+        request => {
+            debug_assert!(changes_windows(&request));
+            execute_change(request, client)
+        }
     }
 }
 
@@ -349,7 +409,10 @@ fn config(
         };
         let (value, unreadable) = match current {
             Ok(value) => (value, None),
-            Err(_) => (aeos_agent_core::Value::Absent, Some("Unavailable")),
+            Err(error) => {
+                log::basic(format!("Couldn't read {}: {error}", json!(change)));
+                (aeos_agent_core::Value::Absent, Some("Unavailable"))
+            }
         };
         let unavailable = unreadable
             .or_else(|| sign_in::unavailable(change, recorded.is_some()))
@@ -597,6 +660,31 @@ mod tests {
     fn empty_state() -> Result<journal::State> {
         let missing = std::env::temp_dir().join("aeos-no-journal");
         journal::State::load_from(missing.clone(), missing)
+    }
+
+    #[test]
+    fn logged_requests_leave_out_paths_and_shortcut_names() {
+        let wallpaper = Request::PrepareWallpaper {
+            path: r"C:\Users\me\private.png".into(),
+            lock_screen: true,
+        };
+        assert_eq!(
+            request_name(&wallpaper),
+            "prepare-wallpaper, lock screen true"
+        );
+        let shortcut = Request::RecordKey("signal".into());
+        assert_eq!(request_name(&shortcut), "record-key");
+        assert_eq!(
+            request_name(&Request::Apply(Change::Recall)),
+            r#"{"apply":"recall"}"#
+        );
+        let failed = json!({"ok":false,"error":"recall: Access denied",
+            "skipped":[{"change":"copilot-app","reason":"Not installed"}]});
+        assert_eq!(
+            outcome(&Ok(failed)),
+            r#"recall: Access denied, skipped [{"change":"copilot-app","reason":"Not installed"}]"#
+        );
+        assert_eq!(outcome(&Ok(json!({"ok":true,"error":""}))), "done");
     }
 
     #[test]

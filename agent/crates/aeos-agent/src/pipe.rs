@@ -1,4 +1,4 @@
-use crate::{Client, Result, execute, identity};
+use crate::{Client, Result, execute, identity, log, settings};
 use aeos_agent_core::Request;
 use interprocess::{
     local_socket::{GenericNamespaced, ListenerOptions, Stream, prelude::*},
@@ -23,6 +23,7 @@ use windows::Win32::{
         Pipes::{DisconnectNamedPipe, PeekNamedPipe},
     },
 };
+use windows_registry::LOCAL_MACHINE;
 
 fn name() -> Result<String> {
     Ok(format!("aeos-{}", identity::sid()?))
@@ -110,6 +111,9 @@ pub fn serve() -> Result<()> {
     }
     let _lock = identity::single_instance()?;
     let listener = listener(name()?)?;
+    // Without the settings, the agent can't tell whether the user disabled logging.
+    log::start(settings::log_level().unwrap_or(log::Level::Disabled));
+    log::basic(started());
     crate::active_tracking::restore_saved();
     crate::keys::start();
     crate::notifications::start();
@@ -131,6 +135,23 @@ pub fn serve() -> Result<()> {
         });
     }
     Ok(())
+}
+
+/// The versions a bug report needs.
+fn started() -> String {
+    let windows = LOCAL_MACHINE
+        .open(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion")
+        .and_then(|key| {
+            let build = key.get_string("CurrentBuildNumber")?;
+            let edition = key.get_string("EditionID")?;
+            Ok(format!("{edition} {build}.{}", key.get_u32("UBR")?))
+        })
+        .unwrap_or_else(|_| "unknown".into());
+    format!(
+        "Agent {} ({}) started. Windows {windows}",
+        env!("CARGO_PKG_VERSION"),
+        crate::BUILD.unwrap_or("local build")
+    )
 }
 
 fn listener(name: String) -> Result<interprocess::local_socket::Listener> {

@@ -1,5 +1,6 @@
 //! Parse untrusted settings independently so an invalid section falls back to its own defaults.
 
+use crate::log::Level;
 use aeos_agent_core::{
     keys::{Modifier, Overrides},
     tiling::{Tiling, TilingSettings},
@@ -65,6 +66,15 @@ fn shell_ids(settings: &Value) -> Result<Vec<String>, String> {
         .collect()
 }
 
+/// How much to log. Fails if the file can't be read, because the user may have disabled logging there.
+pub fn log_level() -> Result<Level, String> {
+    Ok(log_level_from(&read_file()?))
+}
+
+fn log_level_from(settings: &Value) -> Level {
+    serde_json::from_value(settings["logs"]["level"].clone()).unwrap_or_default()
+}
+
 pub fn is_app(id: &str) -> bool {
     read_file().is_ok_and(|settings| settings["shellActions"][id]["type"] == "app")
 }
@@ -126,6 +136,20 @@ fn tiling_from(settings: &Value) -> (Tiling, Option<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn logging_is_basic_until_the_user_changes_it() {
+        for (settings, expected) in [
+            (Value::Null, Level::Basic),
+            (json!({"logs":{}}), Level::Basic),
+            (json!({"logs":{"level":"disabled"}}), Level::Disabled),
+            (json!({"logs":{"level":"detailed"}}), Level::Detailed),
+            (json!({"logs":{"level":"loud"}}), Level::Basic),
+        ] {
+            assert_eq!(log_level_from(&settings), expected, "{settings}");
+        }
+    }
 
     #[test]
     fn only_a_missing_file_means_the_defaults() -> crate::Result<()> {

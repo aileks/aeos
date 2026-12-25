@@ -1,4 +1,4 @@
-use crate::{Result, catalog, journal::State, keys};
+use crate::{Result, catalog, journal::State, keys, log};
 use aeos_agent_core::{Banner, Change, Entry, Request, Value};
 use serde_json::json;
 use std::{
@@ -242,6 +242,7 @@ pub fn status(request: Request, pid: u32) -> Result<serde_json::Value> {
     if received.elapsed() >= crate::waku::TIMEOUT || ready.is_some_and(|last| last > received) {
         return Err("Expired notification listener request.".into());
     }
+    let was_ready = ready.is_some();
     let mut state = State::user()?;
     let enabled = state.entries.contains_key(&CHANGE);
     let mut managed = Vec::new();
@@ -252,17 +253,26 @@ pub fn status(request: Request, pid: u32) -> Result<serde_json::Value> {
             let root = CURRENT_USER.open(SETTINGS)?;
             match sync(&mut state, &root) {
                 Ok(apps) => {
+                    if !was_ready {
+                        log::basic(
+                            "Aeos shows notification pop-ups now, so Windows banners are off",
+                        );
+                    }
                     *ready = Some(received);
                     managed = apps;
                 }
                 Err(error) => {
                     *ready = Some(received);
+                    log::basic(format!("Notification pop-ups failed: {error}"));
                     restore_banners(&mut state, &root)?;
                     *ready = None;
                     return Err(error);
                 }
             }
         } else {
+            if was_ready && let Some(problem) = problem {
+                log::basic(format!("Windows banners are back: {problem}"));
+            }
             restore(&mut state)?;
             *ready = None;
         }
@@ -289,6 +299,9 @@ pub fn start() {
                 }) && let Ok(mut state) = State::user()
                     && (!state.entries.contains_key(&CHANGE) || restore(&mut state).is_ok())
                 {
+                    if ready.is_some() {
+                        log::basic("Windows banners are back, because the shell stopped answering");
+                    }
                     *ready = None;
                     startup = false;
                 }
