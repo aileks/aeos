@@ -108,22 +108,13 @@ function agentReverted(reply) {
     return Array.isArray(reply?.failed);
 }
 
-function revertFailure(reply, exitCode, normalExit) {
-    if (!reply)
-        return "Revert all returned no valid reply. Check the Aeos agent and try again.";
-    if (normalExit && exitCode === 0 && reply?.ok === true)
-        return "";
-    const failed = agentReverted(reply) ? reply.failed : [];
-    if (failed.length > 0) {
-        const lines = typeof reply.windowError === "string" ? ["Window recovery failed: " + reply.windowError] : [];
-        lines.push("Couldn't restore:");
-        for (const failure of failed)
-            lines.push(label(failure?.change, true) + ": " + failure?.error);
-        return lines.join("\n");
-    }
-    if (typeof reply?.error === "string" && reply.error.trim())
-        return reply.error;
-    return "Revert all failed. Check the Aeos agent and try again.";
+/** Names each change "Revert all" couldn't restore, as Settings does. */
+function revertFailure(reply) {
+    if (!agentReverted(reply) || reply.failed.length === 0)
+        return reply?.error || "Revert all failed. Check the Aeos agent and try again.";
+    const lines = reply.windowError ? ["Window recovery failed: " + reply.windowError] : [];
+    lines.push("Couldn't restore:");
+    return lines.concat(reply.failed.map(failure => label(failure.change, true) + ": " + failure.error)).join("\n");
 }
 
 var settingsPages = [

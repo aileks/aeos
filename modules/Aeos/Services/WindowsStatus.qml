@@ -55,7 +55,7 @@ AgentProcess {
                 // Some changes may have succeeded. Keep the error while refreshing the rows.
                 run(["config"]);
             }
-            error = result?.error ?? "Agent unavailable";
+            error = command[1] === "revert-all" ? WindowsTools.revertFailure(result) : result?.error ?? "Agent unavailable";
             // Keep this text in sync with restore.rs.
             if (failed[0] !== "config" && error.includes("System Protection is off"))
                 needsProtection = failed;
