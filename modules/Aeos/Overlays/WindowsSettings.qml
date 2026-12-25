@@ -326,11 +326,18 @@ Column {
             }
         }
     }
-    ConfirmButton {
-        label: "Revert all"
+    Segment {
+        text: "Revert all"
         hint: "Restore every Windows setting Aeos changed"
         enabled: Preferences.installed && !windows.agent.running
-        onConfirmed: windows.agent.run(["revert-all"])
+        onClicked: revertConfirmation.open()
+        ConfirmationPopup {
+            id: revertConfirmation
+            message: "This will undo all of Aeos's changes to Windows. Are you sure?"
+            detail: "Windows gets its original settings back where possible. Removed apps may need the Microsoft Store. Wallpaper and lock screen sync turn off, and workspaces stay off until you next sign in."
+            action: "Revert all"
+            onConfirmed: windows.agent.run(["revert-all"])
+        }
     }
     SectionTitle {
         visible: !windows.searching

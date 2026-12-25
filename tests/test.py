@@ -633,27 +633,33 @@ class SavedSettingsTests(InstalledShellTests):
         self.settings.change("look", '{"fontSize": 15}')
         self.shell.settings.write_text("{", encoding="utf-8")
         self.settings.change("look", '{"fontSize": 16}')
-        reset.clicked.emit()
-        app.processEvents()
-        self.assertEqual((reset.property("text"), self.shell.settings.read_text(encoding="utf-8")), ("Confirm reset", "{"))
+        self.confirm(reset, "Cancel")
+        self.assertEqual(self.shell.settings.read_text(encoding="utf-8"), "{")
         self.shell.host.writable = False
-        reset.clicked.emit()
-        app.processEvents()
+        self.confirm(reset, "Reset all")
         self.assertEqual(self.current()["look"]["fontSize"], 15)
         self.assertEqual(top.property("text"), "Can't save settings. Check folder permissions.")
         self.shell.host.writable = True
-        for _ in range(2):
-            reset.clicked.emit()
-        app.processEvents()
+        self.confirm(reset, "Reset all")
         self.assertEqual((self.saved(), self.current()), ({}, json.loads(defaults)))
         self.assertEqual(top.property("text"), "")
 
-    def test_revert_all_asks_once(self):
+    def confirm(self, button, answer):
+        """Opens a button's pop-up, which is outside its page, and answers it."""
+        overlay = self.shell.window.contentItem()
+        before = find_items(overlay, "text", answer)
+        button.clicked.emit()
+        app.processEvents()
+        choice, = [item for item in find_items(overlay, "text", answer) if item not in before and hasattr(item, "clicked")]
+        choice.clicked.emit()
+        app.processEvents()
+        self.assertEqual(len(find_items(overlay, "text", answer)), len(before))
+
+    def test_revert_all_asks_first(self):
+        self.shell.window.show()
         page = self.page("WindowsSettings { width: 800; agent: WindowsStatus {} }")
-        revert = find_item(page, "text", "Revert all")
-        for expected, text in ([], "Confirm revert all"), (["revert-all"], "Revert all"):
-            revert.clicked.emit()
-            app.processEvents()
+        for answer, expected in ("Cancel", []), ("Revert all", ["revert-all"]):
+            self.confirm(find_item(page, "text", "Revert all"), answer)
             self.assertEqual([command[1] for command in self.shell.host.commands if command[1] == "revert-all"], expected)
             self.assertEqual(revert.property("text"), text)
 

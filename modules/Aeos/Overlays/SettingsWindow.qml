@@ -212,14 +212,20 @@ FloatingWindow {
                             width: 1
                             height: Tokens.spacing
                         }
-                        ConfirmButton {
+                        Segment {
                             width: Tokens.popupWidth / 3
                             height: Tokens.rowHeight
                             alignment: Qt.AlignLeft
-                            label: "Reset all"
-                            confirmation: "Confirm reset"
+                            text: "Reset all"
                             hint: Preferences.installed ? "Delete your settings and use the defaults" : "Reset trial settings to defaults"
-                            onConfirmed: Preferences.reset()
+                            onClicked: resetConfirmation.open()
+                            ConfirmationPopup {
+                                id: resetConfirmation
+                                message: "This will undo all of your changes to Aeos. Are you sure?"
+                                detail: "Every setting goes back to its default. Your custom themes, shortcuts, apps and commands, and window rules are deleted for good. Tasks, notes, and timer data stay."
+                                action: "Reset all"
+                                onConfirmed: Preferences.reset()
+                            }
                         }
                         Caption {
                             width: Tokens.popupWidth / 3

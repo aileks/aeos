@@ -240,9 +240,17 @@ Column {
                     text: "Edit"
                     onClicked: root.edit(row.modelData)
                 }
-                ConfirmButton {
-                    label: "Delete"
-                    onConfirmed: {
+                Segment {
+                    property bool confirming: false
+                    text: confirming ? "Confirm delete" : "Delete"
+                    onActiveFocusChanged: if (!activeFocus)
+                        confirming = false
+                    onClicked: {
+                        if (!confirming) {
+                            forceActiveFocus();
+                            confirming = true;
+                            return;
+                        }
                         if (root.editing === row.modelData.id)
                             root.edit(null);
                         Agenda.remove(row.modelData.id);
