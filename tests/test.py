@@ -673,7 +673,8 @@ class SavedSettingsTests(InstalledShellTests):
             names = [""] if section == "shellActions" else values
             for name in names:
                 with self.subTest(section=section, setting=name):
-                    page = {"shellActions": "keys", "wallpaperSync": "wallpaper", "lockScreenSync": "wallpaper"}
+                    wallpaper = ["wallpaperSync", "syncedTheme", "lockScreenSync"]
+                    page = {"shellActions": "keys"} | dict.fromkeys(wallpaper, "wallpaper")
                     page = page.get(name or section, section)
                     window.setProperty("page", page)
                     self.settings.fail(section, name)
@@ -1769,6 +1770,35 @@ class WallpaperTests(InstalledShellTests):
             self.settings.change("look", json.dumps({"theme": theme}))
             self.settle()
             self.assertEqual([request[1].split("/")[-1] for request in self.requests()[before:]], [image])
+
+    def test_startup_only_replaces_a_wallpaper_from_before_the_last_sync(self):
+        theme_sync = self.wallpaper.property("themeSync")
+
+        def start():
+            before = len(self.requests())
+            theme_sync.setProperty("sentTheme", "")
+            theme_sync.sync()
+            self.settle()
+            return [request[1].split("/")[-1] for request in self.requests()[before:]]
+
+        self.shell.host.shown_wallpaper = "C:/original.png"
+        self.settings.change("look", '{"wallpaperSync": true, "theme": "dracula"}')
+        self.settle()
+        while self.wallpaper.property("busy"):
+            self.answer(ok=False, error="")
+        self.assertEqual(self.current()["look"]["syncedTheme"], "")
+        self.assertEqual(start(), ["dracula.png"])
+        self.shell.host.shown_wallpaper = self.requests()[-1][1]
+        self.answer(ok=True, current="C:/original.png")
+        self.answer(ok=True)
+        self.assertEqual(self.current()["look"]["syncedTheme"], "dracula")
+
+        self.shell.host.shown_wallpaper = "C:/mine.png"
+        self.assertEqual(start(), [])
+        self.settings.change("look", '{"syncedTheme": ""}')
+        self.shell.host.shown_wallpaper = str(self.shell.config_home / "wallpapers/dracula/dracula.png")
+        self.assertEqual(start(), [])
+        self.assertEqual(self.current()["look"]["syncedTheme"], "dracula")
 
     def test_the_original_wallpaper_is_restored_only_once_sync_is_off(self):
         self.shell.install_wallpapers(json.loads(logic.builtInThemes()))

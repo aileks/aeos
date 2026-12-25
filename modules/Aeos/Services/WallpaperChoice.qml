@@ -21,6 +21,8 @@ QtObject {
     /** Why the lock screen can't follow the wallpaper being applied. */
     property string lockScreenError: ""
     property string applying: ""
+    /** Windows shows the wallpaper at `path`. */
+    signal applied(path: string)
     property int checksLeft: 0
     property var queue: []
     readonly property bool supported: S.Wallpapers.available
@@ -105,8 +107,7 @@ QtObject {
             root.next();
         }
     }
-    function waitFor(path: string): void {
-        applying = path;
+    function waitForWindows(): void {
         checksLeft = 24;
         appliedCheck.start();
     }
@@ -119,12 +120,13 @@ QtObject {
                 root.restoreFailed = args[0] === "revert" && args[1] !== "lock-screen";
             } else if (reply.current !== undefined) {
                 root.queue = [["confirm-wallpaper"]].concat(root.queue);
+                root.applying = args[1];
                 root.lockScreenError = reply.lockScreenError ?? "";
                 root.includesLockScreen = args.includes("--lock-screen") && !root.lockScreenError;
                 S.Wallpapers.setLockScreen = root.includesLockScreen;
                 if (S.Wallpapers.setWallpaperAllDesktops(args[1])) {
                     if (!root.shows(args[1]))
-                        root.waitFor(args[1]);
+                        root.waitForWindows();
                 } else if (root.shows(args[1])) {
                     // waku refuses until Windows lists the desktops, which it doesn't on a new account.
                     // The agent set the only desktop, so this just adds the lock screen.
@@ -135,6 +137,7 @@ QtObject {
                 // waku only logs a failed lock screen change.
                 root.report(root.includesLockScreen ? "Wallpaper applied. Check the lock screen in Windows Settings." : root.lockScreenError ? "Wallpaper applied. Lock screen unchanged: " + root.lockScreenError : "Wallpaper applied.");
                 root.offersLockScreenSettings = root.includesLockScreen || root.lockScreenError !== "";
+                root.applied(root.applying);
             } else if (args[0] === "revert") {
                 S.Wallpapers.refresh();
                 if (!root.restoreFailed || args[1] === "lock-screen")

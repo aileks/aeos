@@ -49,9 +49,27 @@ QtObject {
         const starting = sentTheme === "";
         const switched = !starting && sentTheme !== look.theme;
         sentTheme = look.theme;
-        // Setup can enable wallpaper sync before the first run.
-        if (wallpaperSync && (switched || starting && !WallpaperChoice.shows(wallpaper)))
+        // Setup can pick a theme and enable wallpaper sync before this runs. Otherwise, startup leaves a
+        // wallpaper the user picked since the last sync alone.
+        if (!wallpaperSync || !switched && (!starting || look.syncedTheme === look.theme))
+            return;
+        if (starting && WallpaperChoice.shows(wallpaper))
+            remember();
+        else
             WallpaperChoice.apply(wallpaper);
+    }
+    function remember(): void {
+        if (look.syncedTheme !== look.theme)
+            Preferences.change("look", {
+                syncedTheme: look.theme
+            });
+    }
+    readonly property Connections wallpaperChoice: Connections {
+        target: WallpaperChoice
+        function onApplied(path: string): void {
+            if (path === root.wallpaper)
+                root.remember();
+        }
     }
     function send(): void {
         if (agent.running) {

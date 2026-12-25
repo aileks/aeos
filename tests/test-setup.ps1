@@ -984,6 +984,18 @@ try {
     Update-Settings
     Assert-Settings ($json.Replace(',"unavailable":["launcher"]', '')) 'Expected only the obsolete key setting to go'
 
+    # An import syncs the wallpaper again, and an upgrade leaves the user's own alone.
+    $synced = '{"look":{"wallpaperSync":true,"syncedTheme":"dustveil"}}'
+    [IO.File]::WriteAllText($settings, $synced, $utf8)
+    Update-Settings
+    Assert-Settings $synced 'Expected an upgrade to remember the synced wallpaper'
+    $Mode = 'Prepare'
+    $ImportSettings = $true
+    Update-Settings
+    $ImportSettings = $false
+    $Mode = 'Upgrade'
+    Assert-Settings '{"look":{"wallpaperSync":true}}' 'Expected an import to sync the wallpaper again'
+
     # Only a setting copy still needed for rollback can remain.
     [IO.File]::WriteAllText($settings, $json, $utf8)
     function Move-Item { throw 'denied' }

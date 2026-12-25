@@ -277,7 +277,7 @@ function withoutRepeats(bar) {
 
 /** Settings page that changes a setting, such as "look.theme". */
 function pageFor(setting) {
-    if (setting === "look.wallpaperSync" || setting === "look.lockScreenSync")
+    if (["look.wallpaperSync", "look.syncedTheme", "look.lockScreenSync"].includes(setting))
         return "wallpaper";
     return setting === "shellActions" ? "keys" : setting.split(".")[0];
 }

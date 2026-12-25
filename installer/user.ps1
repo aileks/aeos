@@ -216,7 +216,8 @@ function Restore-Choices {
 }
 
 
-# keys.unavailable is obsolete since the agent's keyboard hook took over the bindings.
+# keys.unavailable is obsolete since the agent's keyboard hook took over the bindings. Uninstall can put the
+# original wallpaper back, so importing settings clears look.syncedTheme to sync the theme's wallpaper again.
 function Update-Settings {
     $overrides = [pscustomobject]@{}
     $updates = [ordered]@{}
@@ -238,6 +239,9 @@ function Update-Settings {
         if ($overrides.ContainsKey('keys')) {
             if ($overrides['keys'] -isnot [Collections.IDictionary]) { throw 'Invalid key settings' }
             $removed = $overrides['keys'].Remove('unavailable')
+        }
+        if ($ImportSettings -and $overrides['look'] -is [Collections.IDictionary] -and $overrides['look'].Remove('syncedTheme')) {
+            $removed = $true
         }
         if (!$removed -and !$updates.Count) { return }
         if ($updates.Count -and $overrides['updates'] -isnot [Collections.IDictionary]) {

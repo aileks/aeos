@@ -97,7 +97,7 @@ Column {
         setting: "lockScreenSync"
     }
     SaveNotice {
-        settings: ["look.wallpaperSync", "look.lockScreenSync"]
+        settings: ["look.wallpaperSync", "look.syncedTheme", "look.lockScreenSync"]
     }
     Caption {
         width: parent.width
