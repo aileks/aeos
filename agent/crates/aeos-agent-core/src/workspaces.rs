@@ -221,7 +221,10 @@ pub struct Window {
     pub fullscreen: bool,
     /// A floating window's bounds before fullscreen. Tiles return to their slot.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub restore: Option<Rect>,
+    restore: Option<Rect>,
+    /// The work area `restore` was in. The window can change monitors while fullscreen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    restore_area: Option<Rect>,
     /// The disconnected display this window goes back to. Moving the window clears it.
     #[serde(skip_serializing_if = "Option::is_none")]
     home: Option<String>,
@@ -763,13 +766,18 @@ impl Workspaces {
         tiling: &Tiling,
     ) -> Option<(bool, Option<Rect>)> {
         let tiled = self.is_tiled(id, tiling);
+        let area = self.locate(id).map(|(m, _)| self.monitors[m].work);
         let window = self.windows.get_mut(&id)?;
         window.fullscreen = !window.fullscreen;
         if window.fullscreen {
             window.restore = Some(current);
+            window.restore_area = area;
             return Some((true, None));
         }
-        let restore = window.restore.take();
+        let restore = match (window.restore.take(), window.restore_area.take(), area) {
+            (Some(rect), Some(from), Some(to)) => Some(rect.moved_between(from, to)),
+            (restore, ..) => restore,
+        };
         Some((false, restore.filter(|_| !tiled)))
     }
 
@@ -1574,6 +1582,37 @@ mod tests {
             state.toggle_fullscreen(1, Rect::default(), &tiling()),
             Some((false, Some(tile)))
         );
+    }
+
+    #[test]
+    fn leaving_fullscreen_restores_a_float_on_the_monitor_it_is_on_now() {
+        let mut state = two_monitors();
+        state.add(1, ID, 0, None, true);
+        let first = Rect {
+            left: 100,
+            top: 100,
+            right: 400,
+            bottom: 400,
+        };
+        let second = first.at(1100, 100);
+        let leave = |state: &mut Workspaces| {
+            state
+                .toggle_fullscreen(1, Rect::default(), &tiling())
+                .unwrap()
+        };
+
+        state.toggle_fullscreen(1, first, &tiling());
+        let bounds = display("one", 0).bounds;
+        state.move_direction(1, bounds, Direction::Right, &tiling());
+        assert_eq!(leave(&mut state), (false, Some(second)));
+
+        state.toggle_fullscreen(1, second, &tiling());
+        state.set_displays(&[display("one", 0)]);
+        assert_eq!(leave(&mut state), (false, Some(first)));
+
+        state.toggle_fullscreen(1, first, &tiling());
+        state.set_displays(&[display("one", 0), display("two", 1000)]);
+        assert_eq!(leave(&mut state), (false, Some(second)));
     }
 
     #[test]
