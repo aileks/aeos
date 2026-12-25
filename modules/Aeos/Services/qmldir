@@ -12,3 +12,4 @@ singleton WorkspaceState 1.0 WorkspaceState.qml
 singleton SteamGames 1.0 SteamGames.qml
 singleton MissedApps 1.0 MissedApps.qml
 singleton AeosVersion 1.0 AeosVersion.qml
+singleton Logs 1.0 Logs.qml

@@ -78,6 +78,7 @@ var timeFormats = ["auto", "h:mm AP", "HH:mm"];
 var updateChannels = ["auto", "stable", "beta", "nightly"];
 var updateModes = ["disabled", "download", "install"];
 var updateFrequencies = ["daily", "weekly", "monthly"];
+var logLevels = ["disabled", "basic", "detailed"];
 var sections = ["start", "center", "end"];
 var mediaScrollModes = ["always", "hover"];
 /** Settings of older versions, dropped when their section is saved. */
@@ -242,6 +243,8 @@ function resolve(defaults, overrides) {
     const updates = settings.updates;
     if (!updateChannels.includes(updates.channel) || !updateModes.includes(updates.mode) || !updateFrequencies.includes(updates.frequency))
         throw new Error("Invalid update settings");
+    if (!logLevels.includes(settings.logs.level))
+        throw new Error("Invalid logging level");
     const weather = settings.weather;
     if (!["Auto", "Metric", "Imperial"].includes(weather.units) || !(Math.abs(weather.latitude) <= 90 && Math.abs(weather.longitude) <= 180))
         throw new Error("Invalid weather settings");

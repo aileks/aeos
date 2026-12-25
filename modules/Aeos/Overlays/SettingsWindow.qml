@@ -186,6 +186,11 @@ FloatingWindow {
                                     glyph: "\ue895"
                                 },
                                 {
+                                    page: "logs",
+                                    label: "Logs",
+                                    glyph: "\ue9f9"
+                                },
+                                {
                                     page: "about",
                                     label: "About",
                                     glyph: "\ue946"
@@ -257,6 +262,7 @@ FloatingWindow {
                                     keys: keysPage,
                                     windows: windowsPage,
                                     updates: updatesPage,
+                                    logs: logsPage,
                                     about: aboutPage
                                 })[root.page]
                         }
@@ -688,6 +694,10 @@ FloatingWindow {
     Component {
         id: updatesPage
         UpdatesSettings {}
+    }
+    Component {
+        id: logsPage
+        LogsSettings {}
     }
     Component {
         id: windowsPage

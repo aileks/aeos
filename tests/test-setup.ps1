@@ -197,6 +197,7 @@ $KeepGroups = 'sign-in'
 $KeepSnap = $KeepAnimations = $KeepWallpaper = $true
 $installId = 'test'
 $receipt = 'installation.json'
+$logs = 'logs'
 $config = 'shell'
 $validReceipt = '{"id":"test","shell":true,"startup":true,"font":false,"package":null}'
 $receiptText = $validReceipt
@@ -743,6 +744,7 @@ $previous = "$config-test.old"
 $userBackup = "$folder\upgrade-test"
 $startupTasks = 'waku', 'waku keys'
 $receipt = "$folder\installation.json"
+$logs = "$folder\logs"
 $settings = "$folder\settings.json"
 $keptChanges = "$folder\kept-changes.json"
 $desktopKey = "$testKey\Desktop"
@@ -758,7 +760,7 @@ $client = {
     if ('quit' -in $args) { $script:shellRuns = $false }
     if ('enable' -in $args) {
         $script:shellTask = [pscustomobject]@{
-            TaskName = 'waku'; Actions = @{Arguments = "--config-home $config"}; Triggers = @('sign-in')
+            TaskName = 'waku'; Actions = @{Arguments = "--config-home $config $($args[4..99] -join ' ')"}; Triggers = @('sign-in')
             Settings = [pscustomobject]@{RestartCount = 0; RestartInterval = ''}
         }
     }
@@ -888,6 +890,29 @@ try {
     ${function:Add-AppxPackage} = $addPackage
     ${function:Remove-AppxPackage} = $removePackage
     $fontFile = "$root\font.ttf"
+
+    # Only disabling the logs stops the shell's log. Uninstall removes them, unless the installation failed.
+    Reset-Installation
+    foreach ($case in @(
+        @($null, $true), @('{"logs":{"level":"basic"}}', $true), @('{"logs":{"level":"detailed"}}', $true),
+        @('{"logs":{"level":"disabled"}}', $false), @('{', $false)
+    )) {
+        if ($case[0]) { [IO.File]::WriteAllText($settings, $case[0]) }
+        Enable-Startup
+        $hasLog = $shellTask.Actions.Arguments.EndsWith("--no-keys --no-tiling --log-file $logs\waku.log")
+        if ($hasLog -ne $case[1]) { throw "Unexpected startup options for $($case[0]): $($shellTask.Actions.Arguments)" }
+    }
+    [IO.File]::Delete($settings)
+    foreach ($number in 0..3) { Write-File "$folder\waku.log$(if ($number) { ".$number" })" $number }
+    Move-EarlierLogs
+    Move-EarlierLogs
+    Assert-Folder $folder 'logs\waku.log.1=0, logs\waku.log.2=1, logs\waku.log.3=2' 'Expected the earlier logs to move'
+    $Rollback = $true
+    Finish-Removal
+    $Rollback = $false
+    if (!(Test-Path "$logs\waku.log.1")) { throw 'Expected the logs of a failed installation to stay' }
+    Finish-Removal
+    Assert-Folder $folder '' 'Expected uninstall to remove the logs'
 
     # Upgrades keep added files and back up edited ones.
     Reset-Installation

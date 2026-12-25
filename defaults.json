@@ -25,5 +25,6 @@
         ]
     },
     "shellActions": {},
-    "updates": { "mode": "disabled", "channel": "auto", "frequency": "daily" }
+    "updates": { "mode": "disabled", "channel": "auto", "frequency": "daily" },
+    "logs": { "level": "basic" }
 }

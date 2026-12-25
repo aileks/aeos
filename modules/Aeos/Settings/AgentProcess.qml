@@ -14,6 +14,17 @@ S.Process {
     property var reply: null
     signal startFailed(string message)
     signal answered(var result)
+    /** The last failure in the shell's log. Repeated checks fail the same way while the agent is down. */
+    property string loggedFailure: ""
+    function logFailure(): void {
+        const name = program.split(/[\\/]/).pop().replace(/\.exe$/, "") + " " + command[1];
+        // Errors about shortcuts can name the user's apps.
+        const reason = command[1] === "keys" ? "" : ": " + (reply?.error ?? "no answer");
+        const failure = reply?.ok || reply?.canceled ? "" : name + " failed" + reason;
+        if (failure && failure !== loggedFailure)
+            console.warn(failure);
+        loggedFailure = failure;
+    }
 
     // A missing executable can fail without emitting exited.
     readonly property Timer requestTimeout: Timer {
@@ -30,7 +41,10 @@ S.Process {
 
     onStarted: if (timeoutMode === AgentProcess.Start)
         requestTimeout.stop()
-    onExited: if (requestTimeout.running) {
+    onExited: {
+        logFailure();
+        if (!requestTimeout.running)
+            return;
         requestTimeout.stop();
         if (timeoutMode === AgentProcess.Reply)
             answered(reply);

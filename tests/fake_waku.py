@@ -407,6 +407,7 @@ class Installation:
         self.engine.addImportPath(str(self.config_home / "modules"))
         self.components = []
         self.warnings = []
+        self.logged = []
         self.engine.warnings.connect(lambda errors: self.warnings.extend(e.toString() for e in errors))
         self.window = self.create("import QtQuick\nWindow { width: 640; height: 480 }")
 

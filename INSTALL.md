@@ -21,7 +21,7 @@ These happen as part of a normal install:
 - The Windows taskbar is hidden, and the Aeos bar reserves its own space at the edge of the screen. waku, the engine Aeos runs on, does this and restores the taskbar when it exits.
 - The agent tiles windows and gives each monitor nine workspaces. It hides the windows of workspaces that aren't shown with an undocumented Windows interface, the one Explorer uses for virtual desktops. It records each window before hiding it. Windows' own virtual desktops are left alone.
 - When floating windows share a workspace with visible tiles, the agent turns on Always on Top for the floating windows. They stay pinned when focus changes and can cover other apps and their dialogs. Fullscreen apps take precedence on their monitor. Switching to the Float layout or minimizing the last tile removes the agent's pins on that workspace. Recovery removes only pins the agent set.
-- waku and Iosevka NF are installed, and Aeos starts when you sign in. If Windows can't start the shell at sign-in, it tries again after five seconds, then up to three times, one minute apart. An upgrade updates waku if Aeos installed it. During an upgrade, a temporary scheduled task with administrator rights can [restore the previous version](#upgrades) at sign-in. The shell writes a diagnostics log to `%LOCALAPPDATA%\aeos\waku.log`, up to 20 MiB with its old copies. It holds your screen layout and Aeos's paths, but no window titles.
+- waku and Iosevka NF are installed, and Aeos starts when you sign in. If Windows can't start the shell at sign-in, it tries again after five seconds, then up to three times, one minute apart. An upgrade updates waku if Aeos installed it. During an upgrade, a temporary scheduled task with administrator rights can [restore the previous version](#upgrades) at sign-in. Aeos keeps [logs](#logs) on your PC, and you can disable them.
 - A helper program runs with administrator rights. It is installed in `%ProgramFiles%\aeos` and started at every sign-in by a scheduled task, without a UAC prompt. If it crashes, Windows retries up to three times, one minute apart. It applies and undoes the changes Aeos makes to Windows.
 - The agent turns off Snap Layouts, Snap Assist, and window minimize and restore animations.
 - The agent watches all keyboard input to provide Aeos's shortcuts, listed in [docs/KEYS.md](docs/KEYS.md). If you choose Win as the modifier, tapping the Windows key alone no longer opens Start. Ctrl+Esc still opens Start.
@@ -41,6 +41,22 @@ Weather is off until you choose a location. Submitting a search sends the city o
 Automatic updates are disabled unless you choose them in the installer or in Settings > Updates. Aeos contacts GitHub on the schedule you choose, and when you check, download, or read release notes yourself. GitHub sees your IP address, as it does when you visit its website. Aeos sends no other information about you or your PC. Downloads and update records stay in `%LOCALAPPDATA%\aeos\update` until the update is installed or you uninstall Aeos.
 
 Aeos checks that an update is signed with its own key and that the installer matches before it starts setup. The administrator prompt still shows an unknown publisher, because the installers aren't signed with a Windows certificate.
+
+### Logs
+
+The shell and the agent write their logs to `%LOCALAPPDATA%\aeos\logs`. Each uses up to 20 MiB with its old copies. Aeos never sends them anywhere.
+
+| Level | What the logs hold |
+| --- | --- |
+| Disabled | Nothing new. Earlier logs stay until you delete them. |
+| Basic | When Aeos, its shortcuts, and its workspaces start, pause, or fail. Your Windows version, screen layout, and the Windows settings Aeos changed. The names of apps with tray icons. This is the default. |
+| Detailed | Also every request to the agent, the Aeos shortcuts you use, and when windows open, close, or move to another workspace, with their program names and window classes. If a window rule or custom shortcut can't be used, it can name that too. |
+
+No level records window titles, anything else you type, passwords, or notifications. Both can hold file paths, which include your Windows user name.
+
+Change the level in Settings > Logs. The agent follows at once. The shell's log stops or starts when you next sign in, because waku reads that choice only when it starts.
+
+For a bug report, use "Save logs" there or run `& "$env:ProgramFiles\aeos\aeosctl.exe" logs` in PowerShell. Either one puts a zip in your Downloads folder. It holds these logs, Aeos's status and last update, and its setup logs. Setup logs list the options you chose. Look through the files before you share them.
 
 ### Optional Tweaks
 
@@ -177,7 +193,7 @@ If setup restores your previous version, the next `update check` says why. If yo
 - Uninstall lists the Windows changes Aeos made and asks whether to keep them, then whether to keep your settings. It always tries to show hidden windows, restore Windows notification banners, and undo Aeos automatic sign-in, including deleting its saved password. It tries every step even if one fails. If any step fails, Aeos stays installed and uninstall lists what failed, so you can retry.
 - A silent uninstall (`/SILENT` or `/VERYSILENT`) asks nothing. It undoes the Windows changes and keeps your settings. If it fails, Aeos stays installed. Add `/LOG` to save the reason to a file.
 - If an upgrade still needs to roll back, uninstall restores the previous version and asks you to uninstall again. After the startup checks pass, uninstall discards unfinished choices and asks about changes already made. You can retry an interrupted uninstall even if it already removed waku.
-- Uninstall also stops if it cannot verify the installation receipt. Restore `%LOCALAPPDATA%\aeos\installation.json` from a backup of the same installation, then retry. Tasks, day notes, and timer state stay in `%LOCALAPPDATA%\aeos`, even if you delete your settings. If you keep the wallpaper, uninstall keeps its image file. Deleting preferences also removes temporary settings files and backups of your preferences.
+- Uninstall also stops if it cannot verify the installation receipt. Restore `%LOCALAPPDATA%\aeos\installation.json` from a backup of the same installation, then retry. Tasks, day notes, and timer state stay in `%LOCALAPPDATA%\aeos`, even if you delete your settings. If you keep the wallpaper, uninstall keeps its image file. Deleting preferences also removes temporary settings files and backups of your preferences. Uninstall always removes the logs.
 - If the shell fails to start three times in a row at sign-in, the agent disables its shortcuts and window management and tries to show hidden windows.
 
 > [!IMPORTANT]

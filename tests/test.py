@@ -514,6 +514,10 @@ class InstalledShellTests(unittest.TestCase):
                     and message == f"Cannot save Aeos settings: {PERMISSION_DENIED}"
                     and Path(QUrl(context.file).toLocalFile()) == self.shell.config_home / "modules/Aeos/Settings/Preferences.qml"):
                 return
+            # Many tests make a request fail, and the shell logs that.
+            if message.startswith(("aeosctl ", "aeos-update ")) and context.file.endswith("/AgentProcess.qml"):
+                self.shell.logged.append(message)
+                return
         if self.previous_handler:
             self.previous_handler(kind, context, message)
         else:
@@ -528,6 +532,61 @@ class InstalledShellTests(unittest.TestCase):
 
     def saved(self):
         return json.loads(self.shell.settings.read_text(encoding="utf-8"))
+
+
+class LogsTests(InstalledShellTests):
+    def setUp(self):
+        super().setUp()
+        self.page = self.shell.create("import Aeos.Overlays\nLogsSettings { width: 800 }")
+        app.processEvents()
+
+    def requests(self, name):
+        return [p for p, c in zip(self.shell.host.processes, self.shell.host.commands) if name in c]
+
+    def test_turning_logging_off_and_on_updates_the_startup_task_and_says_when_it_counts(self):
+        notice = "The shell's log stops when you next sign in."
+        find_item(self.page, "text", "Detailed").clicked.emit()
+        app.processEvents()
+        self.assertEqual(self.requests("Startup"), [])
+        find_item(self.page, "text", "Disabled").clicked.emit()
+        app.processEvents()
+        self.assertEqual(self.saved()["logs"]["level"], "disabled")
+        self.assertIsNotNone(find_item(self.page, "text", notice))
+        first, = self.requests("Startup")
+        # The script reads the setting only once, so a change while it runs needs another run.
+        find_item(self.page, "text", "Basic").clicked.emit()
+        app.processEvents()
+        self.assertIsNone(find_item(self.page, "text", notice))
+        first.finish("", 0)
+        app.processEvents()
+        self.assertEqual(len(self.requests("Startup")), 2)
+        self.requests("Startup")[-1].finish("", 1)
+        app.processEvents()
+        self.assertIsNotNone(find_item(self.page, "text", "Couldn't change the shell's log. Try again."))
+
+    def test_saving_the_logs_says_where_they_are(self):
+        for reply, shown in (
+            ('{"ok": true, "path": "C:/Downloads/aeos-logs.zip"}', "Saved C:/Downloads/aeos-logs.zip"),
+            ('{"ok": false, "error": "Disk full"}', "Disk full"),
+        ):
+            find_item(self.page, "text", "Save logs").clicked.emit()
+            self.requests("logs")[-1].finish(reply, 0)
+            app.processEvents()
+            self.assertIsNotNone(find_item(self.page, "text", shown))
+
+    def test_a_repeated_failure_is_logged_once_without_shortcut_names(self):
+        agent = self.shell.create("import Aeos.Settings\nAgentProcess {}")
+        for args, error, logged in (
+            (["config"], "No agent", ["aeosctl config failed: No agent"]),
+            (["config"], "No agent", []),
+            (["keys"], "Win+P is used by signal", ["aeosctl keys failed"]),
+            (["keys"], None, []),
+            (["keys"], "Win+P is used by signal", ["aeosctl keys failed"]),
+        ):
+            self.shell.logged.clear()
+            agent.request(args)
+            agent.finish(json.dumps({"ok": error is None, "error": error}), 0)
+            self.assertEqual(self.shell.logged, logged, args)
 
 
 class SavedSettingsTests(InstalledShellTests):
