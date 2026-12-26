@@ -2,6 +2,72 @@
 
 See the [changelog](../CHANGELOG.md) for fixes in each release.
 
+## Performance
+
+### Typing a Day Note Rewrites Every Note
+
+Open Calendar and type in "Day note" with a large `notes.json`. Each edit makes `LocalStore.update` reload the file, validate all dates and notes, and write the whole file on the UI thread.
+
+With 1,000 characters per saved day, the median time per edit in the Qt test harness was 11 ms for 365 days, 29 ms for 1,000 days, and 58 ms for 2,000 days. These timings cover `Agenda.saveNote` with the test file service. They exclude drawing the calendar.
+
+### The Shell Requests Every Shortcut While Idle
+
+Leave the installed shell idle with Settings closed. Every 15 seconds, `ToastWindow` checks whether the agent is running by requesting every shortcut. The agent builds the list while holding the lock the keyboard hook needs. The shell then compares the lists as JSON.
+
+In one minute after startup, a Qt test with a responsive agent counted four `aeosctl keys` requests and four notification checks with pop-ups disabled. With pop-ups enabled, it counted four shortcut requests and 12 notification checks. The test counted requests to a stand-in, so it didn't measure process startup or CPU use.
+
+### Checking Update Status Hashes the Bundled Assets
+
+Run `aeos-update.exe status --json` with no known update. Before looking for an update to describe, `Updater::begin` hashes the waku package, the font, and every wallpaper.
+
+With the x64 updater and 47.7 MB of assets in a temporary folder, the median of 11 warm runs was 38 ms. With the files absent it was 14 ms. Both returned no update.
+
+### Checking Many Custom Shortcuts Can Delay Keyboard Input
+
+Change the modifier in Settings > Keys with many custom actions. The agent holds the keyboard hook's bindings lock while `keys::resolve` scans the list for each action and each override.
+
+In an optimized Rust test with one disabled binding per custom action, resolution averaged 0.04 ms for 100 actions, 1.7 ms for 1,000, and 32 ms for 5,000. These are stress test timings for validation alone.
+
+## Updates
+
+### The Updater Can Install a Different Build Than the One Shown
+
+Leave the install prompt open for one build. Download a newer build on the same channel with `aeosctl update download`, then click "Install now" in the old prompt.
+
+The shell passes `install --confirm` without the commit it showed. The updater uses the current download. It still verifies the package and asks for administrator approval.
+
+In a shell test, clicking "Install now" for Beta 10 while a status request was pending queued the install. The reply reported Beta 11, and the shell sent the install command without asking again. The test stopped before setup.
+
+### The First Status Reply Can Show the Wrong Update Channel
+
+With "Automatic install" on and a Beta update downloaded, switch to Nightly while the shell's first status request is running. In a shell test, the saved channel was Nightly but the page still showed Beta and the shell offered to install the Beta update.
+
+`Updates.qml` only requests a fresh status after a channel change if it already has a status. That leaves the first reply in effect until another check.
+
+### Update Controls Can Stay Hidden After a Successful Retry
+
+Open Settings > Updates and simulate a status error marked as permanent. Fix the cause and reopen the page. In a shell test, the next status request succeeded, but "Access denied" stayed on screen in place of the controls.
+
+The successful reply updates the build details without clearing `Updates.unavailable`. This also prevents automatic checks until the shell reloads.
+
+### Checking Status Deletes Unrelated Executables in the Update Folder
+
+In a temporary profile with no downloaded update, put a dummy file named `unrelated.exe` in `%LOCALAPPDATA%\aeos\update`. Running `aeos-update.exe status --json` deleted it. When no valid download manifest is available, `clear_download` removes every file with the `.exe` extension there.
+
+## Logs
+
+### "Save Logs" Includes Unrelated Files
+
+Put a dummy text file and a file named `status.json` in `%LOCALAPPDATA%\aeos\logs` in a test profile. Save the logs and inspect the zip before sharing it.
+
+In an isolated archive test, the zip contained the text file, and the second file replaced the status report. `log_archive.rs` copies every file in that folder after writing the report. The zip stays on the PC.
+
+### Choosing "Disabled" Again Doesn't Retry a Failed Log Change
+
+In Settings > Logs, switch from "Basic" to "Disabled" and simulate a failure updating the startup task. The setting is saved, but the old task can still start waku with logging enabled at the next sign-in.
+
+In a shell test, choosing "Disabled" again didn't run `user.ps1` a second time. `Logs.qml` only updates the task when the pending state changes. Switching back to "Basic" succeeded but left the error visible.
+
 ## Setup
 
 ### Accent Color Sync Can Fail on a New Installation
@@ -48,6 +114,18 @@ To reproduce it with two displays:
 
 A test of the workspace logic showed the wrong position. The fix hasn't been tried with two real displays.
 
+### Leaving Fullscreen Moves a Window That Spans Two Displays
+
+Place a floating window across the edge between two displays. Press Mod+F twice without moving it. Aeos fits the whole window onto one display even though the work area stayed the same.
+
+With two simulated 1000 x 800 displays side by side, a 300-pixel-wide window starting at x = 800 moved 100 pixels left. `toggle_fullscreen` calls `moved_between` even when both work areas are identical.
+
+### Tiles Can Block a Floating Window From Moving to Another Display
+
+On the left display, tile two windows in "Main + Stack". Float a third window, press Mod+F, then press Mod+Shift+Right. The window stays on the left display.
+
+In a test with two simulated displays, `neighbor` picked the tile on the right under the fullscreen window. `move_direction` rejected the swap because the window was floating and never tried the other display.
+
 ### Workspaces Can Stay Off After a Failed Window Recovery
 
 Potential fix: [bf597a7](https://github.com/aileks/aeos/commit/bf597a7c1cccf04086e8d709c946bf6ff41721f3)
@@ -64,6 +142,24 @@ To reproduce it:
 This was found by reading the code. The fix hasn't been tried on an installed build.
 
 ## Settings
+
+### An Unreadable Accent Setting Can Block Recovery
+
+With accent sync recorded, a read error for `HKCU\Control Panel\Desktop\AutoColorization` prevents the agent from loading the current account's entire Windows changes journal. "Revert all" skips those changes. The notification watchdog also needs this journal to restore Windows banners.
+
+In a Rust test, the journal already contained all six accent values. Making `automatic_accent` return an error still stopped `State::user_from` before it could check whether the record needed upgrading. This happens before the agent can report errors for individual settings.
+
+### A Failed Wallpaper Change Can Stop the Request Thread
+
+Start with a slideshow and no saved wallpaper. If the first attempt to set a picture fails and the slideshow is still running, the agent can drop the confirmation request without replying.
+
+A Rust test simulated `NotRestorable` when reading the unchanged background. `confirm_wallpaper` removed the pending record, saved the journal, then panicked when it looked up the record it just removed.
+
+### "Revert All" Shows Internal Setting Names on Failure
+
+In Settings > Windows, use "Revert all" and have the agent report a failed restore. In a shell test, the error still said `edge-arrange` after the rows refreshed. The setting is called "Snap at screen edges".
+
+`WindowsStatus.qml` starts the `config` request before checking which command failed, so it skips the code that formats the list of failed settings.
 
 ### One Unreadable Setting Hides Every Setting in Settings > Windows
 
