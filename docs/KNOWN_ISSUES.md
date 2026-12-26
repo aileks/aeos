@@ -42,14 +42,6 @@ The successful reply updates the build details without clearing `Updates.unavail
 
 In a temporary profile with no downloaded update, put a dummy file named `unrelated.exe` in `%LOCALAPPDATA%\aeos\update`. Running `aeos-update.exe status --json` deleted it. When no valid download manifest is available, `clear_download` removes every file with the `.exe` extension there.
 
-## Logs
-
-### Choosing "Disabled" Again Doesn't Retry a Failed Log Change
-
-In Settings > Logs, switch from "Basic" to "Disabled" and simulate a failure updating the startup task. The setting is saved, but the old task can still start waku with logging enabled at the next sign-in.
-
-In a shell test, choosing "Disabled" again didn't run `user.ps1` a second time. `Logs.qml` only updates the task when the pending state changes. Switching back to "Basic" succeeded but left the error visible.
-
 ## Setup
 
 ### Accent Color Sync Can Fail on a New Installation

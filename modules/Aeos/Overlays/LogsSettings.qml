@@ -61,7 +61,16 @@ Column {
     }
     Note {
         color: Colors.warning
-        text: Logs.isPending ? "The shell's log " + (Logs.isEnabled ? "starts" : "stops") + " when you next sign in." : ""
+        text: Logs.isPending && !Logs.startupBusy && !Logs.startupFailed ? "The shell's log " + (Logs.isEnabled ? "starts" : "stops") + " when you next sign in." : ""
+    }
+    Note {
+        color: Colors.error
+        text: Logs.startupFailed ? "Couldn't change the shell's log. Try again." : ""
+    }
+    Segment {
+        visible: Logs.startupFailed
+        text: "Retry"
+        onClicked: Logs.updateStartup()
     }
     SectionTitle {
         text: "Files"

@@ -54,7 +54,7 @@ The shell and the agent write their logs to `%LOCALAPPDATA%\aeos\logs`. Each use
 
 No level records window titles, anything else you type, passwords, or notifications. Both can hold file paths, which include your Windows user name.
 
-Change the level in Settings > Logs. The agent follows at once. The shell's log stops or starts when you next sign in, because waku reads that choice only when it starts.
+Change the level in Settings > Logs. The agent follows at once. The shell's log stops or starts when you next sign in, because waku reads that choice only when it starts. If Aeos can't change the startup task, click "Retry" to apply the saved choice.
 
 For a bug report, use "Save logs" there or run `& "$env:ProgramFiles\aeos\aeosctl.exe" logs` in PowerShell. Either one puts a zip in your Downloads folder. It holds these logs, Aeos's status and last update, and its setup logs. Setup logs list the options you chose. Look through the files before you share them.
 

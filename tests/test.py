@@ -606,7 +606,7 @@ class LogsTests(InstalledShellTests):
         find_item(self.page, "text", "Disabled").clicked.emit()
         app.processEvents()
         self.assertEqual(self.saved()["logs"]["level"], "disabled")
-        self.assertIsNotNone(find_item(self.page, "text", notice))
+        self.assertIsNone(find_item(self.page, "text", notice))
         first, = self.requests("Startup")
         # The script reads the setting only once, so a change while it runs needs another run.
         find_item(self.page, "text", "Basic").clicked.emit()
@@ -618,6 +618,17 @@ class LogsTests(InstalledShellTests):
         self.requests("Startup")[-1].finish("", 1)
         app.processEvents()
         self.assertIsNotNone(find_item(self.page, "text", "Couldn't change the shell's log. Try again."))
+        find_item(self.page, "text", "Retry").clicked.emit()
+        self.assertEqual(len(self.requests("Startup")), 3)
+        self.requests("Startup")[-1].finish("", 0)
+        app.processEvents()
+        self.assertIsNone(find_item(self.page, "text", "Couldn't change the shell's log. Try again."))
+        self.assertFalse(find_item(self.page, "text", "Retry").isVisible())
+        find_item(self.page, "text", "Disabled").clicked.emit()
+        app.processEvents()
+        self.requests("Startup")[-1].finish("", 0)
+        app.processEvents()
+        self.assertIsNotNone(find_item(self.page, "text", notice))
 
     def test_saving_the_logs_says_where_they_are(self):
         for reply, shown in (
