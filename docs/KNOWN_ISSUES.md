@@ -16,12 +16,6 @@ Run `aeos-update.exe status --json` with no known update. Before looking for an 
 
 With the x64 updater and 47.7 MB of assets in a temporary folder, the median of 11 warm runs was 38 ms. With the files absent it was 14 ms. Both returned no update.
 
-### Checking Many Custom Shortcuts Can Delay Keyboard Input
-
-Change the modifier in Settings > Keys with many custom actions. The agent holds the keyboard hook's bindings lock while `keys::resolve` scans the list for each action and each override.
-
-In an optimized Rust test with one disabled binding per custom action, resolution averaged 0.04 ms for 100 actions, 1.7 ms for 1,000, and 32 ms for 5,000. These are stress test timings for validation alone.
-
 ## Updates
 
 ### The Updater Can Install a Different Build Than the One Shown

@@ -665,9 +665,14 @@ pub fn resolve(
             }
         })
         .collect();
+    let mut positions: std::collections::HashMap<_, _> = list
+        .iter()
+        .enumerate()
+        .map(|(index, binding)| (binding.id.clone(), index))
+        .collect();
     for (index, id) in shell.iter().enumerate() {
         let index = u16::try_from(index).map_err(|_| "Too many shell actions")?;
-        if list.iter().any(|binding| binding.id == *id) {
+        if positions.insert(id.clone(), list.len()).is_some() {
             return Err(format!("Shell action {id:?} reuses a built-in id"));
         }
         list.push(Binding {
@@ -678,11 +683,10 @@ pub fn resolve(
         });
     }
     for (id, keys) in overrides {
-        let binding = list
-            .iter_mut()
-            .find(|binding| binding.id == *id)
+        let &index = positions
+            .get(id)
             .ok_or_else(|| format!("Unknown action {id:?}"))?;
-        binding.keys = keys.as_deref().map(Chord::parse).transpose()?;
+        list[index].keys = keys.as_deref().map(Chord::parse).transpose()?;
     }
     let mut taken: BTreeMap<Chord, String> = optional_keys(modifier, features)
         .into_iter()

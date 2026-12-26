@@ -10,7 +10,7 @@ use std::{
     collections::VecDeque,
     fs,
     sync::{
-        Mutex, OnceLock,
+        Arc, Mutex, OnceLock,
         atomic::{AtomicBool, AtomicU32, Ordering},
         mpsc::{Receiver, Sender, channel},
     },
@@ -71,6 +71,7 @@ static HOOK_THREAD: OnceLock<(u32, Sender<RestartReply>)> = OnceLock::new();
 static FEATURES: AtomicU32 = AtomicU32::new(0);
 
 struct Bindings {
+    features: Features,
     modifier: Modifier,
     overrides: Overrides,
     shell: Vec<String>,
@@ -84,7 +85,7 @@ struct Bindings {
     error: Option<String>,
 }
 
-static BINDINGS: Mutex<Option<Bindings>> = Mutex::new(None);
+static BINDINGS: Mutex<Option<Arc<Bindings>>> = Mutex::new(None);
 /// Held from reading the settings or bindings until the new ones are in place, so an older list can't
 /// replace a newer one. The keyboard hook never takes it.
 static UPDATING: Mutex<()> = Mutex::new(());
@@ -107,19 +108,14 @@ pub fn features() -> Features {
 pub fn set_feature(change: Change, on: bool) {
     let _updating = UPDATING.lock().unwrap_or_else(|e| e.into_inner());
     FEATURES.store(features().with(change, on).0, Ordering::SeqCst);
-    let (modifier, overrides, shell, settings_error) = {
-        let bindings = BINDINGS.lock().unwrap_or_else(|e| e.into_inner());
-        match bindings.as_ref() {
-            Some(b) => (
-                b.modifier,
-                b.overrides.clone(),
-                b.shell.clone(),
-                b.settings_error.clone(),
-            ),
-            None => return,
-        }
-    };
-    use_bindings(modifier, overrides, shell, settings_error);
+    with_bindings(|b| {
+        use_bindings(
+            b.modifier,
+            b.overrides.clone(),
+            b.shell.clone(),
+            b.settings_error.clone(),
+        )
+    });
 }
 
 /// Resolves the shortcuts. Invalid custom shortcuts fall back to the defaults, with an error.
@@ -129,11 +125,12 @@ fn use_bindings(
     shell: Vec<String>,
     settings_error: Option<String>,
 ) {
-    let (list, error) = match keys::resolve(modifier, features(), &overrides, &shell) {
+    let features = features();
+    let (list, error) = match keys::resolve(modifier, features, &overrides, &shell) {
         Ok(list) => (list, settings_error.clone()),
         Err(e) => (
-            keys::resolve(modifier, features(), &Overrides::new(), &shell)
-                .or_else(|_| keys::resolve(modifier, features(), &Overrides::new(), &[]))
+            keys::resolve(modifier, features, &Overrides::new(), &shell)
+                .or_else(|_| keys::resolve(modifier, features, &Overrides::new(), &[]))
                 .unwrap_or_default(),
             Some(custom_shortcuts_disabled(&e)),
         ),
@@ -143,22 +140,25 @@ fn use_bindings(
         // The error can name the user's apps.
         log::detailed(|| error.clone());
     }
-    let mut bindings = BINDINGS.lock().unwrap_or_else(|e| e.into_inner());
-    let shell_since = match bindings.as_ref() {
-        Some(old) if old.shell == shell => old.shell_since,
-        _ => Instant::now(),
-    };
-    *bindings = Some(Bindings {
+    let shell_since = with_bindings(|old| (old.shell == shell).then_some(old.shell_since))
+        .flatten()
+        .unwrap_or_else(Instant::now);
+    let next = Arc::new(Bindings {
+        features,
         modifier,
         overrides,
         shell,
         shell_since,
         table: keys::table(&list),
-        optional: keys::optional_table(modifier, features()),
+        optional: keys::optional_table(modifier, features),
         list,
         settings_error,
         error,
     });
+    let _previous = BINDINGS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .replace(next);
 }
 
 fn custom_shortcuts_disabled(error: &str) -> String {
@@ -166,11 +166,8 @@ fn custom_shortcuts_disabled(error: &str) -> String {
 }
 
 fn with_bindings<T>(read: impl FnOnce(&Bindings) -> T) -> Option<T> {
-    BINDINGS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .as_ref()
-        .map(read)
+    let current = BINDINGS.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    current.as_deref().map(read)
 }
 
 /// Modifier keys by side, in Win, Alt, Ctrl, Shift pairs.
@@ -306,7 +303,7 @@ fn use_settings(read: std::result::Result<settings::Keys, String>) {
 }
 
 pub fn status() -> Value {
-    let (actions, error) = with_bindings(|b| {
+    let (actions, error, modifier, features) = with_bindings(|b| {
         let actions: Vec<Value> = b
             .list
             .iter()
@@ -317,14 +314,14 @@ pub fn status() -> Value {
                     "default":binding.default.and_then(Chord::name)})
             })
             .collect();
-        (actions, b.error.clone())
+        (actions, b.error.clone(), b.modifier, b.features)
     })
     .unwrap_or_default();
-    let extras: Vec<Value> = keys::describe_extras(modifier(), features())
+    let extras: Vec<Value> = keys::describe_extras(modifier, features)
         .into_iter()
         .map(|(keys, action)| json!({"keys":keys, "action":action}))
         .collect();
-    json!({"ok":true, "build":crate::BUILD, "active":is_active(), "modifier":modifier(),
+    json!({"ok":true, "build":crate::BUILD, "active":is_active(), "modifier":modifier,
         "canRestart": DISABLED.get().is_none() && HOOK_THREAD.get().is_some(),
         "disabledReason": DISABLED.get(),
         "hookError": *HOOK_ERROR.lock().unwrap(),
@@ -372,7 +369,7 @@ pub fn record(id: &str) -> Result<Value> {
     };
     let name = chord.name();
     let checked =
-        with_bindings(|b| keys::check(b.modifier, features(), &b.overrides, &b.shell, id, chord))
+        with_bindings(|b| keys::check(b.modifier, b.features, &b.overrides, &b.shell, id, chord))
             .ok_or("Shortcuts aren't loaded")?;
     Ok(match checked {
         Ok(replaces) => json!({"ok":true, "keys":name, "replaces":replaces}),
@@ -382,7 +379,7 @@ pub fn record(id: &str) -> Result<Value> {
 
 pub fn check_modifier(modifier: Modifier) -> Value {
     let checked =
-        with_bindings(|b| keys::resolve(modifier, features(), &b.overrides, &b.shell).map(|_| ()));
+        with_bindings(|b| keys::resolve(modifier, b.features, &b.overrides, &b.shell).map(|_| ()));
     match checked {
         Some(Err(error)) => json!({"ok":false, "error":error}),
         _ => json!({"ok":true}),
@@ -1342,6 +1339,30 @@ mod tests {
         assert_eq!(pressed(b'X'), None);
         assert_eq!(status()["bindingError"], error);
         Ok(())
+    }
+
+    #[test]
+    fn a_reader_can_finish_while_the_hook_uses_new_shortcuts() {
+        let _shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+        reload_from(|| Ok(saved_keys("Win+Y", None)));
+        let (release, wait) = channel();
+        let (started, ready) = channel();
+        let reader = thread::spawn(move || {
+            with_bindings(|b| {
+                started.send(()).unwrap();
+                wait.recv_timeout(Duration::from_secs(3)).unwrap();
+                b.overrides.clone()
+            })
+        });
+        ready.recv().unwrap();
+        reload_from(|| Ok(saved_keys("Win+U", None)));
+        assert_eq!(pressed(b'U'), Some(Action::Close));
+        assert_eq!(pressed(b'Y'), None);
+        release.send(()).unwrap();
+        assert_eq!(
+            reader.join().unwrap().unwrap(),
+            saved_keys("Win+Y", None).overrides
+        );
     }
 
     #[test]
