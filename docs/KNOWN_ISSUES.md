@@ -44,12 +44,6 @@ In a temporary profile with no downloaded update, put a dummy file named `unrela
 
 ## Logs
 
-### "Save Logs" Includes Unrelated Files
-
-Put a dummy text file and a file named `status.json` in `%LOCALAPPDATA%\aeos\logs` in a test profile. Save the logs and inspect the zip before sharing it.
-
-In an isolated archive test, the zip contained the text file, and the second file replaced the status report. `log_archive.rs` copies every file in that folder after writing the report. The zip stays on the PC.
-
 ### Choosing "Disabled" Again Doesn't Retry a Failed Log Change
 
 In Settings > Logs, switch from "Basic" to "Disabled" and simulate a failure updating the startup task. The setting is saved, but the old task can still start waku with logging enabled at the next sign-in.
