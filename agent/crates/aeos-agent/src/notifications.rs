@@ -34,6 +34,7 @@ pub fn disable(state: &mut State) -> Result<()> {
     }
     state.entries.remove(&CHANGE);
     *ready = None;
+    settings_changed();
     Ok(())
 }
 
@@ -53,7 +54,22 @@ pub fn enable(state: &mut State) -> Result<()> {
             previous: None,
         },
     );
-    state.save_banners()
+    state.save_banners()?;
+    settings_changed();
+    Ok(())
+}
+
+// A CLI change can enable banners while the shell has no heartbeat running.
+fn settings_changed() {
+    if !cfg!(test) {
+        thread::spawn(|| {
+            let _ = crate::waku::send(&[
+                "call".into(),
+                "aeos".into(),
+                "notificationSettingsChanged".into(),
+            ]);
+        });
+    }
 }
 
 fn originals(state: &State) -> Result<&Banners> {
@@ -220,24 +236,24 @@ fn sync(state: &mut State, root: &Key) -> Result<Vec<String>> {
     Ok(managed)
 }
 
+pub(crate) fn listener(pid: u32) -> Result<bool> {
+    let reply = crate::waku::send(&[
+        "call".into(),
+        "aeos".into(),
+        "notificationListener".into(),
+        pid.to_string(),
+    ])?;
+    match reply.as_str() {
+        "ready" => Ok(true),
+        "unavailable" => Ok(false),
+        _ => Err("Only the installed notification listener can change banners.".into()),
+    }
+}
+
 pub fn status(request: Request, pid: u32) -> Result<serde_json::Value> {
     let duration = catalog::message_duration_ms()?;
     let received = Instant::now();
-    let listening = if matches!(request, Request::NotificationListener { .. }) {
-        let reply = crate::waku::send(&[
-            "call".into(),
-            "aeos".into(),
-            "notificationListener".into(),
-            pid.to_string(),
-        ])?;
-        match reply.as_str() {
-            "ready" => true,
-            "unavailable" => false,
-            _ => return Err("Only the installed notification listener can change banners.".into()),
-        }
-    } else {
-        false
-    };
+    let listening = matches!(request, Request::NotificationListener { .. }) && listener(pid)?;
     let mut ready = session();
     if received.elapsed() >= crate::waku::TIMEOUT || ready.is_some_and(|last| last > received) {
         return Err("Expired notification listener request.".into());

@@ -49,7 +49,7 @@ pub fn answer(command: &Command, reply: &Value) -> String {
         Command::Theme { .. } => results("Synced", "No theme settings to sync.", reply),
         Command::RevertAll { .. } => "Restored every recorded change.".into(),
         Command::Logs => format!("Saved {}", word(&reply["path"])),
-        Command::Update { .. } => String::new(),
+        Command::Update { .. } | Command::Watch => String::new(),
     }
 }
 

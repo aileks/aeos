@@ -39,6 +39,9 @@ struct Cli {
 enum Command {
     /// Show whether the agent and the shell are running, and any problems.
     Status,
+    /// Keep an installed shell connected until either side stops.
+    #[command(hide = true)]
+    Watch,
     /// Show the Windows settings Aeos can change and their current state.
     Config,
     #[command(hide = true)]
@@ -231,6 +234,7 @@ fn run(command: Command) -> aeos_agent::Result<Value> {
         Command::ConfirmWallpaper => Request::ConfirmWallpaper,
         Command::FocusDelay { ms } => Request::FocusDelay(ms),
         Command::Status => return Ok(aeos_agent::status()),
+        Command::Watch => return aeos_agent::watch(),
         Command::Logs => return aeos_agent::save_logs(),
         Command::Config => Request::Config,
         Command::SquareCorners => Request::SquareCorners,

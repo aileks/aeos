@@ -34,6 +34,9 @@ ShellRoot {
         function notificationListener(pid: string): string {
             return toasts.notificationListener(pid);
         }
+        function notificationSettingsChanged(): void {
+            Surfaces.notificationSettingsChanged();
+        }
         /**
          * The agent's keyboard hook starts the terminal here, so it doesn't run elevated. Like runBinding,
          * this returns "focused" if the app already has the focus, because it may not open a window.

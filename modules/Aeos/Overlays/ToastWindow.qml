@@ -18,7 +18,7 @@ CornerOverlay {
     readonly property var alert: alerts[0] ?? null
     readonly property var current: alert ?? queue[0] ?? null
     function notificationListener(pid: string): string {
-        if (!Preferences.installed || !listener.running || !listener.requestTimeout.running || String(listener.processId) !== pid)
+        if (!Preferences.installed || !listener.running || !responseTimeout.running || String(listener.processId) !== pid)
             return "unknown";
         return available ? "ready" : "unavailable";
     }
@@ -26,26 +26,23 @@ CornerOverlay {
         agent.requested = true;
         agent.check();
     }
-    Timer {
-        interval: agent.failures === 1 ? 3000 : 15000
-        running: Preferences.installed
-        repeat: true
-        onTriggered: agent.check()
+    function agentAlert(title: string, detail: string): void {
+        alerts = alerts.concat({
+            app: "Aeos",
+            title,
+            body: detail,
+            destination: "keys"
+        });
     }
     HotkeyStatus {
         id: agent
-        property int failures: 0
         property bool requested: false
         onFinished: {
-            const recovered = failures >= 2 && reachable;
-            failures = reachable || isSetupRunning ? 0 : failures + 1;
-            if (requested || recovered || failures === 2) {
-                root.alerts = root.alerts.concat({
-                    app: "Aeos",
-                    title: recovered ? "Agent reconnected" : reachable ? "Agent running" : "Agent unavailable",
-                    body: detail,
-                    destination: "keys"
-                });
+            if (requested)
+                root.agentAlert(reachable ? "Agent running" : "Agent unavailable", detail);
+            else if (!reachable && !isSetupRunning && !listener.connected && !listener.reported) {
+                listener.reported = true;
+                root.agentAlert("Agent unavailable", detail);
             }
             requested = false;
         }
@@ -113,35 +110,95 @@ CornerOverlay {
     // Let waku fill its asynchronous history before asking the agent to take over.
     Component.onCompleted: if (Preferences.installed)
         S.Notifications.refresh()
+    onAvailableChanged: Qt.callLater(listener.check)
     Timer {
+        id: reconnect
         interval: 1000
         running: Preferences.installed
-        onTriggered: heartbeat.running = true
+        onTriggered: {
+            if (listener.running)
+                return;
+            listener.setupRunning = false;
+            responseTimeout.restart();
+            listener.running = true;
+        }
+    }
+    Timer {
+        id: responseTimeout
+        interval: 6000
+        onTriggered: {
+            listener.running = false;
+            listener.disconnected();
+        }
     }
     Timer {
         id: heartbeat
-        interval: listener.configured ? 5000 : 15000
-        triggeredOnStart: true
+        interval: 5000
+        running: listener.connected && listener.configured
         repeat: true
         onTriggered: listener.check()
     }
-    AgentProcess {
+    S.Process {
         id: listener
-        timeoutMode: AgentProcess.Reply
+        command: [Preferences.aeosctl, "watch", "--json"]
+        stdinEnabled: true
+        property bool connected: false
+        property bool setupRunning: false
+        property bool reported: false
+        property int failures: 0
         property bool configured: false
         property bool again: false
-        function check(): void {
-            if (!heartbeat.running)
+        onExited: disconnected()
+        function disconnected(): void {
+            if (reconnect.running)
                 return;
-            if (running) {
+            connected = false;
+            responseTimeout.stop();
+            // Reconnect once before reporting an outage. The helper alone may have stopped.
+            failures = setupRunning ? 0 : failures + 1;
+            if (failures === 2 && !reported)
+                agent.check();
+            reconnect.interval = setupRunning ? 30000 : Math.min(30000, 1000 * Math.pow(2, failures - 1));
+            reconnect.restart();
+        }
+        function check(): void {
+            if (!connected)
+                return;
+            if (responseTimeout.running) {
                 again = true;
                 return;
             }
             if (configured)
                 S.Notifications.refresh();
-            request(["notifications", "--listener", String(root.available)]);
+            responseTimeout.restart();
+            write(root.available ? "1" : "0");
         }
-        onAnswered: reply => {
+        stdout: S.SplitParser {
+            onRead: line => {
+                try {
+                    listener.answer(JSON.parse(line));
+                } catch (e) {
+                    listener.running = false;
+                    listener.disconnected();
+                }
+            }
+        }
+        function answer(reply: var): void {
+            setupRunning = !!reply.setupRunning;
+            if (reply.connected) {
+                responseTimeout.stop();
+                failures = 0;
+                connected = true;
+                if (reported)
+                    root.agentAlert("Agent reconnected", "");
+                reported = false;
+                again = false;
+                check();
+                return;
+            }
+            if (!connected)
+                return;
+            responseTimeout.stop();
             Surfaces.notificationWarning = reply?.ok ? reply.warning ?? "" : reply?.error ?? "Check the Aeos agent.";
             // Banners stay off until the agent says otherwise, so a failed check keeps the pop-ups going.
             if (reply?.ok) {
@@ -152,7 +209,8 @@ CornerOverlay {
                     root.previous = null;
                 root.managedApps = reply.bannersDisabled ? reply.managedApps : [];
                 root.updateQueue();
-            }
+            } else
+                configured = true;
             if (again) {
                 again = false;
                 Qt.callLater(check);

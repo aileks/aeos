@@ -183,6 +183,7 @@ function Stop-Agent {
     Wait-Process -Name aeos-agent -Timeout 15 -ErrorAction SilentlyContinue
     if (Get-Process aeos-agent -ErrorAction SilentlyContinue) { throw 'The agent did not stop' }
     Stop-Updater
+    Wait-Process -Name aeosctl -Timeout 5 -ErrorAction SilentlyContinue
 }
 
 <#

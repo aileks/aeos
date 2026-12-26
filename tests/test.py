@@ -1189,36 +1189,58 @@ class NotificationPopupTests(InstalledShellTests):
             }
         """)
 
+    def connect(self):
+        QTest.qWait(1100)
+        self.watch = next(p for p, command in zip(self.shell.host.processes, self.shell.host.commands)
+                          if "watch" in command and p.property("running"))
+        self.watch.receive('{"ok":true,"connected":true}')
+        self.assertEqual(self.popup.notificationListener("42"), "ready")
+        self.assertEqual(self.popup.notificationListener("999"), "unknown")
+
     def answer(self, **reply):
-        """Answers the next check. Without a reply, the check fails."""
-        self.shell.create("import QtQml\nimport Aeos.Settings\nQtObject { Component.onCompleted: Surfaces.notificationSettingsChanged() }")
-        deadline = time.time() + 5
-        check = None
-        while check is None and time.time() < deadline:
-            app.processEvents()
-            check = next((process for process in self.shell.host.processes
-                          if process.property("running") and "--listener" in process.property("command").toVariant()), None)
-        check.finish(json.dumps(reply) if reply else "", 0 if reply else 1)
+        if hasattr(self, "watch"):
+            self.shell.create("import QtQml\nimport Aeos.Settings\nQtObject { Component.onCompleted: Surfaces.notificationSettingsChanged() }")
+        else:
+            self.connect()
+        self.watch.receive(json.dumps(reply or {"ok": False}))
         app.processEvents()
+        self.assertEqual(self.popup.notificationListener("42"), "unknown")
+
+    def test_idle_shell_keeps_one_watch_and_only_renews_enabled_banners(self):
+        self.answer(ok=True, enabled=False, bannersDisabled=False)
+        QTest.qWait(5200)
+        self.assertEqual(self.watch.property("writes").toVariant(), ["1"])
+        self.answer(ok=True, enabled=True, bannersDisabled=False)
+        QTest.qWait(5200)
+        self.assertEqual(self.watch.property("writes").toVariant(), ["1", "1", "1"])
+        self.assertEqual([c[1] for c in self.shell.host.commands if c[1] in ("keys", "watch", "notifications")], ["watch"])
 
     def test_a_stopped_agent_is_reported_except_during_setup(self):
         self.popup.showAgentStatus()
         agent = next(process for process in self.shell.host.processes if "keys" in process.property("command").toVariant())
 
-        def check(**reply):
-            agent.check("")
-            agent.finish(json.dumps(reply), 0 if reply["ok"] else 1)
-            app.processEvents()
-            title = self.popup.property("title")
-            self.popup.next()
-            return title
-
-        stopped = {"ok": False, "error": "The Aeos agent isn't running", "setupRunning": False}
-        during_setup = {**stopped, "setupRunning": True}
-        running = {"ok": True, "active": True, "actions": [], "extras": []}
-        self.assertEqual(check(**running), "Agent running")
-        self.assertEqual([check(**during_setup) for _ in range(3)] + [check(**running)], [""] * 4)
-        self.assertEqual([check(**stopped), check(**stopped), check(**running)], ["", "Agent unavailable", "Agent reconnected"])
+        agent.finish('{"ok":true,"active":true}', 0)
+        self.assertEqual(self.popup.property("title"), "Agent running")
+        self.popup.next()
+        self.connect()
+        self.watch.finish("", 1)
+        self.connect()
+        self.assertEqual(self.popup.property("title"), "")
+        self.watch.finish("", 1)
+        QTest.qWait(1100)
+        self.watch.finish('{"ok":false}', 1)
+        self.assertTrue(agent.property("running"))
+        agent.finish('{"ok":false}', 1)
+        self.assertEqual(self.popup.property("title"), "Agent unavailable")
+        self.popup.next()
+        QTest.qWait(1100)
+        self.connect()
+        self.assertEqual(self.popup.property("title"), "Agent reconnected")
+        self.popup.next()
+        self.watch.finish('{"ok":false,"setupRunning":true}', 1)
+        QTest.qWait(1100)
+        self.assertFalse(self.watch.property("running"))
+        self.assertEqual(self.popup.property("title"), "")
 
     def test_waiting_pop_ups_survive_a_failed_check(self):
         managed = {"ok": True, "enabled": True, "bannersDisabled": True, "managedApps": ["App"], "durationMs": 5000}

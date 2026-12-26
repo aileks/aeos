@@ -4,12 +4,6 @@ See the [changelog](../CHANGELOG.md) for fixes in each release.
 
 ## Performance
 
-### The Shell Requests Every Shortcut While Idle
-
-Leave the installed shell idle with Settings closed. Every 15 seconds, `ToastWindow` checks whether the agent is running by requesting every shortcut. The agent builds the list while holding the lock the keyboard hook needs. The shell then compares the lists as JSON.
-
-In one minute after startup, a Qt test with a responsive agent counted four `aeosctl keys` requests and four notification checks with pop-ups disabled. With pop-ups enabled, it counted four shortcut requests and 12 notification checks. The test counted requests to a stand-in, so it didn't measure process startup or CPU use.
-
 ### Checking Update Status Hashes the Bundled Assets
 
 Run `aeos-update.exe status --json` with no known update. Before looking for an update to describe, `Updater::begin` hashes the waku package, the font, and every wallpaper.

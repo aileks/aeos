@@ -45,7 +45,7 @@ const BUILD: Option<&str> = option_env!("AEOS_COMMIT");
 
 pub use identity::setup_is_running;
 pub use log_archive::save as save_logs;
-pub use pipe::{send, serve};
+pub use pipe::{send, serve, watch};
 pub use status::status;
 
 /// The program that sent a request.

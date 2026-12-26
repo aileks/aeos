@@ -427,6 +427,7 @@ pub enum Request {
     /// Every Windows setting in the catalog and its current state.
     Config,
     SquareCorners,
+    Watch,
     Notifications,
     NotificationListener {
         available: bool,

@@ -208,6 +208,11 @@ QtObject {
     property var command: []
     property bool running
     property bool elevated
+    property int processId: 42
+    property bool stdinEnabled
+    property var writes: []
+    function write(message: string): void { writes = writes.concat(message); }
+    function receive(line: string): void { stdout.read(line); }
     property QtObject stdout
     property string workingDirectory
     signal started
