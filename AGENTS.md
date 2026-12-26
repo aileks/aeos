@@ -206,6 +206,7 @@ Update manifests are signed with [minisign](https://jedisct1.github.io/minisign/
 
 Check these before proposing a change to them. Reasons for narrower choices are in comments beside the code.
 
+- **Calendar saves day notes** when the user clicks "Save" or after two seconds without an edit. Keep drafts by date across navigation. The editor wins a conflict on an edited date. Preserve external changes to other dates.
 - **The agent is Rust** (stable, Microsoft's `windows` crate), with plain threads and no async runtime. No garbage collector runs under the keyboard hook, which Windows silently removes if it stalls past `LowLevelHooksTimeout`. COM objects must stay on their thread.
 - **The agent runs elevated as the user**, started at sign-in by a scheduled task with highest privileges, from `%ProgramFiles%\aeos`. A SYSTEM service runs in session 0 and can't hook the keyboard, manage windows, or change per-user settings. User-level code must not be able to replace or steer an elevated program.
 - **The elevated agent talks directly to the installed waku control pipe.** Never start a per-user executable from the elevated agent. Check pipe naming, command quoting, limits, and foreground activation against `src/control/control.cpp` and `src/app/wakuc/main.cpp` at the pinned tag when changing waku versions.

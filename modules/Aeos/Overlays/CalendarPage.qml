@@ -66,10 +66,16 @@ Flickable {
                     radius: Tokens.controlRadius
                 }
                 enabled: Agenda.notes.ready
-                text: Agenda.notes.contents[Agenda.selectedDay] ?? ""
-                onTextChanged: if (activeFocus && text !== (Agenda.notes.contents[Agenda.selectedDay] ?? ""))
-                    Agenda.saveNote(Agenda.selectedDay, text)
+                readonly property string dayText: Agenda.drafts[Agenda.selectedDay] ?? Agenda.notes.contents[Agenda.selectedDay] ?? ""
+                text: dayText
+                onTextChanged: if (activeFocus && text !== dayText)
+                    Agenda.editNote(Agenda.selectedDay, text)
                 onActiveFocusChanged: root.followDate()
+            }
+            Segment {
+                text: "Save"
+                enabled: Agenda.notes.ready && Agenda.hasDrafts
+                onClicked: Agenda.saveNotes()
             }
             Caption {
                 text: "Due tasks"

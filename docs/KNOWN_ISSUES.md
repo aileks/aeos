@@ -4,12 +4,6 @@ See the [changelog](../CHANGELOG.md) for fixes in each release.
 
 ## Performance
 
-### Typing a Day Note Rewrites Every Note
-
-Open Calendar and type in "Day note" with a large `notes.json`. Each edit makes `LocalStore.update` reload the file, validate all dates and notes, and write the whole file on the UI thread.
-
-With 1,000 characters per saved day, the median time per edit in the Qt test harness was 11 ms for 365 days, 29 ms for 1,000 days, and 58 ms for 2,000 days. These timings cover `Agenda.saveNote` with the test file service. They exclude drawing the calendar.
-
 ### The Shell Requests Every Shortcut While Idle
 
 Leave the installed shell idle with Settings closed. Every 15 seconds, `ToastWindow` checks whether the agent is running by requesting every shortcut. The agent builds the list while holding the lock the keyboard hook needs. The shell then compares the lists as JSON.

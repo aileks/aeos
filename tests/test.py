@@ -530,6 +530,65 @@ class InstalledShellTests(unittest.TestCase):
         return json.loads(self.shell.settings.read_text(encoding="utf-8"))
 
 
+class DayNoteTests(InstalledShellTests):
+    def setUp(self):
+        super().setUp()
+        self.path = self.shell.settings.parent / "notes.json"
+        self.path.parent.mkdir(exist_ok=True)
+        self.notes = self.shell.create("""
+            import QtQml
+            import Aeos.Services
+            QtObject {
+                function edit(day: string, text: string): void { Agenda.editNote(day, text); }
+                function select(day: string): void { Agenda.select(day); }
+                function reload(): void { Agenda.notes.reload(); }
+                readonly property bool pending: Agenda.hasDrafts
+            }
+        """)
+
+    def test_autosave_waits_for_inactivity_and_merges_by_day(self):
+        self.notes.edit("2026-12-01", "first")
+        QTest.qWait(1100)
+        self.notes.edit("2026-12-01", "updated")
+        self.notes.select("2026-12-02")
+        self.notes.edit("2026-12-02", "")
+        self.notes.select("2026-12-03")
+        self.path.write_text('{"2026-12-01":"old","2026-12-02":"removed","2026-12-03":"other"}')
+        QTest.qWait(1100)
+        self.assertNotIn(self.path, self.shell.host.writes)
+        QTest.qWait(1100)
+        self.assertEqual(self.shell.host.writes.count(self.path), 1)
+        self.assertEqual(json.loads(self.path.read_text()), {"2026-12-01": "updated", "2026-12-03": "other"})
+
+    def test_save_keeps_the_draft_until_the_file_can_be_written(self):
+        page = self.shell.create("import Aeos.Overlays\nCalendarPage { width: 900; height: 640 }")
+        self.shell.window.show()
+        app.processEvents()
+        self.notes.select("2026-12-01")
+        editor = find_item(page, "placeholderText", "Day note")
+        editor.forceActiveFocus()
+        QTest.keyClick(self.shell.window, Qt.Key.Key_A)
+        self.notes.select("2026-12-02")
+        self.assertEqual(editor.property("text"), "")
+        self.notes.select("2026-12-01")
+        self.assertEqual(editor.property("text"), "a")
+        save = find_item(page, "text", "Save")
+        self.path.write_text("invalid")
+        save.clicked.emit()
+        self.assertEqual(self.path.read_text(), "invalid")
+        self.path.write_text("{}")
+        self.notes.reload()
+        self.shell.host.writable = False
+        save.clicked.emit()
+        self.assertTrue(self.notes.property("pending"))
+        self.shell.host.writable = True
+        save.clicked.emit()
+        self.assertEqual(json.loads(self.path.read_text()), {"2026-12-01": "a"})
+        self.assertFalse(self.notes.property("pending"))
+        QTest.qWait(2100)
+        self.assertEqual(self.shell.host.writes.count(self.path), 2)
+
+
 class LogsTests(InstalledShellTests):
     def setUp(self):
         super().setUp()
