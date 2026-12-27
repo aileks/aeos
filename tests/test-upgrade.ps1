@@ -319,6 +319,27 @@ try {
     Write-File $settings '{"keys":{"modifier":"ctrl + alt"}}'
     Invoke-Upgrade
     if ([IO.File]::ReadAllText($settings) -notmatch 'ctrl \+ alt') { throw 'Expected the next upgrade to keep the current settings' }
+
+    # The previous shell can still save a preference while setup copies the new one.
+    Reset-World
+    $newShell = ${function:New-Shell}
+    function New-Shell {
+        & $newShell
+        if ($world.shell) { Write-File $settings '{"keys":{"modifier":"ctrl + alt"}}' }
+    }
+    $problem = try { Invoke-Upgrade broken; 'none' } catch { $_.Exception.Message } finally { ${function:New-Shell} = $newShell }
+    if ($problem -notmatch 'shell reported an error') { throw "Expected the upgrade to fail. Got $problem." }
+    if ((Undo-Upgrade) -ne 0) { throw 'Expected the previous version to start' }
+    if ([IO.File]::ReadAllText($settings) -ne '{"keys":{"modifier":"ctrl + alt"}}') { throw 'Expected a rollback to keep a preference saved during the upgrade' }
+
+    # Setup can't stop a shell that was already hung, so the rollback has to restart it.
+    Reset-World
+    $world.shell = 'broken'
+    $world.hung = $true
+    $problem = try { Invoke-Upgrade; 'none' } catch { $_.Exception.Message }
+    if ($problem -ne 'The shell did not quit') { throw "Expected a hung shell to stop the upgrade. Got $problem." }
+    if ((Undo-Upgrade) -ne 0) { throw 'Expected the previous version to start after a hung shell' }
+    Assert-World $old 'Expected the previous version after a hung shell'
     'Failed upgrade checks passed.'
 
     # Power loss at every change during an upgrade.

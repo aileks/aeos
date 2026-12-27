@@ -560,15 +560,16 @@ function Update-Shell {
     $installed = Get-Receipt
     if (!$installed.shell) { throw 'No Aeos shell to upgrade' }
     foreach ($key in 'package','font','shell','startup') { $state[$key] = $installed.$key }
-    Write-Step 'Backing up your settings and shell'
+    Write-Step 'Copying the new shell'
     Restore-UserState
-    Save-UserState
-    Save-Receipt
     Restore-Shell
-    Write-Step 'Replacing the shell'
     New-Shell
+    Write-Step 'Backing up your settings and replacing the shell'
     Stop-Shell
     Stop-Keys
+    # The shell can save a setting until it stops.
+    Save-UserState
+    Save-Receipt
     Update-Waku
     Switch-Shell
     Remove-Keys
@@ -620,7 +621,9 @@ version's waku. The backup goes last, so an interrupted undo can run again.
 #>
 function Restore-UserState {
     if (!(Test-Path -LiteralPath "$userBackup\ready")) {
-        if (Test-Path -LiteralPath $userBackup) { Remove-Item -LiteralPath $userBackup -Recurse -Force }
+        foreach ($copy in $staged, $userBackup) {
+            if (Test-Path -LiteralPath $copy) { Remove-Item -LiteralPath $copy -Recurse -Force }
+        }
         return
     }
     Stop-AnyShell
@@ -747,6 +750,8 @@ function Invoke-Choice {
 
 function Undo-Shell {
     Write-Step 'Restoring your settings and shell'
+    # A shell that wouldn't quit stops the upgrade before there's a backup.
+    Stop-AnyShell
     Restore-UserState
     if ((Get-Receipt).startup) {
         foreach ($name in $startupTasks) {
