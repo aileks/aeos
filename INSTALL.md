@@ -164,7 +164,8 @@ Choose how to update in the installer or in Settings > Updates.
 | Download only | Checks and downloads updates, then shows a notification. You start the installation. |
 | Automatic install | Checks and downloads updates, then asks before it installs one. Windows also asks for administrator rights. |
 
-- The Beta channel offers betas and RCs. Nightly offers builds from `main` between releases and is always checked daily. A Nightly installer switches you to the Nightly channel.
+- Stable offers final releases. Beta offers only betas and RCs. Nightly offers builds from `main` between releases and is always checked daily. A Nightly installer switches you to the Nightly channel.
+- To update from a beta or RC to a final release, choose Stable in Settings > Updates. If it isn't listed, choose "Check now" first.
 - After you change the channel, Aeos waits until that channel is newer than your build. It never offers an older build.
 - "What's new" in Settings > Updates shows the changes in the available update, or in your installed version if there is none.
 - You can delay an update, or skip one version. Skipped versions stay available in Settings > Updates.

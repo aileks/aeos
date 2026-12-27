@@ -18,7 +18,7 @@
 </p>
 
 > [!WARNING]
-> Aeos is a release candidate for 1.0 and under active development. Expect bugs and changes between releases. Check the [known issues](docs/KNOWN_ISSUES.md) before installing. See the [changelog](CHANGELOG.md) for what changed in each release.
+> Aeos is under active development. Expect bugs and changes between releases. Check the [known issues](docs/KNOWN_ISSUES.md) before installing. See the [changelog](CHANGELOG.md) for what changed in each release.
 
 > [!CAUTION]
 > Aeos hides the Windows taskbar, tiles windows, and handles keyboard shortcuts. An agent runs with administrator rights at sign-in. Optional changes start disabled and can include removing built-in apps. Review [INSTALL.md](INSTALL.md) before installing.

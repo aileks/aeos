@@ -1,5 +1,63 @@
 # Changelog
 
+## 1.0.0
+
+The first stable release of Aeos is here! It adds logs for bug reports, makes upgrades safer, and fixes bugs in updates, tiling, notifications, and settings.
+
+### New Features
+
+- Added a Logs page in Settings. Choose how much Aeos logs, disable logging, or retry a failed startup task change.
+- "Save logs" in Settings > Logs and `aeosctl logs` put Aeos logs and a status report in one zip in Downloads.
+- Setup now offers to restart your PC when it finishes, instead of marking options that need a restart or a new sign-in.
+- "Reset all" and "Revert all" now show a warning before they run.
+
+### Fixes
+
+- Calendar saves day notes after two seconds without typing. Click "Save" to save immediately.
+- The shell detects agent disconnects without repeatedly starting background programs.
+- Checking many custom shortcuts no longer holds up keyboard input during validation.
+- Checking update status is faster when no update is available.
+- Aeos asks again if the downloaded build changes before installation.
+- Fixed a bug where changing channels during startup could show an update from the previous channel.
+- Update controls return after a successful retry.
+- Fixed a bug where checking for updates could delete unrelated programs in the update folder.
+- Mod+Shift+arrows now moves tiles only within the current workspace and leaves floating windows alone.
+- A floating window now returns to its current display when it leaves fullscreen, even if its original display disconnected.
+- Workspaces now retry recovery if a window stops responding while the agent starts.
+- Settings > Windows keeps the other settings visible when one is unavailable.
+- Setup now waits for Windows to finish changing the color mode before syncing the accent color.
+- An unreadable accent setting no longer blocks recovery of other Windows settings.
+- Fixed a bug where a failed wallpaper change over a slideshow could leave the shell waiting for an answer.
+- "Revert all" names settings it couldn't restore. "Apply all" lists the settings it skipped.
+- Mod+[ now switches to the previous layout, and Mod+] to the next one.
+- Fixed a bug where Alt+Tab skipped your most recent window on an empty workspace.
+- Fixed a bug where your own wallpaper was replaced at sign-in while "Sync wallpaper with theme" was enabled.
+- Fixed a bug where Calendar could open on the previous day after midnight.
+- Settings > Keys now warns you before you replace Win+Q, Win+J, Win+Comma, Win+Shift+M, or Win+Ctrl+Q.
+- Removed "Revert all Windows changes" from the Win+X menu. Use "Revert all" in Settings > Windows.
+- Added the Nerd Fonts license to the About page.
+- Fixed a bug where a missing file on GitHub or a file another program had open could hide or discard a downloaded update.
+- Settings > Updates offers "Download" again if the downloaded installer has changed.
+- Fixed a bug where skipping a Nightly also skipped a stable release of the same build.
+- Turning off automatic installation now closes its open prompt.
+- "At next sign-in" no longer appears when Aeos can't tell when you signed in. Choosing it reopened the prompt right away.
+- Fixed a bug where growing one column could leave another with no width.
+- Mod+Minus and Mod+Equals no longer change the Main + Stack split from Monocle or Float.
+- Settings > Tiling now refuses exactly the title patterns that window rules can't use, and accepts ones such as `(?i)hello`.
+- Settings > Keys asks for a shortcut again if you change the modifier before you choose "Replace".
+- Fixed a bug where number settings read `1.000` or `1,000` as another number.
+- Calendar keeps the month on screen after midnight and opens on the current month.
+- Fixed a bug where completing a task could undo a newer change to it.
+- Completing a task is faster with a long task list.
+- Settings > Keys opens "Apps and Commands" faster with many custom actions.
+- Fixed a bug where setup could say it restored your previous version while the new one was still installed.
+- Settings you change while an upgrade is running now stay if setup restores your previous version.
+- A clean upgrade no longer changes your wallpaper or lock screen before Aeos has started successfully.
+- Fixed a bug where a window restored while the agent was stopped didn't get a tile back.
+- Fixed a bug where Aeos could keep showing pop-ups after Windows banners returned.
+- Fixed a bug where Aeos showed old messages again after you turned notification access back on in Windows.
+- "Restore original" now shows an error if the lock screen can't be restored, and tries it again the next time you click it.
+
 ## 1.0.0-rc
 
 The 1.0.0 RC is here! The final bugs logged in the known issues list have been fixed, plus some quality of life changes.
