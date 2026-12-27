@@ -19,8 +19,8 @@ Mod+Shift+C, Mod+Shift+N, Mod+Shift+E, and Mod+Shift+R use Shift because Windows
 | Mod+F | fullscreen the focused window over the bar, or return it to its place | `fullscreen` |
 | Mod+1-9 | show workspace 1-9 on the focused window's monitor, else the pointer's | `workspace-1` to `workspace-9` |
 | Mod+Shift+1-9 | send the focused window to workspace 1-9 and stay | `send-to-workspace-1` to `send-to-workspace-9` |
-| Mod+arrows | focus the window to the left, below, above or to the right | `focus-left`, `focus-down`, `focus-up`, `focus-right` |
-| Mod+Shift+arrows | move the focused tile within its workspace. Floating windows and the Float layout stay put | `move-left`, `move-down`, `move-up`, `move-right` |
+| Mod+arrows | focus a window in that direction, including on another monitor | `focus-left`, `focus-down`, `focus-up`, `focus-right` |
+| Mod+Shift+arrows | move the focused tile within its workspace. Floating windows and windows in the Float layout stay put | `move-left`, `move-down`, `move-up`, `move-right` |
 | Mod+Shift+Space | float or tile the focused window | `float` |
 | Mod+[, Mod+] | switch to the previous or next layout | `previous-layout`, `next-layout` |
 | Mod+Minus, Mod+Equals | shrink or grow the main area, the focused column in Columns, or the focused window's part of its split in BSP | `shrink-main`, `grow-main` |
@@ -113,4 +113,6 @@ For intermittent shortcuts, run `aeosctl keys diagnose`, try the shortcut, then 
 
 Open Central Command with the bar button and choose Settings > Keys. If the agent is running, Restart hotkeys reinstalls its keyboard and mouse hooks. From a terminal, use `aeosctl keys restart`. `aeosctl reload` rereads the modifier, custom shortcuts, and tiling settings from settings.json.
 
-Win+X > Agent status shows a notification. Click it to open Settings > Keys. If the agent stops answering, Aeos alerts you automatically. Windows retries a crashed agent up to three times, one minute apart. If it stays down, run the Aeos agent task in Task Scheduler.
+Win+X > Agent status checks the agent and shows a notification. Click it to open Settings > Keys.
+
+If the agent connection closes, Aeos tries to reconnect before warning you. After an outage alert, Aeos tells you when the connection returns. Windows retries a crashed agent up to three times, one minute apart. If it stays down, run the Aeos agent task in Task Scheduler.

@@ -12,7 +12,7 @@ Setup can finish with "Could not apply accent-color. Windows did not retain the 
 
 This could be a race. Setup changes light and dark mode right before the accent color, and both changes make Windows update its colors. The agent reads the accent color back once, right after writing it. If Windows is still reacting to the first change and writes a color of its own, that check fails. What Windows writes isn't confirmed.
 
-After a switch between light and dark mode, Aeos now waits until the accent color has stayed the same for half a second before it changes anything else. Nobody has reproduced the failure on purpose, so it isn't clear yet that this fixes it.
+After a switch between light and dark mode, Aeos now waits for the accent color to stay the same for half a second, up to three seconds total. A test covers a delayed color change. The installation failure hasn't been reproduced, so the cause is still uncertain.
 
 This loop repeats both changes 20 times. It didn't reproduce the failure in a virtual machine, but it may on another PC. The screen flashes between light and dark. It prints a line for each failure:
 
@@ -47,7 +47,7 @@ To reproduce it:
 3. End `aeos-agent.exe` as administrator, then start the "Aeos agent" task.
 4. Run `aeosctl status`. It says workspaces couldn't start.
 
-This was found by reading the code. The fix hasn't been tried on an installed build.
+The agent now retries recovery with up to 60 seconds between attempts. Local tests cover stalled windows and restoring previous workspaces. On a restorable desktop, resume Notepad and check that the workspaces return without another sign-in.
 
 ## Settings
 
@@ -57,16 +57,10 @@ Potential fix: [768cf6c](https://github.com/aileks/aeos/commit/768cf6cc3e34e3610
 
 If Aeos can't read one Windows setting, such as a registry value of the wrong type, Settings > Windows shows an error and no settings.
 
-To reproduce it, run this and open Settings > Windows:
+Use a disposable VM with a snapshot. The following command replaces any existing value. Run it in the VM and open Settings > Windows.
 
 ```powershell
 New-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' -Name DisallowShaking -PropertyType String -Value x -Force
 ```
 
-To undo it, run this:
-
-```powershell
-Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' -Name DisallowShaking
-```
-
-This was found by reading the code. The fix hasn't been tried on an installed build.
+Local tests show that only "Aero Shake" becomes unavailable and that "Apply all" reports skipped settings separately from write failures. Verify this on an installed build. Restore the VM snapshot afterward and check that the setting is available again.

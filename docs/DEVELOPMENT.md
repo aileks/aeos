@@ -31,7 +31,7 @@ From the root of the clone, run `.\tools\dev.ps1 run`. In a second terminal, use
 - The clock shows the right time and changes on the minute.
 - The launcher opens from the bar and closes with Esc.
 - Workspace pills and the layout control stay hidden without an agent.
-- Changing the theme and adding a day note both survive a reload.
+- Change the theme and type a day note in Calendar. Click "Save" or stop typing for two seconds before reloading. The theme and saved note should survive the reload. Unsaved drafts can be lost on reload.
 - A deliberate mistake in a `.qml` file shows a themed error pill and appears in `status`. The bar reloads once you undo it.
 
 ### Troubleshooting
@@ -61,3 +61,4 @@ Use a disposable Windows 11 VM with a snapshot to go back to. Read [INSTALL.md](
 - `%ProgramFiles%\aeos\setup.log` says why setup restored a previous version. `%LOCALAPPDATA%\aeos\setup.log` has the details of failed user setup steps.
 - Run `& "$env:ProgramFiles\aeos\aeosctl.exe" status` to check the agent and shell.
 - Run `& "$env:ProgramFiles\aeos\aeosctl.exe" logs` to save these and the [agent and shell logs](../INSTALL.md#logs) in one zip.
+- With the installed shell idle, expect one `aeosctl watch` process. Reload the shell and check that the old process exits. During an upgrade, check that setup can replace `aeosctl.exe` after the agent stops.
