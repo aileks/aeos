@@ -12,7 +12,7 @@ Read [INSTALL.md](https://github.com/aileks/aeos/blob/main/INSTALL.md) before yo
 
 - The shell draws everything you see, such as the bar, the launcher, and Central Command.
 - The agent runs in the background, handling shortcuts, arranging windows, and changing Windows settings from a fixed list that you opt into.
-- Use the command-line tool, `aeosctl`, to check Aeos's status, change Windows settings, or update Aeos via a terminal
+- Use the command-line tool, `aeosctl`, to check Aeos's status, change Windows settings, or update Aeos via a terminal.
 
 ### Key Features
 
@@ -81,7 +81,7 @@ See [Undoing Changes](https://github.com/aileks/aeos/blob/main/INSTALL.md#undoin
 - Fixed a bug where Aeos could keep showing pop-ups after Windows banners returned.
 - "Restore original" now properly shows an error if the lock screen can't be restored.
 - The installer no longer incorrectly applies certain Windows overrides when they were not selected.
-- Fixed a bug where Central Command could open with its contents cut off after you resized it. It now opens at a size that fits your font size, and the sidebar widens to match.
+- Fixed a bug where Central Command could open with its contents cut off.
 
 ## 1.0.0-rc
 
