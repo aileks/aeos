@@ -32,10 +32,6 @@ Open Settings > Updates and simulate a status error marked as permanent. Fix the
 
 The successful reply updates the build details without clearing `Updates.unavailable`. This also prevents automatic checks until the shell reloads.
 
-### Checking Status Deletes Unrelated Executables in the Update Folder
-
-In a temporary profile with no downloaded update, put a dummy file named `unrelated.exe` in `%LOCALAPPDATA%\aeos\update`. Running `aeos-update.exe status --json` deleted it. When no valid download manifest is available, `clear_download` removes every file with the `.exe` extension there.
-
 ## Setup
 
 ### Accent Color Sync Can Fail on a New Installation

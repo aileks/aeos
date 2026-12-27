@@ -223,7 +223,7 @@ impl Updater {
             .manifest
             .package(session.installed.architecture, &session.assets);
         if !self.is_downloaded(&session, &found.manifest) {
-            self.clear_download()?;
+            self.clear_download(&session)?;
             let partial = self.folder().join("download.partial");
             source::retry(&*self.source, || {
                 self.save(package, &partial, &mut progress)
@@ -345,7 +345,7 @@ impl Updater {
         self.settle(&mut session)?;
         // A download can stop being an update after a channel change or a manual upgrade.
         if self.downloaded(&session).is_none() {
-            self.clear_download()?;
+            self.clear_download(&session)?;
         }
         Ok(session)
     }
@@ -463,12 +463,15 @@ impl Updater {
     }
 
     fn open(&self, session: &Session, manifest: &str, signature: &str) -> Option<Manifest> {
-        let json = fs::read(self.folder().join(manifest)).ok()?;
-        let signature = fs::read(self.folder().join(signature)).ok()?;
-        Manifest::open(&self.keys, &json, &signature)
-            .ok()
+        self.verified(manifest, signature)
             .filter(|manifest| manifest.channel == session.channel)
             .filter(|manifest| manifest.updates(&session.installed))
+    }
+
+    fn verified(&self, manifest: &str, signature: &str) -> Option<Manifest> {
+        let json = fs::read(self.folder().join(manifest)).ok()?;
+        let signature = fs::read(self.folder().join(signature)).ok()?;
+        Manifest::open(&self.keys, &json, &signature).ok()
     }
 
     fn is_downloaded(&self, session: &Session, manifest: &Manifest) -> bool {
@@ -479,13 +482,18 @@ impl Updater {
                 .is_ok()
     }
 
-    fn clear_download(&self) -> Result<(), Error> {
+    fn clear_download(&self, session: &Session) -> Result<(), Error> {
+        let previous = self.verified(MANIFEST, SIGNATURE);
         // The manifest goes first, so an interruption never leaves one without its installer.
         self.remove([MANIFEST, SIGNATURE, "download.partial"])?;
-        for entry in fs::read_dir(self.folder())? {
-            let path = entry?.path();
-            if path.extension().is_some_and(|extension| extension == "exe") {
-                fs::remove_file(path)?;
+        if let Some(manifest) = previous {
+            for package in manifest.packages_for(session.installed.architecture) {
+                if package
+                    .verify(&self.folder().join(package.file_name()))
+                    .is_ok()
+                {
+                    self.remove([package.file_name()])?;
+                }
             }
         }
         Ok(())

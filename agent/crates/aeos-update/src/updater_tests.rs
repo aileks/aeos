@@ -211,6 +211,36 @@ fn a_chosen_channel_decides_where_to_look() {
 }
 
 #[test]
+fn cleanup_requires_a_signed_manifest_before_removing_installers() {
+    let missing = Fixture::new();
+    missing.updater.status().unwrap();
+    let folder = missing.updater.folder();
+    fs::write(folder.join("unrelated.exe"), "keep").unwrap();
+    fs::write(folder.join("download.partial"), "partial").unwrap();
+    missing.updater.status().unwrap();
+    assert!(!folder.join("download.partial").exists());
+    assert_eq!(missing.files(), ["unrelated.exe"]);
+    for corrupt in [false, true] {
+        let fixture = Fixture::new();
+        fixture.download().unwrap();
+        let folder = fixture.updater.folder();
+        fs::write(folder.join("unrelated.exe"), "keep").unwrap();
+        fs::write(folder.join(FULL), "not the signed package").unwrap();
+        if corrupt {
+            fs::write(folder.join(SIGNATURE), "invalid").unwrap();
+        }
+        fixture.set_installed(&"b".repeat(40), 43);
+        fixture.updater.status().unwrap();
+        assert_eq!(fs::read(folder.join("unrelated.exe")).unwrap(), b"keep");
+        assert_eq!(
+            fs::read(folder.join(FULL)).unwrap(),
+            b"not the signed package"
+        );
+        assert_eq!(folder.join(SMALL).exists(), corrupt);
+    }
+}
+
+#[test]
 fn a_download_is_reused_until_it_changes() {
     let fixture = Fixture::new();
     let mut seen = vec![];
