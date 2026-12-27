@@ -116,6 +116,14 @@ try {
     Assert-Fails { Get-VerifiedPackages $repository $packages release } 'Unexpected arm64 packages'
 
     Set-Packages release
+    $installer = "$packages\aeos-arm64\$(Get-PackageName (Get-BuildIdentity $repository release arm64) update).exe"
+    [IO.File]::WriteAllText($installer, '')
+    Assert-Fails { Get-UpdateManifest $repository $packages release test/aeos } 'Unexpected arm64 packages'
+    [IO.File]::Move($installer, "$packages\aeos-arm64\aeos-update-arm64.exe")
+    [IO.File]::WriteAllText("$packages\aeos-arm64\aeos-update-arm64.exe", 'renamed')
+    Assert-Fails { Get-UpdateManifest $repository $packages release test/aeos } 'Unexpected arm64 packages'
+
+    Set-Packages release
     $json = Get-UpdateManifest $repository $packages release test/aeos
     $example = "$project\agent\crates\aeos-update\tests\update.json"
     $json | jq.exe -e -s 'length == 2 and (.[0] | [paths]) == (.[1] | [paths])' $example - | Out-Null

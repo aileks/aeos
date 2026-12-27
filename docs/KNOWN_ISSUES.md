@@ -20,12 +20,6 @@ Start with wallpaper sync off. Choose a clean upgrade, a different theme, wallpa
 
 Rollback restores the files and settings, but it has no step to undo those picture changes. The old shell has sync off. The requests were reproduced with stand-ins. The resulting desktop and lock screen after rollback still need a VM check.
 
-### An Empty Installer Passes Release Checks
-
-In a test package set with matching build records, empty the ARM64 update installer and run `Get-UpdateManifest`. It produced a manifest with a zero-byte package. In `tools/release.ps1`, `$installers.Length` counts files, so the check never sees the empty file.
-
-`aeos-update` validates every package in `manifest.rs`. One empty installer makes it reject the entire release on both architectures.
-
 ## Setup
 
 ### Rollback Loses Settings Saved During an Upgrade
