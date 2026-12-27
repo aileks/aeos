@@ -16,6 +16,12 @@ EntryField {
         bottom: 0
         top: WindowsTools.focusDelayMaxMs
     }
-    onEditingFinished: if (acceptableInput && Number(text) !== change.value)
-        agent.run(["focus-delay", text])
+    onEditingFinished: {
+        if (!acceptableInput)
+            return;
+        // The validator accepts the locale's thousands separators.
+        const number = Number.fromLocaleString(Qt.locale(), text);
+        if (number !== change.value)
+            agent.run(["focus-delay", String(number)]);
+    }
 }

@@ -22,7 +22,13 @@ Row {
             bottom: root.minimum
             top: root.maximum
         }
-        onEditingFinished: if (acceptableInput && Number(text) !== root.value)
-            root.edited(Number(text))
+        onEditingFinished: {
+            if (!acceptableInput)
+                return;
+            // The validator accepts the locale's thousands separators.
+            const number = Number.fromLocaleString(Qt.locale(), text);
+            if (number !== root.value)
+                root.edited(number);
+        }
     }
 }

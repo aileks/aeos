@@ -8,7 +8,7 @@ import time
 import unittest
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QMetaObject, QPoint, QPointF, Qt, QtMsgType, QUrl, qFormatLogMessage, qInstallMessageHandler
+from PySide6.QtCore import QEvent, QLocale, QMetaObject, QPoint, QPointF, Qt, QtMsgType, QUrl, qFormatLogMessage, qInstallMessageHandler
 from PySide6.QtGui import QGuiApplication, QWindow
 from PySide6.QtQml import QQmlComponent, QQmlEngine, QQmlProperty
 from PySide6.QtTest import QTest
@@ -743,7 +743,7 @@ class SavedSettingsTests(InstalledShellTests):
             self.assertEqual([command[1] for command in self.shell.host.commands if command[1] == "revert-all"], expected)
 
     def page(self, source):
-        page = self.shell.create(f"import QtQuick\nimport Aeos.Services\nimport Aeos.Overlays\n{source}")
+        page = self.shell.create(f"import QtQuick\nimport Aeos.Services\nimport Aeos.Overlays\nimport Aeos.Ui\n{source}")
         app.processEvents()
         return page
 
@@ -794,6 +794,22 @@ class SavedSettingsTests(InstalledShellTests):
             field.setProperty("text", text)
             field.editingFinished.emit()
             self.assertEqual(self.saved()["tiling"]["ratio"], ratio)
+
+    def test_numbers_can_have_the_separators_of_the_locale(self):
+        self.addCleanup(QLocale.setDefault, QLocale())
+        for locale, text in ("de_DE", "1.000"), ("en_US", "1,000"), ("en_US", "1000"):
+            QLocale.setDefault(QLocale(locale))
+            page = self.page("""Row {
+                property real minutes: 25
+                IntegerSetting { label: "Minutes"; value: 25; minimum: 1; maximum: 1440; onEdited: number => parent.minutes = number }
+                FocusDelayField { agent: WindowsStatus {} change: ({ value: 0 }) }
+            }""")
+            for field in (item for value in ("25", "0") for item in find_items(page, "text", value) if item.property("validator")):
+                field.setProperty("text", text)
+                field.editingFinished.emit()
+            self.assertEqual(page.property("minutes"), 1000, locale)
+            self.assertEqual(self.shell.host.commands[-1][1:], ["focus-delay", "1000", "--json"], locale)
+            self.shell.host.processes[-1].finish('{"ok": true}', 0)
 
     def test_a_new_command_stays_open_until_it_is_saved(self):
         page = self.page("KeysSettings { keyList: HotkeyStatus {} property string draft: adding?.name ?? '' }")
@@ -1309,6 +1325,7 @@ class NotificationPopupTests(InstalledShellTests):
         self.assertEqual(self.popup.property("title"), "Message 4")
         self.answer(ok=True, enabled=False, bannersDisabled=False, managedApps=[], durationMs=5000)
         self.assertEqual(self.popup.property("title"), "")
+
 
     def test_pop_ups_stop_when_windows_banners_return(self):
         managed = {"ok": True, "enabled": True, "bannersDisabled": True, "managedApps": ["App"], "durationMs": 5000}
