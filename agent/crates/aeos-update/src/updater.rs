@@ -8,6 +8,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
+    cell::OnceCell,
     env,
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
@@ -110,7 +111,7 @@ struct Session {
     installed: Build,
     recovery_pending: bool,
     channel: Channel,
-    assets: Assets,
+    assets: OnceCell<Assets>,
     state: State,
     _lock: File,
 }
@@ -221,7 +222,7 @@ impl Updater {
         };
         let package = found
             .manifest
-            .package(session.installed.architecture, &session.assets);
+            .package(session.installed.architecture, self.assets(&session));
         if !self.is_downloaded(&session, &found.manifest) {
             self.clear_download(&session)?;
             let partial = self.folder().join("download.partial");
@@ -245,7 +246,7 @@ impl Updater {
             return Err(Error::RecoveryPending);
         }
         let manifest = self.downloaded(&session).ok_or(Error::NotDownloaded)?;
-        let package = manifest.package(session.installed.architecture, &session.assets);
+        let package = manifest.package(session.installed.architecture, self.assets(&session));
         let installer = self.folder().join(package.file_name());
         // Without write or delete sharing, the file can't change between this check and setup.
         let lock = OpenOptions::new()
@@ -337,7 +338,7 @@ impl Updater {
         let mut session = Session {
             recovery_pending: self.recovery_pending()?,
             channel: chosen_channel(&self.local).unwrap_or(installed.channel),
-            assets: Assets::read(&self.app, self.waku.clone()),
+            assets: OnceCell::new(),
             installed,
             state,
             _lock: lock,
@@ -474,8 +475,14 @@ impl Updater {
         Manifest::open(&self.keys, &json, &signature).ok()
     }
 
+    fn assets<'a>(&self, session: &'a Session) -> &'a Assets {
+        session
+            .assets
+            .get_or_init(|| Assets::read(&self.app, self.waku.clone()))
+    }
+
     fn is_downloaded(&self, session: &Session, manifest: &Manifest) -> bool {
-        let package = manifest.package(session.installed.architecture, &session.assets);
+        let package = manifest.package(session.installed.architecture, self.assets(session));
         self.downloaded(session).as_ref() == Some(manifest)
             && package
                 .verify(&self.folder().join(package.file_name()))
@@ -541,7 +548,7 @@ impl Updater {
     }
 
     fn describe(&self, session: &Session, manifest: &Manifest) -> Update {
-        let package = manifest.package(session.installed.architecture, &session.assets);
+        let package = manifest.package(session.installed.architecture, self.assets(session));
         let failed = session.state.failed.as_ref();
         let has_waku = self.waku.as_ref() == Some(&manifest.waku) || owns_waku(&self.local);
         Update {

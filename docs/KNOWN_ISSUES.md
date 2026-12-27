@@ -2,14 +2,6 @@
 
 See the [changelog](../CHANGELOG.md) for fixes in each release.
 
-## Performance
-
-### Checking Update Status Hashes the Bundled Assets
-
-Run `aeos-update.exe status --json` with no known update. Before looking for an update to describe, `Updater::begin` hashes the waku package, the font, and every wallpaper.
-
-With the x64 updater and 47.7 MB of assets in a temporary folder, the median of 11 warm runs was 38 ms. With the files absent it was 14 ms. Both returned no update.
-
 ## Updates
 
 ### The Updater Can Install a Different Build Than the One Shown
