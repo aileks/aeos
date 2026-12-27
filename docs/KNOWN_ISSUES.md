@@ -28,10 +28,6 @@ Change a preference while setup copies the new shell, then make the new shell fa
 
 ## Updates
 
-### Skipping a Nightly Can Also Skip a Stable Release
-
-Choose "Skip this version" on a Nightly. Switch to Stable and offer a release with the same commit. The updater recognizes the promotion, but `Updates.qml` compares only the commit in `isSkipped`. In the Qt test, automatic installation never prompted for the stable version.
-
 ### Disabling Automatic Updates Leaves the Install Prompt Open
 
 While an automatic install prompt is open, change "Automatic Updates" to "Disabled" on the same channel. Return the same downloaded build from the status refresh. `Updates.qml` kept the prompt open. Setup still requires confirmation.

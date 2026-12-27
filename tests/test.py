@@ -1539,6 +1539,30 @@ class UpdateTests(InstalledShellTests):
         self.answer("status", **self.status(True, commit="c" * 40))
         self.assertEqual(self.updates.property("prompt"), "install")
 
+    def test_a_release_from_a_skipped_nightly_commit_is_still_offered(self):
+        def promoted(mode):
+            self.set_mode(mode, channel="stable")
+            self.updates.advance()
+            while self.running():
+                self.answer("status", **self.status(True, channel="stable", version="1.0.0"))
+
+        self.set_mode("install", channel="nightly")
+        self.updates.advance()
+        self.answer("status", **self.status(True, channel="nightly"))
+        self.updates.call("skip", True)
+        promoted("install")
+        self.assertEqual(self.updates.property("prompt"), "install")
+
+        self.updates.call("skip", True)
+        self.set_mode("download", channel="nightly")
+        self.answer("status", **self.status(True, channel="nightly", commit="b" * 40))
+        self.updates.advance()
+        self.assertEqual(len(self.announcements()), 1)
+        self.set_mode("download", channel="stable")
+        self.answer("status", **self.status(True, channel="stable", version="1.0.0", commit="b" * 40))
+        self.updates.advance()
+        self.assertEqual(len(self.announcements()), 2)
+
     def test_a_failed_check_waits_before_the_next_one(self):
         self.set_mode("download")
         self.updates.advance()
@@ -1570,7 +1594,7 @@ class UpdateTests(InstalledShellTests):
         self.assertEqual(len(find_items(page, "text", problem)), 1)
         self.assertEqual(self.updates.property("prompt"), "install")
         self.updates.call("skip", True)
-        self.assertEqual(self.prompts()["skipped"], self.COMMIT)
+        self.assertEqual(self.prompts()["skipped"], "beta:1.0.0-beta.10:" + self.COMMIT)
         self.assertEqual(find_items(page, "text", problem), [])
 
     def test_a_skipped_build_stays_skipped_even_if_that_cannot_be_saved(self):
@@ -1583,7 +1607,7 @@ class UpdateTests(InstalledShellTests):
         self.assertEqual(self.updates.property("prompt"), "")
         self.shell.host.writable = True
         self.updates.call("remind", "hour")
-        self.assertEqual(self.prompts()["skipped"], self.COMMIT)
+        self.assertEqual(self.prompts()["skipped"], "beta:1.0.0-beta.10:" + self.COMMIT)
 
     def test_a_canceled_administrator_prompt_asks_again_later(self):
         self.set_mode("install")
