@@ -589,6 +589,21 @@ class DayNoteTests(InstalledShellTests):
         self.assertEqual(self.shell.host.writes.count(self.path), 2)
 
 
+class WindowsResultTests(InstalledShellTests):
+    def test_refresh_keeps_failures_and_skipped_settings_by_name(self):
+        agent = self.shell.create("import Aeos.Services\nWindowsStatus {}")
+        for command, result, prop, expected in [
+            (["revert-all"], {"windowError": "Busy", "failed": [{"change": "edge-arrange", "error": "Access denied"}]},
+             "error", "Window recovery failed: Busy\nCouldn't restore:\nSnap at screen edges: Access denied"),
+        ]:
+            agent.run(command)
+            agent.finish(json.dumps({"ok": False, "error": "Other failures", **result}), 1)
+            app.processEvents()
+            agent.finish('{"ok":true,"changes":[],"diagnosticDataOff":true}', 0)
+            app.processEvents()
+            self.assertEqual(agent.property(prop), expected)
+
+
 class LogsTests(InstalledShellTests):
     def setUp(self):
         super().setUp()

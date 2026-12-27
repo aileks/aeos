@@ -99,12 +99,6 @@ This was found by reading the code. The fix hasn't been tried on an installed bu
 
 ## Settings
 
-### "Revert All" Shows Internal Setting Names on Failure
-
-In Settings > Windows, use "Revert all" and have the agent report a failed restore. In a shell test, the error still said `edge-arrange` after the rows refreshed. The setting is called "Snap at screen edges".
-
-`WindowsStatus.qml` starts the `config` request before checking which command failed, so it skips the code that formats the list of failed settings.
-
 ### One Unreadable Setting Hides Every Setting in Settings > Windows
 
 Potential fix: [768cf6c](https://github.com/aileks/aeos/commit/768cf6cc3e34e36100da9987958bd46584953f85)
