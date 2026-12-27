@@ -46,10 +46,6 @@ Enable both sync options and choose "Restore original". Fail the lock screen res
 
 ## Calendar and Tasks
 
-### The Calendar Can Jump Back a Month
-
-Select today, browse to next month, and leave Calendar open across the month boundary without editing a note. In a simulated rollover, the selection advanced to December while the grid jumped back to November. `CalendarPage.qml` calls `showDay` when the selection changes. `MonthGrid.followDate` then subtracts the elapsed month again. From January, the grid also jumped back to November.
-
 ### Completing a Task Can Overwrite a Newer Edit
 
 Change a task title in `tasks.json` and click "Complete" before the shell receives the file change. `LocalStore` reread the new title, but `TaskPage.qml` sent the entire old row to `Agenda.put`. The saved task was complete and had its old title again.

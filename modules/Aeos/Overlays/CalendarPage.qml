@@ -14,17 +14,25 @@ Flickable {
     contentHeight: body.height
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar {}
-    onVisibleChanged: if (visible)
-        month.showDay(Agenda.selectedDay)
+    onVisibleChanged: if (visible) {
+        followDate();
+        month.showDay(Agenda.selectedDay);
+    }
+    /** A new date is moving the selection, so the grid keeps the month on screen. */
+    property bool isFollowing: false
     /** Leaves the day alone while the user writes its note. */
     function followDate(): void {
-        if (!note.activeFocus)
-            Agenda.followDate();
+        if (note.activeFocus)
+            return;
+        isFollowing = true;
+        Agenda.followDate();
+        isFollowing = false;
     }
     Connections {
         target: Agenda
         function onSelectedDayChanged(): void {
-            month.showDay(Agenda.selectedDay);
+            if (!root.isFollowing)
+                month.showDay(Agenda.selectedDay);
         }
     }
     Row {

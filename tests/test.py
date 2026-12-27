@@ -8,7 +8,7 @@ import time
 import unittest
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QLocale, QMetaObject, QPoint, QPointF, Qt, QtMsgType, QUrl, qFormatLogMessage, qInstallMessageHandler
+from PySide6.QtCore import QDateTime, QEvent, QLocale, QMetaObject, QPoint, QPointF, Qt, QtMsgType, QUrl, qFormatLogMessage, qInstallMessageHandler
 from PySide6.QtGui import QGuiApplication, QWindow
 from PySide6.QtQml import QQmlComponent, QQmlEngine, QQmlProperty
 from PySide6.QtTest import QTest
@@ -2539,6 +2539,52 @@ class SelectedDayTests(InstalledShellTests):
         agenda.sleepSince(yesterday)
         agenda.follow()
         self.assertEqual(agenda.property("day"), today)
+
+
+class CalendarPageTests(InstalledShellTests):
+    def setUp(self):
+        super().setUp()
+        self.agenda = self.shell.create("""
+            import QtQuick
+            import Aeos.Services
+            Item {
+                readonly property string day: Agenda.selectedDay
+                function select(date: string): void { Agenda.select(date); }
+                function sleepSince(date: string): void { Agenda.today = date; }
+            }
+        """)
+        self.today = self.agenda.property("day")
+        self.page = self.shell.create("import Aeos.Overlays\nCalendarPage { width: 900; height: 640 }")
+        self.month = next(item for item in self.items(self.page) if item.property("monthShift") is not None)
+
+    def items(self, root):
+        yield root
+        for child in root.childItems():
+            yield from self.items(child)
+
+    def shown(self):
+        return self.month.property("shown").toString("yyyy-MM")
+
+    def leave_open_since(self, day, browsed):
+        self.agenda.select(day)
+        self.month.setProperty("now", QDateTime.fromString(day + "T12:00:00", Qt.DateFormat.ISODate))
+        self.month.setProperty("monthShift", browsed)
+        self.agenda.sleepSince(day)
+
+    def test_midnight_moves_the_selection_and_keeps_the_month_on_screen(self):
+        for browsed, expected in (0, "2020-01"), (1, "2020-02"), (2, "2020-03"):
+            self.leave_open_since("2020-01-31", browsed)
+            self.assertEqual(self.shown(), expected)
+            self.month.followDate()
+            self.assertEqual((self.shown(), self.agenda.property("day")), (expected, self.today))
+
+    def test_reopening_and_picking_a_day_show_its_month(self):
+        self.leave_open_since("2020-01-31", 0)
+        self.page.setProperty("visible", False)
+        self.page.setProperty("visible", True)
+        self.assertEqual((self.shown(), self.agenda.property("day")), (self.today[:7], self.today))
+        self.month.picked.emit("2020-03-01")
+        self.assertEqual(self.shown(), "2020-03")
 
 
 class LaunchTests(unittest.TestCase):
