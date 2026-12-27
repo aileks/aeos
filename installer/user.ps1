@@ -154,9 +154,16 @@ function Set-Changes([string[]]$Requested) {
     }
     foreach ($change in $Requested) {
         if ($ImportSettings -and $change -eq 'onedrive-uninstall') { continue }
-        if ($change -in 'wallpaper-sync','lock-screen-sync') { continue }
+        # A new installation has saved these with its other settings.
+        $syncSetting = Get-SyncSetting $change
+        if ($syncSetting -and $Mode -ne 'Choice') { continue }
         if ($change -eq 'onedrive-startup' -and 'onedrive-uninstall' -in $Requested) { continue }
         try {
+            if ($syncSetting) {
+                Enable-Sync $syncSetting
+                Write-Step "${change}: Done"
+                continue
+            }
             if ($change -eq 'onedrive-uninstall') {
                 Uninstall-OneDrive
                 Write-Step "${change}: Done"
@@ -227,6 +234,27 @@ function New-JsonSerializer {
     $json
 }
 
+function Read-Settings {
+    $text = if (Test-Path -LiteralPath $settings) { [IO.File]::ReadAllText($settings) } else { '{}' }
+    $overrides = (New-JsonSerializer).DeserializeObject($text)
+    if ($overrides -isnot [Collections.IDictionary]) { throw 'Invalid settings.json' }
+    $overrides
+}
+
+function Get-SyncSetting([string]$Change) {
+    @{ 'wallpaper-sync' = 'wallpaperSync'; 'lock-screen-sync' = 'lockScreenSync' }[$Change]
+}
+
+# The running shell reads the change and sets the pictures.
+function Enable-Sync([string]$Name) {
+    $overrides = Read-Settings
+    if ($overrides['look'] -isnot [Collections.IDictionary]) {
+        $overrides['look'] = [Collections.Generic.Dictionary[string,object]]::new()
+    }
+    $overrides['look'][$Name] = $true
+    Save-Settings (New-JsonSerializer).Serialize($overrides)
+}
+
 # keys.unavailable is obsolete since the agent's keyboard hook took over the bindings. Uninstall can put the
 # original wallpaper back, so importing settings clears look.syncedTheme to sync the theme's wallpaper again.
 function Update-Settings {
@@ -240,9 +268,7 @@ function Update-Settings {
         $hasFile = Test-Path -LiteralPath $settings
         if (!$hasFile -and $ImportSettings) { throw 'Cannot find the settings to import' }
         if (!$hasFile -and !$updates.Count) { return }
-        $json = New-JsonSerializer
-        $overrides = $json.DeserializeObject($(if ($hasFile) { [IO.File]::ReadAllText($settings) } else { '{}' }))
-        if ($overrides -isnot [Collections.IDictionary]) { throw 'Invalid settings.json' }
+        $overrides = Read-Settings
         $removed = $false
         if ($overrides.ContainsKey('keys')) {
             if ($overrides['keys'] -isnot [Collections.IDictionary]) { throw 'Invalid key settings' }
@@ -256,9 +282,10 @@ function Update-Settings {
             $overrides['updates'] = [Collections.Generic.Dictionary[string,object]]::new()
         }
         foreach ($name in $updates.Keys) { $overrides['updates'][$name] = $updates[$name] }
-        $text = $json.Serialize($overrides)
+        $text = (New-JsonSerializer).Serialize($overrides)
     } else {
-        $chosen = Split-Choices $Changes
+        # A rollback can't put the earlier pictures back, so an upgrade enables sync once it's complete.
+        $chosen = if ($Mode -ne 'Upgrade') { Split-Choices $Changes }
         $overrides | Add-Member keys ([pscustomobject]@{modifier = @{ Win='win'; Alt='alt'; CtrlAlt='ctrl + alt' }[$Modifier]})
         if ($Font -ne 'Iosevka NF' -or $Theme -ne 'dustveil' -or 'wallpaper-sync' -in $chosen -or 'lock-screen-sync' -in $chosen) {
             $overrides | Add-Member look ([pscustomobject]@{})

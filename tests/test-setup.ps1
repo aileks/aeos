@@ -659,6 +659,10 @@ try {
     $nightly = '{"updates":{"channel":"nightly","frequency":"daily"}}'
     Assert-Settings '{"keys":{"modifier":"win"},"look":{"wallpaperSync":true}}' 'Expected new settings to include the update channel' $nightly
     $Mode = 'Upgrade'
+    $Clean = $true
+    Update-Settings
+    Assert-Settings $defaults 'Expected a clean upgrade to enable sync later' $nightly
+    $Clean = $false
     [IO.File]::Delete($settings)
     Update-Settings
     Assert-Settings $nightly 'Expected an upgrade to create settings for the update preferences'

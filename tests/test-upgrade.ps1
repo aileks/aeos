@@ -156,6 +156,7 @@ $client = {
 
 # setup.ps1 runs user.ps1 in a task. This runs the same functions here.
 function Invoke-UserSetup([string]$Step = 'Upgrade') {
+    $Mode = $Step
     $script:version = [IO.File]::ReadAllText("$app\WAKU_VERSION") + '.0'
     $script:state = @{id = $installId; package = $null; font = $false; shell = $false; startup = $false}
     $warnings = @(switch ($Step) {
@@ -377,7 +378,7 @@ try {
         $Layout = 'mainStack'
         $Theme = 'dustveil'
         $Clean = $EnableSystemProtection = $true
-        $Changes = 'recall,overview-key,copilot-app'
+        $Changes = 'recall,wallpaper-sync,lock-screen-sync,overview-key,copilot-app'
         $Restore = 'paint-ai'
         $script:actions = [Collections.Generic.List[string]]::new()
         $script:prompts = [Collections.Generic.List[string]]::new()
@@ -418,8 +419,9 @@ try {
     }
     $expected = 'revert shortcuts,revert paint-ai,enable-system-protection,apply overview-key'
     $removed = 'apply recall --confirm-removal,apply copilot-app --confirm-removal'
-    foreach ($step in 'cleanup','restore paint-ai','protect','apply overview-key','remove recall','remove copilot-app') {
+    foreach ($step in 'cleanup','restore paint-ai','protect','apply lock-screen-sync','apply wallpaper-sync','apply overview-key','remove recall','remove copilot-app') {
         Start-CleanUpgrade
+        if ([IO.File]::ReadAllText($settings) -match 'Sync') { throw 'Expected sync to wait until the upgrade is complete' }
         $stopBefore = $step
         $stopped = try { Complete-Upgrade -FromWizard } catch { $_.Exception.Message }
         if ($stopped -ne 'interrupted') { throw "Expected to stop before $step. Got $stopped" }
@@ -429,6 +431,8 @@ try {
         if (($prompts -join ';') -ne $wanted -or ($actions -join ',') -ne "$expected,$removed") {
             throw "Incorrect recovery at $step. Prompts $prompts. Actions $actions"
         }
+        $look = ([IO.File]::ReadAllText($settings) | ConvertFrom-Json).look
+        if (!$look.wallpaperSync -or !$look.lockScreenSync) { throw "Lost a sync option at $step" }
     }
     Start-CleanUpgrade
     $stopAfter = 'remove recall'
@@ -456,6 +460,7 @@ try {
     for ($point = $total; ; $point--) {
         $stopped = try { Start-CleanUpgrade $point -Finish; 'nowhere' } catch { $_.Exception.Message }
         $phase = Get-UpgradeState
+        if ($phase -eq 'started' -and [IO.File]::ReadAllText($settings) -match 'Sync') { throw "Enabled sync before change $point" }
         if ($phase -eq 'started' -and !(Test-Path "$upgradeFolder\choices.json")) { break }
         $world.agent = $world.shell = $null
         if ($phase -or $world.tasks.ContainsKey($recoveryTask)) { Undo-Upgrade | Out-Null } else { Remove-UpgradeBackup }

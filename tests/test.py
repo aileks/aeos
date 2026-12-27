@@ -1998,6 +1998,15 @@ class WallpaperTests(InstalledShellTests):
         self.answer(ok=True)
         self.assertFalse(self.wallpaper.property("offersLockScreenSettings"))
 
+    def test_setup_turns_on_both_sync_options_with_one_request(self):
+        self.shell.host.shown_wallpaper = "C:/old.png"
+        self.settings.change("look", '{"lockScreenSync": true}')
+        self.settle()
+        self.assertEqual(self.requests(), [])
+        self.settings.change("look", '{"wallpaperSync": true}')
+        self.settle()
+        self.assertEqual([(request[0], request[2:]) for request in self.requests()], [("prepare-wallpaper", ["--lock-screen"])])
+
     def test_a_lock_screen_without_a_picture_offers_its_settings(self):
         self.settings.change("look", '{"lockScreenSync": true}')
         app.processEvents()
