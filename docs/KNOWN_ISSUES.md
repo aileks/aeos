@@ -2,14 +2,6 @@
 
 See the [changelog](../CHANGELOG.md) for fixes in each release.
 
-## Updates
-
-### The First Status Reply Can Show the Wrong Update Channel
-
-With "Automatic install" on and a Beta update downloaded, switch to Nightly while the shell's first status request is running. In a shell test, the saved channel was Nightly but the page still showed Beta and the shell offered to install the Beta update.
-
-`Updates.qml` only requests a fresh status after a channel change if it already has a status. That leaves the first reply in effect until another check.
-
 ## Setup
 
 ### Accent Color Sync Can Fail on a New Installation

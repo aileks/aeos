@@ -66,13 +66,18 @@ QtObject {
         id: process
         property string operation: ""
         property bool isManual: false
+        property bool obsolete: false
         program: S.Shell.env("ProgramFiles") + "/aeos/aeos-update.exe"
         timeoutMode: AgentProcess.Start
-        onReplyChanged: if (reply?.received !== undefined)
+        onReplyChanged: if (!obsolete && reply?.received !== undefined)
             root.received = reply.received
         onExited: root.finish(operation, isManual, reply)
         onStartFailed: {
             running = false;
+            if (obsolete) {
+                root.run("status");
+                return;
+            }
             root.unavailable = "Couldn't start the updater. Reinstall Aeos to repair it.";
         }
     }
@@ -86,9 +91,27 @@ QtObject {
 
     onIsQuietChanged: Qt.callLater(advance)
     readonly property string preferences: settings ? JSON.stringify(settings) : ""
+    property string selection: ""
     onPreferencesChanged: {
         retryAt = 0;
         failures = 0;
+        const selected = settings?.channel ?? "auto";
+        const changed = selection && selection !== selected;
+        selection = selected;
+        if (changed && (status || updater.running || refreshingDownload || unavailable)) {
+            process.obsolete = updater.running;
+            queued = [];
+            prompt = "";
+            buildChanged = false;
+            refreshingDownload = false;
+            problem = "";
+            rejection = "";
+            status = null;
+            clearNotes();
+            if (!updater.running)
+                run("status");
+            return;
+        }
         // The updater drops a download that doesn't belong to the new channel.
         if (status)
             run("status");
@@ -118,6 +141,7 @@ QtObject {
             return;
         }
         process.operation = operation;
+        process.obsolete = false;
         process.isManual = isManual;
         if (operation === "check" || operation === "download")
             problem = "";
@@ -134,6 +158,11 @@ QtObject {
     }
 
     function finish(operation: string, isManual: bool, reply: var): void {
+        if (process.obsolete) {
+            queued = [];
+            run("status");
+            return;
+        }
         const error = reply?.ok ? "" : reply?.error ?? "The updater stopped.";
         if (reply?.refreshDownload) {
             refreshingDownload = operation === "install" || prompt === "install";

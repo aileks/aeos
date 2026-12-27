@@ -1410,6 +1410,17 @@ class UpdateTests(InstalledShellTests):
     def prompts(self):
         return json.loads((self.shell.settings.parent / "update" / "prompts.json").read_text(encoding="utf-8"))
 
+    def test_a_channel_change_discards_the_first_reply_and_queued_work(self):
+        self.set_mode("install", channel="beta")
+        self.updates.advance()
+        self.updates.call("run", "check")
+        self.set_mode("install", channel="stable")
+        self.set_mode("install", channel="nightly")
+        self.answer("status", **self.status(True))
+        self.assertEqual(self.updates.property("prompt"), "")
+        self.answer("status", **self.status(channel="nightly"))
+        self.assertIsNone(self.running())
+
     def test_retry_clears_an_old_status_error(self):
         self.updates.advance()
         self.answer("status", error="Not installed")
@@ -1417,6 +1428,17 @@ class UpdateTests(InstalledShellTests):
         self.updates.call("run", "status")
         self.answer("status", **self.status())
         self.assertEqual(self.updates.property("unavailable"), "")
+
+    def test_channel_changes_during_download_drop_the_old_prompt(self):
+        self.set_mode("install", channel="beta")
+        self.updates.advance()
+        self.answer("status", **self.status(False))
+        self.set_mode("install", channel="stable")
+        self.set_mode("install", channel="nightly")
+        self.answer("download", **self.status(True))
+        self.assertEqual(self.updates.property("prompt"), "")
+        self.answer("status", **self.status(channel="nightly"))
+        self.assertIsNone(self.running())
 
     def test_a_missing_download_does_not_keep_the_previous_consent(self):
         self.updates.advance()
