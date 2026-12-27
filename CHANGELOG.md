@@ -26,11 +26,11 @@ Aeos changes how Windows works, and part of it runs with administrator rights. R
 - **Aeos panels:** Use Aeos for Alt+Tab, the Win+Tab workspace overview, and notification pop-ups. These are optional.
 - **Windows settings:** Remap keys, turn off ads and AI features, tighten privacy, and more. Every group starts disabled, and Aeos can undo its changes. You may have to reinstall apps it removed.
 
-### If Something Goes Wrong
+### Troubleshooting
 
 - Press Win+Ctrl+Alt+Backspace to turn off Aeos shortcuts and tiling and bring back hidden windows and the taskbar.
 - If an upgrade fails, setup restores your previous version and settings.
-- Logs stay on your PC. Aeos only goes online for updates from GitHub and weather from Open-Meteo.
+- See [Undoing Changes](https://github.com/aileks/aeos/blob/main/INSTALL.md#undoing-changes) for more recovery steps and how to uninstall.
 
 ### Changes Since the RC
 
