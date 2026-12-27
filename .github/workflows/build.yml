@@ -194,7 +194,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: ${{ github.ref_type == 'tag' && 'Draft release' || 'Publish Nightly' }}
+    name: Publish
     needs: sign
     if: "!cancelled() && needs.sign.result == 'success'"
     concurrency: publish-${{ github.ref }}
