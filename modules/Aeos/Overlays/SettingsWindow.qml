@@ -15,10 +15,20 @@ FloatingWindow {
     name: "settings"
     title: Preferences.installed ? "Central Command" : "Central Command - Trial data clears on exit"
     visible: false
-    implicitWidth: Tokens.overlayWidth + Tokens.popupWidth / 2
-    implicitHeight: Tokens.overlayHeight + Tokens.popupWidth / 2
-    minimumSize: Qt.size(Tokens.overlayWidth, Tokens.overlayHeight)
+    /** The font's scale when the window opened. waku resizes an open window whenever its implicit size changes. */
+    property real openScale: 1
+    readonly property var shownScreen: screen ?? ScreenList.screens.find(entry => entry.primary)
+    implicitWidth: Math.min(Math.round((Tokens.overlayWidth + Tokens.popupWidth / 2) * openScale), (shownScreen?.width ?? Infinity) - 4 * Tokens.spacing)
+    implicitHeight: Math.min(Math.round((Tokens.overlayHeight + Tokens.popupWidth / 2) * openScale), (shownScreen?.height ?? Infinity) - 4 * Tokens.spacing - Tokens.barHeight)
+    minimumSize: Qt.size(Math.min(implicitWidth, Tokens.overlayWidth * openScale), Math.min(implicitHeight, Tokens.overlayHeight * openScale))
     color: Colors.surface
+    onVisibleChanged: if (visible)
+        openScale = Tokens.fontScale
+    // waku reopens the window at its implicit size, but leaves the contents at the size they had when it closed.
+    onWidthChanged: if (contentItem)
+        contentItem.width = width
+    onHeightChanged: if (contentItem)
+        contentItem.height = height
 
     property string page: "bar"
     readonly property var current: Preferences.current
@@ -124,7 +134,7 @@ FloatingWindow {
 
                 Flickable {
                     id: sidebar
-                    width: Tokens.popupWidth / 3
+                    width: Tokens.popupWidth / 3 * Tokens.fontScale
                     height: parent.height
                     contentHeight: sidebarEntries.implicitHeight
                     clip: true
@@ -199,7 +209,7 @@ FloatingWindow {
                             delegate: Segment {
                                 required property var modelData
                                 flat: true
-                                width: Tokens.popupWidth / 3
+                                width: sidebar.width
                                 height: Tokens.rowHeight - Tokens.pillSpacing
                                 alignment: Qt.AlignLeft
                                 glyph: modelData.glyph
@@ -213,7 +223,7 @@ FloatingWindow {
                             height: Tokens.spacing
                         }
                         Segment {
-                            width: Tokens.popupWidth / 3
+                            width: sidebar.width
                             height: Tokens.rowHeight
                             alignment: Qt.AlignLeft
                             text: "Reset all"
@@ -228,7 +238,7 @@ FloatingWindow {
                             }
                         }
                         Caption {
-                            width: Tokens.popupWidth / 3
+                            width: sidebar.width
                             wrapMode: Text.Wrap
                             color: Colors.textMuted
                             font.pixelSize: Tokens.smallFontPixelSize

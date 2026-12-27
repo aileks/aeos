@@ -81,6 +81,7 @@ See [Undoing Changes](https://github.com/aileks/aeos/blob/main/INSTALL.md#undoin
 - Fixed a bug where Aeos could keep showing pop-ups after Windows banners returned.
 - "Restore original" now properly shows an error if the lock screen can't be restored.
 - The installer no longer incorrectly applies certain Windows overrides when they were not selected.
+- Fixed a bug where Central Command could open with its contents cut off after you resized it. It now opens at a size that fits your font size, and the sidebar widens to match.
 
 ## 1.0.0-rc
 
