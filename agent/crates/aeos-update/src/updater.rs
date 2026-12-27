@@ -179,8 +179,9 @@ impl Updater {
     pub fn status(&self) -> Result<Status, Error> {
         let session = self.begin()?;
         let update = self
-            .known(&session)
-            .map(|manifest| self.describe(&session, &manifest));
+            .known(&session)?
+            .map(|manifest| self.describe(&session, &manifest))
+            .transpose()?;
         Ok(status(&session, update))
     }
 
@@ -193,7 +194,7 @@ impl Updater {
     pub fn notes_for(&self, expected: Option<&str>) -> Result<String, Error> {
         let session = self.begin()?;
         let source = &*self.source;
-        let Some(update) = self.known(&session) else {
+        let Some(update) = self.known(&session)? else {
             let installed = &session.installed;
             check_build(
                 expected,
@@ -242,7 +243,8 @@ impl Updater {
         let mut session = self.begin()?;
         let update = self
             .find(&mut session)?
-            .map(|found| self.describe(&session, &found.manifest));
+            .map(|found| self.describe(&session, &found.manifest))
+            .transpose()?;
         Ok(status(&session, update))
     }
 
@@ -255,7 +257,7 @@ impl Updater {
         let package = found
             .manifest
             .package(session.installed.architecture, self.assets(&session));
-        if !self.is_downloaded(&session, &found.manifest) {
+        if !self.is_downloaded(&session, &found.manifest)? {
             self.clear_download(&session)?;
             let partial = self.folder().join("download.partial");
             source::retry(&*self.source, || {
@@ -267,7 +269,7 @@ impl Updater {
             fs::write(self.folder().join(SIGNATURE), &found.signature)?;
             fs::write(self.folder().join(MANIFEST), &found.json)?;
         }
-        let update = self.describe(&session, &found.manifest);
+        let update = self.describe(&session, &found.manifest)?;
         Ok(status(&session, Some(update)))
     }
 
@@ -281,7 +283,7 @@ impl Updater {
         if session.recovery_pending {
             return Err(Error::RecoveryPending);
         }
-        let manifest = self.downloaded(&session).ok_or(Error::NotDownloaded)?;
+        let manifest = self.downloaded(&session)?.ok_or(Error::NotDownloaded)?;
         check_build(
             expected,
             manifest.channel,
@@ -300,7 +302,7 @@ impl Updater {
                 _ => Error::Io(error),
             })?;
         package.verify(&installer)?;
-        let update = self.describe(&session, &manifest);
+        let update = self.describe(&session, &manifest)?;
         if let Some(version) = &update.needs_waku {
             return Err(Error::NeedsWaku(version.clone()));
         }
@@ -387,7 +389,7 @@ impl Updater {
         };
         self.settle(&mut session)?;
         // A download can stop being an update after a channel change or a manual upgrade.
-        if self.downloaded(&session).is_none() {
+        if self.downloaded(&session)?.is_none() {
             self.clear_download(&session)?;
         }
         Ok(session)
@@ -503,25 +505,38 @@ impl Updater {
     }
 
     /// The update from the last check, if it's still one.
-    fn known(&self, session: &Session) -> Option<Manifest> {
+    fn known(&self, session: &Session) -> Result<Option<Manifest>, Error> {
         self.open(session, FOUND, FOUND_SIGNATURE)
     }
 
     /// The manifest of a complete download that's still an update. Its installer isn't checked here.
-    fn downloaded(&self, session: &Session) -> Option<Manifest> {
+    fn downloaded(&self, session: &Session) -> Result<Option<Manifest>, Error> {
         self.open(session, MANIFEST, SIGNATURE)
     }
 
-    fn open(&self, session: &Session, manifest: &str, signature: &str) -> Option<Manifest> {
-        self.verified(manifest, signature)
+    fn open(
+        &self,
+        session: &Session,
+        manifest: &str,
+        signature: &str,
+    ) -> Result<Option<Manifest>, Error> {
+        Ok(self
+            .verified(manifest, signature)?
             .filter(|manifest| manifest.channel == session.channel)
-            .filter(|manifest| manifest.updates(&session.installed))
+            .filter(|manifest| manifest.updates(&session.installed)))
     }
 
-    fn verified(&self, manifest: &str, signature: &str) -> Option<Manifest> {
-        let json = fs::read(self.folder().join(manifest)).ok()?;
-        let signature = fs::read(self.folder().join(signature)).ok()?;
-        Manifest::open(&self.keys, &json, &signature).ok()
+    /// `None` if a file is missing or no trusted key signed it. A file another program has locked is an
+    /// error, because it can still be good.
+    fn verified(&self, manifest: &str, signature: &str) -> Result<Option<Manifest>, Error> {
+        let read = |name| match fs::read(self.folder().join(name)) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            result => result.map(Some),
+        };
+        let (Some(json), Some(signature)) = (read(manifest)?, read(signature)?) else {
+            return Ok(None);
+        };
+        Ok(Manifest::open(&self.keys, &json, &signature).ok())
     }
 
     fn assets<'a>(&self, session: &'a Session) -> &'a Assets {
@@ -530,16 +545,21 @@ impl Updater {
             .get_or_init(|| Assets::read(&self.app, self.waku.clone()))
     }
 
-    fn is_downloaded(&self, session: &Session, manifest: &Manifest) -> bool {
+    fn is_downloaded(&self, session: &Session, manifest: &Manifest) -> Result<bool, Error> {
+        if self.downloaded(session)?.as_ref() != Some(manifest) {
+            return Ok(false);
+        }
         let package = manifest.package(session.installed.architecture, self.assets(session));
-        self.downloaded(session).as_ref() == Some(manifest)
-            && package
-                .verify(&self.folder().join(package.file_name()))
-                .is_ok()
+        match package.verify(&self.folder().join(package.file_name())) {
+            Ok(()) => Ok(true),
+            Err(Error::Altered) => Ok(false),
+            Err(Error::Io(error)) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(error),
+        }
     }
 
     fn clear_download(&self, session: &Session) -> Result<(), Error> {
-        let previous = self.verified(MANIFEST, SIGNATURE);
+        let previous = self.verified(MANIFEST, SIGNATURE)?;
         // The manifest goes first, so an interruption never leaves one without its installer.
         self.remove([MANIFEST, SIGNATURE, "download.partial"])?;
         if let Some(manifest) = previous {
@@ -596,24 +616,24 @@ impl Updater {
         Ok(file.sync_all()?)
     }
 
-    fn describe(&self, session: &Session, manifest: &Manifest) -> Update {
+    fn describe(&self, session: &Session, manifest: &Manifest) -> Result<Update, Error> {
         let package = manifest.package(session.installed.architecture, self.assets(session));
         let failed = session.state.failed.as_ref();
         let has_waku = self.waku.as_ref() == Some(&manifest.waku) || owns_waku(&self.local);
-        Update {
+        Ok(Update {
             channel: manifest.channel,
             version: manifest.version.to_string(),
             display: manifest.display.clone(),
             commit: manifest.commit.clone(),
             package: package.package_type,
             size: package.size,
-            is_downloaded: self.is_downloaded(session, manifest),
+            is_downloaded: self.is_downloaded(session, manifest)?,
             notes: session.release_notes(manifest).map(str::to_owned),
             failure: failed
                 .filter(|failure| failure.commit == manifest.commit)
                 .map(|failure| failure.reason.clone()),
             needs_waku: (!has_waku).then(|| manifest.waku.clone()),
-        }
+        })
     }
 }
 

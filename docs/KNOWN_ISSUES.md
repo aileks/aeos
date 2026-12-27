@@ -28,10 +28,6 @@ Change a preference while setup copies the new shell, then make the new shell fa
 
 ## Updates
 
-### A Temporary File Lock Invalidates a Download
-
-Open the downloaded `update.json.sig` with exclusive access and run `status`. In `updater.rs`, `verified` treats the read error as a failed verification. Cleanup deleted `update.json` before failing on the locked signature. After releasing the lock, the installer and signature remained, but the updater could no longer prepare the installation.
-
 ### A Changed Installer Leaves the Wrong Action Available
 
 Change a test installer after Settings shows "Install", then confirm installation. The updater correctly refuses the file. Its `Altered` error omits `refreshDownload` in `aeos-update/src/main.rs`. The shell still offers "Install" and retries the same file. Refreshing status makes "Download" available again.

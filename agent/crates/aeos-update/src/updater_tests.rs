@@ -565,6 +565,26 @@ fn a_missing_release_file_does_not_hide_the_update() {
 }
 
 #[test]
+fn a_locked_file_does_not_invalidate_the_download() {
+    let fixture = Fixture::new();
+    fixture.download().unwrap();
+    let files = fixture.files();
+    for name in [SIGNATURE, MANIFEST, SMALL] {
+        let lock = OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(fixture.updater.folder().join(name))
+            .unwrap();
+        let error = fixture.updater.status().unwrap_err();
+        assert!(error.is_temporary(), "{name}: {error:?}");
+        assert!(fixture.updater.download(|_, _| {}).is_err(), "{name}");
+        assert_eq!(fixture.files(), files, "{name}");
+        drop(lock);
+        assert!(fixture.updater.prepare().is_ok(), "{name}");
+    }
+}
+
+#[test]
 fn a_final_release_makes_stable_available_on_every_channel() {
     let fixture = Fixture::new();
     let draft = r#"[{"tag_name":"v1.0.0","draft":true,"assets":[]}]"#;
