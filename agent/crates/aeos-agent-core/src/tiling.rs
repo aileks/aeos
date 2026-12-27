@@ -79,12 +79,22 @@ impl Default for Tiling {
     }
 }
 
-fn pattern(text: &str) -> Result<Regex, String> {
+fn pattern(text: &str) -> Result<Regex, regex::Error> {
     RegexBuilder::new(text)
         .case_insensitive(true)
         .size_limit(MAX_PATTERN_BYTES)
         .build()
-        .map_err(|e| format!("Invalid title pattern {text:?}: {e}"))
+}
+
+/// Whether a rule can use this title pattern. The error leaves the pattern out, because the shell logs it.
+pub fn check_title(text: &str) -> Result<(), String> {
+    pattern(text).map(drop).map_err(|error| {
+        let error = error.to_string();
+        // A syntax error quotes the pattern first.
+        let reason = error.lines().last().unwrap_or_default();
+        let reason = reason.trim_start_matches("error: ").trim_end_matches('.');
+        format!("Can't use this title pattern: {reason}.")
+    })
 }
 
 fn non_empty(text: Option<String>) -> Option<String> {
@@ -107,7 +117,9 @@ impl Rule {
         let rule = Rule {
             process: non_empty(settings.process),
             class: non_empty(settings.class),
-            title: non_empty(settings.title).map(|t| pattern(&t)).transpose()?,
+            title: non_empty(settings.title)
+                .map(|t| pattern(&t).map_err(|e| format!("Invalid title pattern {t:?}: {e}")))
+                .transpose()?,
             action,
         };
         if rule.process.is_none() && rule.class.is_none() && rule.title.is_none() {
@@ -453,6 +465,32 @@ mod tests {
             r#"{"gap":"3"}"#,
         ] {
             assert!(read(json).is_err(), "{json}");
+        }
+    }
+
+    #[test]
+    fn a_title_pattern_can_be_checked_before_it_is_saved() {
+        for text in [
+            "- Mail$",
+            "^Settings",
+            "(a|b)+",
+            "(?i)hello",
+            r#"say "hi" \\"#,
+        ] {
+            assert_eq!(check_title(text), Ok(()), "{text}");
+        }
+        for text in [
+            r"secret\q",
+            r"\d{1000}",
+            "^(?!secret).+",
+            r"(secret)\1",
+            "secret(",
+        ] {
+            let error = check_title(text).unwrap_err();
+            assert!(
+                !error.contains("secret") && !error.contains('\n'),
+                "{error}"
+            );
         }
     }
 

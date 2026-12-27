@@ -79,6 +79,12 @@ enum Command {
         #[command(subcommand)]
         verb: Option<KeyVerb>,
     },
+    /// Check a window rule's title pattern without the agent.
+    #[command(hide = true)]
+    CheckTitle {
+        #[arg(long, require_equals = true)]
+        pattern: String,
+    },
     /// Show workspaces and their windows, or change them.
     Windows {
         #[command(subcommand)]
@@ -236,6 +242,10 @@ fn run(command: Command) -> aeos_agent::Result<Value> {
         Command::Status => return Ok(aeos_agent::status()),
         Command::Watch => return aeos_agent::watch(),
         Command::Logs => return aeos_agent::save_logs(),
+        Command::CheckTitle { pattern } => {
+            aeos_agent_core::tiling::check_title(&pattern)?;
+            return Ok(json!({"ok":true}));
+        }
         Command::Config => Request::Config,
         Command::SquareCorners => Request::SquareCorners,
         Command::ConfigureSignIn => Request::ConfigureSignIn,
@@ -415,6 +425,16 @@ mod tests {
         assert!(!json(&["aeosctl", "windows"]));
         assert!(json(&["aeosctl", "windows", "--json"]));
         assert!(json(&["aeosctl", "--json", "windows", "restore"]));
+    }
+
+    #[test]
+    fn a_title_pattern_is_never_read_as_an_option() {
+        for text in ["- Mail$", "--json", r#"say "hi""#, ""] {
+            let cli = Cli::try_parse_from(["aeosctl", "check-title", &format!("--pattern={text}")]);
+            assert!(
+                matches!(cli.unwrap().command, Command::CheckTitle { pattern } if pattern == text)
+            );
+        }
     }
 
     #[test]

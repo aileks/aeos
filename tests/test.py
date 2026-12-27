@@ -233,9 +233,6 @@ QtObject {
         const actions = [{ id: "close", action: "Close window", keys: "Win+Shift+Q" }, { id: "notes", name: "Notes", keys: "Win+Q" }, { keys: "Win+X", action: "opens the power user menu" }];
         return Bindings.usedBy(actions, keys, id)?.name ?? Bindings.usedBy(actions, keys, id)?.action ?? "";
     }
-    function titlePatternError(pattern: string): string {
-        return Settings.titlePatternError(pattern);
-    }
     function retiredLayout(layout: string): string {
         return Settings.retiredLayout({ layout: layout });
     }
@@ -762,6 +759,30 @@ class SavedSettingsTests(InstalledShellTests):
         app.processEvents()
         self.assertFalse(page.property("open"))
         self.assertEqual(self.saved()["tiling"]["rules"][-1:], [{"action": "float", "process": "notepad.exe"}])
+
+    def test_a_title_pattern_is_checked_before_its_rule_is_saved(self):
+        page = self.page("TilingSettings { agent: WindowsStatus {} property bool open: editing !== null }")
+        rule = {"action": "float", "title": "- Mail$"}
+        before = self.current()["tiling"]["rules"]
+
+        def save():
+            page.saveRule(rule)
+            self.assertEqual(self.shell.host.commands[-1][1:], ["check-title", "--pattern=- Mail$", "--json"])
+            return self.shell.host.processes[-1]
+
+        page.edit(-1)
+        save().finish('{"ok": false, "error": "Can\'t use this title pattern: x."}', 1)
+        self.assertEqual((page.property("titleError"), page.property("open")), ("Can't use this title pattern: x.", True))
+        # Cancel, then open another rule before the answer arrives.
+        check = save()
+        find_item(page, "text", "Cancel").clicked.emit()
+        page.edit(0)
+        check.finish('{"ok": true}', 0)
+        self.assertEqual(self.current()["tiling"]["rules"], before)
+        page.edit(-1)
+        save().finish('{"ok": true}', 0)
+        self.assertFalse(page.property("open"))
+        self.assertEqual(self.saved()["tiling"]["rules"], before + [rule])
 
     def test_an_unchanged_percentage_keeps_the_exact_split(self):
         self.settings.change("tiling", '{"ratio": 0.456}')
@@ -2556,12 +2577,6 @@ class TilingTests(unittest.TestCase):
                     {"process": "a", "action": "float", "workspace": 2}, {"process": " ", "action": "float"},
                     {"process": "a", "action": "float", "match": "x"}):
             self.assertIn("Error", logic.resolve(defaults, json.dumps({"tiling": {"rules": [bad]}})), bad)
-
-    def test_title_patterns_the_agent_cannot_read_are_refused(self):
-        for pattern in ("- Mail$", "^Settings", "(a|b)+", "a(?:b)"):
-            self.assertEqual(logic.titlePatternError(pattern), "", pattern)
-        for pattern in ("^(?!Settings).+", "a(?=b)", "(?<=a)b", "(?<!a)b", "(a)\\1", "(?<x>a)\\k<x>", "("):
-            self.assertNotEqual(logic.titlePatternError(pattern), "", pattern)
 
     def test_rule_edits(self):
         rules = '[{"process":"a","action":"float"}]'

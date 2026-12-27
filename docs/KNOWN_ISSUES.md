@@ -32,10 +32,6 @@ Change a preference while setup copies the new shell, then make the new shell fa
 
 Minimize one of two tiles, stop the agent, restore the window, and restart the agent in the same session. `Manager::start` keeps the saved minimized flag. `track` skips windows it already knows. The Rust test reloaded the saved state and focused the second window. It was marked shown but had no rectangle. The first took the whole work area. The live restart still needs verification.
 
-### Settings Accepts Title Rules the Agent Skips
-
-Save a window rule with the title pattern `\q` or `\d{1000}`. Both passed `titlePatternError` in Qt. Rust rejected the first escape and the second pattern exceeded the compiled size limit. `Tiling::read` skips the rule. The reverse also happens with `(?i)hello`, which Rust accepts and Settings rejects.
-
 ## Shell and Settings
 
 ### Aeos Can Keep Showing Pop-Ups After Windows Banners Return
