@@ -1023,11 +1023,10 @@ try {
 
     # Only a setting copy still needed for rollback can remain.
     [IO.File]::WriteAllText($settings, $json, $utf8)
-    function Move-Item { throw 'denied' }
-    $errorMessage = try { Update-Settings } catch { $_.Exception.Message }
-    Microsoft.PowerShell.Management\Remove-Item function:Move-Item
-    if ($errorMessage -ne 'denied') { throw "Expected the settings write to fail. Got $errorMessage." }
-    Assert-Folder $folder "settings.json=$json" 'Expected no settings copy after a failed write'
+    $held = [IO.File]::Open($settings, 'Open', 'Read', 'Read')
+    try { $errorMessage = try { Update-Settings } catch { $_.Exception.Message } } finally { $held.Dispose() }
+    if (!$errorMessage) { throw 'Expected the settings write to fail' }
+    Assert-Folder $folder "settings.json=$json" 'Expected the earlier settings and no copy after a failed write'
     Reset-Installation
     Install-Shell
     $earlier = "settings-$([guid]::NewGuid())"

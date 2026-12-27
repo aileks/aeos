@@ -266,15 +266,7 @@ function Confirm-Restored([switch]$OnlyRequired) {
 }
 
 function Save-UpgradeChoices($Choices) {
-    $path = "$upgradeFolder\choices.json"
-    [IO.File]::WriteAllText("$path.tmp", ($Choices | ConvertTo-Json))
-    Save-ToDisk
-    if ([IO.File]::Exists($path)) {
-        [IO.File]::Replace("$path.tmp", $path, [NullString]::Value)
-    } else {
-        [IO.File]::Move("$path.tmp", $path)
-    }
-    Save-ToDisk
+    Write-UpgradeFile "$upgradeFolder\choices.json" ($Choices | ConvertTo-Json)
 }
 
 # Only elevated setup writes the choices. Save them before changing the rollback decision.

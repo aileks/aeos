@@ -273,10 +273,19 @@ function Update-Settings {
         if ($updates.Count) { $overrides | Add-Member updates ([pscustomobject]$updates) }
         $text = $overrides | ConvertTo-Json -Depth 64
     }
+    Save-Settings $text
+}
+
+# If this fails, the earlier settings stay. Move-Item -Force deletes them first.
+function Save-Settings([string]$Text) {
     $temp = "$folder\settings-$installId.tmp"
     try {
-        [IO.File]::WriteAllText($temp, $text, $utf8)
-        Move-Item -LiteralPath $temp -Destination $settings -Force
+        [IO.File]::WriteAllText($temp, $Text, $utf8)
+        if ([IO.File]::Exists($settings)) {
+            [IO.File]::Replace($temp, $settings, [NullString]::Value)
+        } else {
+            [IO.File]::Move($temp, $settings)
+        }
     } finally {
         [IO.File]::Delete($temp)
     }

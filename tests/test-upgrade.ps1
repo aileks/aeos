@@ -63,6 +63,17 @@ function Write-ToDisk([string]$Path, [byte[]]$Bytes) {
     & $realWrite $Path $Bytes
     $written.Add($Path)
 }
+$writeUpgradeFile = ${function:Write-UpgradeFile}
+function Write-UpgradeFile([string]$Path, [string]$Text) {
+    Use-Change "save $(Split-Path $Path -Leaf)"
+    & $writeUpgradeFile $Path $Text
+    Use-Change "saved $(Split-Path $Path -Leaf)"
+}
+$saveSettings = ${function:Save-Settings}
+function Save-Settings([string]$Text) {
+    Use-Change 'save settings.json'
+    & $saveSettings $Text
+}
 function Start-Sleep { }
 function Get-Process($Name) { if ($Name -contains 'aeos-agent' -and $world.agent) { 'running' } }
 function Wait-Process { }
@@ -287,6 +298,26 @@ try {
         if ([IO.File]::ReadAllText($log) -notmatch 'restored Aeos old') { throw 'Expected the log to name the restored version' }
         if ([IO.File]::ReadAllText("$app\changes-$sid.json") -ne 'new changes') { throw 'Expected the record of Windows changes to stay current' }
     }
+
+    # Another program can hold the new state file open, so Windows can't rename it.
+    Reset-World
+    $held = $null
+    $saveToDisk = ${function:Save-ToDisk}
+    function Save-ToDisk {
+        if ($held) { return }
+        $file = Get-ChildItem -Path "$upgradeFolder\state*.tmp" -ErrorAction SilentlyContinue
+        if ($file -and [IO.File]::ReadAllText($file.FullName) -eq 'complete') { $script:held = [IO.File]::Open($file.FullName, 'Open', 'Read', 'ReadWrite') }
+    }
+    try { $problem = try { Invoke-Upgrade; 'none' } catch { $_.Exception.Message } } finally {
+        ${function:Save-ToDisk} = $saveToDisk
+        if ($held) { $held.Dispose() }
+    }
+    if (!$held -or $problem -eq 'none') { throw 'Expected the upgrade to stop when it cannot save its state' }
+    if ((Undo-Upgrade) -ne 0) { throw 'Expected the previous version to start after a locked state file' }
+    Assert-World $old 'Expected the previous version after a locked state file'
+    Write-File $settings '{"keys":{"modifier":"ctrl + alt"}}'
+    Invoke-Upgrade
+    if ([IO.File]::ReadAllText($settings) -notmatch 'ctrl \+ alt') { throw 'Expected the next upgrade to keep the current settings' }
     'Failed upgrade checks passed.'
 
     # Power loss at every change during an upgrade.
@@ -418,12 +449,6 @@ try {
     $failAction = ''
 
     # Power loss at every change since the startup check. Before it, a clean upgrade makes the changes tested above.
-    $saveChoices = (Get-Command Save-UpgradeChoices).ScriptBlock
-    function Save-UpgradeChoices($Choices) {
-        Use-Change 'saving choices'
-        & $saveChoices $Choices
-        Use-Change 'saved choices'
-    }
     Start-CleanUpgrade -Finish
     $new = Get-World
     $total = $changeCount
