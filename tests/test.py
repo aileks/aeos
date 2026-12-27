@@ -1120,6 +1120,32 @@ class KeysPageTests(InstalledShellTests):
         self.assertEqual(self.current()["keys"]["modifier"], "win")
 
 
+class CentralCommandSizeTests(InstalledShellTests):
+    def test_it_opens_at_a_size_that_fits_the_font(self):
+        window = self.shell.create("import Aeos.Services\nimport Aeos.Overlays\nSettingsWindow { hotkeys: HotkeyStatus {} section: \"settings\" }")
+
+        def reopen(font_size):
+            self.settings.change("look", json.dumps({"fontSize": font_size}))
+            window.hide()
+            window.show()
+            return window.property("implicitWidth"), window.property("implicitHeight")
+
+        normal = reopen(13)
+        self.assertEqual(reopen(10), normal)
+        self.assertEqual(reopen(18), tuple(round(length * 18 / 13) for length in normal))
+        # A new font size must not resize a window the user has open.
+        self.settings.change("look", json.dumps({"fontSize": 13}))
+        self.assertGreater(window.property("implicitWidth"), normal[0])
+
+    def test_its_contents_follow_the_window_size(self):
+        window = self.shell.create("import Aeos.Services\nimport Aeos.Overlays\nSettingsWindow { hotkeys: HotkeyStatus {} section: \"settings\" }")
+        for width, height in (1100, 700), (820, 600):
+            window.setProperty("width", width)
+            window.setProperty("height", height)
+            content = window.property("contentItem")
+            self.assertEqual((content.property("width"), content.property("height")), (width, height))
+
+
 class ShortcutOverviewTests(InstalledShellTests):
     def test_it_reads_the_shortcuts_again_and_clears_the_search_when_it_opens(self):
         window = self.shell.create("""

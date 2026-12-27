@@ -33,6 +33,8 @@ Item {
     property size minimumSize
     property color color
     property bool backingWindowVisible
+    property var screen: null
+    readonly property Item contentItem: Item {}
     function show(): void { backingWindowVisible = true; visible = true; }
     function hide(): void { visible = false; }
 }
