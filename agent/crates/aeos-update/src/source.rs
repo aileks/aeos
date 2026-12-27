@@ -118,8 +118,12 @@ impl Release {
     /// The version of a published release, if the channel offers it.
     fn version(&self, channel: Channel) -> Option<Version> {
         let version = Version::parse(self.tag_name.strip_prefix('v')?).ok()?;
-        let is_offered = version.pre.is_empty() == (channel == Channel::Stable);
-        (!self.draft && is_offered).then_some(version)
+        let own = if version.pre.is_empty() {
+            Channel::Stable
+        } else {
+            Channel::Beta
+        };
+        (!self.draft && channel.includes(own)).then_some(version)
     }
 
     fn manifests(&self) -> Vec<String> {
@@ -139,8 +143,9 @@ impl Release {
 
 /// What GitHub offers in one channel.
 pub(crate) struct Offer {
-    /// Addresses of the signed manifests in the channel's newest release. While a Nightly is replaced,
-    /// its release can hold two.
+    /// Addresses of the signed manifests in the channel's newest version and, for Nightly, in the Nightly
+    /// release. While a Nightly is replaced, its release can hold two. The version comes first, so it wins
+    /// over a Nightly of the same commit.
     pub manifests: Vec<String>,
     pub notes: Option<ReleaseNotes>,
     /// Whether any final release is out.
@@ -174,15 +179,6 @@ pub(crate) fn offer(source: &dyn Source, channel: Channel) -> Result<Offer, Erro
             .iter()
             .any(|release| release.version(Channel::Stable).is_some()),
     };
-    if channel == Channel::Nightly {
-        // Newer releases can push it off the first page of the list.
-        let url = format!("{API}/releases/tags/nightly");
-        if let Some(release) = json::<Release>(source, &url)? {
-            offer.manifests = release.manifests();
-        }
-        return Ok(offer);
-    }
-
     let newest = releases
         .into_iter()
         .filter_map(|release| Some((release.version(channel)?, release)))
@@ -194,6 +190,13 @@ pub(crate) fn offer(source: &dyn Source, channel: Channel) -> Result<Offer, Erro
             .filter(|body| !body.is_empty())
             .map(|body| ReleaseNotes { version, body });
     }
+    if channel == Channel::Nightly {
+        // Newer releases can push it off the first page of the list.
+        let url = format!("{API}/releases/tags/nightly");
+        if let Some(release) = json::<Release>(source, &url)? {
+            offer.manifests.extend(release.manifests());
+        }
+    }
     Ok(offer)
 }
 
@@ -203,11 +206,9 @@ pub(crate) fn last_release(
     version: &Version,
 ) -> Result<Option<Version>, Error> {
     let releases = releases(source)?;
-    let published = releases.iter().flat_map(|release| {
-        [Channel::Stable, Channel::Beta]
-            .into_iter()
-            .filter_map(|channel| release.version(channel))
-    });
+    let published = releases
+        .iter()
+        .filter_map(|release| release.version(Channel::Beta));
     Ok(published.filter(|release| release <= version).max())
 }
 

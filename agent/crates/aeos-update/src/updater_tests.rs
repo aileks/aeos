@@ -193,21 +193,80 @@ fn check_finds_the_newest_published_release_without_downloading_it() {
 }
 
 #[test]
-fn a_chosen_channel_decides_where_to_look() {
+fn a_chosen_channel_decides_which_builds_count() {
     let fixture = Fixture::new();
     let choose = |channel: &str| {
         let settings = format!(r#"{{"updates":{{"channel":"{channel}"}}}}"#);
         fs::write(fixture.updater.local.join("settings.json"), settings).unwrap();
     };
     fixture.download().unwrap();
+    // There's no Nightly yet, so Beta 10 is the newest build here too.
+    choose("nightly");
+    assert!(
+        fixture
+            .updater
+            .status()
+            .unwrap()
+            .update
+            .unwrap()
+            .is_downloaded
+    );
+    assert_eq!(fixture.check().unwrap().display, "Beta 10");
     choose("stable");
     assert_eq!(fixture.check(), None);
     assert_eq!(fixture.files(), Vec::<String>::new());
-    // The Nightly release doesn't exist yet.
-    choose("nightly");
-    assert_eq!(fixture.check(), None);
     choose("beta");
     assert!(fixture.check().is_some());
+}
+
+#[test]
+fn each_channel_includes_the_more_stable_ones() {
+    let answers = Answers::default();
+    let release = |tag: &str| {
+        format!(
+            r#"{{"tag_name":"{tag}","draft":false,"body":"{tag}","assets":[
+            {{"name":"update.json","state":"uploaded"}},{{"name":"update.json.sig","state":"uploaded"}}]}}"#
+        )
+    };
+    answers.set(
+        "https://api.github.com/repos/aileks/aeos/releases/tags/nightly",
+        &release("nightly"),
+    );
+    let offered = |tags: [&str; 3], channel| {
+        answers.set(LIST, &format!("[{}]", tags.map(release).join(",")));
+        let offer = source::offer(&answers, channel).unwrap();
+        let tag = |url: &String| url.rsplit('/').nth(1).unwrap().to_owned();
+        offer.manifests.iter().map(tag).collect::<Vec<_>>()
+    };
+    let promoted = ["nightly", "v1.0.0-rc", "v1.0.0"];
+    let next_beta = ["v1.1.0-beta.1", "nightly", "v1.0.0"];
+    for (tags, channel, expected) in [
+        (promoted, Channel::Stable, vec!["v1.0.0"]),
+        (promoted, Channel::Beta, vec!["v1.0.0"]),
+        (promoted, Channel::Nightly, vec!["v1.0.0", "nightly"]),
+        (next_beta, Channel::Stable, vec!["v1.0.0"]),
+        (next_beta, Channel::Beta, vec!["v1.1.0-beta.1"]),
+        (
+            next_beta,
+            Channel::Nightly,
+            vec!["v1.1.0-beta.1", "nightly"],
+        ),
+    ] {
+        assert_eq!(offered(tags, channel), expected, "{channel:?}");
+    }
+}
+
+#[test]
+fn a_nightly_never_shows_the_notes_of_a_release_with_its_version() {
+    let fixture = Fixture::new();
+    let releases = r#"[{"tag_name":"v1.0.0-beta.10","draft":false,"body":"Ten","assets":[]}]"#;
+    fixture.answers.set(LIST, releases);
+    assert_eq!(fixture.check(), None);
+    let session = fixture.updater.begin().unwrap();
+    let mut build = Manifest::open(KEY, JSON.as_bytes(), SIGNED.as_bytes()).unwrap();
+    assert_eq!(session.release_notes(&build), Some("Ten"));
+    build.channel = Channel::Nightly;
+    assert_eq!(session.release_notes(&build), None);
 }
 
 #[test]
@@ -533,11 +592,17 @@ fn status_describes_the_last_check_without_the_network() {
     assert!(status.checked.unwrap() >= before);
     assert!(status.update.unwrap().is_downloaded);
     assert!(fixture.answers.1.take().is_empty());
-    // The new channel hasn't been checked.
+    // A new channel hasn't been checked. Nightly offers Beta 10 too, and Stable doesn't.
     let settings = fixture.updater.local.join("settings.json");
-    fs::write(settings, r#"{"updates":{"channel":"nightly"}}"#).unwrap();
-    let status = fixture.updater.status().unwrap();
-    assert!(status.checked.is_none() && status.update.is_none());
+    for (channel, is_offered) in [("nightly", true), ("stable", false)] {
+        let chosen = format!(r#"{{"updates":{{"channel":"{channel}"}}}}"#);
+        fs::write(&settings, chosen).unwrap();
+        let status = fixture.updater.status().unwrap();
+        assert_eq!(
+            (status.checked, status.update.is_some()),
+            (None, is_offered)
+        );
+    }
 }
 
 #[test]

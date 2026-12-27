@@ -13,12 +13,20 @@ pub(crate) const TRUSTED_KEYS: &str = include_str!("../update-keys.txt");
 const FORMAT: u32 = 1;
 const MAX_SIZE: u64 = 500_000_000;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// From the most stable to the least.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Channel {
     Stable,
     Beta,
     Nightly,
+}
+
+impl Channel {
+    /// Each channel also offers the builds of the more stable ones.
+    pub(crate) fn includes(self, build: Channel) -> bool {
+        build <= self
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

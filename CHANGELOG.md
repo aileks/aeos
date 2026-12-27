@@ -39,6 +39,7 @@ The first stable release of Aeos is here! It adds logs for bug reports, makes up
 - Fixed a bug where a missing file on GitHub or a file another program had open could hide or discard a downloaded update.
 - Settings > Updates offers "Download" again if the downloaded installer has changed.
 - Fixed a bug where skipping a Nightly also skipped a stable release of the same build.
+- The "Beta" channel now also offers final releases, and "Nightly" also offers newer betas, RCs, and final releases. On the RC, switch to "Stable" to get 1.0.0.
 - Turning off automatic installation now closes its open prompt.
 - "At next sign-in" no longer appears when Aeos can't tell when you signed in. Choosing it reopened the prompt right away.
 - Fixed a bug where growing one column could leave another with no width.
