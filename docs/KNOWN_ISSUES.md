@@ -99,12 +99,6 @@ This was found by reading the code. The fix hasn't been tried on an installed bu
 
 ## Settings
 
-### An Unreadable Accent Setting Can Block Recovery
-
-With accent sync recorded, a read error for `HKCU\Control Panel\Desktop\AutoColorization` prevents the agent from loading the current account's entire Windows changes journal. "Revert all" skips those changes. The notification watchdog also needs this journal to restore Windows banners.
-
-In a Rust test, the journal already contained all six accent values. Making `automatic_accent` return an error still stopped `State::user_from` before it could check whether the record needed upgrading. This happens before the agent can report errors for individual settings.
-
 ### A Failed Wallpaper Change Can Stop the Request Thread
 
 Start with a slideshow and no saved wallpaper. If the first attempt to set a picture fails and the slideshow is still running, the agent can drop the confirmation request without replying.

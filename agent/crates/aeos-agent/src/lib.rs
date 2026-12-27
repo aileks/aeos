@@ -151,7 +151,7 @@ fn answer(request: Request, client: Client) -> Result<Value> {
         Request::StopKeyDiagnostics => Ok(keys::diagnostics(false)),
         Request::Config => {
             join_multithreaded_apartment()?;
-            Ok(config(&journal::State::load()?, catalog::read))
+            Ok(config(journal::State::load()?, catalog::read))
         }
         // The shell needs its radii at sign-in, before a full config query can finish.
         Request::SquareCorners => Ok(json!({"ok":true,"square":frames::square_corners()})),
@@ -395,16 +395,15 @@ fn join_multithreaded_apartment() -> Result<()> {
 
 /// A setting `read` can't read shows as unavailable, so it doesn't hide the others.
 fn config(
-    state: &journal::State,
+    mut state: journal::State,
     read: impl Fn(Change) -> Result<aeos_agent_core::Value>,
 ) -> Value {
     let found = found::found();
     let mut changes = vec![];
     for &change in CATALOG {
-        let recorded = state.entries.get(&change);
         let current = if change == Change::NotificationPopups {
             Ok(aeos_agent_core::Value::Number(u32::from(
-                recorded.is_some(),
+                state.entries.contains_key(&change),
             )))
         } else {
             read(change)
@@ -416,6 +415,7 @@ fn config(
                 (aeos_agent_core::Value::Absent, Some("Unavailable"))
             }
         };
+        let recorded = state.recorded(change, &value);
         let unavailable = unreadable
             .or_else(|| sign_in::unavailable(change, recorded.is_some()))
             .or_else(|| debloat::unavailable(change, found, &value, recorded.is_some()));
@@ -473,7 +473,9 @@ fn apply(state: &mut journal::State, change: Change, confirmed: bool) -> Result<
     if let Some(other) = change.excludes() {
         state.undo(other)?;
     }
-    let step = aeos_agent_core::apply(change, catalog::read(change)?, state.entries.get(&change));
+    let current = catalog::read(change)?;
+    let recorded = state.recorded(change, &current);
+    let step = aeos_agent_core::apply(change, current, recorded);
     state.change(change, step)?;
     approval::use_up(Approval::Change(change));
     let theme = *THEME
@@ -489,12 +491,9 @@ fn apply(state: &mut journal::State, change: Change, confirmed: bool) -> Result<
 
 /// Gives a recorded theme change the theme's colors. Skips a value changed in Windows.
 fn sync(state: &mut journal::State, change: Change, theme: &theme::Theme) -> Result<Outcome> {
-    let step = theme::sync(
-        change,
-        theme,
-        catalog::read(change)?,
-        state.entries.get(&change),
-    );
+    let current = catalog::read(change)?;
+    let recorded = state.recorded(change, &current);
+    let step = theme::sync(change, theme, current, recorded);
     if step == aeos_agent_core::Step::Conflict {
         return Ok(Outcome::Skipped("Changed outside Aeos"));
     }
@@ -691,7 +690,7 @@ mod tests {
 
     #[test]
     fn a_setting_that_cannot_be_read_does_not_hide_the_others() -> Result<()> {
-        let reply = config(&empty_state()?, |change| match change {
+        let reply = config(empty_state()?, |change| match change {
             Change::AeroShake => Err("Unexpected registry value type".into()),
             _ => Ok(aeos_agent_core::Value::Absent),
         });
@@ -703,6 +702,51 @@ mod tests {
         };
         assert_eq!(shown("aero-shake"), "Unavailable");
         assert_eq!(shown("snap-assist"), Value::Null);
+        Ok(())
+    }
+
+    #[test]
+    fn an_unreadable_accent_leaves_other_records_available() -> Result<()> {
+        use aeos_agent_core::{Entry, Value as Setting};
+        for count in [5, 6] {
+            let mut state = empty_state()?;
+            let value = Setting::Accent {
+                palette: vec![],
+                dwords: vec![Some(0); count],
+            };
+            state.entries.insert(
+                Change::AccentColor,
+                Entry {
+                    original: value.clone(),
+                    applied: value,
+                    previous: None,
+                },
+            );
+            state.entries.insert(
+                Change::NotificationPopups,
+                Entry {
+                    original: Setting::Banners {
+                        banners: Default::default(),
+                    },
+                    applied: Setting::Number(1),
+                    previous: None,
+                },
+            );
+            let reply = config(state, |change| match change {
+                Change::AccentColor => Err("Access denied".into()),
+                _ => Ok(Setting::Absent),
+            });
+            let rows = reply["changes"].as_array().unwrap();
+            assert!(
+                rows.iter()
+                    .any(|row| row["change"] == "accent-color"
+                        && row["unavailable"] == "Unavailable")
+            );
+            assert!(
+                rows.iter()
+                    .any(|row| row["change"] == "notification-popups" && row["applied"] == true)
+            );
+        }
         Ok(())
     }
 

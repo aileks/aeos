@@ -73,14 +73,22 @@ impl State {
         let mut entries: Journal =
             read(&path).map_err(|e| format!("Current account Windows changes journal: {e}"))?;
         entries.retain(|change, _| !change.affects_all_accounts());
-        if let Some(entry) = entries.get_mut(&Change::AccentColor) {
-            theme::add_automatic_accent(entry, catalog::automatic_accent()?);
-        }
         Ok(Self {
             user_path: Some(path),
             machine_path: None,
             entries,
         })
+    }
+
+    /// Migrate older records only when we have actually read the current accent.
+    pub fn recorded(&mut self, change: Change, current: &Value) -> Option<&aeos_agent_core::Entry> {
+        let entry = self.entries.get_mut(&change)?;
+        if let Value::Accent { dwords, .. } = current
+            && let Some(automatic) = dwords.get(theme::AUTOMATIC)
+        {
+            theme::add_automatic_accent(entry, *automatic);
+        }
+        Some(entry)
     }
 
     fn machine_from(path: PathBuf) -> Result<Self> {
@@ -340,10 +348,9 @@ impl State {
         {
             return Err("Return to the virtual desktop where you applied the wallpaper".into());
         }
-        self.change(
-            change,
-            revert_change(change, current, self.entries.get(&change)),
-        )
+        let recorded = self.recorded(change, &current);
+        let step = revert_change(change, current, recorded);
+        self.change(change, step)
     }
     pub fn change(&mut self, change: Change, step: Step) -> Result<()> {
         match step {
@@ -386,6 +393,38 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retrying_accent_recovery_preserves_the_original_automatic_setting() {
+        let change = Change::AccentColor;
+        let accent = |dwords: Vec<Option<u32>>| Value::Accent {
+            palette: vec![],
+            dwords,
+        };
+        for count in [5, 6] {
+            let entry = aeos_agent_core::Entry {
+                original: accent(vec![Some(1); count]),
+                applied: accent(vec![Some(0); count]),
+                previous: None,
+            };
+            let mut state = State {
+                user_path: None,
+                machine_path: None,
+                entries: Journal::from([(change, entry)]),
+            };
+            state.recorded(change, &Value::Absent);
+            let current = accent(vec![Some(0); 6]);
+            let recorded = state.recorded(change, &current);
+            let mut expected = vec![Some(1); 6];
+            if count == 5 {
+                expected[theme::AUTOMATIC] = Some(0);
+            }
+            assert_eq!(
+                revert_change(change, current, recorded),
+                Step::Restore(accent(expected))
+            );
+        }
+    }
 
     #[test]
     fn an_unconfirmed_wallpaper_keeps_the_original_lock_screen() -> Result<()> {
