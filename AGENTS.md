@@ -152,6 +152,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 
 - The shell, installer, and agent checks and both builds run in parallel. Nothing is signed or published unless they all succeed. The repo is public, so extra jobs on GitHub's standard runners are free.
 - CI uses the Rust version on GitHub's Windows image, which can trail the latest stable release by a few weeks. Installing the latest one takes about 20 seconds in each Rust job.
+- **Never run background processes to monitor CI.** After a push, link the run and stop there.
 - Each run is named after what it does: Nightly, Release with its tag, Release merge, or Development.
 - The `NIGHTLY_PUBLISHING` repository variable is `enabled`. With any other value, Nightly builds only produce artifacts.
 - Only the sign job can read the signing key, and it can't change the repository. The publish job can change releases, but it can't read the key.

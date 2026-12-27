@@ -39,7 +39,7 @@ function Get-VerifiedFile([string]$Url, [string]$Name, [string]$Hash, [string]$F
     $path = Join-Path $Folder $Name
     if (!(Test-Path -LiteralPath $path) -or (Get-FileHash -LiteralPath $path).Hash -ne $Hash) {
         New-Item -Path (Split-Path $path) -ItemType Directory -Force | Out-Null
-        Invoke-WebRequest -Uri $Url -OutFile "$path.partial" -UseBasicParsing
+        Invoke-WebRequest -Uri $Url -OutFile "$path.partial" -UseBasicParsing -MaximumRetryCount 3
         if ((Get-FileHash -LiteralPath "$path.partial").Hash -ne $Hash) { throw "Invalid checksum for $Name" }
         Move-Item -LiteralPath "$path.partial" -Destination $path -Force
     }
@@ -53,7 +53,7 @@ function Remove-UnlistedFiles([string]$Folder, [string[]]$Listed) {
 }
 
 $wakuRelease = "https://github.com/JanDeDobbeleer/waku/releases/download/v$version"
-$sums = (Invoke-WebRequest -Uri "$wakuRelease/checksums.txt" -UseBasicParsing).Content
+$sums = (Invoke-WebRequest -Uri "$wakuRelease/checksums.txt" -UseBasicParsing -MaximumRetryCount 3).Content
 if ($sums -is [byte[]]) { $sums = [Text.Encoding]::UTF8.GetString($sums) }
 if ($sums -notmatch "(?m)^([a-f0-9]{64})\s+waku-$Architecture\.msix\s*$") { throw 'Missing waku checksum' }
 Get-VerifiedFile "$wakuRelease/waku-$Architecture.msix" "waku-$version.msix" $Matches[1]
@@ -61,7 +61,7 @@ $font = 'https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.5.1/patched-f
 Get-VerifiedFile "$font/IosevkaNerdFont-Regular.ttf" 'IosevkaNerdFont-Regular.ttf' '5E3F3B0A70FCDC5F1ACE66ECAD69B9913DFD8822FEE221DC5E552C7DBC8C17DF'
 Get-VerifiedFile "$font/LICENSE.md" 'Iosevka-LICENSE.md' '7484961B97B41985D54C21700E53F7142A7007D72401ACBD32C0B9C6A5A0B558'
 Get-VerifiedFile "$font/README.md" 'Iosevka-README.md' 'C5C8B2EC14A7BD4F96658F3DD501CD076B52BDE43E9FEA6592E1F48BA0EA313F'
-Invoke-WebRequest "https://raw.githubusercontent.com/JanDeDobbeleer/waku/v$version/LICENSE" -OutFile "$build\waku-LICENSE.txt" -UseBasicParsing
+Invoke-WebRequest "https://raw.githubusercontent.com/JanDeDobbeleer/waku/v$version/LICENSE" -OutFile "$build\waku-LICENSE.txt" -UseBasicParsing -MaximumRetryCount 3
 
 $wallpapers = "$installer\build\wallpapers"
 $raw = 'https://raw.githubusercontent.com'

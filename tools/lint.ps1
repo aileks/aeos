@@ -19,10 +19,10 @@ if (!(Test-Path -LiteralPath $types -PathType Container)) {
     New-Item -ItemType Directory -Path $staging | Out-Null
     try {
         $zip = "$staging\waku-qml-types.zip"
-        Invoke-WebRequest "$release/checksums.txt" -OutFile "$staging\checksums.txt"
+        Invoke-WebRequest "$release/checksums.txt" -OutFile "$staging\checksums.txt" -MaximumRetryCount 3
         $sums = Get-Content -LiteralPath "$staging\checksums.txt" -Raw
         if ($sums -notmatch '(?m)^([a-f0-9]{64})\s+waku-qml-types\.zip\s*$') { throw 'Missing waku type checksum' }
-        Invoke-WebRequest "$release/waku-qml-types.zip" -OutFile $zip
+        Invoke-WebRequest "$release/waku-qml-types.zip" -OutFile $zip -MaximumRetryCount 3
         if ((Get-FileHash -LiteralPath $zip).Hash -ne $Matches[1]) { throw 'Invalid waku type checksum' }
         Expand-Archive -LiteralPath $zip -DestinationPath "$staging\types"
         [IO.Directory]::Move("$staging\types", $types)
