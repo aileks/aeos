@@ -8,6 +8,7 @@ AgentProcess {
     property var changes: []
     property bool diagnosticDataOff: true
     property string error: ""
+    property string skipped: ""
     /** The request that failed because System Protection is off. */
     property var needsProtection: null
     property var afterProtection: null
@@ -17,6 +18,7 @@ AgentProcess {
         if (running || (!Preferences.installed && args[0] !== "config"))
             return;
         error = "";
+        skipped = "";
         if (args[0] !== "config")
             needsProtection = null;
         request(args);
@@ -36,6 +38,7 @@ AgentProcess {
     onExited: {
         const result = reply;
         const action = command[1];
+        const omissions = result?.skipped?.map(entry => WindowsTools.label(entry.change, diagnosticDataOff) + ": " + entry.reason) ?? [];
         const next = command[1] === "enable-system-protection" ? afterProtection : null;
         if (next && result?.ok) {
             run(next);
@@ -71,5 +74,7 @@ AgentProcess {
                 ThemeSync.send();
             run(["config"]);
         }
+        if (omissions.length)
+            skipped = "Skipped:\n" + omissions.join("\n");
     }
 }

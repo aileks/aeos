@@ -273,7 +273,10 @@ fn execute_change(request: Request, client: Client) -> Result<Value> {
         }
         Request::Apply(change) | Request::ConfirmedApply(change) => {
             let confirmed = matches!(request, Request::ConfirmedApply(_));
-            if let Outcome::Skipped(reason) = apply(&mut state, change, confirmed)? {
+            if let Some(reason) = skip_reason(&state, change, confirmed)? {
+                return Err(reason.into());
+            }
+            if let Outcome::Skipped(reason) = apply(&mut state, change)? {
                 return Err(reason.into());
             }
         }
@@ -451,7 +454,7 @@ enum Outcome {
     Skipped(&'static str),
 }
 
-fn apply(state: &mut journal::State, change: Change, confirmed: bool) -> Result<Outcome> {
+fn apply(state: &mut journal::State, change: Change) -> Result<Outcome> {
     if change == Change::NotificationPopups {
         return notifications::enable(state).map(|()| Outcome::Done);
     }
@@ -463,9 +466,6 @@ fn apply(state: &mut journal::State, change: Change, confirmed: bool) -> Result<
     }
     if !CATALOG.contains(&change) {
         return Err("This change cannot be applied as a switch".into());
-    }
-    if let Some(reason) = skip_reason(state, change, confirmed)? {
-        return Ok(Outcome::Skipped(reason));
     }
     if aeos_agent_core::HOOK_CHANGES.contains(&change) {
         keys::check_feature(change)?;
@@ -505,6 +505,9 @@ fn skip_reason(
     change: Change,
     confirmed: bool,
 ) -> Result<Option<&'static str>> {
+    if change == Change::NotificationPopups {
+        return Ok(None);
+    }
     if change.needs_confirmation() && !confirmed {
         return Ok(Some("Confirm removal with --confirm-removal"));
     }
@@ -522,8 +525,24 @@ fn skip_reason(
 
 fn apply_group(state: &mut journal::State, group: Group, removals: &[Change]) -> Value {
     results(group_defaults(state, group), |change| {
-        apply(state, change, removals.contains(&change))
+        let reason = skip_reason(state, change, removals.contains(&change));
+        apply_available(change, reason, || apply(state, change))
     })
+}
+
+fn apply_available(
+    change: Change,
+    reason: Result<Option<&'static str>>,
+    write: impl FnOnce() -> Result<Outcome>,
+) -> Result<Outcome> {
+    match reason {
+        Ok(Some(reason)) => Ok(Outcome::Skipped(reason)),
+        Ok(None) => write(),
+        Err(error) => {
+            log::basic(format!("Couldn't read {}: {error}", json!(change)));
+            Ok(Outcome::Skipped("Unavailable"))
+        }
+    }
 }
 
 /// The changes that turning on the whole group applies.
@@ -703,6 +722,33 @@ mod tests {
         assert_eq!(shown("aero-shake"), "Unavailable");
         assert_eq!(shown("snap-assist"), Value::Null);
         Ok(())
+    }
+
+    #[test]
+    fn applying_a_group_skips_unreadable_rows_but_reports_write_failures() {
+        use Change::{AeroShake, EdgeArrange, SnapAssist};
+        let reply = results(vec![AeroShake, EdgeArrange, SnapAssist], |change| {
+            let reason = if change == AeroShake {
+                Err("Unexpected registry value type".into())
+            } else {
+                Ok(None)
+            };
+            apply_available(change, reason, || match change {
+                SnapAssist => Ok(Outcome::Done),
+                EdgeArrange => Err("Access denied".into()),
+                _ => panic!("attempted to write an unreadable setting"),
+            })
+        });
+        assert_eq!(reply["done"], json!(["snap-assist"]));
+        assert_eq!(
+            reply["skipped"],
+            json!([{"change":"aero-shake","reason":"Unavailable"}])
+        );
+        assert_eq!(
+            reply["failed"],
+            json!([{"change":"edge-arrange","error":"Access denied"}])
+        );
+        assert_eq!(reply["ok"], false);
     }
 
     #[test]

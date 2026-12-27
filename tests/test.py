@@ -595,6 +595,8 @@ class WindowsResultTests(InstalledShellTests):
         for command, result, prop, expected in [
             (["revert-all"], {"windowError": "Busy", "failed": [{"change": "edge-arrange", "error": "Access denied"}]},
              "error", "Window recovery failed: Busy\nCouldn't restore:\nSnap at screen edges: Access denied"),
+            (["apply", "--group", "window-behavior"], {"skipped": [{"change": "aero-shake", "reason": "Unavailable"}]},
+             "skipped", "Skipped:\nAero Shake: Unavailable"),
         ]:
             agent.run(command)
             agent.finish(json.dumps({"ok": False, "error": "Other failures", **result}), 1)
