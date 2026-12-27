@@ -13,6 +13,8 @@ permissions:
 env:
   BUILD_TYPE: ${{ github.event_name != 'push' && 'dev' || github.ref_type == 'tag' && 'release' || 'nightly' }}
   CARGO_INCREMENTAL: '0'
+  # Only affects the checks. Skipping debug info makes them build faster and their cache smaller.
+  CARGO_PROFILE_DEV_DEBUG: '0'
 
 # Moving a tag isn't a release, so the first jobs skip a tag push that didn't create the tag.
 jobs:
@@ -69,7 +71,9 @@ jobs:
           path: |
             ~/.cargo/registry
             agent/target
-          key: checks-${{ steps.rust.outputs.version }}-${{ hashFiles('agent/Cargo.lock') }}
+          # Cargo.lock doesn't list crate features, so hash Cargo.toml too.
+          key: agent-checks-${{ steps.rust.outputs.version }}-${{ hashFiles('agent/Cargo.lock', 'agent/**/Cargo.toml') }}
+          restore-keys: agent-checks-${{ steps.rust.outputs.version }}-
       - name: Run the checks
         shell: pwsh
         run: |
@@ -102,7 +106,8 @@ jobs:
           path: |
             ~/.cargo/registry
             agent/target
-          key: build-${{ matrix.architecture }}-${{ steps.rust.outputs.version }}-${{ hashFiles('agent/Cargo.lock') }}
+          key: build-${{ matrix.architecture }}-${{ steps.rust.outputs.version }}-${{ hashFiles('agent/Cargo.lock', 'agent/**/Cargo.toml') }}
+          restore-keys: build-${{ matrix.architecture }}-${{ steps.rust.outputs.version }}-
       # build.ps1 and the next step compare every download with its checksum, cached or not.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
