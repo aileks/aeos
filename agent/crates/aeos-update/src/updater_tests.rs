@@ -549,6 +549,57 @@ fn a_failed_check_does_not_count_as_a_check() {
 }
 
 #[test]
+fn a_manifest_counts_only_once_it_and_its_signature_are_uploaded() {
+    for name in ["update.json", "update.json.sig"] {
+        let fixture = Fixture::new();
+        let list = String::from_utf8(fixture.answers.0.borrow()[LIST].clone()).unwrap();
+        let uploading = list.replace(
+            &format!(r#""{name}","state":"uploaded""#),
+            &format!(r#""{name}","state":"starter""#),
+        );
+        assert_ne!(uploading, list);
+        fixture.answers.set(LIST, &uploading);
+        assert_eq!(fixture.check(), None, "{name}");
+    }
+}
+
+#[test]
+fn a_missing_release_file_does_not_hide_the_update() {
+    let manifest = format!("{RELEASE}/update.json");
+    let signature = format!("{manifest}.sig");
+    for url in [LIST, &manifest, &signature] {
+        let fixture = Fixture::new();
+        fixture.download().unwrap();
+        let before = fixture.updater.status().unwrap();
+        fixture.answers.0.borrow_mut().remove(url);
+        let error = fixture.updater.check().unwrap_err();
+        assert!(error.is_temporary(), "{url}: {error:?}");
+        assert_eq!(fixture.updater.status().unwrap(), before, "{url}");
+        assert!(fixture.updater.prepare().is_ok(), "{url}");
+    }
+}
+
+#[test]
+fn a_locked_file_does_not_invalidate_the_download() {
+    let fixture = Fixture::new();
+    fixture.download().unwrap();
+    let files = fixture.files();
+    for name in [SIGNATURE, MANIFEST, SMALL] {
+        let lock = OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(fixture.updater.folder().join(name))
+            .unwrap();
+        let error = fixture.updater.status().unwrap_err();
+        assert!(error.is_temporary(), "{name}: {error:?}");
+        assert!(fixture.updater.download(|_, _| {}).is_err(), "{name}");
+        assert_eq!(fixture.files(), files, "{name}");
+        drop(lock);
+        assert!(fixture.updater.prepare().is_ok(), "{name}");
+    }
+}
+
+#[test]
 fn a_final_release_makes_stable_available_on_every_channel() {
     let fixture = Fixture::new();
     let draft = r#"[{"tag_name":"v1.0.0","draft":true,"assets":[]}]"#;

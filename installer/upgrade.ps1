@@ -72,11 +72,23 @@ function Save-ToDisk {
     try { Write-VolumeCache -DriveLetter $app[0] } catch { }
 }
 
+<#
+.SYNOPSIS
+Replaces a file recovery depends on. If that fails, the earlier file stays. Move-Item -Force deletes it first.
+#>
+function Write-UpgradeFile([string]$Path, [string]$Text) {
+    [IO.File]::WriteAllText("$Path.tmp", $Text)
+    Save-ToDisk
+    if ([IO.File]::Exists($Path)) {
+        [IO.File]::Replace("$Path.tmp", $Path, [NullString]::Value)
+    } else {
+        [IO.File]::Move("$Path.tmp", $Path)
+    }
+    Save-ToDisk
+}
+
 function Set-UpgradeState([ValidateSet('started', 'complete')][string]$State) {
-    [IO.File]::WriteAllText("$upgradeFolder\state.tmp", $State)
-    Save-ToDisk
-    Move-Item -LiteralPath "$upgradeFolder\state.tmp" -Destination "$upgradeFolder\state.txt" -Force
-    Save-ToDisk
+    Write-UpgradeFile "$upgradeFolder\state.txt" $State
 }
 
 <#

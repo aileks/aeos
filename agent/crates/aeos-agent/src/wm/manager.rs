@@ -486,6 +486,7 @@ impl Manager {
             }
         }
         manager.state.resume(identity::logon_time().ok());
+        manager.refresh_all();
         manager.forget_fullscreen();
         let shown: Vec<usize> = manager.state.monitors.iter().map(|m| m.active).collect();
         for window in platform::top_level_windows() {
@@ -1030,10 +1031,22 @@ impl Manager {
     }
 
     /// Minimized windows and those cloaked by another desktop keep their workspace but lose their slot.
-    fn refresh(&mut self, id: WindowId) {
+    fn is_away(&self, id: WindowId) -> bool {
         let window = platform::hwnd(id);
-        let away = platform::is_minimized(window)
-            || (platform::is_cloaked(window) && !self.hidden.contains(id));
+        platform::is_minimized(window)
+            || (platform::is_cloaked(window) && !self.hidden.contains(id))
+    }
+
+    /// No event says which windows were minimized or restored while the agent was stopped.
+    fn refresh_all(&mut self) {
+        let ids: Vec<_> = self.state.windows.keys().copied().collect();
+        for id in ids {
+            self.state.set_minimized(id, self.is_away(id));
+        }
+    }
+
+    fn refresh(&mut self, id: WindowId) {
+        let away = self.is_away(id);
         let Some(record) = self.state.windows.get(&id) else {
             return;
         };
@@ -2089,6 +2102,21 @@ mod tests {
         }
         assert!(platform::is_visible(window.0));
         Ok(window)
+    }
+
+    #[test]
+    fn windows_minimized_or_restored_while_the_agent_was_stopped_are_noticed() -> Result<()> {
+        let mut scene = Scene::new("stopped-minimize")?;
+        let (restored, minimized) = (visible_window()?, visible_window()?);
+        unsafe {
+            let _ = ShowWindow(minimized.0, SW_SHOWMINNOACTIVE);
+        }
+        let ids = [&restored, &minimized].map(|window| scene.assign(window, 0));
+        scene.manager.state.set_minimized(ids[0], true);
+        scene.manager.refresh_all();
+        let away = ids.map(|id| scene.manager.state.windows[&id].minimized);
+        assert_eq!(away, [false, true]);
+        Ok(())
     }
 
     fn is_above(window: &MessageWindow, other: &MessageWindow) -> bool {

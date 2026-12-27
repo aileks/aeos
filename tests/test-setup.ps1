@@ -659,6 +659,10 @@ try {
     $nightly = '{"updates":{"channel":"nightly","frequency":"daily"}}'
     Assert-Settings '{"keys":{"modifier":"win"},"look":{"wallpaperSync":true}}' 'Expected new settings to include the update channel' $nightly
     $Mode = 'Upgrade'
+    $Clean = $true
+    Update-Settings
+    Assert-Settings $defaults 'Expected a clean upgrade to enable sync later' $nightly
+    $Clean = $false
     [IO.File]::Delete($settings)
     Update-Settings
     Assert-Settings $nightly 'Expected an upgrade to create settings for the update preferences'
@@ -1023,11 +1027,10 @@ try {
 
     # Only a setting copy still needed for rollback can remain.
     [IO.File]::WriteAllText($settings, $json, $utf8)
-    function Move-Item { throw 'denied' }
-    $errorMessage = try { Update-Settings } catch { $_.Exception.Message }
-    Microsoft.PowerShell.Management\Remove-Item function:Move-Item
-    if ($errorMessage -ne 'denied') { throw "Expected the settings write to fail. Got $errorMessage." }
-    Assert-Folder $folder "settings.json=$json" 'Expected no settings copy after a failed write'
+    $held = [IO.File]::Open($settings, 'Open', 'Read', 'Read')
+    try { $errorMessage = try { Update-Settings } catch { $_.Exception.Message } } finally { $held.Dispose() }
+    if (!$errorMessage) { throw 'Expected the settings write to fail' }
+    Assert-Folder $folder "settings.json=$json" 'Expected the earlier settings and no copy after a failed write'
     Reset-Installation
     Install-Shell
     $earlier = "settings-$([guid]::NewGuid())"

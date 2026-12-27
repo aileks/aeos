@@ -56,12 +56,20 @@ impl Source for GitHub {
             .get(url)
             .call()
             .map_err(|error| Error::Network(error.to_string()))?;
-        match response.status().as_u16() {
-            200 => Ok(Some(Box::new(response.into_body().into_reader()))),
-            404 => Ok(None),
-            status @ 500.. => Err(Error::Network(format!("error {status}"))),
-            status => Err(Error::Refused(status)),
+        if !exists(response.status().as_u16())? {
+            return Ok(None);
         }
+        Ok(Some(Box::new(response.into_body().into_reader())))
+    }
+}
+
+/// Reads GitHub's status code. `retry` repeats a request after a failure on GitHub's side.
+fn exists(status: u16) -> Result<bool, Error> {
+    match status {
+        200 => Ok(true),
+        404 => Ok(false),
+        500.. => Err(Error::Network(format!("error {status}"))),
+        _ => Err(Error::Refused(status)),
     }
 }
 
@@ -153,7 +161,8 @@ fn json<T: DeserializeOwned>(source: &dyn Source, url: &str) -> Result<Option<T>
 }
 
 fn releases(source: &dyn Source) -> Result<Vec<Release>, Error> {
-    Ok(json(source, &format!("{API}/releases?per_page=100"))?.unwrap_or_default())
+    json(source, &format!("{API}/releases?per_page=100"))?
+        .ok_or_else(|| Error::Network("the release list is missing".to_owned()))
 }
 
 pub(crate) fn offer(source: &dyn Source, channel: Channel) -> Result<Offer, Error> {
@@ -243,4 +252,18 @@ pub(crate) fn changes(source: &dyn Source, from: &str, to: &str) -> Result<Vec<S
         }
     }
     Ok(changes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_failures_on_githubs_side_are_retried() {
+        assert!(matches!((exists(200), exists(404)), (Ok(true), Ok(false))));
+        for status in [500, 503] {
+            assert!(matches!(exists(status), Err(Error::Network(_))), "{status}");
+        }
+        assert!(matches!(exists(403), Err(Error::Refused(403))));
+    }
 }

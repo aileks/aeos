@@ -35,7 +35,7 @@ QtObject {
 
     readonly property string channel: status?.channel ?? ""
     readonly property string frequency: Schedule.frequency(channel, settings?.frequency ?? "daily")
-    readonly property bool isSkipped: update !== null && prompts.contents.skipped === update.commit
+    readonly property bool isSkipped: update !== null && prompts.contents.skipped === buildId(update)
     /** Aeos leaves skipped and failed builds alone until the user picks them. */
     readonly property bool isHeld: isSkipped || !!update?.failure
     readonly property bool isQuiet: S.ControlCenter.dndActive || WorkspaceState.isFullscreen
@@ -112,6 +112,9 @@ QtObject {
                 run("status");
             return;
         }
+        // An open pop-up from the earlier mode would still ask.
+        if (prompt === "install" && !isRequested && settings?.mode !== "install")
+            prompt = "";
         // The updater drops a download that doesn't belong to the new channel.
         if (status)
             run("status");
@@ -309,10 +312,10 @@ QtObject {
         }
         const isReady = settings.mode === "download" && update.isDownloaded && !recoveryPending;
         const isBlocked = settings.mode !== "disabled" && !!update.needsWaku;
-        if (isSkipped || seen.announced === update.commit || !(isReady || isBlocked))
+        if (isSkipped || seen.announced === buildId(update) || !(isReady || isBlocked))
             return false;
         remember({
-            announced: update.commit
+            announced: buildId(update)
         });
         announced(update.display + (isBlocked ? " needs waku " + update.needsWaku : " is ready to install"), isBlocked ? "Install that version of waku first." : "Open Updates to install it.");
         return true;
@@ -373,7 +376,7 @@ QtObject {
     function skip(isSkipping: bool): void {
         prompt = "";
         remember({
-            skipped: isSkipping ? update.commit : ""
+            skipped: isSkipping ? buildId(update) : ""
         });
         if (!isSkipping)
             Qt.callLater(advance);

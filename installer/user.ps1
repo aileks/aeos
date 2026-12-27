@@ -154,9 +154,16 @@ function Set-Changes([string[]]$Requested) {
     }
     foreach ($change in $Requested) {
         if ($ImportSettings -and $change -eq 'onedrive-uninstall') { continue }
-        if ($change -in 'wallpaper-sync','lock-screen-sync') { continue }
+        # A new installation has saved these with its other settings.
+        $syncSetting = Get-SyncSetting $change
+        if ($syncSetting -and $Mode -ne 'Choice') { continue }
         if ($change -eq 'onedrive-startup' -and 'onedrive-uninstall' -in $Requested) { continue }
         try {
+            if ($syncSetting) {
+                Enable-Sync $syncSetting
+                Write-Step "${change}: Done"
+                continue
+            }
             if ($change -eq 'onedrive-uninstall') {
                 Uninstall-OneDrive
                 Write-Step "${change}: Done"
@@ -227,6 +234,27 @@ function New-JsonSerializer {
     $json
 }
 
+function Read-Settings {
+    $text = if (Test-Path -LiteralPath $settings) { [IO.File]::ReadAllText($settings) } else { '{}' }
+    $overrides = (New-JsonSerializer).DeserializeObject($text)
+    if ($overrides -isnot [Collections.IDictionary]) { throw 'Invalid settings.json' }
+    $overrides
+}
+
+function Get-SyncSetting([string]$Change) {
+    @{ 'wallpaper-sync' = 'wallpaperSync'; 'lock-screen-sync' = 'lockScreenSync' }[$Change]
+}
+
+# The running shell reads the change and sets the pictures.
+function Enable-Sync([string]$Name) {
+    $overrides = Read-Settings
+    if ($overrides['look'] -isnot [Collections.IDictionary]) {
+        $overrides['look'] = [Collections.Generic.Dictionary[string,object]]::new()
+    }
+    $overrides['look'][$Name] = $true
+    Save-Settings (New-JsonSerializer).Serialize($overrides)
+}
+
 # keys.unavailable is obsolete since the agent's keyboard hook took over the bindings. Uninstall can put the
 # original wallpaper back, so importing settings clears look.syncedTheme to sync the theme's wallpaper again.
 function Update-Settings {
@@ -240,9 +268,7 @@ function Update-Settings {
         $hasFile = Test-Path -LiteralPath $settings
         if (!$hasFile -and $ImportSettings) { throw 'Cannot find the settings to import' }
         if (!$hasFile -and !$updates.Count) { return }
-        $json = New-JsonSerializer
-        $overrides = $json.DeserializeObject($(if ($hasFile) { [IO.File]::ReadAllText($settings) } else { '{}' }))
-        if ($overrides -isnot [Collections.IDictionary]) { throw 'Invalid settings.json' }
+        $overrides = Read-Settings
         $removed = $false
         if ($overrides.ContainsKey('keys')) {
             if ($overrides['keys'] -isnot [Collections.IDictionary]) { throw 'Invalid key settings' }
@@ -256,9 +282,10 @@ function Update-Settings {
             $overrides['updates'] = [Collections.Generic.Dictionary[string,object]]::new()
         }
         foreach ($name in $updates.Keys) { $overrides['updates'][$name] = $updates[$name] }
-        $text = $json.Serialize($overrides)
+        $text = (New-JsonSerializer).Serialize($overrides)
     } else {
-        $chosen = Split-Choices $Changes
+        # A rollback can't put the earlier pictures back, so an upgrade enables sync once it's complete.
+        $chosen = if ($Mode -ne 'Upgrade') { Split-Choices $Changes }
         $overrides | Add-Member keys ([pscustomobject]@{modifier = @{ Win='win'; Alt='alt'; CtrlAlt='ctrl + alt' }[$Modifier]})
         if ($Font -ne 'Iosevka NF' -or $Theme -ne 'dustveil' -or 'wallpaper-sync' -in $chosen -or 'lock-screen-sync' -in $chosen) {
             $overrides | Add-Member look ([pscustomobject]@{})
@@ -273,10 +300,19 @@ function Update-Settings {
         if ($updates.Count) { $overrides | Add-Member updates ([pscustomobject]$updates) }
         $text = $overrides | ConvertTo-Json -Depth 64
     }
+    Save-Settings $text
+}
+
+# If this fails, the earlier settings stay. Move-Item -Force deletes them first.
+function Save-Settings([string]$Text) {
     $temp = "$folder\settings-$installId.tmp"
     try {
-        [IO.File]::WriteAllText($temp, $text, $utf8)
-        Move-Item -LiteralPath $temp -Destination $settings -Force
+        [IO.File]::WriteAllText($temp, $Text, $utf8)
+        if ([IO.File]::Exists($settings)) {
+            [IO.File]::Replace($temp, $settings, [NullString]::Value)
+        } else {
+            [IO.File]::Move($temp, $settings)
+        }
     } finally {
         [IO.File]::Delete($temp)
     }
@@ -524,15 +560,16 @@ function Update-Shell {
     $installed = Get-Receipt
     if (!$installed.shell) { throw 'No Aeos shell to upgrade' }
     foreach ($key in 'package','font','shell','startup') { $state[$key] = $installed.$key }
-    Write-Step 'Backing up your settings and shell'
+    Write-Step 'Copying the new shell'
     Restore-UserState
-    Save-UserState
-    Save-Receipt
     Restore-Shell
-    Write-Step 'Replacing the shell'
     New-Shell
+    Write-Step 'Backing up your settings and replacing the shell'
     Stop-Shell
     Stop-Keys
+    # The shell can save a setting until it stops.
+    Save-UserState
+    Save-Receipt
     Update-Waku
     Switch-Shell
     Remove-Keys
@@ -584,7 +621,9 @@ version's waku. The backup goes last, so an interrupted undo can run again.
 #>
 function Restore-UserState {
     if (!(Test-Path -LiteralPath "$userBackup\ready")) {
-        if (Test-Path -LiteralPath $userBackup) { Remove-Item -LiteralPath $userBackup -Recurse -Force }
+        foreach ($copy in $staged, $userBackup) {
+            if (Test-Path -LiteralPath $copy) { Remove-Item -LiteralPath $copy -Recurse -Force }
+        }
         return
     }
     Stop-AnyShell
@@ -711,6 +750,8 @@ function Invoke-Choice {
 
 function Undo-Shell {
     Write-Step 'Restoring your settings and shell'
+    # A shell that wouldn't quit stops the upgrade before there's a backup.
+    Stop-AnyShell
     Restore-UserState
     if ((Get-Receipt).startup) {
         foreach ($name in $startupTasks) {

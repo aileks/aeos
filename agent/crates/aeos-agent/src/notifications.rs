@@ -250,6 +250,11 @@ pub(crate) fn listener(pid: u32) -> Result<bool> {
     }
 }
 
+/// A failure after which Windows shows the banners, so the shell stops its own pop-ups.
+fn banners_are_back(error: &str) -> serde_json::Value {
+    json!({"ok":false, "error":error, "bannersDisabled":false})
+}
+
 pub fn status(request: Request, pid: u32) -> Result<serde_json::Value> {
     let duration = catalog::message_duration_ms()?;
     let received = Instant::now();
@@ -282,7 +287,7 @@ pub fn status(request: Request, pid: u32) -> Result<serde_json::Value> {
                     log::basic(format!("Notification pop-ups failed: {error}"));
                     restore_banners(&mut state, &root)?;
                     *ready = None;
-                    return Err(error);
+                    return Ok(banners_are_back(&error.to_string()));
                 }
             }
         } else {
@@ -298,7 +303,9 @@ pub fn status(request: Request, pid: u32) -> Result<serde_json::Value> {
     if serde_json::to_vec(&reply)?.len() >= crate::pipe::MAX_ANSWER_BYTES {
         restore(&mut state)?;
         *ready = None;
-        return Err("Too many notification senders for the Aeos agent.".into());
+        return Ok(banners_are_back(
+            "Too many notification senders for the Aeos agent.",
+        ));
     }
     Ok(reply)
 }

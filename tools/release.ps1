@@ -124,7 +124,9 @@ function Get-VerifiedPackages([string]$Root, [string]$Folder, [string]$Type) {
         }
         $names = 'full', 'update' | ForEach-Object { "$(Get-PackageName $expected $_).exe" }
         $installers = @(Get-ChildItem -LiteralPath $package -Filter *.exe)
-        if ($installers.Count -ne 2 -or $installers.Name -cnotcontains $names[0] -or $installers.Name -cnotcontains $names[1] -or $installers.Length -contains 0) {
+        # $installers.Length is the number of files, not their sizes.
+        $isEmpty = $installers | Where-Object Length -EQ 0
+        if ($installers.Count -ne 2 -or $installers.Name -cnotcontains $names[0] -or $installers.Name -cnotcontains $names[1] -or $isEmpty) {
             throw "Unexpected $architecture packages: $($installers.Name -join ', ')"
         }
         foreach ($name in $names) { "$package/$name" }

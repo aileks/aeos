@@ -266,15 +266,7 @@ function Confirm-Restored([switch]$OnlyRequired) {
 }
 
 function Save-UpgradeChoices($Choices) {
-    $path = "$upgradeFolder\choices.json"
-    [IO.File]::WriteAllText("$path.tmp", ($Choices | ConvertTo-Json))
-    Save-ToDisk
-    if ([IO.File]::Exists($path)) {
-        [IO.File]::Replace("$path.tmp", $path, [NullString]::Value)
-    } else {
-        [IO.File]::Move("$path.tmp", $path)
-    }
-    Save-ToDisk
+    Write-UpgradeFile "$upgradeFolder\choices.json" ($Choices | ConvertTo-Json)
 }
 
 # Only elevated setup writes the choices. Save them before changing the rollback decision.
@@ -286,8 +278,10 @@ function Confirm-Upgrade {
             'cleanup'
             foreach ($name in ($Restore -split ',')) { if ($name) { "restore $name" } }
             if ($EnableSystemProtection) { 'protect' }
+            # The shell sets both pictures when wallpaper sync turns on, so that goes second.
+            if ('lock-screen-sync' -in $picked) { 'apply lock-screen-sync' }
             foreach ($name in $picked) {
-                if ($name -in 'wallpaper-sync','lock-screen-sync') { continue }
+                if ($name -eq 'lock-screen-sync') { continue }
                 if ($name -eq 'onedrive-startup' -and 'onedrive-uninstall' -in $picked) { continue }
                 if ($name -notin $removals) { "apply $name" }
             }

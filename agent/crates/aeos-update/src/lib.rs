@@ -14,6 +14,7 @@ pub use manifest::{Architecture, Channel, PackageType};
 pub use updater::{Status, Update, Updater};
 
 use std::{fmt, io};
+use windows::Win32::Foundation::{ERROR_LOCK_VIOLATION, ERROR_SHARING_VIOLATION};
 
 #[derive(Debug)]
 pub enum Error {
@@ -87,7 +88,14 @@ impl fmt::Display for Error {
 impl Error {
     /// Whether the same request can work later without anyone doing something first.
     pub fn is_temporary(&self) -> bool {
-        matches!(self, Error::Network(_) | Error::Refused(_) | Error::Busy)
+        match self {
+            Error::Network(_) | Error::Refused(_) | Error::Busy => true,
+            // Another program has the file open.
+            Error::Io(error) => [ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION]
+                .iter()
+                .any(|code| error.raw_os_error() == Some(code.0 as i32)),
+            _ => false,
+        }
     }
 }
 

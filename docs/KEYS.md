@@ -23,7 +23,7 @@ Mod+Shift+C, Mod+Shift+N, Mod+Shift+E, and Mod+Shift+R use Shift because Windows
 | Mod+Shift+arrows | move the focused tile within its workspace. Floating windows and windows in the Float layout stay put | `move-left`, `move-down`, `move-up`, `move-right` |
 | Mod+Shift+Space | float or tile the focused window | `float` |
 | Mod+[, Mod+] | switch to the previous or next layout | `previous-layout`, `next-layout` |
-| Mod+Minus, Mod+Equals | shrink or grow the main area, the focused column in Columns, or the focused window's part of its split in BSP | `shrink-main`, `grow-main` |
+| Mod+Minus, Mod+Equals | shrink or grow the main area, the focused column in Columns, or the focused window's part of its split in BSP. Does nothing in Monocle and Float | `shrink-main`, `grow-main` |
 | Mod+J, Mod+K | focus the next or previous tiled window | `focus-next`, `focus-previous` |
 | Mod+Shift+J, Mod+Shift+K | swap with the next or previous tiled window | `swap-next`, `swap-previous` |
 
@@ -34,7 +34,7 @@ Focus and swaps wrap at both ends. A swap keeps focus on the moved window.
 - Monocle and Float follow the order in which windows were added.
 - Columns goes from left to right.
 
-In BSP, a new window splits the last tile you focused and takes the right or bottom part. The first split follows the longer side of the screen. Each split after that runs across the one around it, so tiles alternate between side by side and stacked even after you resize them. Drag a shared edge to resize the split. Closing a window gives its space to the other side of the split, which can turn to keep that pattern.
+In BSP, a new window splits the last tile you focused and takes the right or bottom part. The first split follows the longer side of the screen. Each split after that runs across the one around it, so tiles alternate between side by side and stacked even after you resize them. Minimized windows don't count when a new window picks its direction, and restoring one doesn't turn the others. Drag a shared edge to resize the split. Closing a window gives its space to the other side of the split, which can turn to keep that pattern.
 
 Use Mod+Shift+arrows to rearrange BSP windows.
 

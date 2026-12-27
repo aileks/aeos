@@ -8,7 +8,7 @@ import time
 import unittest
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QMetaObject, QPoint, QPointF, Qt, QtMsgType, QUrl, qFormatLogMessage, qInstallMessageHandler
+from PySide6.QtCore import QDateTime, QEvent, QLocale, QMetaObject, QPoint, QPointF, Qt, QtMsgType, QUrl, qFormatLogMessage, qInstallMessageHandler
 from PySide6.QtGui import QGuiApplication, QWindow
 from PySide6.QtQml import QQmlComponent, QQmlEngine, QQmlProperty
 from PySide6.QtTest import QTest
@@ -28,6 +28,7 @@ import "modules/Aeos/Overlays/calculator.js" as Calculator
 import "modules/Aeos/Overlays/credits.js" as Credits
 import "modules/Aeos/Services/weather.js" as Weather
 import "modules/Aeos/Services/periods.js" as Periods
+import "modules/Aeos/Services/updates.js" as Updates
 import "modules/Aeos/Services/agenda.js" as Agenda
 import "modules/Aeos/Settings/settings.js" as Settings
 import "modules/Aeos/Settings/formats.js" as Formats
@@ -83,6 +84,8 @@ QtObject {
         if (!Periods.valid(current)) return "invalid";
         return JSON.stringify(Periods.expired(current, now) ? Periods.advance(current, 4) : current);
     }
+    function retryHours(failures: int): double { return Updates.retryDelay(failures) / Updates.hour; }
+    function isDue(checked: double, now: double): bool { return Updates.isDue(checked, "daily", now * 1000); }
     function sortedTasks(tasks: string, filter: string): string {
         const list = JSON.parse(tasks);
         return Agenda.validTasks(list) ? Agenda.visibleTasks(list, filter).map(t => t.id).join(",") : "invalid";
@@ -233,9 +236,6 @@ QtObject {
         const actions = [{ id: "close", action: "Close window", keys: "Win+Shift+Q" }, { id: "notes", name: "Notes", keys: "Win+Q" }, { keys: "Win+X", action: "opens the power user menu" }];
         return Bindings.usedBy(actions, keys, id)?.name ?? Bindings.usedBy(actions, keys, id)?.action ?? "";
     }
-    function titlePatternError(pattern: string): string {
-        return Settings.titlePatternError(pattern);
-    }
     function retiredLayout(layout: string): string {
         return Settings.retiredLayout({ layout: layout });
     }
@@ -354,6 +354,11 @@ class SettingsTests(unittest.TestCase):
                         '{"tiling":{"rules":[{"action":"ignore"}]}}'):
             with self.subTest(invalid=invalid):
                 self.assertIn("Error", logic.resolve(defaults, invalid))
+
+    def test_timer_and_update_settings_have_limits(self):
+        for section, name, good, bad in (("timer", "focus", 1440, 1441), ("updates", "mode", "download", "always")):
+            self.assertEqual(self.resolved({section: {name: good}})[section][name], good)
+            self.assertIn("Error", logic.resolve(defaults, json.dumps({section: {name: bad}})))
 
     def test_disabled_and_unknown_widgets_skip_but_planned_widgets_stay(self):
         self.assertEqual(logic.selected(), "clock,tasks")
@@ -746,7 +751,7 @@ class SavedSettingsTests(InstalledShellTests):
             self.assertEqual([command[1] for command in self.shell.host.commands if command[1] == "revert-all"], expected)
 
     def page(self, source):
-        page = self.shell.create(f"import QtQuick\nimport Aeos.Services\nimport Aeos.Overlays\n{source}")
+        page = self.shell.create(f"import QtQuick\nimport Aeos.Services\nimport Aeos.Overlays\nimport Aeos.Ui\n{source}")
         app.processEvents()
         return page
 
@@ -763,6 +768,30 @@ class SavedSettingsTests(InstalledShellTests):
         self.assertFalse(page.property("open"))
         self.assertEqual(self.saved()["tiling"]["rules"][-1:], [{"action": "float", "process": "notepad.exe"}])
 
+    def test_a_title_pattern_is_checked_before_its_rule_is_saved(self):
+        page = self.page("TilingSettings { agent: WindowsStatus {} property bool open: editing !== null }")
+        rule = {"action": "float", "title": "- Mail$"}
+        before = self.current()["tiling"]["rules"]
+
+        def save():
+            page.saveRule(rule)
+            self.assertEqual(self.shell.host.commands[-1][1:], ["check-title", "--pattern=- Mail$", "--json"])
+            return self.shell.host.processes[-1]
+
+        page.edit(-1)
+        save().finish('{"ok": false, "error": "Can\'t use this title pattern: x."}', 1)
+        self.assertEqual((page.property("titleError"), page.property("open")), ("Can't use this title pattern: x.", True))
+        # Cancel, then open another rule before the answer arrives.
+        check = save()
+        find_item(page, "text", "Cancel").clicked.emit()
+        page.edit(0)
+        check.finish('{"ok": true}', 0)
+        self.assertEqual(self.current()["tiling"]["rules"], before)
+        page.edit(-1)
+        save().finish('{"ok": true}', 0)
+        self.assertFalse(page.property("open"))
+        self.assertEqual(self.saved()["tiling"]["rules"], before + [rule])
+
     def test_an_unchanged_percentage_keeps_the_exact_split(self):
         self.settings.change("tiling", '{"ratio": 0.456}')
         page = self.page("TilingSettings { agent: WindowsStatus {} }")
@@ -773,6 +802,22 @@ class SavedSettingsTests(InstalledShellTests):
             field.setProperty("text", text)
             field.editingFinished.emit()
             self.assertEqual(self.saved()["tiling"]["ratio"], ratio)
+
+    def test_numbers_can_have_the_separators_of_the_locale(self):
+        self.addCleanup(QLocale.setDefault, QLocale())
+        for locale, text in ("de_DE", "1.000"), ("en_US", "1,000"), ("en_US", "1000"):
+            QLocale.setDefault(QLocale(locale))
+            page = self.page("""Row {
+                property real minutes: 25
+                IntegerSetting { label: "Minutes"; value: 25; minimum: 1; maximum: 1440; onEdited: number => parent.minutes = number }
+                FocusDelayField { agent: WindowsStatus {} change: ({ value: 0 }) }
+            }""")
+            for field in (item for value in ("25", "0") for item in find_items(page, "text", value) if item.property("validator")):
+                field.setProperty("text", text)
+                field.editingFinished.emit()
+            self.assertEqual(page.property("minutes"), 1000, locale)
+            self.assertEqual(self.shell.host.commands[-1][1:], ["focus-delay", "1000", "--json"], locale)
+            self.shell.host.processes[-1].finish('{"ok": true}', 0)
 
     def test_a_new_command_stays_open_until_it_is_saved(self):
         page = self.page("KeysSettings { keyList: HotkeyStatus {} property string draft: adding?.name ?? '' }")
@@ -1009,7 +1054,11 @@ class KeysPageTests(InstalledShellTests):
                 id: page
                 keyList: HotkeyStatus {}
                 readonly property bool prompts: recording !== null
+                readonly property bool asks: confirming !== null
                 function start(): void { record({ id: "close", action: "Close window" }); }
+                function fill(count: int): void {
+                    keyList.actions = Array.from({ length: count }, (_, i) => ({ id: "custom-" + i, category: "apps", action: "Run", keys: null, default: null }));
+                }
             }
         """)
         app.processEvents()
@@ -1032,6 +1081,25 @@ class KeysPageTests(InstalledShellTests):
         self.shell.host.processes[-1].finish('{"ok": true, "keys": "Win+Y"}', 0)
         self.assertEqual(self.saved()["keys"]["bindings"], {"close": "Win+Y"})
         self.assertFalse(self.keys.property("prompts"))
+
+    def test_a_long_list_creates_only_the_rows_on_screen(self):
+        self.shell.window.show()
+        for count, rows in (19, 19), (300, None):
+            self.keys.fill(count)
+            self.keys.setProperty("category", "apps")
+            QTest.qWait(100)
+            created = sum(item.property("flat") is not None for item in find_items(self.keys, "text", "Change"))
+            if rows:
+                self.assertEqual(created, rows)
+            else:
+                self.assertLess(created, 50)
+
+    def test_a_new_modifier_drops_a_shortcut_waiting_for_confirmation(self):
+        self.keys.start()
+        self.shell.host.processes[-1].finish('{"ok": true, "keys": "Win+D", "replaces": "shows the desktop"}', 0)
+        self.assertTrue(self.keys.property("asks"))
+        self.keys.chooseModifier("alt")
+        self.assertFalse(self.keys.property("asks"))
 
     def test_the_modifier_stays_if_its_check_cannot_start(self):
         self.keys.chooseModifier("alt")
@@ -1280,6 +1348,40 @@ class NotificationPopupTests(InstalledShellTests):
         self.assertEqual(self.popup.property("title"), "Message 4")
         self.answer(ok=True, enabled=False, bannersDisabled=False, managedApps=[], durationMs=5000)
         self.assertEqual(self.popup.property("title"), "")
+
+
+    def test_pop_ups_stop_when_windows_banners_return(self):
+        managed = {"ok": True, "enabled": True, "bannersDisabled": True, "managedApps": ["App"], "durationMs": 5000}
+
+        def shows(message):
+            self.popup.receive([message])
+            app.processEvents()
+            title = self.popup.property("title")
+            self.popup.next()
+            return title == f"Message {message}"
+
+        self.answer(**managed)
+        self.assertTrue(shows(2))
+        self.answer(ok=False, error="Access denied", bannersDisabled=False)
+        self.assertFalse(shows(3))
+
+        # The agent restores banners once the watch has been down for a while. A stopped agent can't.
+        for running in False, True:
+            self.answer(**managed)
+            self.popup.setProperty("bannersCheckedAt", time.time() * 1000 - 21000)
+            self.watch.finish("", 1)
+            QTest.qWait(1100)
+            self.shell.host.processes[-1].finish('{"ok":false}', 1)
+            agent = next(p for p in self.shell.host.processes if p.property("running") and "keys" in p.property("command").toVariant())
+            agent.finish(json.dumps({"ok": running, "active": True}), 0 if running else 1)
+            while self.popup.property("title").startswith("Agent"):
+                self.popup.next()
+            self.assertEqual(shows(11 + running), not running)
+            QTest.qWait(2100)
+            self.connect()
+            self.watch.receive(json.dumps(managed))
+            while self.popup.property("title").startswith("Agent"):
+                self.popup.next()
 
 
 class ServiceFailureTests(InstalledShellTests):
@@ -1539,6 +1641,61 @@ class UpdateTests(InstalledShellTests):
         self.answer("status", **self.status(True, commit="c" * 40))
         self.assertEqual(self.updates.property("prompt"), "install")
 
+    def test_a_release_from_a_skipped_nightly_commit_is_still_offered(self):
+        def promoted(mode):
+            self.set_mode(mode, channel="stable")
+            self.updates.advance()
+            while self.running():
+                self.answer("status", **self.status(True, channel="stable", version="1.0.0"))
+
+        self.set_mode("install", channel="nightly")
+        self.updates.advance()
+        self.answer("status", **self.status(True, channel="nightly"))
+        self.updates.call("skip", True)
+        promoted("install")
+        self.assertEqual(self.updates.property("prompt"), "install")
+
+        self.updates.call("skip", True)
+        self.set_mode("download", channel="nightly")
+        self.answer("status", **self.status(True, channel="nightly", commit="b" * 40))
+        self.updates.advance()
+        self.assertEqual(len(self.announcements()), 1)
+        self.set_mode("download", channel="stable")
+        self.answer("status", **self.status(True, channel="stable", version="1.0.0", commit="b" * 40))
+        self.updates.advance()
+        self.assertEqual(len(self.announcements()), 2)
+
+    def test_changing_the_mode_closes_only_an_automatic_prompt(self):
+        self.set_mode("install")
+        self.updates.advance()
+        self.answer("status", **self.status(True))
+        for mode in "disabled", "download":
+            self.updates.advance()
+            self.assertEqual(self.updates.property("prompt"), "install")
+            self.set_mode(mode)
+            self.assertEqual(self.updates.property("prompt"), "")
+            self.answer("status", **self.status(True))
+            self.assertEqual(self.updates.property("prompt"), "")
+            self.set_mode("install")
+            self.answer("status", **self.status(True))
+        self.updates.call("remind", "hour")
+        self.updates.call("confirm", None)
+        self.set_mode("disabled")
+        self.answer("status", **self.status(True))
+        self.assertEqual(self.updates.property("prompt"), "install")
+
+    def test_the_next_sign_in_is_offered_only_if_this_one_is_known(self):
+        popup = self.shell.create("import Aeos.Overlays\nUpdatePrompt {}")
+        self.set_mode("install")
+        for signed_in in 5, None:
+            self.updates.call("run", "status")
+            self.answer("status", **{**self.status(True), "signedIn": signed_in})
+            self.updates.advance()
+            self.assertEqual(self.updates.property("prompt"), "install")
+            popup.setProperty("isChoosingReminder", True)
+            choices = [find_item(popup.property("contentItem"), "text", text).isVisible() for text in ("Tomorrow", "At next sign-in")]
+            self.assertEqual(choices, [True, signed_in is not None])
+
     def test_a_failed_check_waits_before_the_next_one(self):
         self.set_mode("download")
         self.updates.advance()
@@ -1570,7 +1727,7 @@ class UpdateTests(InstalledShellTests):
         self.assertEqual(len(find_items(page, "text", problem)), 1)
         self.assertEqual(self.updates.property("prompt"), "install")
         self.updates.call("skip", True)
-        self.assertEqual(self.prompts()["skipped"], self.COMMIT)
+        self.assertEqual(self.prompts()["skipped"], "beta:1.0.0-beta.10:" + self.COMMIT)
         self.assertEqual(find_items(page, "text", problem), [])
 
     def test_a_skipped_build_stays_skipped_even_if_that_cannot_be_saved(self):
@@ -1583,7 +1740,7 @@ class UpdateTests(InstalledShellTests):
         self.assertEqual(self.updates.property("prompt"), "")
         self.shell.host.writable = True
         self.updates.call("remind", "hour")
-        self.assertEqual(self.prompts()["skipped"], self.COMMIT)
+        self.assertEqual(self.prompts()["skipped"], "beta:1.0.0-beta.10:" + self.COMMIT)
 
     def test_a_canceled_administrator_prompt_asks_again_later(self):
         self.set_mode("install")
@@ -1998,6 +2155,15 @@ class WallpaperTests(InstalledShellTests):
         self.answer(ok=True)
         self.assertFalse(self.wallpaper.property("offersLockScreenSettings"))
 
+    def test_setup_turns_on_both_sync_options_with_one_request(self):
+        self.shell.host.shown_wallpaper = "C:/old.png"
+        self.settings.change("look", '{"lockScreenSync": true}')
+        self.settle()
+        self.assertEqual(self.requests(), [])
+        self.settings.change("look", '{"wallpaperSync": true}')
+        self.settle()
+        self.assertEqual([(request[0], request[2:]) for request in self.requests()], [("prepare-wallpaper", ["--lock-screen"])])
+
     def test_a_lock_screen_without_a_picture_offers_its_settings(self):
         self.settings.change("look", '{"lockScreenSync": true}')
         app.processEvents()
@@ -2055,7 +2221,7 @@ class WallpaperTests(InstalledShellTests):
         self.settle()
         self.answer(ok=False, error="")
         page = self.shell.create("import Aeos.Overlays\nWallpaperPage { width: 800 }")
-        for writable, expected in (False, []), (True, [["revert", "all-desktops-wallpaper"]]):
+        for writable, expected in (False, []), (True, [["revert", "lock-screen"]]):
             self.shell.host.writable = writable
             before = len(self.requests())
             find_item(page, "text", "Restore original").clicked.emit()
@@ -2063,6 +2229,25 @@ class WallpaperTests(InstalledShellTests):
             self.assertEqual(self.requests()[before:], expected)
             self.assertEqual(self.current()["look"]["wallpaperSync"], not writable)
             self.assertEqual(find_item(page, "text", "Can't save settings. Check folder permissions.") is None, writable)
+
+    def test_a_failed_lock_screen_restore_is_reported_and_tried_again(self):
+        self.shell.install_wallpapers(json.loads(logic.builtInThemes()))
+        self.settings.change("look", '{"wallpaperSync": true, "lockScreenSync": true}')
+        self.settle()
+        while self.wallpaper.property("busy"):
+            self.answer(ok=False, error="")
+        page = self.shell.create("import Aeos.Overlays\nWallpaperPage { width: 800 }")
+        for ok, message in (False, "Access denied"), (True, "Original wallpaper restored."):
+            before = len(self.requests())
+            find_item(page, "text", "Restore original").clicked.emit()
+            app.processEvents()
+            self.answer(ok=ok, error="" if ok else message)
+            self.answer(ok=True)
+            self.answer(ok=True)
+            self.assertEqual([request[1] for request in self.requests()[before:]], ["lock-screen", "all-desktops-wallpaper", "wallpaper"])
+            self.assertEqual(self.wallpaper.property("message"), message)
+            self.assertEqual(self.wallpaper.property("offersLockScreenSettings"), not ok)
+            self.assertFalse(self.wallpaper.property("busy"))
 
     def test_revert_all_stops_wallpaper_sync_only_if_the_agent_reverted(self):
         page = self.shell.create("""
@@ -2150,8 +2335,9 @@ class AgendaTests(unittest.TestCase):
                  for i, priority in enumerate(["High", "Low", "High", ""])]
         self.assertEqual(logic.sortedTasks(json.dumps(tasks), "Active"), "2,1,0")
         self.assertEqual(logic.sortedTasks(json.dumps(tasks), "Done"), "3")
-        tasks[1]["date"] = "2027-02-29"
-        self.assertEqual(logic.sortedTasks(json.dumps(tasks), "All"), "invalid")
+        for changes in {"date": "2027-02-29"}, {"id": "0"}:
+            changed = [tasks[0], {**tasks[1], **changes}, *tasks[2:]]
+            self.assertEqual(logic.sortedTasks(json.dumps(changed), "All"), "invalid", changes)
 
 
 def weather_response():
@@ -2187,6 +2373,11 @@ class WeatherTests(unittest.TestCase):
             forecast = json.loads(logic.forecast(json.dumps(self.response)))
             self.assertEqual(forecast["windDirection"], direction, source)
 
+    def test_wind_speed_is_rounded(self):
+        for speed, shown in (9.4, 9), (9.6, 10):
+            self.response["current"]["wind_speed_10m"] = speed
+            self.assertEqual(json.loads(logic.forecast(json.dumps(self.response)))["wind"], shown)
+
     def test_reject_incomplete_forecasts(self):
         self.response["daily"]["temperature_2m_min"][3] = None
         self.assertEqual(logic.forecast(json.dumps(self.response)), "invalid")
@@ -2199,6 +2390,19 @@ class TimerTests(unittest.TestCase):
         recovered = logic.recover(json.dumps(state), 1000)
         self.assertEqual(json.loads(recovered), dict(state, period="longBreak", deadline=0))
         self.assertEqual(logic.recover(recovered, 2000), recovered)
+        # A period ends exactly at its deadline.
+        self.assertEqual(logic.recover(json.dumps(state), 100), recovered)
+        self.assertEqual(logic.recover(json.dumps(dict(state, paused=50)), 99), "invalid")
+
+
+class UpdateScheduleTests(unittest.TestCase):
+    def test_failed_requests_wait_twice_as_long_up_to_a_day(self):
+        self.assertEqual([logic.retryHours(failures) for failures in (1, 2, 3, 7, 8, 20)], [0.25, 0.5, 1, 16, 24, 24])
+
+    def test_a_check_is_due_after_a_day_or_if_the_clock_went_back(self):
+        day = 86400
+        for checked, due in (0, True), (1, False), (day, False), (day + 1, True):
+            self.assertEqual(logic.isDue(checked, day), due, checked)
 
 
 class CalendarTests(unittest.TestCase):
@@ -2379,6 +2583,86 @@ class SelectedDayTests(InstalledShellTests):
         self.assertEqual(agenda.property("day"), today)
 
 
+class CalendarPageTests(InstalledShellTests):
+    def setUp(self):
+        super().setUp()
+        self.agenda = self.shell.create("""
+            import QtQuick
+            import Aeos.Services
+            Item {
+                readonly property string day: Agenda.selectedDay
+                function select(date: string): void { Agenda.select(date); }
+                function sleepSince(date: string): void { Agenda.today = date; }
+            }
+        """)
+        self.today = self.agenda.property("day")
+        self.page = self.shell.create("import Aeos.Overlays\nCalendarPage { width: 900; height: 640 }")
+        self.month = next(item for item in self.items(self.page) if item.property("monthShift") is not None)
+
+    def items(self, root):
+        yield root
+        for child in root.childItems():
+            yield from self.items(child)
+
+    def shown(self):
+        return self.month.property("shown").toString("yyyy-MM")
+
+    def leave_open_since(self, day, browsed):
+        self.agenda.select(day)
+        self.month.setProperty("now", QDateTime.fromString(day + "T12:00:00", Qt.DateFormat.ISODate))
+        self.month.setProperty("monthShift", browsed)
+        self.agenda.sleepSince(day)
+
+    def test_midnight_moves_the_selection_and_keeps_the_month_on_screen(self):
+        for browsed, expected in (0, "2020-01"), (1, "2020-02"), (2, "2020-03"):
+            self.leave_open_since("2020-01-31", browsed)
+            self.assertEqual(self.shown(), expected)
+            self.month.followDate()
+            self.assertEqual((self.shown(), self.agenda.property("day")), (expected, self.today))
+
+    def test_reopening_and_picking_a_day_show_its_month(self):
+        self.leave_open_since("2020-01-31", 0)
+        self.page.setProperty("visible", False)
+        self.page.setProperty("visible", True)
+        self.assertEqual((self.shown(), self.agenda.property("day")), (self.today[:7], self.today))
+        self.month.picked.emit("2020-03-01")
+        self.assertEqual(self.shown(), "2020-03")
+
+
+class TaskPageTests(InstalledShellTests):
+    def test_completing_a_task_keeps_an_edit_made_in_the_file(self):
+        path = self.shell.settings.parent / "tasks.json"
+        path.parent.mkdir(exist_ok=True)
+        task = {"id": "a", "title": "Old", "priority": "", "date": "", "time": "", "done": False}
+        path.write_text(json.dumps([task]))
+        page = self.shell.create("import Aeos.Overlays\nTaskPage { width: 900; height: 640; filter: 'All' }")
+        self.shell.window.show()
+        app.processEvents()
+        for hint, done in ("Complete", True), ("Reopen", False):
+            title = f"New before {hint}"
+            path.write_text(json.dumps([{**json.loads(path.read_text())[0], "title": title}]))
+            find_item(page, "hint", hint).clicked.emit()
+            QTest.qWait(50)  # The list draws its rows with the next frame.
+            self.assertEqual(json.loads(path.read_text()), [{**task, "title": title, "done": done}])
+
+
+    def test_an_emptied_file_is_never_overwritten(self):
+        path = self.shell.settings.parent / "tasks.json"
+        store = self.shell.create("""
+            import QtQml
+            import Aeos.Services
+            QtObject {
+                readonly property bool ready: Agenda.tasks.ready
+                function changed(): void { Agenda.tasks.fileChanged(); }
+            }
+        """)
+        self.assertTrue(store.property("ready"))
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("")
+        store.changed()
+        self.assertFalse(store.property("ready"))
+
+
 class LaunchTests(unittest.TestCase):
     def test_a_focused_window_is_matched_to_the_app_that_owns_it(self):
         def shortcut(target):
@@ -2492,12 +2776,6 @@ class TilingTests(unittest.TestCase):
                     {"process": "a", "action": "float", "workspace": 2}, {"process": " ", "action": "float"},
                     {"process": "a", "action": "float", "match": "x"}):
             self.assertIn("Error", logic.resolve(defaults, json.dumps({"tiling": {"rules": [bad]}})), bad)
-
-    def test_title_patterns_the_agent_cannot_read_are_refused(self):
-        for pattern in ("- Mail$", "^Settings", "(a|b)+", "a(?:b)"):
-            self.assertEqual(logic.titlePatternError(pattern), "", pattern)
-        for pattern in ("^(?!Settings).+", "a(?=b)", "(?<=a)b", "(?<!a)b", "(a)\\1", "(?<x>a)\\k<x>", "("):
-            self.assertNotEqual(logic.titlePatternError(pattern), "", pattern)
 
     def test_rule_edits(self):
         rules = '[{"process":"a","action":"float"}]'

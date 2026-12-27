@@ -21,8 +21,9 @@ Column {
     readonly property bool snapDisabled: changes.some(change => change.change === "edge-arrange" && change.applied)
     readonly property var focusChanges: ["focus-follows-mouse", "focus-raise", "focus-delay"].map(name => changes.find(change => change.change === name)).filter(change => change && !change.unavailable)
     readonly property bool usesFloat: tiling.layout === "float" || WorkspaceState.monitors.some(monitor => monitor.workspaces.some(workspace => workspace.layout === "float"))
-    readonly property bool draftValid: Settings.validRule(cleaned(draft)) && titleError === ""
-    readonly property string titleError: Settings.titlePatternError(draft.title ?? "")
+    readonly property bool draftValid: Settings.validRule(cleaned(draft))
+    property string titleError: ""
+    onDraftChanged: titleError = ""
 
     /** Drops empty matchers. Only workspace rules keep a workspace. */
     function cleaned(rule: var): var {
@@ -40,13 +41,25 @@ Column {
     }
 
     function edit(index: int): void {
+        titleCheck.rule = null;
         draft = index < 0 ? {
             action: "float"
         } : Object.assign({}, tiling.rules[index]);
         editing = index;
     }
 
+    /** The agent's regex engine accepts other patterns than JavaScript, so aeosctl checks them. */
     function saveRule(rule: var): void {
+        if (!rule.title) {
+            storeRule(rule);
+            return;
+        }
+        titleError = "";
+        titleCheck.rule = rule;
+        titleCheck.request(["check-title", "--pattern=" + rule.title]);
+    }
+
+    function storeRule(rule: var): void {
         const saved = Preferences.change("tiling", {
             rules: Settings.withRule(tiling.rules, editing, rule)
         });
@@ -58,6 +71,28 @@ Column {
         const parts = Settings.matchers.filter(key => rule[key]).map(key => key + " " + rule[key]);
         const action = rule.action === "workspace" ? "workspace " + rule.workspace : rule.action;
         return parts.join(", ") + ": " + action;
+    }
+
+    AgentProcess {
+        id: titleCheck
+        /** The rule to save if its title pattern works. Null once the user cancels. */
+        property var rule: null
+        timeoutMode: AgentProcess.Start
+        onStartFailed: message => {
+            running = false;
+            rule = null;
+            root.titleError = message;
+        }
+        onExited: {
+            const checked = rule;
+            rule = null;
+            if (!checked)
+                return;
+            if (reply?.ok)
+                root.storeRule(checked);
+            else
+                root.titleError = reply?.error ?? "Couldn't check the title pattern.";
+        }
     }
 
     Caption {
@@ -309,12 +344,15 @@ Column {
                 spacing: Tokens.pillSpacing
                 Segment {
                     text: "Save rule"
-                    enabled: root.draftValid
+                    enabled: root.draftValid && !titleCheck.running
                     onClicked: root.saveRule(root.cleaned(root.draft))
                 }
                 Segment {
                     text: "Cancel"
-                    onClicked: root.editing = null
+                    onClicked: {
+                        titleCheck.rule = null;
+                        root.editing = null;
+                    }
                 }
             }
         }

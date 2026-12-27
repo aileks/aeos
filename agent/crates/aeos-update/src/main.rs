@@ -138,6 +138,18 @@ fn run(cli: &Cli) -> Result<(String, Value), Error> {
     Ok((describe(&status), json!(status)))
 }
 
+/// Whether the shell should read the status again, because it offers a download setup can't use.
+fn refreshes_download(command: &Command, error: &Error) -> bool {
+    match error {
+        Error::BuildChanged | Error::NotDownloaded | Error::WrongPackage | Error::NeedsWaku(_) => {
+            true
+        }
+        // A new download that doesn't match would only be downloaded again.
+        Error::Altered => matches!(command, Command::Install { .. }),
+        _ => false,
+    }
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = run(&cli);
@@ -145,10 +157,7 @@ fn main() -> ExitCode {
     let (text, mut reply) = result.unwrap_or_else(|error| {
         let mut reply = json!({"error":error.to_string()});
         reply["temporary"] = json!(error.is_temporary());
-        if matches!(
-            error,
-            Error::BuildChanged | Error::NotDownloaded | Error::WrongPackage | Error::NeedsWaku(_)
-        ) {
+        if refreshes_download(&cli.command, &error) {
             reply["refreshDownload"] = json!(true);
         }
         if matches!(error, Error::Canceled) {
@@ -171,5 +180,22 @@ fn main() -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_changed_installer_refreshes_the_download_only_when_installing() {
+        let install = Command::Install {
+            confirm: true,
+            expected_build: None,
+        };
+        assert!(refreshes_download(&install, &Error::Altered));
+        assert!(!refreshes_download(&Command::Download, &Error::Altered));
+        assert!(refreshes_download(&install, &Error::NotDownloaded));
+        assert!(!refreshes_download(&install, &Error::Busy));
     }
 }

@@ -63,6 +63,17 @@ function Write-ToDisk([string]$Path, [byte[]]$Bytes) {
     & $realWrite $Path $Bytes
     $written.Add($Path)
 }
+$writeUpgradeFile = ${function:Write-UpgradeFile}
+function Write-UpgradeFile([string]$Path, [string]$Text) {
+    Use-Change "save $(Split-Path $Path -Leaf)"
+    & $writeUpgradeFile $Path $Text
+    Use-Change "saved $(Split-Path $Path -Leaf)"
+}
+$saveSettings = ${function:Save-Settings}
+function Save-Settings([string]$Text) {
+    Use-Change 'save settings.json'
+    & $saveSettings $Text
+}
 function Start-Sleep { }
 function Get-Process($Name) { if ($Name -contains 'aeos-agent' -and $world.agent) { 'running' } }
 function Wait-Process { }
@@ -145,6 +156,7 @@ $client = {
 
 # setup.ps1 runs user.ps1 in a task. This runs the same functions here.
 function Invoke-UserSetup([string]$Step = 'Upgrade') {
+    $Mode = $Step
     $script:version = [IO.File]::ReadAllText("$app\WAKU_VERSION") + '.0'
     $script:state = @{id = $installId; package = $null; font = $false; shell = $false; startup = $false}
     $warnings = @(switch ($Step) {
@@ -198,9 +210,10 @@ function Invoke-Prepare {
     Copy-Item -LiteralPath "$app\workspaces-$sid.json" -Destination "$upgradeFolder\workspaces.json"
     Start-Upgrade
 }
+$newWaku = '2.0.0'
 function Install-Package([string]$Name) {
     Remove-Item -LiteralPath "$app\shell" -Recurse
-    $files = Get-Package $Name '2.0.0'
+    $files = Get-Package $Name $newWaku
     foreach ($file in $files.Keys) { Use-Change "install $file"; Write-File "$app\$file" $files[$file] }
     $world.entry = 'new entry'
 }
@@ -242,6 +255,13 @@ try {
     $new = Get-World
     $total = $changeCount
     if ($new -match 'old\.qml|aeos-test|shell-backup|state\.txt|Aeos recovery|keys\.conf|version old' -or $new -notmatch 'mine\.png=mine' -or $new -notmatch 'waku=2\.0\.0\.0') { throw "Unexpected upgrade result:`n$new" }
+
+    # Replacing waku stops the old shell too. Without that, setup has to stop it.
+    Reset-World
+    $newWaku = '1.0.0'
+    Invoke-Upgrade
+    $newWaku = '2.0.0'
+    if ($world.shell -ne 'new' -or $world.waku -ne '1.0.0.0') { throw "Expected the new shell with the same waku. Got $($world.shell)." }
 
     # The ready file says the other copies are on the disk.
     Reset-World
@@ -287,6 +307,47 @@ try {
         if ([IO.File]::ReadAllText($log) -notmatch 'restored Aeos old') { throw 'Expected the log to name the restored version' }
         if ([IO.File]::ReadAllText("$app\changes-$sid.json") -ne 'new changes') { throw 'Expected the record of Windows changes to stay current' }
     }
+
+    # Another program can hold the new state file open, so Windows can't rename it.
+    Reset-World
+    $held = $null
+    $saveToDisk = ${function:Save-ToDisk}
+    function Save-ToDisk {
+        if ($held) { return }
+        $file = Get-ChildItem -Path "$upgradeFolder\state*.tmp" -ErrorAction SilentlyContinue
+        if ($file -and [IO.File]::ReadAllText($file.FullName) -eq 'complete') { $script:held = [IO.File]::Open($file.FullName, 'Open', 'Read', 'ReadWrite') }
+    }
+    try { $problem = try { Invoke-Upgrade; 'none' } catch { $_.Exception.Message } } finally {
+        ${function:Save-ToDisk} = $saveToDisk
+        if ($held) { $held.Dispose() }
+    }
+    if (!$held -or $problem -eq 'none') { throw 'Expected the upgrade to stop when it cannot save its state' }
+    if ((Undo-Upgrade) -ne 0) { throw 'Expected the previous version to start after a locked state file' }
+    Assert-World $old 'Expected the previous version after a locked state file'
+    Write-File $settings '{"keys":{"modifier":"ctrl + alt"}}'
+    Invoke-Upgrade
+    if ([IO.File]::ReadAllText($settings) -notmatch 'ctrl \+ alt') { throw 'Expected the next upgrade to keep the current settings' }
+
+    # The previous shell can still save a preference while setup copies the new one.
+    Reset-World
+    $newShell = ${function:New-Shell}
+    function New-Shell {
+        & $newShell
+        if ($world.shell) { Write-File $settings '{"keys":{"modifier":"ctrl + alt"}}' }
+    }
+    $problem = try { Invoke-Upgrade broken; 'none' } catch { $_.Exception.Message } finally { ${function:New-Shell} = $newShell }
+    if ($problem -notmatch 'shell reported an error') { throw "Expected the upgrade to fail. Got $problem." }
+    if ((Undo-Upgrade) -ne 0) { throw 'Expected the previous version to start' }
+    if ([IO.File]::ReadAllText($settings) -ne '{"keys":{"modifier":"ctrl + alt"}}') { throw 'Expected a rollback to keep a preference saved during the upgrade' }
+
+    # Setup can't stop a shell that was already hung, so the rollback has to restart it.
+    Reset-World
+    $world.shell = 'broken'
+    $world.hung = $true
+    $problem = try { Invoke-Upgrade; 'none' } catch { $_.Exception.Message }
+    if ($problem -ne 'The shell did not quit') { throw "Expected a hung shell to stop the upgrade. Got $problem." }
+    if ((Undo-Upgrade) -ne 0) { throw 'Expected the previous version to start after a hung shell' }
+    Assert-World $old 'Expected the previous version after a hung shell'
     'Failed upgrade checks passed.'
 
     # Power loss at every change during an upgrade.
@@ -346,7 +407,7 @@ try {
         $Layout = 'mainStack'
         $Theme = 'dustveil'
         $Clean = $EnableSystemProtection = $true
-        $Changes = 'recall,overview-key,copilot-app'
+        $Changes = 'recall,wallpaper-sync,lock-screen-sync,overview-key,copilot-app'
         $Restore = 'paint-ai'
         $script:actions = [Collections.Generic.List[string]]::new()
         $script:prompts = [Collections.Generic.List[string]]::new()
@@ -387,8 +448,9 @@ try {
     }
     $expected = 'revert shortcuts,revert paint-ai,enable-system-protection,apply overview-key'
     $removed = 'apply recall --confirm-removal,apply copilot-app --confirm-removal'
-    foreach ($step in 'cleanup','restore paint-ai','protect','apply overview-key','remove recall','remove copilot-app') {
+    foreach ($step in 'cleanup','restore paint-ai','protect','apply lock-screen-sync','apply wallpaper-sync','apply overview-key','remove recall','remove copilot-app') {
         Start-CleanUpgrade
+        if ([IO.File]::ReadAllText($settings) -match 'Sync') { throw 'Expected sync to wait until the upgrade is complete' }
         $stopBefore = $step
         $stopped = try { Complete-Upgrade -FromWizard } catch { $_.Exception.Message }
         if ($stopped -ne 'interrupted') { throw "Expected to stop before $step. Got $stopped" }
@@ -398,6 +460,8 @@ try {
         if (($prompts -join ';') -ne $wanted -or ($actions -join ',') -ne "$expected,$removed") {
             throw "Incorrect recovery at $step. Prompts $prompts. Actions $actions"
         }
+        $look = ([IO.File]::ReadAllText($settings) | ConvertFrom-Json).look
+        if (!$look.wallpaperSync -or !$look.lockScreenSync) { throw "Lost a sync option at $step" }
     }
     Start-CleanUpgrade
     $stopAfter = 'remove recall'
@@ -418,12 +482,6 @@ try {
     $failAction = ''
 
     # Power loss at every change since the startup check. Before it, a clean upgrade makes the changes tested above.
-    $saveChoices = (Get-Command Save-UpgradeChoices).ScriptBlock
-    function Save-UpgradeChoices($Choices) {
-        Use-Change 'saving choices'
-        & $saveChoices $Choices
-        Use-Change 'saved choices'
-    }
     Start-CleanUpgrade -Finish
     $new = Get-World
     $total = $changeCount
@@ -431,6 +489,7 @@ try {
     for ($point = $total; ; $point--) {
         $stopped = try { Start-CleanUpgrade $point -Finish; 'nowhere' } catch { $_.Exception.Message }
         $phase = Get-UpgradeState
+        if ($phase -eq 'started' -and [IO.File]::ReadAllText($settings) -match 'Sync') { throw "Enabled sync before change $point" }
         if ($phase -eq 'started' -and !(Test-Path "$upgradeFolder\choices.json")) { break }
         $world.agent = $world.shell = $null
         if ($phase -or $world.tasks.ContainsKey($recoveryTask)) { Undo-Upgrade | Out-Null } else { Remove-UpgradeBackup }

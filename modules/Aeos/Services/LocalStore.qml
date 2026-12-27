@@ -10,6 +10,8 @@ S.FileView {
     required property var initial
     required property var validate
     property var stored: initial
+    /** The text `stored` came from, so an unchanged file isn't read and checked again. */
+    property var source: null
     property var contents: initial
     property string problem: ""
     property bool ready: !Preferences.installed
@@ -52,23 +54,30 @@ S.FileView {
             return false;
         }
         problem = "";
+        const json = JSON.stringify(next, null, 4);
         if (Preferences.installed)
-            setText(JSON.stringify(next, null, 4));
+            setText(json);
         else
-            trial.json = JSON.stringify(next);
+            trial.json = json;
         isUnsaved = problem !== "" && worksWithoutFile;
         if (problem && !isUnsaved)
             return false;
         stored = next;
+        source = json;
         contents = next;
         return !isUnsaved;
     }
     function load(json: string): void {
+        if (ready && json === source) {
+            problem = "";
+            return;
+        }
         try {
             const parsed = JSON.parse(json);
             if (!validate(parsed))
                 throw new Error("Unexpected content");
             stored = parsed;
+            source = json;
             problem = "";
             ready = true;
         } catch (e) {
@@ -80,13 +89,14 @@ S.FileView {
         if (isUnsaved)
             return;
         reload();
-        if (ready)
+        if (ready && contents !== stored)
             contents = stored;
     }
     onLoaded: load(text())
     onLoadFailed: reason => {
         if (reason === S.FileViewError.FileNotFound) {
             stored = initial;
+            source = null;
             problem = "";
             ready = true;
         } else {

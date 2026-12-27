@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls.Basic
 import waku.services as S
 import Aeos.Ui
 import Aeos.Services
@@ -72,6 +73,8 @@ Column {
         if (modifier === keys.modifier || modifierCheck.running)
             return;
         failure = "";
+        // The agent checked this shortcut with the earlier modifier.
+        confirming = null;
         modifierCheck.choice = modifier;
         modifierCheck.request(["keys", "check-modifier", modifier]);
     }
@@ -150,6 +153,19 @@ Column {
                 modifier: choice
             });
         }
+    }
+
+    /** Creates only the rows on screen. Every built-in category fits without scrolling. */
+    component Rows: ListView {
+        width: parent.width
+        height: Math.min(count * (Tokens.rowHeight + spacing) - spacing, 2 * Tokens.overlayHeight)
+        visible: count > 0
+        readonly property real rowWidth: width - (interactive ? Tokens.spacing : 0)
+        spacing: Tokens.pillSpacing
+        interactive: contentHeight > height
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar {}
     }
 
     Row {
@@ -271,13 +287,14 @@ Column {
         color: Colors.textMuted
         text: "The agent lists shortcuts once it is running."
     }
-    Repeater {
+    Rows {
+        id: actionRows
         model: root.shown
         delegate: Item {
             id: actionRow
             required property var modelData
             readonly property bool overridden: Object.prototype.hasOwnProperty.call(root.keys.bindings, modelData.id)
-            width: root.width
+            width: actionRows.rowWidth
             height: Tokens.rowHeight
             Row {
                 width: Math.max(0, parent.width - actionButtons.width - Tokens.pillSpacing)
@@ -360,11 +377,12 @@ Column {
         SectionTitle {
             text: "Apps and Commands"
         }
-        Repeater {
+        Rows {
+            id: shellRows
             model: Object.keys(root.shellActions)
             delegate: Row {
                 id: shellRow
-                width: root.width
+                width: shellRows.rowWidth
                 required property string modelData
                 readonly property var action: root.shellActions[modelData]
                 spacing: Tokens.pillSpacing
