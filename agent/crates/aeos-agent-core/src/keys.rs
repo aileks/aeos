@@ -72,6 +72,7 @@ pub enum Action {
     Power,
     Reload,
     Settings,
+    Shortcuts,
     Close,
     Fullscreen,
     Goto(u8),
@@ -117,6 +118,7 @@ const VK_OEM_PLUS: u16 = 0xBB;
 const VK_OEM_COMMA: u16 = 0xBC;
 const VK_OEM_MINUS: u16 = 0xBD;
 const VK_OEM_PERIOD: u16 = 0xBE;
+const VK_OEM_2: u16 = 0xBF;
 const VK_OEM_4: u16 = 0xDB;
 const VK_OEM_6: u16 = 0xDD;
 
@@ -145,7 +147,7 @@ const KEY_NAMES: [(u16, &str); 27] = [
     (VK_OEM_COMMA, "Comma"),
     (VK_OEM_PERIOD, "Period"),
     (VK_OEM_1, "Semicolon"),
-    (0xBF, "Slash"),
+    (VK_OEM_2, "Slash"),
     (0xDE, "Quote"),
     (0xDC, "Backslash"),
 ];
@@ -262,6 +264,7 @@ fn defaults() -> Vec<(Action, bool, u16)> {
         (Action::Power, true, u16::from(b'E')),
         (Action::Reload, true, u16::from(b'R')),
         (Action::Settings, false, VK_OEM_COMMA),
+        (Action::Shortcuts, true, VK_OEM_2),
         (Action::Close, false, u16::from(b'Q')),
         (Action::Fullscreen, false, u16::from(b'F')),
         (Action::Float, true, VK_SPACE),
@@ -491,7 +494,7 @@ pub fn windows_shortcut(chord: Chord) -> Option<&'static str> {
         .map(|&(_, effect)| effect)
 }
 
-const ACTION_IDS: [(Action, &str); 18] = [
+const ACTION_IDS: [(Action, &str); 19] = [
     (Action::Terminal, "terminal"),
     (Action::Launcher, "launcher"),
     (Action::Central, "central-command"),
@@ -499,6 +502,7 @@ const ACTION_IDS: [(Action, &str); 18] = [
     (Action::Power, "power-menu"),
     (Action::Reload, "reload-shell"),
     (Action::Settings, "settings"),
+    (Action::Shortcuts, "keyboard-shortcuts"),
     (Action::Close, "close"),
     (Action::Fullscreen, "fullscreen"),
     (Action::Float, "float"),
@@ -593,6 +597,7 @@ impl Action {
             Action::Overview => call(&["toggle", "overview"]),
             Action::Power => Some(vec!["surface".into(), "toggle".into(), "power".into()]),
             Action::Settings => call(&["toggle", "settings"]),
+            Action::Shortcuts => call(&["toggle", "shortcuts"]),
             Action::Reload => Some(vec!["reload".into()]),
             Action::Shell(index) => call(&["runBinding", shell.get(usize::from(index))?]),
             _ => None,
@@ -615,6 +620,7 @@ impl Action {
             Action::Power => "Open power menu".into(),
             Action::Reload => "Reload shell".into(),
             Action::Settings => "Open settings".into(),
+            Action::Shortcuts => "Toggle keyboard shortcuts".into(),
             Action::Close => "Close window".into(),
             Action::Fullscreen => "Toggle fullscreen".into(),
             Action::Goto(n) => format!("Go to workspace {n}"),
@@ -688,6 +694,16 @@ pub fn resolve(
             .ok_or_else(|| format!("Unknown action {id:?}"))?;
         list[index].keys = keys.as_deref().map(Chord::parse).transpose()?;
     }
+    // Settings saved before 1.0.0 can already use this default for something else.
+    let newest = positions["keyboard-shortcuts"];
+    if !overrides.contains_key("keyboard-shortcuts")
+        && list
+            .iter()
+            .enumerate()
+            .any(|(index, binding)| index != newest && binding.keys == list[newest].keys)
+    {
+        list[newest].keys = None;
+    }
     let mut taken: BTreeMap<Chord, String> = optional_keys(modifier, features)
         .into_iter()
         .map(|(chord, action)| (chord, action.describe()))
@@ -741,6 +757,19 @@ pub fn check(
     id: &str,
     keys: Chord,
 ) -> Result<Option<&'static str>, String> {
+    // Loading settings lets another shortcut replace this default, but recording one must not.
+    if id != "keyboard-shortcuts"
+        && resolve(modifier, features, overrides, shell).is_ok_and(|list| {
+            list.iter()
+                .any(|binding| binding.action == Action::Shortcuts && binding.keys == Some(keys))
+        })
+    {
+        return Err(format!(
+            "{} is used by \"{}\"",
+            keys.label(),
+            Action::Shortcuts.describe()
+        ));
+    }
     let mut next = overrides.clone();
     next.insert(
         id.to_owned(),
@@ -900,6 +929,30 @@ mod tests {
         let overrides: Overrides = [("launcher".to_owned(), Some("Alt+Q".to_owned()))].into();
         assert!(resolve(Modifier::Win, Features::default(), &overrides, &[]).is_ok());
         assert!(resolve(Modifier::Alt, Features::default(), &overrides, &[]).is_err());
+    }
+
+    #[test]
+    fn a_saved_shortcut_keeps_the_keys_of_a_newer_default() {
+        let keys = "Win+Shift+Slash";
+        let none = Overrides::new();
+        let win = bound(Modifier::Win, &none);
+        assert!(win.contains(&(chord(keys), Action::Shortcuts)));
+        let saved: Overrides = [("launcher".to_owned(), Some(keys.to_owned()))].into();
+        let table = bound(Modifier::Win, &saved);
+        assert!(table.contains(&(chord(keys), Action::Launcher)));
+        assert!(!table.iter().any(|&(_, action)| action == Action::Shortcuts));
+        assert!(
+            bound(Modifier::Alt, &saved).contains(&(chord("Alt+Shift+Slash"), Action::Shortcuts))
+        );
+
+        let record = |overrides: &Overrides, id: &str| {
+            let features = Features::default();
+            check(Modifier::Win, features, overrides, &[], id, chord(keys))
+        };
+        assert!(record(&none, "launcher").is_err());
+        assert_eq!(record(&none, "keyboard-shortcuts"), Ok(None));
+        assert!(record(&saved, "keyboard-shortcuts").is_err());
+        assert_eq!(record(&saved, "launcher"), Ok(None));
     }
 
     #[test]
@@ -1101,6 +1154,10 @@ mod tests {
         assert_eq!(
             Action::Notifications.wakuc_args(&[]).unwrap(),
             ["call", "aeos", "toggle", "notifications"]
+        );
+        assert_eq!(
+            Action::Shortcuts.wakuc_args(&[]).unwrap(),
+            ["call", "aeos", "toggle", "shortcuts"]
         );
         assert_eq!(Action::Goto(3).wakuc_args(&[]), None);
         assert!(Action::Goto(3).manages_windows() && Action::Close.manages_windows());

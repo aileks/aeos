@@ -196,7 +196,7 @@ pub const CATALOG: &[Change] = &[
 const HOTKEY_ACTIVE: u32 = 0x4;
 
 impl Change {
-    /// Optional group, or None for a change every installation makes.
+    /// The group of an optional change. None for wallpapers and changes only earlier versions made.
     pub fn group(self) -> Option<Group> {
         match self {
             Change::CapsEscape | Change::CapsCtrl | Change::CopilotKey => Some(Group::Remaps),
@@ -206,9 +206,14 @@ impl Change {
             | Change::MouseAcceleration
             | Change::StickyKeysPrompt
             | Change::FilterKeysPrompt => Some(Group::Pointer),
-            Change::AeroShake | Change::EdgeArrange | Change::AltTabTabs | Change::SuperDrag => {
-                Some(Group::WindowBehavior)
-            }
+            Change::SnapFlyout
+            | Change::SnapBar
+            | Change::SnapAssist
+            | Change::Animations
+            | Change::AeroShake
+            | Change::EdgeArrange
+            | Change::AltTabTabs
+            | Change::SuperDrag => Some(Group::WindowBehavior),
             Change::QuickSettingsKey
             | Change::NotificationsKey
             | Change::NotificationPopups
@@ -244,11 +249,7 @@ impl Change {
             | Change::SquareCorners
             | Change::ThemedTitleBars => Some(Group::ThemeSync),
             Change::SkipLockScreen | Change::AutomaticSignIn => Some(Group::SignIn),
-            Change::SnapFlyout
-            | Change::SnapBar
-            | Change::SnapAssist
-            | Change::Animations
-            | Change::Wallpaper
+            Change::Wallpaper
             | Change::AllDesktopsWallpaper
             | Change::LockScreen
             | Change::SignInBackground
@@ -792,7 +793,7 @@ mod tests {
     #[test]
     fn optional_changes_belong_to_a_group() {
         assert_eq!(Change::AltTabTabs.group(), Some(Group::WindowBehavior));
-        assert_eq!(Change::Animations.group(), None);
+        assert!(CATALOG.iter().all(|change| change.group().is_some()));
         assert!(serde_json::from_str::<Request>(r#"{"apply-group":"window-behavior"}"#).is_ok());
     }
 
@@ -884,11 +885,6 @@ mod tests {
                 r#"{"confirmed-apply-group":{"group":"web-and-cloud","removals":["onedrive-startup"]}}"#
             )
             .is_ok()
-        );
-        assert!(
-            CATALOG
-                .iter()
-                .all(|change| change.group().is_some() || !change.needs_confirmation())
         );
     }
 

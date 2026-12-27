@@ -26,7 +26,7 @@ $Mode = 'Upgrade'
 $Modifier = 'Win'
 $UpdateMode = $UpdateChannel = $UpdateFrequency = ''
 $Font = 'Iosevka NF'
-$KeepSnap = $KeepAnimations = $KeepWallpaper = $DeleteSettings = $Clean = $Rollback = $ImportSettings = $EnableSystemProtection = $false
+$KeepWallpaper = $DeleteSettings = $Clean = $Rollback = $ImportSettings = $EnableSystemProtection = $false
 $Changes = $Restore = $KeepGroups = ''
 $sid = 'test'
 $policy = 'test'
@@ -194,7 +194,7 @@ if ($errorMessage -notmatch 'User setup failed' -or $setupArguments -match ' -Ro
 
 $optionalGroups = 'ai','sign-in'
 $KeepGroups = 'sign-in'
-$KeepSnap = $KeepAnimations = $KeepWallpaper = $true
+$KeepWallpaper = $true
 $installId = 'test'
 $receipt = 'installation.json'
 $logs = 'logs'
@@ -267,9 +267,9 @@ $EnableSystemProtection = $false
     New-Item -ItemType Directory -Path $app | Out-Null
     function Test-Path($LiteralPath) { [IO.File]::Exists($LiteralPath) }
     function Get-AgentSettings {
-        '{"changes":[{"change":"recall","group":"ai"},{"change":"overview-key","group":"panels"},{"change":"snap-bar","group":null}]}' | ConvertFrom-Json
+        '{"changes":[{"change":"recall","group":"ai"},{"change":"overview-key","group":"panels"},{"change":"snap-bar","group":"window-behavior"}]}' | ConvertFrom-Json
     }
-    $everything = @{KeepSnap = $true; KeepAnimations = $true; KeepWallpaper = $true; KeepGroups = 'all'}
+    $everything = @{KeepWallpaper = $true; KeepGroups = 'all'}
     try {
         foreach ($case in
             @{},
@@ -279,8 +279,8 @@ $EnableSystemProtection = $false
             @{pins = '{"12":{}}'; left = 'every window'},
             @{pins = '{"12":{}}'; required = $true; left = 'every window'},
             @{changes = '{"snap-bar":{},"animations":{}}'; left = ': snap-bar, animations.'},
-            @{changes = '{"snap-bar":{}}'; keep = @{KeepGroups = 'all'}; left = ': snap-bar.'},
-            @{changes = '{"snap-bar":{},"animations":{},"lock-screen":{},"sign-in-background":{},"overview-key":{}}'; machine = '{"recall":{}}'; keep = $everything},
+            @{changes = '{"snap-bar":{}}'; keep = @{KeepGroups = 'panels'}; left = ': snap-bar.'},
+            @{changes = '{"snap-bar":{},"lock-screen":{},"sign-in-background":{},"overview-key":{}}'; machine = '{"recall":{}}'; keep = $everything},
             @{changes = '{"shortcuts":{}}'; keep = $everything; left = ': shortcuts.'},
             @{changes = '{"notification-popups":{}}'; machine = '{"automatic-sign-in":{}}'; keep = $everything; left = ': notification-popups, automatic-sign-in.'},
             @{changes = '{"overview-key":{}}'; machine = '{"recall":{}}'; keep = @{KeepGroups = 'panels'}; left = ': recall.'},
@@ -294,7 +294,7 @@ $EnableSystemProtection = $false
                 [IO.File]::Delete("$app\$name.json")
                 if ($null -ne $records[$name]) { [IO.File]::WriteAllText("$app\$name.json", $records[$name]) }
             }
-            $KeepSnap = $KeepAnimations = $KeepWallpaper = $false
+            $KeepWallpaper = $false
             $KeepGroups = ''
             if ($case.keep) { foreach ($name in $case.keep.Keys) { Set-Variable $name $case.keep[$name] } }
             [string]$errorMessage = try { Confirm-Restored -OnlyRequired:([bool]$case.required) } catch { $_.Exception.Message }
@@ -758,7 +758,7 @@ $fontFile = "$root\font.ttf"
 $installId = 'test'
 $installedWaku = $version
 $KeepGroups = $Changes = $Restore = ''
-$KeepSnap = $KeepAnimations = $KeepWallpaper = $DeleteSettings = $Clean = $Rollback = $ImportSettings = $false
+$KeepWallpaper = $DeleteSettings = $Clean = $Rollback = $ImportSettings = $false
 $account = [Security.Principal.WindowsIdentity]::GetCurrent()
 $client = {
     if ('quit' -in $args) { $script:shellRuns = $false }
@@ -920,7 +920,12 @@ try {
 
     # Upgrades keep added files and back up edited ones.
     Reset-Installation
-    Install-Shell
+    $applied = [Collections.Generic.List[string]]::new()
+    & {
+        function Invoke-Agent { $applied.Add($args -join ' ') }
+        Install-Shell
+    }
+    if ($applied.Count) { throw "Expected setup to change only the Windows settings the user picks. Got $($applied -join ', ')." }
     $retries = "$($shellTask.Triggers.Count) $($shellTask.Triggers[-1].Delay) $($shellTask.Settings.RestartCount) $($shellTask.Settings.RestartInterval)"
     if ($retries -ne '2 PT5S 3 PT1M') { throw "Expected startup to try again if the shell can't start. Got $retries." }
     Write-File "$config\wallpapers\mine.png" 'mine'

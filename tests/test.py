@@ -225,6 +225,16 @@ QtObject {
         ];
         return Bindings.rows(Bindings.withNames(actions, { notes: { name: "Notes" } }), category, query).map(action => action.id).join(",");
     }
+    function shortcutOverview(query: string): string {
+        const actions = [
+            { id: "workspace-2", category: "workspaces", action: "Go to workspace 2", keys: "Win+2", default: "Win+2" },
+            { id: "close", category: "windows", action: "Close window", keys: null, default: "Win+Q" },
+            { id: "keyboard-shortcuts", category: "panels", action: "Toggle keyboard shortcuts", keys: "Win+Shift+Slash", default: "Win+Shift+Slash" },
+            { id: "notes", category: "apps", action: "Run app or command", keys: "Alt+[", default: null }
+        ];
+        const extras = [{ keys: "Caps Lock", action: "send Escape" }];
+        return Bindings.overview(Bindings.withNames(actions, { notes: { name: "Notes" } }), extras, query).map(row => row.heading ?? row.name + " " + row.keys.join(" ")).join("|");
+    }
     function withShortcut(bindings: string, keys: var): string {
         return JSON.stringify(Bindings.withShortcut(JSON.parse(bindings), { id: "close", default: "Win+Q" }, keys));
     }
@@ -1108,6 +1118,31 @@ class KeysPageTests(InstalledShellTests):
         self.fail_to_start()
         self.assertIn("aeosctl", self.keys.property("failure"))
         self.assertEqual(self.current()["keys"]["modifier"], "win")
+
+
+class ShortcutOverviewTests(InstalledShellTests):
+    def test_it_reads_the_shortcuts_again_and_clears_the_search_when_it_opens(self):
+        window = self.shell.create("""
+            import QtQuick
+            import Aeos.Overlays
+            import Aeos.Services
+            ShortcutOverview {
+                hotkeys: HotkeyStatus {}
+                readonly property string names: rows.map(row => row.heading ?? row.name).join()
+            }
+        """)
+        search = find_item(window.property("contentItem"), "placeholderText", "Search shortcuts")
+        actions = [{"id": "close", "category": "windows", "action": "Close window", "keys": "Win+Q", "default": "Win+Q"},
+                   {"id": "launcher", "category": "panels", "action": "Open launcher", "keys": "Win+D", "default": "Win+D"}]
+        for _ in range(2):
+            window.shown.emit()
+            self.assertEqual(search.property("text"), "")
+            agent = self.shell.host.processes[-1]
+            self.assertEqual(agent.property("command").toVariant()[1:], ["keys", "--json"])
+            agent.finish(json.dumps({"ok": True, "active": True, "actions": actions, "extras": []}), 0)
+            self.assertEqual(window.property("names"), "Windows,Close window,Aeos Panels,Open launcher")
+            search.setProperty("text", "laun")
+            self.assertEqual(window.property("names"), "Aeos Panels,Open launcher")
 
 
 class WindowsSearchTests(InstalledShellTests):
@@ -2789,6 +2824,16 @@ class KeysTests(unittest.TestCase):
         self.assertEqual(logic.shortcutRows("windows", "WIN+2"), "workspace-2")
         self.assertEqual(logic.shortcutRows("apps", "workspaces"), "workspace-2")
         self.assertEqual(logic.shortcutRows("apps", "  "), "notes")
+
+    def test_the_overview_lists_only_shortcuts_in_use_under_their_category(self):
+        panel = "Aeos Panels|Toggle keyboard shortcuts Win Shift /"
+        notes = "Apps and Commands|Notes Alt ["
+        self.assertEqual(logic.shortcutOverview(""),
+                         f"Workspaces|Go to workspace 2 Win 2|{panel}|send Escape Caps Lock|{notes}")
+        for query in "win+shift+/", "WIN+SHIFT+SLASH", "keyboard":
+            self.assertEqual(logic.shortcutOverview(query), panel)
+        self.assertEqual(logic.shortcutOverview("notes"), notes)
+        self.assertEqual(logic.shortcutOverview("close"), "")
 
     def test_overrides_drop_defaults_and_keep_disabled_actions(self):
         self.assertEqual(json.loads(logic.withShortcut("{}", "Win+Shift+Q")), {"close": "Win+Shift+Q"})
