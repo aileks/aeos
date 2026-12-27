@@ -28,10 +28,6 @@ Change a preference while setup copies the new shell, then make the new shell fa
 
 ## Updates
 
-### A Changed Installer Leaves the Wrong Action Available
-
-Change a test installer after Settings shows "Install", then confirm installation. The updater correctly refuses the file. Its `Altered` error omits `refreshDownload` in `aeos-update/src/main.rs`. The shell still offers "Install" and retries the same file. Refreshing status makes "Download" available again.
-
 ### Skipping a Nightly Can Also Skip a Stable Release
 
 Choose "Skip this version" on a Nightly. Switch to Stable and offer a release with the same commit. The updater recognizes the promotion, but `Updates.qml` compares only the commit in `isSkipped`. In the Qt test, automatic installation never prompted for the stable version.
