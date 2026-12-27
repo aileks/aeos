@@ -12,6 +12,8 @@ CornerOverlay {
     property var managedApps: []
     /** When the agent last confirmed `managedApps`. */
     property real bannersCheckedAt: 0
+    /** The agent restores Windows banners once the shell has been silent this long. It looks every 5 seconds. */
+    property int bannerTimeout: 15000
     /** When notification access came back, until waku has read the history again. Otherwise 0. */
     property real accessRestoredAt: 0
     readonly property bool available: S.Notifications.available && S.NotificationFeed.available
@@ -49,11 +51,36 @@ CornerOverlay {
                 root.agentAlert("Agent unavailable", detail);
             }
             requested = false;
-            // Without a watch, the agent restores Windows banners after 15 to 20 seconds. If it isn't
-            // running, they stay off.
-            if (reachable && !listener.connected && Date.now() - root.bannersCheckedAt > 20000)
-                root.releaseApps();
         }
+    }
+    AgentProcess {
+        id: banners
+        property real askedAfter: 0
+        timeoutMode: AgentProcess.Reply
+        function check(): void {
+            if (running || !root.managedApps.length)
+                return;
+            askedAfter = root.bannersCheckedAt;
+            request(["notifications"]);
+        }
+        onAnswered: reply => {
+            // The watch has answered since.
+            if (askedAfter !== root.bannersCheckedAt)
+                return;
+            // Banners stay off while the agent isn't running, so the pop-ups go on.
+            if (reply?.bannersDisabled === false)
+                root.releaseApps();
+            else if (reply?.ok && Date.now() - askedAfter < root.bannerTimeout + 10000)
+                bannersDue.wait(1000);
+        }
+    }
+    Timer {
+        id: bannersDue
+        function wait(duration: int): void {
+            interval = duration;
+            restart();
+        }
+        onTriggered: banners.check()
     }
     Connections {
         target: FocusTimer
@@ -175,8 +202,10 @@ CornerOverlay {
             responseTimeout.stop();
             // Reconnect once before reporting an outage. The helper alone may have stopped.
             failures = setupRunning ? 0 : failures + 1;
-            if (failures === 2 && !reported || failures > 2 && root.managedApps.length)
+            if (failures === 2 && !reported)
                 agent.check();
+            else if (failures > 2 && !bannersDue.running)
+                banners.check();
             reconnect.interval = setupRunning ? 30000 : Math.min(30000, 1000 * Math.pow(2, failures - 1));
             reconnect.restart();
         }
@@ -231,6 +260,7 @@ CornerOverlay {
                 }
                 root.managedApps = reply.bannersDisabled ? reply.managedApps : [];
                 root.bannersCheckedAt = Date.now();
+                bannersDue.wait(root.bannerTimeout);
                 root.updateQueue();
             } else {
                 configured = true;
