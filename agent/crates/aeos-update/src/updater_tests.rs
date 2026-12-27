@@ -211,6 +211,28 @@ fn a_chosen_channel_decides_where_to_look() {
 }
 
 #[test]
+fn confirmation_only_covers_the_displayed_build() {
+    let fixture = Fixture::new();
+    let update = fixture.download().unwrap().unwrap();
+    let expected = format!("beta:{}:{}", update.version, update.commit);
+    assert!(fixture.updater.prepare_for(Some(&expected)).is_ok());
+    for other in [
+        expected.replace("beta:", "nightly:"),
+        expected.replace(&update.version, "1.0.0"),
+        expected.replace(&update.commit, &"c".repeat(40)),
+    ] {
+        assert!(matches!(
+            fixture.updater.prepare_for(Some(&other)),
+            Err(Error::BuildChanged)
+        ));
+        assert!(matches!(
+            fixture.updater.notes_for(Some(&other)),
+            Err(Error::BuildChanged)
+        ));
+    }
+}
+
+#[test]
 fn cleanup_requires_a_signed_manifest_before_removing_installers() {
     let missing = Fixture::new();
     missing.updater.status().unwrap();

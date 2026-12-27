@@ -4,14 +4,6 @@ See the [changelog](../CHANGELOG.md) for fixes in each release.
 
 ## Updates
 
-### The Updater Can Install a Different Build Than the One Shown
-
-Leave the install prompt open for one build. Download a newer build on the same channel with `aeosctl update download`, then click "Install now" in the old prompt.
-
-The shell passes `install --confirm` without the commit it showed. The updater uses the current download. It still verifies the package and asks for administrator approval.
-
-In a shell test, clicking "Install now" for Beta 10 while a status request was pending queued the install. The reply reported Beta 11, and the shell sent the install command without asking again. The test stopped before setup.
-
 ### The First Status Reply Can Show the Wrong Update Channel
 
 With "Automatic install" on and a Beta update downloaded, switch to Nightly while the shell's first status request is running. In a shell test, the saved channel was Nightly but the page still showed Beta and the shell offered to install the Beta update.

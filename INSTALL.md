@@ -164,6 +164,7 @@ Choose how to update in the installer or in Settings > Updates.
 - After you change the channel, Aeos waits until that channel is newer than your build. It never offers an older build.
 - "What's new" in Settings > Updates shows the changes in the available update, or in your installed version if there is none.
 - You can delay an update, or skip one version. Skipped versions stay available in Settings > Updates.
+- If the download changes after you confirm, Aeos asks again before installing the replacement.
 - Pop-ups wait while Do Not Disturb or a fullscreen app is active.
 - While recovery is pending, Aeos postpones installation and keeps the download. A notification and Settings > Updates explain how to finish setup.
 - If setup restores your previous version, Aeos tells you and leaves that build alone. Settings > Updates shows the reason and lets you try again.

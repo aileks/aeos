@@ -140,6 +140,26 @@ pub struct ReadyUpdate {
     _installer_lock: File,
 }
 
+fn check_build(
+    expected: Option<&str>,
+    channel: Channel,
+    version: &semver::Version,
+    commit: &str,
+) -> Result<(), Error> {
+    let Some(expected) = expected else {
+        return Ok(());
+    };
+    let channel = match channel {
+        Channel::Stable => "stable",
+        Channel::Beta => "beta",
+        Channel::Nightly => "nightly",
+    };
+    if expected != format!("{channel}:{version}:{commit}") {
+        return Err(Error::BuildChanged);
+    }
+    Ok(())
+}
+
 impl Updater {
     /// Works on the installation this program belongs to.
     pub fn new() -> Result<Self, Error> {
@@ -167,11 +187,23 @@ impl Updater {
     /// What changed in the last update found, or in the installed build without one. In Markdown, and
     /// empty if GitHub has no notes.
     pub fn notes(&self) -> Result<String, Error> {
+        self.notes_for(None)
+    }
+
+    pub fn notes_for(&self, expected: Option<&str>) -> Result<String, Error> {
         let session = self.begin()?;
         let source = &*self.source;
         let Some(update) = self.known(&session) else {
+            let installed = &session.installed;
+            check_build(
+                expected,
+                installed.channel,
+                &installed.version,
+                &installed.commit,
+            )?;
             return self.installed_notes(&session);
         };
+        check_build(expected, update.channel, &update.version, &update.commit)?;
         if update.channel != Channel::Nightly {
             if let Some(notes) = session.release_notes(&update) {
                 return Ok(notes.to_owned());
@@ -241,11 +273,21 @@ impl Updater {
 
     /// Checks the downloaded update again and keeps other programs from changing it.
     pub fn prepare(&self) -> Result<ReadyUpdate, Error> {
+        self.prepare_for(None)
+    }
+
+    pub fn prepare_for(&self, expected: Option<&str>) -> Result<ReadyUpdate, Error> {
         let session = self.begin()?;
         if session.recovery_pending {
             return Err(Error::RecoveryPending);
         }
         let manifest = self.downloaded(&session).ok_or(Error::NotDownloaded)?;
+        check_build(
+            expected,
+            manifest.channel,
+            &manifest.version,
+            &manifest.commit,
+        )?;
         let package = manifest.package(session.installed.architecture, self.assets(&session));
         let installer = self.folder().join(package.file_name());
         // Without write or delete sharing, the file can't change between this check and setup.

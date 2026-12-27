@@ -1349,6 +1349,8 @@ class UpdateTests(InstalledShellTests):
                 id: root
                 readonly property string prompt: Updates.prompt
                 readonly property string unavailable: Updates.unavailable
+                readonly property string notes: Updates.notes
+                readonly property bool changed: Updates.buildChanged
                 readonly property string problem: Updates.problem
                 readonly property string notesFor: Updates.notesBuild?.display ?? ""
                 property var announcements: []
@@ -1396,9 +1398,10 @@ class UpdateTests(InstalledShellTests):
 
     def status(self, downloaded=None, checked=0, commit=COMMIT, channel="beta", **update):
         found = None if downloaded is None else {
+            "channel": channel, "version": "1.0.0-beta.10",
             "display": "Beta 10", "commit": commit, "size": 4000000, "isDownloaded": downloaded,
             "failure": None, "needsWaku": None, **update}
-        return {"installed": {"display": "Beta 9", "commit": "a" * 40}, "channel": channel, "update": found, "hasStable": False,
+        return {"installed": {"display": "Beta 9", "channel": "beta", "version": "1.0.0-beta.9", "commit": "a" * 40}, "channel": channel, "update": found, "hasStable": False,
                 "signedIn": 5, "checked": None if checked is None else int(self.now) - checked}
 
     def set_mode(self, mode, **others):
@@ -1414,6 +1417,39 @@ class UpdateTests(InstalledShellTests):
         self.updates.call("run", "status")
         self.answer("status", **self.status())
         self.assertEqual(self.updates.property("unavailable"), "")
+
+    def test_a_missing_download_does_not_keep_the_previous_consent(self):
+        self.updates.advance()
+        self.answer("status", **self.status(True))
+        self.updates.call("confirm", None)
+        self.updates.call("install", None)
+        self.answer("install", error="No update is downloaded.", refreshDownload=True)
+        self.answer("status", **self.status(False))
+        self.assertEqual(self.updates.property("prompt"), "")
+        self.assertIsNone(self.running())
+
+    def test_a_queued_install_keeps_its_build_and_replacement_needs_a_new_answer(self):
+        self.updates.advance()
+        self.answer("status", **self.status(True, notes="Old"))
+        self.updates.call("confirm", None)
+        self.updates.call("loadNotes", None)
+        self.updates.call("run", "status")
+        self.updates.call("install", None)
+        newer = self.status(True, version="1.0.0-beta.11", notes="New")
+        self.answer("status", **newer)
+        self.assertEqual(self.running(), "install")
+        self.assertIn("beta:1.0.0-beta.10:" + self.COMMIT, self.process.property("command").toVariant())
+        self.answer("install", error="Changed", refreshDownload=True)
+        self.updates.quiet(True)
+        self.answer("status", **newer)
+        self.assertEqual(self.updates.property("prompt"), "")
+        self.updates.quiet(False)
+        app.processEvents()
+        self.assertTrue(self.updates.property("changed"))
+        self.assertEqual(self.updates.property("prompt"), "install")
+        self.updates.call("loadNotes", None)
+        self.assertEqual(self.updates.property("notes"), "New")
+        self.assertIsNone(self.running())
 
     def test_disabled_never_contacts_github_by_itself(self):
         self.updates.advance()
