@@ -46,10 +46,6 @@ Enable both sync options and choose "Restore original". Fail the lock screen res
 
 ## Performance
 
-### Updating One Task Blocks the Shell on Long Lists
-
-Populate the active list with tasks due on the same day. Toggle the last task nine times with `Agenda.active` bound. Median times in the Qt harness were 3.8 ms for 100 tasks, 34 ms for 1,000, and 241 ms for 5,000. `LocalStore.qml` reads, validates, and rewrites the entire list synchronously. The active list sorts again. These times exclude rendering.
-
 ### Large Shortcut Lists Delay Opening Apps and Commands
 
 Add 50, 250, and 500 custom actions and switch to "Apps and Commands" in Keys. In two local Qt runs, switching categories took 21-25 ms, 111-120 ms, and 201-235 ms, respectively. The `Repeater` in `KeysSettings.qml` creates every matching row, including those outside the visible area.

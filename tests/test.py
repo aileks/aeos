@@ -2631,6 +2631,23 @@ class TaskPageTests(InstalledShellTests):
             self.assertEqual(json.loads(path.read_text()), [{**task, "title": title, "done": done}])
 
 
+    def test_an_emptied_file_is_never_overwritten(self):
+        path = self.shell.settings.parent / "tasks.json"
+        store = self.shell.create("""
+            import QtQml
+            import Aeos.Services
+            QtObject {
+                readonly property bool ready: Agenda.tasks.ready
+                function changed(): void { Agenda.tasks.fileChanged(); }
+            }
+        """)
+        self.assertTrue(store.property("ready"))
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("")
+        store.changed()
+        self.assertFalse(store.property("ready"))
+
+
 class LaunchTests(unittest.TestCase):
     def test_a_focused_window_is_matched_to_the_app_that_owns_it(self):
         def shortcut(target):
