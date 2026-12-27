@@ -26,7 +26,7 @@ pub const WINDOWS_DEFAULT: &str = "Windows default";
 
 /// Aeos couldn't put the current background back.
 #[derive(Debug)]
-pub struct NotRestorable(&'static str);
+pub struct NotRestorable(pub(crate) &'static str);
 
 impl std::fmt::Display for NotRestorable {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {

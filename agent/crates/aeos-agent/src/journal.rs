@@ -241,17 +241,33 @@ impl State {
         if change == Change::Wallpaper {
             return self.record_wallpaper(change, catalog::read(change)?);
         }
-        let shown = crate::wallpaper::shown();
-        if let Err(error) = &shown
-            && error.is::<NotRestorable>()
-            && self.entries[&change].previous.as_ref() == Some(&self.entries[&change].original)
-        {
-            // Windows still shows a background Aeos couldn't save, so nothing changed.
-            self.entries.remove(&change);
-            self.save()?;
-        }
-        let applied = &self.entries[&change].applied;
-        let shown = match (shown?, applied) {
+        self.confirm_desktops(crate::wallpaper::shown())
+    }
+
+    fn confirm_desktops(&mut self, shown: Result<Value>) -> Result<()> {
+        let change = Change::AllDesktopsWallpaper;
+        let entry = self
+            .entries
+            .get(&change)
+            .ok_or("No wallpaper change pending")?;
+        let shown = match shown {
+            Err(error)
+                if error.is::<NotRestorable>()
+                    && matches!(&entry.original, Value::AllDesktops { all_desktops } if all_desktops == WINDOWS_DEFAULT)
+                    && entry.previous.as_ref() == Some(&entry.original) =>
+            {
+                // Windows still shows a background Aeos couldn't save, so nothing changed.
+                let pending = self.entries.remove(&change).unwrap();
+                if let Err(error) = self.save() {
+                    self.entries.insert(change, pending);
+                    return Err(error);
+                }
+                return Err(error);
+            }
+            result => result?,
+        };
+        let applied = &entry.applied;
+        let shown = match (shown, applied) {
             (Value::AllDesktops { all_desktops }, Value::AllDesktops { all_desktops: path })
                 if is_same_path(&all_desktops, path) =>
             {
@@ -424,6 +440,48 @@ mod tests {
                 Step::Restore(accent(expected))
             );
         }
+    }
+
+    #[test]
+    fn failed_first_wallpaper_confirmation_reports_the_background_error() {
+        let change = Change::AllDesktopsWallpaper;
+        let entry = aeos_agent_core::prepare_wallpaper(
+            Value::AllDesktops {
+                all_desktops: WINDOWS_DEFAULT.into(),
+            },
+            Value::AllDesktops {
+                all_desktops: "new.png".into(),
+            },
+            None,
+        );
+        let mut state = State {
+            user_path: None,
+            machine_path: None,
+            entries: Journal::from([(change, entry)]),
+        };
+        state.user_path = Some(
+            std::env::temp_dir().join(format!("aeos-missing-{}/user.json", std::process::id())),
+        );
+        let failed = state.confirm_desktops(Err(NotRestorable("Slideshow").into()));
+        assert!(!failed.unwrap_err().is::<NotRestorable>());
+        assert!(state.entries.contains_key(&change));
+        state.user_path = None;
+        let result = state.confirm_desktops(Err(NotRestorable("Slideshow").into()));
+        assert_eq!(result.unwrap_err().to_string(), "Slideshow");
+        assert!(!state.entries.contains_key(&change));
+        let image = |name: &str| Value::AllDesktops {
+            all_desktops: name.into(),
+        };
+        let retry = aeos_agent_core::prepare_wallpaper(image("mine.png"), image("new.png"), None);
+        state.entries.insert(change, retry);
+        assert!(
+            state
+                .confirm_desktops(Err(NotRestorable("Slideshow").into()))
+                .is_err()
+        );
+        assert_eq!(state.entries[&change].original, image("mine.png"));
+        state.record_wallpaper(change, image("new.png")).unwrap();
+        assert!(state.entries[&change].previous.is_none());
     }
 
     #[test]
