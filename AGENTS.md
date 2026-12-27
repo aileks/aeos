@@ -136,7 +136,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 1. On `dev`, set the version in `agent/Cargo.toml` and run `cargo update --workspace` in `agent/`.
 2. Check `docs/unreleased.md` against the changes since the previous release. Move it to the top of `CHANGELOG.md` under the exact version, then start a fresh `docs/unreleased.md`.
 3. Run `.\tools\dev.ps1 check` and commit.
-4. On `main`, run `git merge --no-ff dev -m "build: <version> [release]"`, then push `main`. Use the full version, such as `build: 1.0.0-rc [release]`. The marker stops the merge from running checks or building a Nightly. The tag does all of it. Reserve it for merges you plan to tag.
+4. On `main`, run `git merge --no-ff dev -m "release: <version>"`, then push `main`. Use the full version, such as `release: 1.0.0-rc`. The prefix stops the merge from running checks or building a Nightly. The tag does all of it. Reserve it for merges you plan to tag.
 5. Tag that merge commit with `git tag -m "release beta <number>" v<version>` and push the tag. Tags outside the first-parent history of `main` fail.
 6. Wait for the draft release. Check its title, notes, four installers, `update.json`, and `update.json.sig`, then publish it.
 
@@ -145,7 +145,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 | Trigger | Checks | Installers | Result |
 | --- | --- | --- | --- |
 | Push to `dev` | Run locally | None | None |
-| Push to `main` with `[release]` in the latest commit message | None | None | A skipped run |
+| Push to `main` with a latest commit message that starts with `release: ` | None | None | A skipped run |
 | Other push to `main` | Full | x64 and ARM64 | Aeos Nightly prerelease |
 | Version tag | Full | x64 and ARM64 | Draft release |
 | Manual run | Full | x64 and ARM64 | Development artifacts |

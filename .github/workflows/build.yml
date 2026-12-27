@@ -1,5 +1,8 @@
 name: Windows build
-run-name: ${{ github.event_name != 'push' && 'Development' || github.ref_type == 'tag' && format('Release {0}', github.ref_name) || contains(github.event.head_commit.message, '[release]') && 'Release merge (nothing to build)' || 'Nightly' }}
+run-name: >-
+  ${{ github.event_name != 'push' && 'Development' ||
+  github.ref_type == 'tag' && format('Release {0}', github.ref_name) ||
+  startsWith(github.event.head_commit.message, 'release: ') && 'Release merge (nothing to build)' || 'Nightly' }}
 
 on:
   push:
@@ -41,7 +44,7 @@ jobs:
     if: &unless-release-merge >-
       !cancelled() && (needs.tag.result == 'success' ||
       needs.tag.result == 'skipped' && (github.event_name != 'push' || github.ref_type == 'branch' &&
-      !contains(github.event.head_commit.message, '[release]')))
+      !startsWith(github.event.head_commit.message, 'release: ')))
     strategy:
       matrix:
         part: [shell, installer, agent]
