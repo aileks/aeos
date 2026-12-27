@@ -13,17 +13,11 @@ Column {
     spacing: Tokens.pillSpacing
     /** Errors show at the top of the page, so the page asks to scroll there. */
     signal scrollToTop
-    property string category: "required"
+    property string category: groups[0].group
     property string query: ""
     readonly property bool searching: query.trim() !== ""
 
-    /** A null group holds the changes every installation makes. */
     readonly property var groups: [
-        {
-            group: null,
-            id: "required",
-            title: "Required"
-        },
         {
             group: "sign-in",
             title: "Sign-In"
@@ -69,7 +63,7 @@ Column {
     readonly property var changes: agent.changes
     /** Changes with a row. Caps Lock's two changes share one. */
     readonly property var listed: changes.filter(change => change.change !== "caps-ctrl" && (!change.windowsKey || winModifier))
-    readonly property var shown: listed.filter(change => searching ? matches(change) : category === (change.group ?? "required"))
+    readonly property var shown: listed.filter(change => searching ? matches(change) : category === change.group)
     /** Windows turns diagnostic data fully off only on Enterprise and Education. */
     readonly property bool diagnosticDataOff: agent.diagnosticDataOff
     property var confirming: null
@@ -127,8 +121,8 @@ Column {
             delegate: Segment {
                 required property var modelData
                 text: modelData.title
-                selected: windows.category === (modelData.group ?? "required")
-                onClicked: windows.category = modelData.group ?? "required"
+                selected: windows.category === modelData.group
+                onClicked: windows.category = modelData.group
             }
         }
     }
@@ -206,7 +200,7 @@ Column {
                 Segment {
                     id: groupAction
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: section.modelData.group !== null && section.modelData.group !== "sign-in" && !windows.searching
+                    visible: section.modelData.group !== "sign-in" && !windows.searching
                     text: section.allOn ? "Restore all" : "Apply all"
                     enabled: Preferences.installed && !windows.agent.running
                     onClicked: section.allOn ? windows.agent.run(["revert", "--group", section.modelData.group]) : windows.confirmFirst(["apply", "--group", section.modelData.group], section.offered.filter(change => change.confirm && !change.applied))

@@ -4,7 +4,7 @@ param(
     [ValidatePattern('^[^"\\\x00-\x1f]{1,100}$')][string]$Font = 'Iosevka NF',
     [ValidatePattern('^[a-z-]{1,40}$')][string]$Theme = 'dustveil',
     [ValidatePattern('^[A-Za-z]{1,40}$')][string]$Layout = 'mainStack',
-    [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepWallpaper, [switch]$DeleteSettings,
+    [switch]$KeepWallpaper, [switch]$DeleteSettings,
     # Update preferences to save, even when an upgrade keeps the other settings.
     [ValidateSet('','disabled','download','install')][string]$UpdateMode = '',
     [ValidateSet('','stable','beta','nightly')][string]$UpdateChannel = '',
@@ -477,10 +477,6 @@ function Install-Shell {
     } finally {
         & $client --config-home $config quit | Out-Null
     }
-    foreach ($change in 'snap-assist','snap-bar','snap-flyout','animations') {
-        Invoke-Agent apply $change
-        Write-Step "${change}: Done"
-    }
     Write-Step 'Adding Aeos to startup'
     $state.startup = $true
     Save-Receipt
@@ -806,14 +802,10 @@ function Remove-Shell {
         if ($Rollback -and $Mode -eq 'Remove') { Restore-Preferences }
         return
     }
-    if (!$KeepSnap) {
-        foreach ($change in 'snap-assist','snap-bar','snap-flyout') { & $revert revert $change }
-    }
     if (!$KeepWallpaper) {
         foreach ($change in 'wallpaper','all-desktops-wallpaper') { & $revert revert $change }
         & $revert revert lock-screen
     }
-    if (!$KeepAnimations) { & $revert revert animations }
     & $revert revert shortcuts
     # Only earlier versions offered this change, so the Sign-in group no longer includes it.
     if ('sign-in' -notin $kept) { & $revert revert sign-in-background }

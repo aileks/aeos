@@ -35,7 +35,7 @@ SetupMutex=AeosSetup
 SetupLogging=yes
 
 ; Setup applies changes in index order even when the wizard displays them differently.
-#define OptionCount 48
+#define OptionCount 52
 #dim TaskNames[OptionCount]
 #dim ChangeNames[OptionCount]
 #dim ChangeLabels[OptionCount]
@@ -59,6 +59,10 @@ Name: "windowbehavior"; Description: "Window behavior"; GroupDescription: "Optio
 {#Option(6, "windowbehavior\superdrag", "super-drag", "Enable Mod+drag to move or resize")}
 {#Option(7, "windowbehavior\aeroshake", "aero-shake", "Disable Aero Shake")}
 {#Option(8, "windowbehavior\edgearrange", "edge-arrange", "Disable snapping at screen edges")}
+{#Option(48, "windowbehavior\snapflyout", "snap-flyout", "Disable the Snap Layouts flyout")}
+{#Option(49, "windowbehavior\snapbar", "snap-bar", "Disable the Snap bar")}
+{#Option(50, "windowbehavior\snapassist", "snap-assist", "Disable Snap Assist")}
+{#Option(51, "windowbehavior\animations", "animations", "Disable window animations")}
 {#Option(9, "windowbehavior\alttabtabs", "alt-tab-tabs", "Disable Edge tabs in Alt+Tab")}
 Name: "panels"; Description: "Aeos panels"; GroupDescription: "Optional Windows settings"; Flags: unchecked
 {#Option(10, "panels\switcherkey", "switcher-key", "Use Aeos for Alt+Tab")}
@@ -622,7 +626,7 @@ begin
   ImportPage.SelectedValueIndex := 0;
   Modifier := CreateInputOptionPage(ImportPage.ID, 'Keyboard shortcuts',
     'Choose a modifier key.',
-    'Aeos starts at sign-in, hides the taskbar, and arranges windows. Its administrator task handles keyboard input and disables Snap suggestions, Snap Layouts, and window animations.' + #13#10#13#10 +
+    'Aeos starts at sign-in, hides the taskbar, and arranges windows. Its administrator task handles keyboard input.' + #13#10#13#10 +
     'With Win selected, use Ctrl+Esc to open Start. Win+Ctrl+Alt+Backspace restores the taskbar and disables shortcuts until your next sign-in.',
     True, False);
   Modifier.Add('Win');
@@ -688,11 +692,7 @@ begin
 #endsub
 #for {I = 0; I < OptionCount; I++} EmitChangeLabel
       end;
-  if Change = 'snap-assist' then Result := 'Disable Snap Assist'
-  else if Change = 'snap-bar' then Result := 'Disable the Snap bar'
-  else if Change = 'snap-flyout' then Result := 'Disable the Snap Layouts flyout'
-  else if Change = 'animations' then Result := 'Disable window animations'
-  else if Change = 'wallpaper' then Result := 'Set the wallpaper'
+  if Change = 'wallpaper' then Result := 'Set the wallpaper'
   else if Change = 'all-desktops-wallpaper' then Result := 'Set the wallpaper on every desktop'
   else if Change = 'lock-screen' then Result := 'Set the lock screen picture'
   else if Change = 'focus-raise' then Result := 'Raise the focused window'
@@ -1073,7 +1073,7 @@ begin
     Question := '';
   if (Question <> '') and (MsgBox(Question + #13#10#13#10 + 'Aeos always undoes automatic sign-in.',
     mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES) then
-    Result := ' -KeepSnap -KeepAnimations -KeepWallpaper -KeepGroups all';
+    Result := ' -KeepWallpaper -KeepGroups all';
   if MsgBox('Keep your Aeos settings?', mbConfirmation, MB_YESNO) = IDNO then
     Result := Result + ' -DeleteSettings';
 end;

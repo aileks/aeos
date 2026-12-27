@@ -5,7 +5,7 @@ param(
     [ValidatePattern('^[^"\\\x00-\x1f]{1,100}$')][string]$Font = 'Iosevka NF',
     [ValidatePattern('^[a-z-]{1,40}$')][string]$Theme = 'dustveil',
     [ValidatePattern('^[A-Za-z]{1,40}$')][string]$Layout = 'mainStack',
-    [switch]$KeepSnap, [switch]$KeepAnimations, [switch]$KeepWallpaper, [switch]$DeleteSettings,
+    [switch]$KeepWallpaper, [switch]$DeleteSettings,
     # Update preferences to save, even when an upgrade keeps the other settings.
     [ValidateSet('','disabled','download','install')][string]$UpdateMode = '',
     [ValidateSet('','stable','beta','nightly')][string]$UpdateChannel = '',
@@ -85,7 +85,7 @@ function Invoke-UserSetup([TimeSpan]$Timeout = [TimeSpan]::FromMinutes(30), [str
     $resultId = [guid]::NewGuid().ToString('N')
     # The undocumented conhost --headless flag prevents Windows Terminal opening on build 26300.
     $argsList = "--headless ""$PSHOME\powershell.exe"" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ""$PSScriptRoot\user.ps1"" -Mode $Step -Modifier $Modifier -Font ""$Font"" -Theme $Theme -Layout $Layout -ResultId $resultId"
-    foreach ($option in 'KeepSnap','KeepAnimations','KeepWallpaper','DeleteSettings','Clean','Rollback','ImportSettings','EnableSystemProtection') {
+    foreach ($option in 'KeepWallpaper','DeleteSettings','Clean','Rollback','ImportSettings','EnableSystemProtection') {
         if (Get-Variable -Name $option -ValueOnly) { $argsList += " -$option" }
     }
     foreach ($option in 'Changes','Restore','KeepGroups','UpdateMode','UpdateChannel','UpdateFrequency') {
@@ -250,8 +250,6 @@ function Confirm-Restored([switch]$OnlyRequired) {
     if (!$OnlyRequired) {
         # Windows may no longer have these apps to register again.
         $kept = @('copilot-app','widgets-app')
-        if ($KeepSnap) { $kept += 'snap-assist','snap-bar','snap-flyout' }
-        if ($KeepAnimations) { $kept += 'animations' }
         if ($KeepWallpaper) { $kept += 'wallpaper','all-desktops-wallpaper','lock-screen' }
         $groups = $KeepGroups -split ','
         if ('all' -in $groups -or 'sign-in' -in $groups) { $kept += 'sign-in-background' }
