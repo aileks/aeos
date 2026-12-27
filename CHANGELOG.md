@@ -2,16 +2,46 @@
 
 ## 1.0.0
 
-The first stable release of Aeos is here! It adds logs for bug reports, makes upgrades safer, and fixes bugs in updates, tiling, notifications, and settings.
+The first stable release of Aeos is here!
 
-### New Features
+Aeos is a desktop shell for Windows 11, built on [waku](https://github.com/JanDeDobbeleer/waku). It replaces the taskbar with its own bar, tiles your windows, and gives each monitor nine workspaces.
+
+Aeos changes how Windows works, and part of it runs with administrator rights. Read the [disclaimer](https://github.com/aileks/aeos/blob/main/INSTALL.md#disclaimer) before you install it.
+
+### How It Works
+
+- The shell draws everything you see, such as the bar, the launcher, and Central Command. It runs on waku with your normal permissions.
+- The agent runs in the background with administrator rights. It handles shortcuts, arranges windows, and changes Windows settings from a fixed list. It never starts your apps.
+- Explorer keeps running, so you still have your desktop and File Explorer.
+- `aeosctl` is the command-line tool. Use it to check the status, change Windows settings, or update Aeos.
+
+### What You Get
+
+- **Bar:** See your workspaces, running apps, media, weather, tray icons, and the clock. Click for volume, Wi-Fi, Bluetooth, and quick settings. Choose and arrange the widgets in Settings > Bar.
+- **Tiling:** Give each workspace its own layout: Main + Stack, BSP, Monocle, Columns, or Float. Window rules can float an app, leave it alone, or send it to a workspace.
+- **Launcher:** Press Mod+D to find apps and Steam games, do math, or run a command. Mod is the Windows key unless you choose another.
+- **Central Command:** Use the dashboard, tasks, a calendar with day notes, a focus timer, and Settings, all in one window.
+- **Themes:** Choose from ten themes with matching wallpapers, or make your own colors. Windows' accent color, title bars, and wallpaper can follow along.
+- **Shortcuts:** Change them, or add your own for apps and commands, in Settings > Keys. See the [defaults](https://github.com/aileks/aeos/blob/main/docs/KEYS.md).
+- **Aeos panels:** Use Aeos for Alt+Tab, the Win+Tab workspace overview, and notification pop-ups. These are optional.
+- **Windows settings:** Remap keys, turn off ads and AI features, tighten privacy, and more. Every group starts disabled, and Aeos can undo its changes. You may have to reinstall apps it removed.
+
+### If Something Goes Wrong
+
+- Press Win+Ctrl+Alt+Backspace to turn off Aeos shortcuts and tiling and bring back hidden windows and the taskbar.
+- If an upgrade fails, setup restores your previous version and settings.
+- Logs stay on your PC. Aeos only goes online for updates from GitHub and weather from Open-Meteo.
+
+### Changes Since the RC
+
+#### New Features
 
 - Added a Logs page in Settings. Choose how much Aeos logs, disable logging, or retry a failed startup task change.
 - "Save logs" in Settings > Logs and `aeosctl logs` put Aeos logs and a status report in one zip in Downloads.
 - Setup now offers to restart your PC when it finishes, instead of marking options that need a restart or a new sign-in.
 - "Reset all" and "Revert all" now show a warning before they run.
 
-### Fixes
+#### Fixes
 
 - Calendar saves day notes after two seconds without typing. Click "Save" to save immediately.
 - The shell detects agent disconnects without repeatedly starting background programs.
