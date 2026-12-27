@@ -55,7 +55,7 @@ tests/test-upgrade.ps1     tests that interrupt upgrades, rollbacks, and recover
 tests/test-release.ps1     tests for tools/release.ps1
 agent/                     Rust workspace for aeos-agent-core, aeos-agent, aeosctl, and aeos-update. aeos-update finds, checks, downloads, and starts updates. aeosctl update runs it. Its trusted keys are in aeos-update/update-keys.txt. Layouts, BSP splits, and workspaces live in aeos-agent-core/src/{layout,bsp,workspaces}.rs. Windows operations live in aeos-agent/src/wm/. The agent connection lives in aeos-agent/src/pipe.rs. The agent writes logs in log.rs. log_archive.rs lists the files aeosctl logs can include.
 installer/                 only what goes into the installers: Inno Setup, the waku release Aeos targets (WAKU_VERSION), the checks before setup (prepare.ps1), current choices (options.ps1), shared receipt validation (receipt.ps1), upgrade backup and restore (upgrade.ps1), checks for the files an update installer leaves out (assets.ps1), elevated setup, and per-user setup
-.github/workflows/build.yml  Windows checks, installers, signing, and publishing for pushes to main, version tags, and manual runs. See Continuous Integration
+.github/workflows/build.yml  Windows checks, installers, signing, and publishing for pushes to main and manual builds. See Continuous Integration
 ```
 
 Keep `installer/` for files that go into the installers. Put development, build, and release scripts in `tools/` and tests in `tests/`. Rust tests stay with their crates.
@@ -112,48 +112,59 @@ These apply to every change Aeos makes to Windows and to the agent.
 Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). See [Cutting a Release](#cutting-a-release) for the steps.
 
 - The `[workspace.package]` version in `agent/Cargo.toml` is the single Aeos version for the shell, agent, and installer. After changing it, run `cargo update --workspace` in `agent/`.
-- Breaking changes bump the major version, new features the minor version, and fixes the patch version. A final release's tag never moves, and its version is never reused.
-- The published `1.0.0-beta` counts as Beta 1. The current version is `1.0.0`. Increment the beta number for each new beta. Every release has its own permanent version, tag, notes, and installers.
-- Publish one `1.0.0-rc`. Track all RC reports in [KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md). The maintainer fixes and tests on local branches and promotes `dev` to `main` only after verifying the fixes. Release `1.0.0` once all reported bugs are fixed and verified locally.
+- Breaking changes bump the major version, new features the minor version, and fixes the patch version. Increment the beta number for each new beta. The published `1.0.0-beta` counts as Beta 1.
+- Never reuse a version, move a version tag, or replace a published build. Only the rolling Aeos Nightly prerelease and its `nightly` tag may move.
 - The installer wizard shows `Beta 3` for `-beta.3`, `1.0.0 RC` for `1.0.0-rc`, and the full version for a final release. Installed apps and file properties show the full version.
 - The Settings sidebar and `aeosctl status` show the same label as the wizard.
-- Builds without `--release` or `--nightly` are Development builds and never carry the version.
+- Development builds show the commit instead of the version and never update.
 - Nightly builds are named after the UTC commit date and short hash, such as `Nightly 2026.12.22 (b7e921a)`.
 - Every installer includes `build.json` with its channel, version, full commit hash, build order, architecture, waku version, and waku, font, and wallpaper hashes. The build order is the number of first-parent commits, so official builds need the complete history of `main`. Compare the full hash before treating two builds as the same commit.
 - Each architecture has a full installer and an update installer, such as `aeos-1.0.0-update-x64.exe`. Both come from `aeos.iss`. The update installer leaves out waku, the font, and the wallpapers. It must stop before changing anything if the installed ones don't match its `build.json`. If you add another large file, handle it the same way.
 - Every official build has a signed manifest that lists its four installers. A release calls it `update.json`. A Nightly calls it `update-<short hash>.json`, so a new one never replaces the one in use.
+
+### Release Notes
+
 - **Release notes list only changes from the previous release. This rule comes before every other release note rule.** Never list a bug that was introduced and fixed between releases, or a check or behavior added only while fixing another bug. Compare each entry with the previous release's tag. Only `1.0.0` opens with an overview of Aeos, above its changes.
 - Each version needs an entry in `CHANGELOG.md` under its exact version, such as `## 1.0.0-beta.9`. Release builds fail if the entry is missing, repeated, or empty, or if any other `##` heading is not a version. Use `###` inside an entry. Never change a published entry. Summarize changes since the previous release in one line, then short bullets under New Features and Fixes.
 - Release notes describe what users see, can do, or experience differently. Keep each bullet concise. Name the affected control, setting, or shortcut when it helps locate the change. Put option, setting, and button names in quotes, such as "Save as custom theme" or "Sessions before long break". Avoid implementation details and vague phrases like "works correctly" without saying what changed.
 - Under Fixes, use "Fixed a bug where..." when describing a concrete failure or incorrect behavior. Vary the phrasing when the corrected behavior is clearer, such as "Tiled windows now correctly stay below the bar after sign-in." Use direct descriptions for smaller improvements, such as wording changes and additional warnings.
 - Describe a new feature's final behavior under New Features, including improvements made while developing it. Only list fixes for behavior from earlier releases under Fixes. Improvements to existing features or setup workflows can also go under Fixes. Review the changes since the previous release so no user-visible change is missed.
 - Aeos shows commit messages as the notes for a Nightly. It groups `feat`, `fix`, and `perf` commits. Other commits appear under Maintenance, and only if there are none of those. Write commit messages with that in mind.
-- GitHub releases are titled `Aeos Beta <number>` (such as `Aeos Beta 2`), `Aeos 1.0.0 RC`, or `Aeos <version>` for a final release. Tag messages are `release beta <number>`, `release rc`, or `release <version>`.
-- A new `v<version>` tag builds the installers, signs their manifest, and drafts a GitHub release. A retry replaces any draft file that differs. Only the maintainer pushes version tags and publishes the drafts. Never move a version tag or replace a published build. Only the rolling Aeos Nightly prerelease and its `nightly` tag may move.
 
 ### Cutting a Release
+
+**Only the maintainer pushes version tags and publishes drafts.** GitHub (`origin`) runs releases. `hostghost` is a cgit mirror.
 
 1. On `dev`, set the version in `agent/Cargo.toml` and run `cargo update --workspace` in `agent/`.
 2. Check `docs/unreleased.md` against the changes since the previous release. Move it to the top of `CHANGELOG.md` under the exact version, then start a fresh `docs/unreleased.md`.
 3. Run `.\tools\dev.ps1 check` and commit.
-4. On `main`, run `git merge --no-ff dev -m "release: <version>"`, then push `main`. Use the full version, such as `release: 1.0.0-rc`. The prefix stops the merge from running checks or building a Nightly. The tag does all of it. Reserve it for merges you plan to tag.
-5. Tag that merge commit with `git tag -m "release beta <number>" v<version>` and push the tag. Tags outside the first-parent history of `main` fail.
-6. Wait for the draft release. Check its title, notes, four installers, `update.json`, and `update.json.sig`, then publish it.
+4. On `main`, run `git merge --no-ff dev -m "release: <version>"`. Use the full version without the leading `v`. Keep the merge local until it has a tag.
+5. Tag the merge with `git tag -m "<message>" v<version>`. Use the message for the release type below.
+6. The maintainer pushes both together with `git push --atomic origin main v<version>`. GitHub accepts both or neither. The push to `main` starts one release run.
+7. The maintainer checks the draft's title, notes, four installers, `update.json`, and `update.json.sig` before publishing.
+
+| Merge subject | Tag | Tag message | GitHub title |
+| --- | --- | --- | --- |
+| `release: 1.1.0-beta.2` | `v1.1.0-beta.2` | `release beta 2` | Aeos Beta 2 |
+| `release: 1.1.0-rc` | `v1.1.0-rc` | `release rc` | Aeos 1.1.0 RC |
+| `release: 1.1.0` | `v1.1.0` | `release 1.1.0` | Aeos 1.1.0 |
+
+If the merge reaches GitHub without its tag, the maintainer can push the missing tag on that exact commit and rerun the failed workflow. A tag push alone starts no run. A retry uploads missing or changed draft files and leaves published releases alone.
 
 ### Continuous Integration
 
 | Trigger | Checks | Installers | Result |
 | --- | --- | --- | --- |
-| Push to `dev` | Run locally | None | None |
-| Push to `main` with a latest commit message that starts with `release: ` | None | None | A skipped run |
+| Push to `main` with `release: <version>` as the latest commit subject | Verify release, then full checks | x64 and ARM64 | Draft release |
 | Other push to `main` | Full | x64 and ARM64 | Aeos Nightly prerelease |
-| Version tag | Full | x64 and ARM64 | Draft release |
 | Manual run | Full | x64 and ARM64 | Development artifacts |
+| Push to `dev` or a tag alone | None on GitHub | None | No run |
 
+- Reserve `release:` for release merges. CI checks the tip's subject against `agent/Cargo.toml`, reads the changelog entry, and verifies that the matching tag points to that exact commit on the first-parent history of `main`. It checks again before creating or updating the draft. A failed check stops the release without building a Nightly.
 - The shell, installer, and agent checks and both builds run in parallel. Nothing is signed or published unless they all succeed. The repo is public, so extra jobs on GitHub's standard runners are free.
 - CI uses the Rust version on GitHub's Windows image, which can trail the latest stable release by a few weeks. Installing the latest one takes about 20 seconds in each Rust job.
 - **Never run background processes to monitor CI.** After a push, link the run and stop there.
-- Each run is named after what it does: Nightly, Release with its tag, Release merge, or Development.
+- Run names are `Nightly`, the release merge subject, or `Development`.
 - The `NIGHTLY_PUBLISHING` repository variable is `enabled`. With any other value, Nightly builds only produce artifacts.
 - Only the sign job can read the signing key, and it can't change the repository. The publish job can change releases, but it can't read the key.
 - The Nightly release's description is only a full changelog link from the latest version tag to `nightly`. GitHub lists versions first among releases from the same day, so a Nightly can appear below a version released that day.
@@ -243,7 +254,7 @@ Check these before proposing a change to them. Reasons for narrower choices are 
 - **Setup shows and logs each step.** Report new steps with `AddStep` in `aeos.iss`, `Show-Step` in `setup.ps1`, or `Write-Step` in `user.ps1`.
 - **No duplicate system panels.** Startup apps, Windows Update, power, and default apps open Windows Settings.
 - **No scratchpad**, including after 1.0.
-- **GitHub Actions runs only for pushes to `main`, version tags, and manual runs.** Run the checks locally before pushing `dev`.
+- **GitHub Actions runs only for pushes to `main` and manual runs.** Run the checks locally before pushing `dev`.
 
 ## Maintainer Preferences
 
@@ -265,6 +276,6 @@ Check these before proposing a change to them. Reasons for narrower choices are 
 - Sign every commit. `git commit` and `git merge` sign by default here, but `git commit-tree` needs `-S`. Before pushing, check that `git cat-file commit <hash>` shows a `gpgsig` line for each new commit.
 - Use one short, lowercase line. Leave dates out of commit messages. Prefix every commit with its type (`feat:`, `fix:`, `docs:`, and so on).
 - For a bug fix, put `fix:` before the exact bug fixed. For example, use `fix: restore hidden windows before resuming workspaces`.
-- When asked to push, push to every configured remote (`git remote -v`).
+- When asked to push, push to every configured remote (`git remote -v`). For release merges and version tags, follow [Cutting a Release](#cutting-a-release). The mirror has no role in a release.
 - Never commit secrets, tokens or personal data.
 - Aeos is GPL-3.0. Only copy or vendor code whose license is compatible with GPL-3.0, and keep its notices. Bundled wallpapers come from sources published for download. Keep only their URLs, not license notices.

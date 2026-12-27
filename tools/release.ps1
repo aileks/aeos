@@ -98,16 +98,22 @@ function Get-ManifestName($Identity) {
 
 <#
 .SYNOPSIS
-Checks that a tag names the workspace version, has release notes, and is on the first-parent history of main.
+Checks the release subject, notes, and tag against the checked-out commit on main.
 #>
-function Assert-ReleaseTag([string]$Root, [string]$Tag) {
-    $version = Get-AeosVersion $Root
-    if ($Tag -cne "v$version") { throw "Tag $Tag does not match version $version in agent/Cargo.toml" }
-    Get-ReleaseNotes $Root $version | Out-Null
-    $commit = (Get-BuildIdentity $Root release x64).commit
+function Assert-ReleaseTag([string]$Root) {
+    $identity = Get-BuildIdentity $Root release x64
+    $subject = git -C $Root show -s --format=%s HEAD
+    if ($LASTEXITCODE -or $subject -cne "release: $($identity.version)") {
+        throw "Expected 'release: $($identity.version)' to match agent/Cargo.toml"
+    }
+    Get-ReleaseNotes $Root $identity.version | Out-Null
+    $tag = Get-ReleaseTagName $identity
     $history = git -C $Root rev-list --first-parent origin/main
     if ($LASTEXITCODE) { throw 'Could not read the history of main' }
-    if ($commit -notin $history) { throw "Tag $Tag is not on the first-parent history of main" }
+    if ($identity.commit -notin $history) { throw "$($identity.commit) is not on the first-parent history of main" }
+    $target = git -C $Root rev-parse --verify --quiet "refs/tags/$tag^{commit}"
+    if ($LASTEXITCODE) { throw "Missing release tag $tag or it does not point to a commit" }
+    if ($target -cne $identity.commit) { throw "Tag $tag does not point to $($identity.commit)" }
 }
 
 <#

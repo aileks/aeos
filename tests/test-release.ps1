@@ -52,11 +52,12 @@ try {
     Set-Changelog $valid
     Set-Version '1.0.0-beta.10'
     $env:GIT_COMMITTER_DATE = '2026-12-22T23:30:00-05:00'
-    $first = Add-Commit 'first'
+    $first = Add-Commit 'release: 1.0.0-beta.1'
+    Assert-Fails { Assert-ReleaseTag $repository } 'to match agent/Cargo.toml'
     Invoke-Git switch -q -c dev
-    $side = Add-Commit 'side'
+    $side = Add-Commit 'release: 1.0.0-beta.10'
     Invoke-Git switch -q main
-    Invoke-Git merge -q --no-ff -m 'promote' dev
+    Invoke-Git merge -q --no-ff -m 'release: 1.0.0-beta.10' dev
     $merge = Invoke-Git rev-parse HEAD
     Invoke-Git update-ref refs/remotes/origin/main HEAD
 
@@ -71,20 +72,23 @@ try {
     $dev = Get-BuildIdentity $repository dev x64
     Assert-Equal "$($dev.display) $($dev.order) $(Get-PackageName $dev)" "Development $($merge.Substring(0, 7))  aeos-x64" 'Unexpected development identity'
 
-    Assert-ReleaseTag $repository 'v1.0.0-beta.10'
-    Assert-Fails { Assert-ReleaseTag $repository 'v1.0.0-beta.1' } 'does not match'
+    Assert-Fails { Assert-ReleaseTag $repository } 'Missing release tag'
+    Invoke-Git tag --no-sign -m 'release beta 10' v1.0.0-beta.10
+    Assert-ReleaseTag $repository
     Invoke-Git checkout -q $side
-    Assert-Fails { Assert-ReleaseTag $repository 'v1.0.0-beta.10' } 'first-parent history'
+    Assert-Fails { Assert-ReleaseTag $repository } 'first-parent history'
+    Invoke-Git update-ref refs/remotes/origin/main $side
+    Assert-Fails { Assert-ReleaseTag $repository } 'does not point to'
     Invoke-Git switch -q main
 
     foreach ($case in @(@('1.0.0-rc', 'beta 1.0.0 RC'), @('1.0.0', 'stable 1.0.0'))) {
         Set-Version $case[0]
         Assert-Fails { Get-BuildIdentity $repository release x64 } 'clean checkout'
-        Add-Commit $case[0] | Out-Null
+        Add-Commit "release: $($case[0])" | Out-Null
         $identity = Get-BuildIdentity $repository release x64
         Assert-Equal "$($identity.channel) $($identity.display)" $case[1] 'Unexpected release identity'
     }
-    Assert-Fails { Assert-ReleaseTag $repository 'v1.0.0' } 'Missing changelog entry'
+    Assert-Fails { Assert-ReleaseTag $repository } 'Missing changelog entry'
     Set-Version '1.0'
     Assert-Fails { Get-BuildIdentity $repository dev x64 } 'invalid version'
     Invoke-Git reset -q --hard
@@ -233,7 +237,7 @@ try {
     Invoke-Git update-ref refs/tags/nightly HEAD
     Invoke-Publish $nightly '[]', '' | Out-Null
     Assert-Equal (Get-Changes) 'release create' 'Expected the first Nightly to create the release'
-    $link = '--notes \*\*Full Changelog\*\*: https://github\.com/test/aeos/compare/v1\.0\.0-beta\.1\.\.\.nightly$'
+    $link = '--notes \*\*Full Changelog\*\*: https://github\.com/test/aeos/compare/v1\.0\.0-beta\.10\.\.\.nightly$'
     if ($calls[-1] -notmatch $link) { throw "Unexpected Nightly description: $($calls[-1])" }
 
     $ready = Get-Release $files[0..4]
