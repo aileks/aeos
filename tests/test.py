@@ -1348,6 +1348,7 @@ class UpdateTests(InstalledShellTests):
             QtObject {
                 id: root
                 readonly property string prompt: Updates.prompt
+                readonly property string unavailable: Updates.unavailable
                 readonly property string problem: Updates.problem
                 readonly property string notesFor: Updates.notesBuild?.display ?? ""
                 property var announcements: []
@@ -1405,6 +1406,14 @@ class UpdateTests(InstalledShellTests):
 
     def prompts(self):
         return json.loads((self.shell.settings.parent / "update" / "prompts.json").read_text(encoding="utf-8"))
+
+    def test_retry_clears_an_old_status_error(self):
+        self.updates.advance()
+        self.answer("status", error="Not installed")
+        self.assertEqual(self.updates.property("unavailable"), "Not installed")
+        self.updates.call("run", "status")
+        self.answer("status", **self.status())
+        self.assertEqual(self.updates.property("unavailable"), "")
 
     def test_disabled_never_contacts_github_by_itself(self):
         self.updates.advance()

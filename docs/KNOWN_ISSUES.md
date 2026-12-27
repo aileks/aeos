@@ -18,12 +18,6 @@ With "Automatic install" on and a Beta update downloaded, switch to Nightly whil
 
 `Updates.qml` only requests a fresh status after a channel change if it already has a status. That leaves the first reply in effect until another check.
 
-### Update Controls Can Stay Hidden After a Successful Retry
-
-Open Settings > Updates and simulate a status error marked as permanent. Fix the cause and reopen the page. In a shell test, the next status request succeeded, but "Access denied" stayed on screen in place of the controls.
-
-The successful reply updates the build details without clearing `Updates.unavailable`. This also prevents automatic checks until the shell reloads.
-
 ## Setup
 
 ### Accent Color Sync Can Fail on a New Installation

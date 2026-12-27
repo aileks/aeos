@@ -136,6 +136,8 @@ QtObject {
                 problem = reply?.recoveryPending ? "" : error;
         } else if (!error) {
             status = reply;
+            if (Preferences.installed)
+                unavailable = "";
             if (!recoveryPending)
                 hasPostponed = false;
             else if (prompt === "install")
