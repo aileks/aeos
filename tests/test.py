@@ -1563,6 +1563,25 @@ class UpdateTests(InstalledShellTests):
         self.updates.advance()
         self.assertEqual(len(self.announcements()), 2)
 
+    def test_changing_the_mode_closes_only_an_automatic_prompt(self):
+        self.set_mode("install")
+        self.updates.advance()
+        self.answer("status", **self.status(True))
+        for mode in "disabled", "download":
+            self.updates.advance()
+            self.assertEqual(self.updates.property("prompt"), "install")
+            self.set_mode(mode)
+            self.assertEqual(self.updates.property("prompt"), "")
+            self.answer("status", **self.status(True))
+            self.assertEqual(self.updates.property("prompt"), "")
+            self.set_mode("install")
+            self.answer("status", **self.status(True))
+        self.updates.call("remind", "hour")
+        self.updates.call("confirm", None)
+        self.set_mode("disabled")
+        self.answer("status", **self.status(True))
+        self.assertEqual(self.updates.property("prompt"), "install")
+
     def test_a_failed_check_waits_before_the_next_one(self):
         self.set_mode("download")
         self.updates.advance()

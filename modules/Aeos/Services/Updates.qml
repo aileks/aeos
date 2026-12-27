@@ -112,6 +112,9 @@ QtObject {
                 run("status");
             return;
         }
+        // An open pop-up from the earlier mode would still ask.
+        if (prompt === "install" && !isRequested && settings?.mode !== "install")
+            prompt = "";
         // The updater drops a download that doesn't belong to the new channel.
         if (status)
             run("status");

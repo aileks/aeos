@@ -28,10 +28,6 @@ Change a preference while setup copies the new shell, then make the new shell fa
 
 ## Updates
 
-### Disabling Automatic Updates Leaves the Install Prompt Open
-
-While an automatic install prompt is open, change "Automatic Updates" to "Disabled" on the same channel. Return the same downloaded build from the status refresh. `Updates.qml` kept the prompt open. Setup still requires confirmation.
-
 ### A Sign-In Reminder Can Reappear Immediately
 
 Return `signedIn: null` from update status and choose "At next sign-in". In `updates.js`, `remind` wrote zero to both reminder fields. The next call to `advance` reopened the same prompt.
