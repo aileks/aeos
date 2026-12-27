@@ -38,7 +38,7 @@ jobs:
   checks:
     name: Check ${{ matrix.part }}
     needs: tag
-    if: >-
+    if: &unless-release-merge >-
       !cancelled() && (needs.tag.result == 'success' ||
       needs.tag.result == 'skipped' && (github.event_name != 'push' || github.ref_type == 'branch' &&
       !contains(github.event.head_commit.message, '[release]')))
@@ -81,8 +81,8 @@ jobs:
 
   build:
     name: Build ${{ matrix.architecture }}
-    needs: checks
-    if: "!cancelled() && needs.checks.result == 'success'"
+    needs: tag
+    if: *unless-release-merge
     strategy:
       matrix:
         architecture: [x64, arm64]
@@ -145,9 +145,10 @@ jobs:
   # Nightly stays off until the NIGHTLY_PUBLISHING repository variable is enabled.
   sign:
     name: Sign update manifest
-    needs: [tag, build]
+    needs: [tag, checks, build]
     if: >-
-      !cancelled() && github.event_name == 'push' && needs.build.result == 'success' &&
+      !cancelled() && github.event_name == 'push' &&
+      needs.checks.result == 'success' && needs.build.result == 'success' &&
       (github.ref == 'refs/heads/main' && vars.NIGHTLY_PUBLISHING == 'enabled' || needs.tag.result == 'success')
     runs-on: windows-2025
     timeout-minutes: 15
