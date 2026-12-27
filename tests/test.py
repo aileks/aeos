@@ -3,9 +3,11 @@
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from PySide6.QtCore import QDateTime, QEvent, QLocale, QMetaObject, QPoint, QPointF, Qt, QtMsgType, QUrl, qFormatLogMessage, qInstallMessageHandler
@@ -2851,5 +2853,34 @@ class SearchTests(unittest.TestCase):
         self.assertTrue(logic.matchesSearch("", ["anything"]))
 
 
+def test_names(suite):
+    for test in suite:
+        if isinstance(test, unittest.TestSuite):
+            yield from test_names(test)
+        else:
+            yield test.id().removeprefix("__main__.")
+
+
+def run_in_parallel():
+    """Splits the tests between processes, because many of them wait for real timers."""
+    names = list(test_names(unittest.defaultTestLoader.loadTestsFromModule(sys.modules["__main__"])))
+    count = min(os.cpu_count() or 1, 8)
+
+    def run(part):
+        return subprocess.run([sys.executable, __file__, *part], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              encoding="utf-8", errors="replace")
+
+    with ThreadPoolExecutor(count) as pool:
+        failed = [result for result in pool.map(run, (names[start::count] for start in range(count))) if result.returncode]
+    for result in failed:
+        print(f"{result.stdout}\nTest process failed (exit code {result.returncode})\n")
+    if failed:
+        return 1
+    print(f"Ran {len(names)} tests in {count} processes: OK")
+    return 0
+
+
 if __name__ == "__main__":
-    unittest.main()
+    if len(sys.argv) > 1:
+        unittest.main()
+    sys.exit(run_in_parallel())
