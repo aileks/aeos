@@ -209,6 +209,7 @@ fn parse_status(reply: &str) -> Result<(u32, Option<String>)> {
 fn opens_window(line: &str) -> bool {
     line.starts_with("surface toggle ")
         || line == "call aeos toggle poweruser\n"
+        || line == "call aeos toggle shortcuts\n"
         || line.starts_with("call aeos runBinding ")
         || line == "call aeos terminal\n"
 }
@@ -270,6 +271,7 @@ mod tests {
             Action::Launcher,
             Action::Power,
             Action::PowerUser,
+            Action::Shortcuts,
             Action::Terminal,
             Action::Shell(0),
         ] {

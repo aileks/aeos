@@ -100,6 +100,10 @@ ShellRoot {
         id: powerUser
         onAgentStatusRequested: toasts.showAgentStatus()
     }
+    ShortcutOverview {
+        id: shortcuts
+        hotkeys: reloadAgent
+    }
     WindowSwitcher {
         id: switcherWindow
     }
@@ -134,7 +138,7 @@ ShellRoot {
                 settings.openPage(settings.name);
                 return;
             }
-            for (const surface of [launcher, power, powerUser, overview, whatsNew]) {
+            for (const surface of [launcher, power, powerUser, shortcuts, overview, whatsNew]) {
                 if (surface.name === name)
                     surface.toggle();
                 else

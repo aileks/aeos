@@ -35,6 +35,40 @@ function rows(actions, category, query) {
     return actions.filter(action => action.category === category);
 }
 
+/** Keys whose names in settings differ from what's printed on them. */
+var printed = {
+    Backslash: "\\",
+    Comma: ",",
+    Equals: "=",
+    Minus: "-",
+    Period: ".",
+    Quote: "'",
+    Semicolon: ";",
+    Slash: "/"
+};
+
+/** Shortcuts in use as rows for a list, with a heading above each category. */
+function overview(actions, extras, query) {
+    const panelKeys = extras.map(extra => Object.assign({
+            category: "panels"
+        }, extra));
+    const used = actions.filter(action => action.keys).concat(panelKeys).map(action => ({
+                category: action.category,
+                name: action.name ?? action.action,
+                keys: action.keys.split("+").map(key => printed[key] ?? key),
+                search: action.action + " " + action.keys
+            }));
+    let rows = [];
+    for (const category of categories) {
+        const found = used.filter(row => row.category === category.id && Settings.matchesSearch(query, [row.name, row.search, row.keys.join("+"), category.name]));
+        if (found.length > 0)
+            rows = rows.concat({
+                heading: category.name
+            }, found);
+    }
+    return rows;
+}
+
 /** Null disables a shortcut. Restoring the default lets it follow modifier changes. */
 function withShortcut(bindings, action, keys) {
     if (keys && keys === action.default)

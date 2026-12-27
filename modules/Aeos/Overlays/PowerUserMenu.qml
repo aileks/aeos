@@ -26,6 +26,10 @@ ShellOverlay {
             action: "agent"
         },
         {
+            label: "Keyboard shortcuts",
+            action: "shortcuts"
+        },
+        {
             label: "Aeos settings",
             action: "settings"
         }
@@ -40,8 +44,8 @@ ShellOverlay {
             S.QuickshellSingleton.reload(false);
         else if (entry.action === "agent")
             agentStatusRequested();
-        else if (entry.action === "settings")
-            Surfaces.toggle("settings");
+        else if (entry.action === "settings" || entry.action === "shortcuts")
+            Surfaces.toggle(entry.action);
         hide();
     }
 

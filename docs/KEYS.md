@@ -15,6 +15,7 @@ Mod+Shift+C, Mod+Shift+N, Mod+Shift+E, and Mod+Shift+R use Shift because Windows
 | Mod+Shift+E | open the power menu | `power-menu` |
 | Mod+Shift+R | reload the shell | `reload-shell` |
 | Mod+Comma | open Settings in Central Command | `settings` |
+| Mod+Shift+/ | show every shortcut in use, with a search | `keyboard-shortcuts` |
 | Mod+Q | close the focused window | `close` |
 | Mod+F | fullscreen the focused window over the bar, or return it to its place | `fullscreen` |
 | Mod+1-9 | show workspace 1-9 on the focused window's monitor, else the pointer's | `workspace-1` to `workspace-9` |
@@ -49,6 +50,8 @@ When a monitor disconnects, its windows keep their workspace numbers on the next
 ## Custom Shortcuts
 
 Use Settings > Keys to change, clear, or reset an action's shortcut, or to add an app or command. Each action has one shortcut. Defaults follow Mod. A saved override stays literal. Recording the current default removes the override, so that shortcut follows Mod too. Only one shortcut can be recorded at a time. Press Esc to cancel.
+
+If your saved shortcuts already use Mod+Shift+/, they keep it, and the shortcut list has no shortcut until you give it one. Win+X > Keyboard shortcuts opens it too.
 
 Settings saves custom shortcuts in `keys.bindings` in `%LOCALAPPDATA%\aeos\settings.json`, by the IDs above. A missing ID keeps its default, and `null` turns the action off. Apps and commands live in `shellActions` by their own IDs.
 

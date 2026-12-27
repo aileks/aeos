@@ -39,7 +39,7 @@ modules/Aeos/Bar/          bar widgets
 modules/Aeos/Settings/     settings, widget selection, date and time formats, Keys page logic (bindings.js), aeosctl requests (AgentProcess), and opening panels (Surfaces)
 modules/Aeos/Services/     tasks, notes, timer, weather, wallpaper, hotkey and Windows status, the agent's workspaces (WorkspaceState), Steam games and Start Menu apps waku misses for the launcher, the Aeos version, update scheduling (Updates, with its rules in updates.js), the logging choice (Logs), and local storage (LocalStore)
 modules/Aeos/Ui/           shared controls including IntegerSetting, current weather, the month grid, and transitions
-modules/Aeos/Overlays/     launcher, power menus, notification center, toasts, Central Command and its settings pages, the credits on the About page (credits.js), the update pop-up and release notes, window switcher, and workspace overview
+modules/Aeos/Overlays/     launcher, power menus, notification center, toasts, Central Command and its settings pages, the credits on the About page (credits.js), the update pop-up and release notes, window switcher, workspace overview, and the shortcut list
 defaults.json              shipped settings
 wallpapers/<family>/       wallpapers that ship with Aeos (Dustveil's lives here; the rest are downloaded at build time)
 icons/                     the Aeos icon: aeos.svg is the source, and tools/icon.py generates aeos.ico from it
