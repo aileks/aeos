@@ -82,12 +82,6 @@ To reproduce it with two displays:
 
 A test of the workspace logic showed the wrong position. The fix hasn't been tried with two real displays.
 
-### Leaving Fullscreen Moves a Window That Spans Two Displays
-
-Place a floating window across the edge between two displays. Press Mod+F twice without moving it. Aeos fits the whole window onto one display even though the work area stayed the same.
-
-With two simulated 1000 x 800 displays side by side, a 300-pixel-wide window starting at x = 800 moved 100 pixels left. `toggle_fullscreen` calls `moved_between` even when both work areas are identical.
-
 ### Tiles Can Block a Floating Window From Moving to Another Display
 
 On the left display, tile two windows in "Main + Stack". Float a third window, press Mod+F, then press Mod+Shift+Right. The window stays on the left display.

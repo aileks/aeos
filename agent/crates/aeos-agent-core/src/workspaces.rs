@@ -775,7 +775,7 @@ impl Workspaces {
             return Some((true, None));
         }
         let restore = match (window.restore.take(), window.restore_area.take(), area) {
-            (Some(rect), Some(from), Some(to)) => Some(rect.moved_between(from, to)),
+            (Some(rect), Some(from), Some(to)) if from != to => Some(rect.moved_between(from, to)),
             (restore, ..) => restore,
         };
         Some((false, restore.filter(|_| !tiled)))
@@ -1601,6 +1601,9 @@ mod tests {
                 .unwrap()
         };
 
+        let spanning = first.at(800, 100);
+        state.toggle_fullscreen(1, spanning, &tiling());
+        assert_eq!(leave(&mut state), (false, Some(spanning)));
         state.toggle_fullscreen(1, first, &tiling());
         let bounds = display("one", 0).bounds;
         state.move_direction(1, bounds, Direction::Right, &tiling());
