@@ -60,6 +60,10 @@ QtObject {
     function put(task: var): bool {
         return tasks.update(list => list.some(entry => entry.id === task.id) ? list.map(entry => entry.id === task.id ? task : entry) : list.concat(task));
     }
+    /** Changes part of a task, so newer edits to the rest stay. */
+    function change(id: string, changes: var): void {
+        tasks.update(list => list.map(task => task.id === id ? Object.assign({}, task, changes) : task));
+    }
     function remove(id: string): void {
         tasks.update(list => list.filter(task => task.id !== id));
     }

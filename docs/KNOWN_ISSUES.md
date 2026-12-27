@@ -44,12 +44,6 @@ In the Qt test, Aeos displayed new messages from that app after each failure, ev
 
 Enable both sync options and choose "Restore original". Fail the lock screen restore and let both wallpaper requests succeed. `WallpaperChoice.qml` excluded the lock screen error from `restoreFailed`. The page replaced the error with "Original wallpaper restored." Both options were off, so repeating the action would skip the lock screen.
 
-## Calendar and Tasks
-
-### Completing a Task Can Overwrite a Newer Edit
-
-Change a task title in `tasks.json` and click "Complete" before the shell receives the file change. `LocalStore` reread the new title, but `TaskPage.qml` sent the entire old row to `Agenda.put`. The saved task was complete and had its old title again.
-
 ## Performance
 
 ### Updating One Task Blocks the Shell on Long Lists

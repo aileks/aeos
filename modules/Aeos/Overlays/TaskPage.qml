@@ -204,9 +204,9 @@ Column {
                 id: done
                 glyph: row.modelData.done ? "\ue73e" : "\ue739"
                 hint: row.modelData.done ? "Reopen" : "Complete"
-                onClicked: Agenda.put(Object.assign({}, row.modelData, {
+                onClicked: Agenda.change(row.modelData.id, {
                     done: !row.modelData.done
-                }))
+                })
             }
             Column {
                 width: row.width - done.width - buttons.width - 2 * row.spacing

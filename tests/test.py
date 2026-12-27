@@ -2587,6 +2587,23 @@ class CalendarPageTests(InstalledShellTests):
         self.assertEqual(self.shown(), "2020-03")
 
 
+class TaskPageTests(InstalledShellTests):
+    def test_completing_a_task_keeps_an_edit_made_in_the_file(self):
+        path = self.shell.settings.parent / "tasks.json"
+        path.parent.mkdir(exist_ok=True)
+        task = {"id": "a", "title": "Old", "priority": "", "date": "", "time": "", "done": False}
+        path.write_text(json.dumps([task]))
+        page = self.shell.create("import Aeos.Overlays\nTaskPage { width: 900; height: 640; filter: 'All' }")
+        self.shell.window.show()
+        app.processEvents()
+        for hint, done in ("Complete", True), ("Reopen", False):
+            title = f"New before {hint}"
+            path.write_text(json.dumps([{**json.loads(path.read_text())[0], "title": title}]))
+            find_item(page, "hint", hint).clicked.emit()
+            QTest.qWait(50)  # The list draws its rows with the next frame.
+            self.assertEqual(json.loads(path.read_text()), [{**task, "title": title, "done": done}])
+
+
 class LaunchTests(unittest.TestCase):
     def test_a_focused_window_is_matched_to_the_app_that_owns_it(self):
         def shortcut(target):
