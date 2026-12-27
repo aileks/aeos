@@ -243,6 +243,7 @@ Check these before proposing a change to them. Reasons for narrower choices are 
 
 ## Maintainer Preferences
 
+- The maintainer uses one monitor. Ignore multi-monitor issues unless a user with multiple monitors reports one or the bug is clear from the code, mutation testing, or unit tests of intended behavior. Either kind of evidence is enough. Remove a fixed issue once the behavior test passes. The maintainer does not need a second monitor to verify it.
 - **Ask in depth about scope, features, phases and anything hard to undo** before writing plans or roadmap changes. Several rounds of questions are welcome there.
 - **Don't ask about small values** (a size, a color shade, a default). Pick a sourced default, say what you picked, and move on.
 - "Theme" means the color palette only. Fonts and sizes are separate.

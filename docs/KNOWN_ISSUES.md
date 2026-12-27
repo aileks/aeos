@@ -34,20 +34,6 @@ Two lines in `agent.log` help here:
 
 ## Windows and Workspaces
 
-### Leaving Fullscreen Can Put a Window on the Wrong Display
-
-Potential fix: [b43ab54](https://github.com/aileks/aeos/commit/b43ab543f64fb3442ee1c275bfb83f84b6e0c50a)
-
-If a floating window changes displays while it's fullscreen, it goes back to its old position when it leaves fullscreen. If that display is gone, the window can end up off the screen.
-
-To reproduce it with two displays:
-
-1. Float a window and press Mod+F.
-2. Move it to the other display with Mod+Shift+arrow, or disconnect its display.
-3. Press Mod+F again.
-
-A test of the workspace logic showed the wrong position. The fix hasn't been tried with two real displays.
-
 ### Workspaces Can Stay Off After a Failed Window Recovery
 
 Potential fix: [bf597a7](https://github.com/aileks/aeos/commit/bf597a7c1cccf04086e8d709c946bf6ff41721f3)
