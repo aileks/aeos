@@ -1266,8 +1266,12 @@ class NotificationPopupTests(InstalledShellTests):
             ToastWindow {
                 readonly property string title: current?.title ?? ""
                 function receive(ids: var): void {
+                    receiveAt(ids, Date.now());
+                }
+                function receiveAt(ids: var, time: real): void {
                     S.NotificationFeed.notifications.values = ids.map(id => ({
-                        id, aumid: "App", appName: "App", appIcon: "", summary: "Message " + id, body: ""
+                        id, aumid: "App", appName: "App", appIcon: "", summary: "Message " + id, body: "",
+                        time: new Date(time)
                     }));
                 }
                 function next(): void { dismiss(); }
@@ -1349,7 +1353,6 @@ class NotificationPopupTests(InstalledShellTests):
         self.answer(ok=True, enabled=False, bannersDisabled=False, managedApps=[], durationMs=5000)
         self.assertEqual(self.popup.property("title"), "")
 
-
     def test_pop_ups_stop_when_windows_banners_return(self):
         managed = {"ok": True, "enabled": True, "bannersDisabled": True, "managedApps": ["App"], "durationMs": 5000}
 
@@ -1382,6 +1385,40 @@ class NotificationPopupTests(InstalledShellTests):
             self.watch.receive(json.dumps(managed))
             while self.popup.property("title").startswith("Agent"):
                 self.popup.next()
+
+    def test_restored_access_shows_only_new_messages(self):
+        managed = {"ok": True, "enabled": True, "bannersDisabled": True, "managedApps": ["App"], "durationMs": 5000}
+        blocked = {"ok": True, "enabled": True, "bannersDisabled": False, "managedApps": [], "warning": "Allow access"}
+        an_hour_ago = time.time() * 1000 - 3600000
+
+        def shown():
+            app.processEvents()
+            titles = []
+            while title := self.popup.property("title"):
+                titles.append(title)
+                self.popup.next()
+            return titles
+
+        self.answer(**managed)
+        self.popup.receiveAt([1], an_hour_ago)
+        self.assertEqual(shown(), ["Message 1"])
+        self.answer(**blocked)
+        self.popup.receive([])
+        app.processEvents()
+        # waku reads the history again only after the agent has turned banners off.
+        self.answer(**managed)
+        self.popup.receiveAt([2, 1], an_hour_ago)
+        self.assertEqual(shown(), [])
+        # Apps can give a new message an old time.
+        self.popup.receiveAt([3, 2, 1], an_hour_ago)
+        self.assertEqual(shown(), ["Message 3"])
+
+        self.answer(**blocked)
+        self.popup.receive([])
+        app.processEvents()
+        self.answer(**managed)
+        self.popup.receiveAt([4], time.time() * 1000 + 1000)
+        self.assertEqual(shown(), ["Message 4"])
 
 
 class ServiceFailureTests(InstalledShellTests):

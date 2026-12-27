@@ -12,6 +12,8 @@ CornerOverlay {
     property var managedApps: []
     /** When the agent last confirmed `managedApps`. */
     property real bannersCheckedAt: 0
+    /** When notification access came back, until waku has read the history again. Otherwise 0. */
+    property real accessRestoredAt: 0
     readonly property bool available: S.Notifications.available && S.NotificationFeed.available
     readonly property bool quiet: S.ControlCenter.dndActive
     property var previous: null
@@ -92,6 +94,12 @@ CornerOverlay {
 
     function updateQueue(): void {
         const items = Array.from(S.NotificationFeed.notifications.values);
+        if (accessRestoredAt && items.length) {
+            // Windows already showed these. Stop trusting times soon, because apps can set any time.
+            if (previous && Date.now() - accessRestoredAt < 10000)
+                previous = previous.concat(items.filter(item => item.time < accessRestoredAt).map(item => item.id));
+            accessRestoredAt = 0;
+        }
         const result = Notifications.update(previous, queue, items, quiet ? [] : managedApps);
         previous = available ? result.ids : null;
         queue = result.queue;
@@ -210,14 +218,17 @@ CornerOverlay {
             if (!connected)
                 return;
             responseTimeout.stop();
+            const wasBlocked = Surfaces.notificationWarning !== "";
             Surfaces.notificationWarning = reply?.ok ? reply.warning ?? "" : reply?.error ?? "Check the Aeos agent.";
             // Banners stay off until the agent says otherwise, so other failures keep the pop-ups going.
             if (reply?.ok) {
                 configured = reply.enabled;
                 if (reply.durationMs > 0)
                     root.alertDuration = reply.durationMs;
-                if (!root.managedApps.length)
+                if (!root.managedApps.length) {
                     root.previous = null;
+                    root.accessRestoredAt = wasBlocked && reply.bannersDisabled ? Date.now() : 0;
+                }
                 root.managedApps = reply.bannersDisabled ? reply.managedApps : [];
                 root.bannersCheckedAt = Date.now();
                 root.updateQueue();
