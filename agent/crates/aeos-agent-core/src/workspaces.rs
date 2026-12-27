@@ -641,7 +641,7 @@ impl Workspaces {
     }
 
     /// Growing a stack tile shrinks the main tile. In Columns, the other columns scale together. In
-    /// BSP, the tile and the other part of its split trade space.
+    /// BSP, the tile and the other part of its split trade space. Monocle and Float show no split.
     pub fn resize(&mut self, monitor: usize, id: Option<WindowId>, size: Size, tiling: &Tiling) {
         let place = id
             .and_then(|id| self.locate(id))
@@ -649,6 +649,9 @@ impl Workspaces {
         let monitor = &mut self.monitors[place.0];
         let space = &mut monitor.workspaces[place.1];
         let layout = space.layout.unwrap_or(tiling.layout);
+        if matches!(layout, Layout::Monocle | Layout::Float) {
+            return;
+        }
         if layout == Layout::Bsp {
             if let Some(id) = id {
                 let delta = if size == Size::Grow {
@@ -1268,6 +1271,21 @@ mod tests {
             state.resize(0, None, Size::Grow, &tiling());
         }
         assert_eq!(state.monitors[0].workspaces[0].ratio, Some(RATIO_MAX));
+    }
+
+    #[test]
+    fn layouts_without_a_visible_split_ignore_resizing() {
+        for layout in [Layout::Monocle, Layout::Float] {
+            let mut state = two_monitors();
+            state.add(1, ID, 0, None, false);
+            state.add(2, ID, 0, None, false);
+            let before = state.clone();
+            let tiling = Tiling { layout, ..tiling() };
+            for id in [Some(1), Some(2), None] {
+                state.resize(0, id, Size::Grow, &tiling);
+            }
+            assert_eq!(state, before);
+        }
     }
 
     #[test]

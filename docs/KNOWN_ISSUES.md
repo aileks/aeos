@@ -28,10 +28,6 @@ Change a preference while setup copies the new shell, then make the new shell fa
 
 ## Windows and Workspaces
 
-### Resizing in Monocle Changes Another Layout
-
-Use two tiles and the default 50% split. Focus the first tile in Monocle, press Mod+Equals six times, and switch to Main + Stack. The main tile took 80% of the available width. `Workspaces::resize` changes the main split in both Monocle and Float, where no split is visible.
-
 ### Restarting the Agent Can Leave a Restored Window Untiled
 
 Minimize one of two tiles, stop the agent, restore the window, and restart the agent in the same session. `Manager::start` keeps the saved minimized flag. `track` skips windows it already knows. The Rust test reloaded the saved state and focused the second window. It was marked shown but had no rectangle. The first took the whole work area. The live restart still needs verification.
