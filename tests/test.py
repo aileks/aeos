@@ -1056,6 +1056,9 @@ class KeysPageTests(InstalledShellTests):
                 readonly property bool prompts: recording !== null
                 readonly property bool asks: confirming !== null
                 function start(): void { record({ id: "close", action: "Close window" }); }
+                function fill(count: int): void {
+                    keyList.actions = Array.from({ length: count }, (_, i) => ({ id: "custom-" + i, category: "apps", action: "Run", keys: null, default: null }));
+                }
             }
         """)
         app.processEvents()
@@ -1078,6 +1081,18 @@ class KeysPageTests(InstalledShellTests):
         self.shell.host.processes[-1].finish('{"ok": true, "keys": "Win+Y"}', 0)
         self.assertEqual(self.saved()["keys"]["bindings"], {"close": "Win+Y"})
         self.assertFalse(self.keys.property("prompts"))
+
+    def test_a_long_list_creates_only_the_rows_on_screen(self):
+        self.shell.window.show()
+        for count, rows in (19, 19), (300, None):
+            self.keys.fill(count)
+            self.keys.setProperty("category", "apps")
+            QTest.qWait(100)
+            created = sum(item.property("flat") is not None for item in find_items(self.keys, "text", "Change"))
+            if rows:
+                self.assertEqual(created, rows)
+            else:
+                self.assertLess(created, 50)
 
     def test_a_new_modifier_drops_a_shortcut_waiting_for_confirmation(self):
         self.keys.start()

@@ -43,9 +43,3 @@ In the Qt test, Aeos displayed new messages from that app after each failure, ev
 ### A Successful Wallpaper Restore Hides a Lock Screen Failure
 
 Enable both sync options and choose "Restore original". Fail the lock screen restore and let both wallpaper requests succeed. `WallpaperChoice.qml` excluded the lock screen error from `restoreFailed`. The page replaced the error with "Original wallpaper restored." Both options were off, so repeating the action would skip the lock screen.
-
-## Performance
-
-### Large Shortcut Lists Delay Opening Apps and Commands
-
-Add 50, 250, and 500 custom actions and switch to "Apps and Commands" in Keys. In two local Qt runs, switching categories took 21-25 ms, 111-120 ms, and 201-235 ms, respectively. The `Repeater` in `KeysSettings.qml` creates every matching row, including those outside the visible area.
