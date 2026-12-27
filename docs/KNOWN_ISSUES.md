@@ -28,10 +28,6 @@ Change a preference while setup copies the new shell, then make the new shell fa
 
 ## Windows and Workspaces
 
-### Resizing Can Leave a Column With No Width
-
-Use Columns with four tiles, a work area 1,000 pixels wide, and an 8-pixel gap. Press Mod+Equals 19 times on each of the first three tiles in order. The Rust test produced widths of 9, 91, 900, and 0 pixels. `grow_column` shrinks the other columns proportionally. `platform::place` ignores the last rectangle, so the window can overlap other tiles.
-
 ### Resizing in Monocle Changes Another Layout
 
 Use two tiles and the default 50% split. Focus the first tile in Monocle, press Mod+Equals six times, and switch to Main + Stack. The main tile took 80% of the available width. `Workspaces::resize` changes the main split in both Monocle and Float, where no split is visible.

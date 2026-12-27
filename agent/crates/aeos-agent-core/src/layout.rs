@@ -316,7 +316,8 @@ fn trade(rects: &[Rect], weights: &mut [f64], axis: Axis, second: usize, boundar
     weights[second] = total * (1.0 - share);
 }
 
-/// Resizes one column by a fraction of the width, preserving the others' proportions.
+/// Resizes one column by a fraction of the width, preserving the others' proportions. It stops growing
+/// when the narrowest one reaches an even part of the least width the others can have together.
 pub fn grow_column(tiles: &[Option<f64>], index: usize, delta: f64) -> Vec<Option<f64>> {
     let weights = weights(tiles);
     if weights.len() < 2 || index >= weights.len() {
@@ -324,7 +325,13 @@ pub fn grow_column(tiles: &[Option<f64>], index: usize, delta: f64) -> Vec<Optio
     }
     let sum: f64 = weights.iter().sum();
     let share = weights[index] / sum;
-    let grown = (share + delta).clamp(RATIO_MIN.min(share), RATIO_MAX.max(share));
+    let narrowest = (0..weights.len())
+        .filter(|&i| i != index)
+        .map(|i| weights[i] / sum)
+        .fold(f64::INFINITY, f64::min);
+    let least = RATIO_MIN / (weights.len() - 1) as f64;
+    let most = (1.0 - (1.0 - share) * least / narrowest).min(RATIO_MAX);
+    let grown = (share + delta).clamp(RATIO_MIN.min(share), most.max(share));
     let rest = (1.0 - grown) / (1.0 - share);
     (0..weights.len())
         .map(|i| {
@@ -458,6 +465,24 @@ mod tests {
         assert!((weights.iter().sum::<f64>() - 4.0).abs() < 1e-9);
         assert!((weights[0] / 4.0 - 0.3).abs() < 1e-9);
         assert!((weights[2] / weights[1] - 2.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_growing_column_leaves_room_for_every_other_one() {
+        for count in [2, 3, 4, 8] {
+            let mut tiles = vec![None; count];
+            for index in 0..count - 1 {
+                for _ in 0..19 {
+                    tiles = grow_column(&tiles, index, 0.05);
+                }
+            }
+            let sizes = Sizes { ratio: 0.5, tiles };
+            for tile in arrange(Layout::Columns, AREA, 8, &sizes) {
+                assert!(tile.width() >= 10, "{count} columns: {sizes:?}");
+            }
+        }
+        let widest = grow_column(&[Some(9.0), Some(1.0)], 0, 0.05);
+        assert_eq!(widest, [Some(9.0), Some(1.0)]);
     }
 
     #[test]
