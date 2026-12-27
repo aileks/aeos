@@ -125,7 +125,7 @@ jobs:
           $hash = '9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732'
           if (!(Test-Path -LiteralPath $setup) -or (Get-FileHash $setup).Hash -ne $hash) {
             New-Item -ItemType Directory -Path (Split-Path $setup) -Force | Out-Null
-            Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe' -OutFile $setup
+            Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe' -OutFile $setup -MaximumRetryCount 3
             if ((Get-FileHash $setup).Hash -ne $hash) { throw 'Invalid Inno Setup checksum' }
           }
           $process = Start-Process -FilePath $setup -ArgumentList '/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -WindowStyle Hidden -Wait -PassThru
