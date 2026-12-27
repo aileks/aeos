@@ -10,6 +10,8 @@ CornerOverlay {
     id: root
     property int alertDuration: 5000
     property var managedApps: []
+    /** When the agent last confirmed `managedApps`. */
+    property real bannersCheckedAt: 0
     readonly property bool available: S.Notifications.available && S.NotificationFeed.available
     readonly property bool quiet: S.ControlCenter.dndActive
     property var previous: null
@@ -45,6 +47,10 @@ CornerOverlay {
                 root.agentAlert("Agent unavailable", detail);
             }
             requested = false;
+            // Without a watch, the agent restores Windows banners after 15 to 20 seconds. If it isn't
+            // running, they stay off.
+            if (reachable && !listener.connected && Date.now() - root.bannersCheckedAt > 20000)
+                root.releaseApps();
         }
     }
     Connections {
@@ -89,6 +95,11 @@ CornerOverlay {
         const result = Notifications.update(previous, queue, items, quiet ? [] : managedApps);
         previous = available ? result.ids : null;
         queue = result.queue;
+    }
+    /** Windows shows these apps' banners again. */
+    function releaseApps(): void {
+        managedApps = [];
+        updateQueue();
     }
     onQuietChanged: {
         previous = null;
@@ -156,7 +167,7 @@ CornerOverlay {
             responseTimeout.stop();
             // Reconnect once before reporting an outage. The helper alone may have stopped.
             failures = setupRunning ? 0 : failures + 1;
-            if (failures === 2 && !reported)
+            if (failures === 2 && !reported || failures > 2 && root.managedApps.length)
                 agent.check();
             reconnect.interval = setupRunning ? 30000 : Math.min(30000, 1000 * Math.pow(2, failures - 1));
             reconnect.restart();
@@ -200,7 +211,7 @@ CornerOverlay {
                 return;
             responseTimeout.stop();
             Surfaces.notificationWarning = reply?.ok ? reply.warning ?? "" : reply?.error ?? "Check the Aeos agent.";
-            // Banners stay off until the agent says otherwise, so a failed check keeps the pop-ups going.
+            // Banners stay off until the agent says otherwise, so other failures keep the pop-ups going.
             if (reply?.ok) {
                 configured = reply.enabled;
                 if (reply.durationMs > 0)
@@ -208,9 +219,13 @@ CornerOverlay {
                 if (!root.managedApps.length)
                     root.previous = null;
                 root.managedApps = reply.bannersDisabled ? reply.managedApps : [];
+                root.bannersCheckedAt = Date.now();
                 root.updateQueue();
-            } else
+            } else {
                 configured = true;
+                if (reply?.bannersDisabled === false)
+                    root.releaseApps();
+            }
             if (again) {
                 again = false;
                 Qt.callLater(check);

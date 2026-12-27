@@ -1302,6 +1302,39 @@ class NotificationPopupTests(InstalledShellTests):
         self.answer(ok=True, enabled=False, bannersDisabled=False, managedApps=[], durationMs=5000)
         self.assertEqual(self.popup.property("title"), "")
 
+    def test_pop_ups_stop_when_windows_banners_return(self):
+        managed = {"ok": True, "enabled": True, "bannersDisabled": True, "managedApps": ["App"], "durationMs": 5000}
+
+        def shows(message):
+            self.popup.receive([message])
+            app.processEvents()
+            title = self.popup.property("title")
+            self.popup.next()
+            return title == f"Message {message}"
+
+        self.answer(**managed)
+        self.assertTrue(shows(2))
+        self.answer(ok=False, error="Access denied", bannersDisabled=False)
+        self.assertFalse(shows(3))
+
+        # The agent restores banners once the watch has been down for a while. A stopped agent can't.
+        for running in False, True:
+            self.answer(**managed)
+            self.popup.setProperty("bannersCheckedAt", time.time() * 1000 - 21000)
+            self.watch.finish("", 1)
+            QTest.qWait(1100)
+            self.shell.host.processes[-1].finish('{"ok":false}', 1)
+            agent = next(p for p in self.shell.host.processes if p.property("running") and "keys" in p.property("command").toVariant())
+            agent.finish(json.dumps({"ok": running, "active": True}), 0 if running else 1)
+            while self.popup.property("title").startswith("Agent"):
+                self.popup.next()
+            self.assertEqual(shows(11 + running), not running)
+            QTest.qWait(2100)
+            self.connect()
+            self.watch.receive(json.dumps(managed))
+            while self.popup.property("title").startswith("Agent"):
+                self.popup.next()
+
 
 class ServiceFailureTests(InstalledShellTests):
     def test_weather_is_tried_again_soon_after_a_failed_request(self):
