@@ -120,7 +120,8 @@ impl Session {
     fn release_notes(&self, update: &Manifest) -> Option<&str> {
         let check = self.state.checked.as_ref()?;
         let notes = check.notes.as_ref()?;
-        (check.channel == update.channel && notes.version == update.version)
+        // A Nightly can have the version of the last release.
+        (update.channel != Channel::Nightly && notes.version == update.version)
             .then_some(notes.body.as_str())
     }
 }
@@ -453,7 +454,7 @@ impl Updater {
         Ok(fs::rename(temporary, path)?)
     }
 
-    /// The newest signed build in the channel, if it updates the installed one.
+    /// The newest signed build the channel offers, if it updates the installed one.
     fn find(&self, session: &mut Session) -> Result<Option<Found>, Error> {
         let mut newest: Option<Found> = None;
         let mut is_missing = false;
@@ -469,7 +470,7 @@ impl Updater {
                 continue;
             };
             let manifest = Manifest::open(&self.keys, &json, &signature)?;
-            if manifest.channel != session.channel {
+            if !session.channel.includes(manifest.channel) {
                 return Err(Error::Unusable("it belongs to another channel".to_owned()));
             }
             if newest
@@ -522,7 +523,7 @@ impl Updater {
     ) -> Result<Option<Manifest>, Error> {
         Ok(self
             .verified(manifest, signature)?
-            .filter(|manifest| manifest.channel == session.channel)
+            .filter(|manifest| session.channel.includes(manifest.channel))
             .filter(|manifest| manifest.updates(&session.installed)))
     }
 

@@ -3,9 +3,11 @@
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from PySide6.QtCore import QDateTime, QEvent, QLocale, QMetaObject, QPoint, QPointF, Qt, QtMsgType, QUrl, qFormatLogMessage, qInstallMessageHandler
@@ -1266,8 +1268,12 @@ class NotificationPopupTests(InstalledShellTests):
             ToastWindow {
                 readonly property string title: current?.title ?? ""
                 function receive(ids: var): void {
+                    receiveAt(ids, Date.now());
+                }
+                function receiveAt(ids: var, time: real): void {
                     S.NotificationFeed.notifications.values = ids.map(id => ({
-                        id, aumid: "App", appName: "App", appIcon: "", summary: "Message " + id, body: ""
+                        id, aumid: "App", appName: "App", appIcon: "", summary: "Message " + id, body: "",
+                        time: new Date(time)
                     }));
                 }
                 function next(): void { dismiss(); }
@@ -1349,7 +1355,6 @@ class NotificationPopupTests(InstalledShellTests):
         self.answer(ok=True, enabled=False, bannersDisabled=False, managedApps=[], durationMs=5000)
         self.assertEqual(self.popup.property("title"), "")
 
-
     def test_pop_ups_stop_when_windows_banners_return(self):
         managed = {"ok": True, "enabled": True, "bannersDisabled": True, "managedApps": ["App"], "durationMs": 5000}
 
@@ -1366,22 +1371,78 @@ class NotificationPopupTests(InstalledShellTests):
         self.assertFalse(shows(3))
 
         # The agent restores banners once the watch has been down for a while. A stopped agent can't.
-        for running in False, True:
-            self.answer(**managed)
-            self.popup.setProperty("bannersCheckedAt", time.time() * 1000 - 21000)
-            self.watch.finish("", 1)
-            QTest.qWait(1100)
-            self.shell.host.processes[-1].finish('{"ok":false}', 1)
-            agent = next(p for p in self.shell.host.processes if p.property("running") and "keys" in p.property("command").toVariant())
-            agent.finish(json.dumps({"ok": running, "active": True}), 0 if running else 1)
-            while self.popup.property("title").startswith("Agent"):
+        self.popup.setProperty("bannerTimeout", 300)
+
+        def asked():
+            QTest.qWait(400)
+            return next((p for p in self.shell.host.processes
+                         if p.property("running") and "notifications" in p.property("command").toVariant()), None)
+
+        self.answer(**managed)
+        self.watch.finish("", 1)
+        asked().finish('{"ok":false,"error":"No agent"}', 1)
+        self.assertTrue(shows(4))
+        self.connect()
+        self.watch.receive(json.dumps(managed))
+        self.watch.finish("", 1)
+        asked().finish('{"ok":true,"enabled":true,"bannersDisabled":true}', 0)
+        self.assertTrue(shows(5))
+        QTest.qWait(700)
+        late = asked()
+        late.finish('{"ok":true,"enabled":true,"bannersDisabled":false}', 0)
+        self.assertFalse(shows(6))
+        self.assertIsNone(asked())
+
+    def test_a_late_answer_about_banners_does_not_stop_new_pop_ups(self):
+        managed = json.dumps({"ok": True, "enabled": True, "bannersDisabled": True, "managedApps": ["App"], "durationMs": 5000})
+        self.answer(**json.loads(managed))
+        self.popup.setProperty("bannerTimeout", 300)
+        self.watch.receive('{"ok":true,"connected":true}')
+        self.watch.receive(managed)
+        self.watch.finish("", 1)
+        QTest.qWait(400)
+        question = next(p for p in self.shell.host.processes
+                        if p.property("running") and "notifications" in p.property("command").toVariant())
+        self.connect()
+        self.watch.receive(managed)
+        question.finish('{"ok":true,"enabled":true,"bannersDisabled":false}', 0)
+        self.popup.receive([1])
+        app.processEvents()
+        self.assertEqual(self.popup.property("title"), "Message 1")
+
+    def test_restored_access_shows_only_new_messages(self):
+        managed = {"ok": True, "enabled": True, "bannersDisabled": True, "managedApps": ["App"], "durationMs": 5000}
+        blocked = {"ok": True, "enabled": True, "bannersDisabled": False, "managedApps": [], "warning": "Allow access"}
+        an_hour_ago = time.time() * 1000 - 3600000
+
+        def shown():
+            app.processEvents()
+            titles = []
+            while title := self.popup.property("title"):
+                titles.append(title)
                 self.popup.next()
-            self.assertEqual(shows(11 + running), not running)
-            QTest.qWait(2100)
-            self.connect()
-            self.watch.receive(json.dumps(managed))
-            while self.popup.property("title").startswith("Agent"):
-                self.popup.next()
+            return titles
+
+        self.answer(**managed)
+        self.popup.receiveAt([1], an_hour_ago)
+        self.assertEqual(shown(), ["Message 1"])
+        self.answer(**blocked)
+        self.popup.receive([])
+        app.processEvents()
+        # waku reads the history again only after the agent has turned banners off.
+        self.answer(**managed)
+        self.popup.receiveAt([2, 1], an_hour_ago)
+        self.assertEqual(shown(), [])
+        # Apps can give a new message an old time.
+        self.popup.receiveAt([3, 2, 1], an_hour_ago)
+        self.assertEqual(shown(), ["Message 3"])
+
+        self.answer(**blocked)
+        self.popup.receive([])
+        app.processEvents()
+        self.answer(**managed)
+        self.popup.receiveAt([4], time.time() * 1000 + 1000)
+        self.assertEqual(shown(), ["Message 4"])
 
 
 class ServiceFailureTests(InstalledShellTests):
@@ -2792,5 +2853,34 @@ class SearchTests(unittest.TestCase):
         self.assertTrue(logic.matchesSearch("", ["anything"]))
 
 
+def test_names(suite):
+    for test in suite:
+        if isinstance(test, unittest.TestSuite):
+            yield from test_names(test)
+        else:
+            yield test.id().removeprefix("__main__.")
+
+
+def run_in_parallel():
+    """Splits the tests between processes, because many of them wait for real timers."""
+    names = list(test_names(unittest.defaultTestLoader.loadTestsFromModule(sys.modules["__main__"])))
+    count = min(os.cpu_count() or 1, 8)
+
+    def run(part):
+        return subprocess.run([sys.executable, __file__, *part], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              encoding="utf-8", errors="replace")
+
+    with ThreadPoolExecutor(count) as pool:
+        failed = [result for result in pool.map(run, (names[start::count] for start in range(count))) if result.returncode]
+    for result in failed:
+        print(f"{result.stdout}\nTest process failed (exit code {result.returncode})\n")
+    if failed:
+        return 1
+    print(f"Ran {len(names)} tests in {count} processes: OK")
+    return 0
+
+
 if __name__ == "__main__":
-    unittest.main()
+    if len(sys.argv) > 1:
+        unittest.main()
+    sys.exit(run_in_parallel())

@@ -1,5 +1,94 @@
 # Changelog
 
+## 1.0.0
+
+The first stable release of Aeos is here!
+
+Aeos is a desktop shell for Windows 11, built on [waku](https://github.com/JanDeDobbeleer/waku). It replaces the taskbar with its own bar, tiles your windows, and gives each monitor nine workspaces.
+
+Aeos changes how Windows works, and part of it runs with administrator rights. Read the [disclaimer](https://github.com/aileks/aeos/blob/main/INSTALL.md#disclaimer) before you install it.
+
+### How It Works
+
+- The shell draws everything you see, such as the bar, the launcher, and Central Command. It runs on waku with your normal permissions.
+- The agent runs in the background with administrator rights. It handles shortcuts, arranges windows, and changes Windows settings from a fixed list. It never starts your apps.
+- Explorer keeps running, so you still have your desktop and File Explorer.
+- `aeosctl` is the command-line tool. Use it to check the status, change Windows settings, or update Aeos.
+
+### What You Get
+
+- **Bar:** See your workspaces, running apps, media, weather, tray icons, and the clock. Click for volume, Wi-Fi, Bluetooth, and quick settings. Choose and arrange the widgets in Settings > Bar.
+- **Tiling:** Give each workspace its own layout: Main + Stack, BSP, Monocle, Columns, or Float. Window rules can float an app, leave it alone, or send it to a workspace.
+- **Launcher:** Press Mod+D to find apps and Steam games, do math, or run a command. Mod is the Windows key unless you choose another.
+- **Central Command:** Use the dashboard, tasks, a calendar with day notes, a focus timer, and Settings, all in one window.
+- **Themes:** Choose from ten themes with matching wallpapers, or make your own colors. Windows' accent color, title bars, and wallpaper can follow along.
+- **Shortcuts:** Change them, or add your own for apps and commands, in Settings > Keys. See the [defaults](https://github.com/aileks/aeos/blob/main/docs/KEYS.md).
+- **Aeos panels:** Use Aeos for Alt+Tab, the Win+Tab workspace overview, and notification pop-ups. These are optional.
+- **Windows settings:** Remap keys, turn off ads and AI features, tighten privacy, and more. Every group starts disabled, and Aeos can undo its changes. You may have to reinstall apps it removed.
+
+### If Something Goes Wrong
+
+- Press Win+Ctrl+Alt+Backspace to turn off Aeos shortcuts and tiling and bring back hidden windows and the taskbar.
+- If an upgrade fails, setup restores your previous version and settings.
+- Logs stay on your PC. Aeos only goes online for updates from GitHub and weather from Open-Meteo.
+
+### Changes Since the RC
+
+#### New Features
+
+- Added a Logs page in Settings. Choose how much Aeos logs, disable logging, or retry a failed startup task change.
+- "Save logs" in Settings > Logs and `aeosctl logs` put Aeos logs and a status report in one zip in Downloads.
+- Setup now offers to restart your PC when it finishes, instead of marking options that need a restart or a new sign-in.
+- "Reset all" and "Revert all" now show a warning before they run.
+
+#### Fixes
+
+- Calendar saves day notes after two seconds without typing. Click "Save" to save immediately.
+- The shell detects agent disconnects without repeatedly starting background programs.
+- Checking many custom shortcuts no longer holds up keyboard input during validation.
+- Checking update status is faster when no update is available.
+- Aeos asks again if the downloaded build changes before installation.
+- Fixed a bug where changing channels during startup could show an update from the previous channel.
+- Update controls return after a successful retry.
+- Fixed a bug where checking for updates could delete unrelated programs in the update folder.
+- Mod+Shift+arrows now moves tiles only within the current workspace and leaves floating windows alone.
+- A floating window now returns to its current display when it leaves fullscreen, even if its original display disconnected.
+- Workspaces now retry recovery if a window stops responding while the agent starts.
+- Settings > Windows keeps the other settings visible when one is unavailable.
+- Setup now waits for Windows to finish changing the color mode before syncing the accent color.
+- An unreadable accent setting no longer blocks recovery of other Windows settings.
+- Fixed a bug where a failed wallpaper change over a slideshow could leave the shell waiting for an answer.
+- "Revert all" names settings it couldn't restore. "Apply all" lists the settings it skipped.
+- Mod+[ now switches to the previous layout, and Mod+] to the next one.
+- Fixed a bug where Alt+Tab skipped your most recent window on an empty workspace.
+- Fixed a bug where your own wallpaper was replaced at sign-in while "Sync wallpaper with theme" was enabled.
+- Fixed a bug where Calendar could open on the previous day after midnight.
+- Settings > Keys now warns you before you replace Win+Q, Win+J, Win+Comma, Win+Shift+M, or Win+Ctrl+Q.
+- Removed "Revert all Windows changes" from the Win+X menu. Use "Revert all" in Settings > Windows.
+- Added the Nerd Fonts license to the About page.
+- Fixed a bug where a missing file on GitHub or a file another program had open could hide or discard a downloaded update.
+- Settings > Updates offers "Download" again if the downloaded installer has changed.
+- Fixed a bug where skipping a Nightly also skipped a stable release of the same build.
+- The "Beta" channel now also offers final releases, and "Nightly" also offers newer betas, RCs, and final releases. On the RC, switch to "Stable" to get 1.0.0.
+- Turning off automatic installation now closes its open prompt.
+- "At next sign-in" no longer appears when Aeos can't tell when you signed in. Choosing it reopened the prompt right away.
+- Fixed a bug where growing one column could leave another with no width.
+- Mod+Minus and Mod+Equals no longer change the Main + Stack split from Monocle or Float.
+- Settings > Tiling now refuses exactly the title patterns that window rules can't use, and accepts ones such as `(?i)hello`.
+- Settings > Keys asks for a shortcut again if you change the modifier before you choose "Replace".
+- Fixed a bug where number settings read `1.000` or `1,000` as another number.
+- Calendar keeps the month on screen after midnight and opens on the current month.
+- Fixed a bug where completing a task could undo a newer change to it.
+- Completing a task is faster with a long task list.
+- Settings > Keys opens "Apps and Commands" faster with many custom actions.
+- Fixed a bug where setup could say it restored your previous version while the new one was still installed.
+- Settings you change while an upgrade is running now stay if setup restores your previous version.
+- A clean upgrade no longer changes your wallpaper or lock screen before Aeos has started successfully.
+- Fixed a bug where a window restored while the agent was stopped didn't get a tile back.
+- Fixed a bug where Aeos could keep showing pop-ups after Windows banners returned.
+- Fixed a bug where Aeos showed old messages again after you turned notification access back on in Windows.
+- "Restore original" now shows an error if the lock screen can't be restored, and tries it again the next time you click it.
+
 ## 1.0.0-rc
 
 The 1.0.0 RC is here! The final bugs logged in the known issues list have been fixed, plus some quality of life changes.

@@ -113,7 +113,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 
 - The `[workspace.package]` version in `agent/Cargo.toml` is the single Aeos version for the shell, agent, and installer. After changing it, run `cargo update --workspace` in `agent/`.
 - Breaking changes bump the major version, new features the minor version, and fixes the patch version. A final release's tag never moves, and its version is never reused.
-- The published `1.0.0-beta` counts as Beta 1. The current version is `1.0.0-rc`. Increment the beta number for each new beta. Every release has its own permanent version, tag, notes, and installers.
+- The published `1.0.0-beta` counts as Beta 1. The current version is `1.0.0`. Increment the beta number for each new beta. Every release has its own permanent version, tag, notes, and installers.
 - Publish one `1.0.0-rc`. Track all RC reports in [KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md). The maintainer fixes and tests on local branches and promotes `dev` to `main` only after verifying the fixes. Release `1.0.0` once all reported bugs are fixed and verified locally.
 - The installer wizard shows `Beta 3` for `-beta.3`, `1.0.0 RC` for `1.0.0-rc`, and the full version for a final release. Installed apps and file properties show the full version.
 - The Settings sidebar and `aeosctl status` show the same label as the wizard.
@@ -122,7 +122,7 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 - Every installer includes `build.json` with its channel, version, full commit hash, build order, architecture, waku version, and waku, font, and wallpaper hashes. The build order is the number of first-parent commits, so official builds need the complete history of `main`. Compare the full hash before treating two builds as the same commit.
 - Each architecture has a full installer and an update installer, such as `aeos-1.0.0-update-x64.exe`. Both come from `aeos.iss`. The update installer leaves out waku, the font, and the wallpapers. It must stop before changing anything if the installed ones don't match its `build.json`. If you add another large file, handle it the same way.
 - Every official build has a signed manifest that lists its four installers. A release calls it `update.json`. A Nightly calls it `update-<short hash>.json`, so a new one never replaces the one in use.
-- **Release notes list only changes from the previous release. This rule comes before every other release note rule.** Never list a bug that was introduced and fixed between releases, or a check or behavior added only while fixing another bug. Compare each entry with the previous release's tag.
+- **Release notes list only changes from the previous release. This rule comes before every other release note rule.** Never list a bug that was introduced and fixed between releases, or a check or behavior added only while fixing another bug. Compare each entry with the previous release's tag. Only `1.0.0` opens with an overview of Aeos, above its changes.
 - Each version needs an entry in `CHANGELOG.md` under its exact version, such as `## 1.0.0-beta.9`. Release builds fail if the entry is missing, repeated, or empty, or if any other `##` heading is not a version. Use `###` inside an entry. Never change a published entry. Summarize changes since the previous release in one line, then short bullets under New Features and Fixes.
 - Release notes describe what users see, can do, or experience differently. Keep each bullet concise. Name the affected control, setting, or shortcut when it helps locate the change. Put option, setting, and button names in quotes, such as "Save as custom theme" or "Sessions before long break". Avoid implementation details and vague phrases like "works correctly" without saying what changed.
 - Under Fixes, use "Fixed a bug where..." when describing a concrete failure or incorrect behavior. Vary the phrasing when the corrected behavior is clearer, such as "Tiled windows now correctly stay below the bar after sign-in." Use direct descriptions for smaller improvements, such as wording changes and additional warnings.
@@ -150,7 +150,8 @@ Aeos follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). S
 | Version tag | Full | x64 and ARM64 | Draft release |
 | Manual run | Full | x64 and ARM64 | Development artifacts |
 
-- The shell, installer, and agent checks run in parallel. Both builds wait for them, then run in parallel. Nothing is signed or published unless they all succeed. The repo is public, so extra jobs on GitHub's standard runners are free.
+- The shell, installer, and agent checks and both builds run in parallel. Nothing is signed or published unless they all succeed. The repo is public, so extra jobs on GitHub's standard runners are free.
+- CI uses the Rust version on GitHub's Windows image, which can trail the latest stable release by a few weeks. Installing the latest one takes about 20 seconds in each Rust job.
 - Each run is named after what it does: Nightly, Release with its tag, Release merge, or Development.
 - The `NIGHTLY_PUBLISHING` repository variable is `enabled`. With any other value, Nightly builds only produce artifacts.
 - Only the sign job can read the signing key, and it can't change the repository. The publish job can change releases, but it can't read the key.
@@ -209,6 +210,7 @@ Check these before proposing a change to them. Reasons for narrower choices are 
 - **Calendar saves day notes** when the user clicks "Save" or after two seconds without an edit. Keep drafts by date across navigation. The editor wins a conflict on an edited date. Preserve external changes to other dates.
 - **The installed shell watches the agent** through one unelevated `aeosctl watch` connection. Reconnect with backoff after a disconnect. While pop-ups are enabled, the agent checks the listener's process ID and the shell's responsiveness every five seconds. Restore banners if the shell stops responding.
 - **Mod+Shift+arrows moves tiles only within the current workspace.** Stop at the edge. Leave floating windows and the Float layout alone. Directional focus can still cross monitors.
+- **Each update channel includes the more stable ones.** Stable offers final releases, Beta adds betas and RCs, and Nightly adds Nightlies. Offer the newest build among them. Never treat channels as separate streams. Versions through `1.0.0-rc` did, so they get final releases only on Stable.
 - **Update confirmation covers one build.** Match the channel, version, and full commit against the signed download under the updater lock. Ask again if a different build is ready.
 - **Update cleanup only removes verified installers.** Check the signed download manifest even after a channel change. Leave other executables alone. Hash bundled assets only when choosing a package, and reuse the result only within that command.
 - **"Apply all" skips unavailable settings** and reports their names and reasons. Keep write failures separate. Recovery still attempts every recorded change.

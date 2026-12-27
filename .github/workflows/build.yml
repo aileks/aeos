@@ -13,6 +13,8 @@ permissions:
 env:
   BUILD_TYPE: ${{ github.event_name != 'push' && 'dev' || github.ref_type == 'tag' && 'release' || 'nightly' }}
   CARGO_INCREMENTAL: '0'
+  # Only affects the checks. Skipping debug info makes them build faster and their cache smaller.
+  CARGO_PROFILE_DEV_DEBUG: '0'
 
 # Moving a tag isn't a release, so the first jobs skip a tag push that didn't create the tag.
 jobs:
@@ -36,7 +38,7 @@ jobs:
   checks:
     name: Check ${{ matrix.part }}
     needs: tag
-    if: >-
+    if: &unless-release-merge >-
       !cancelled() && (needs.tag.result == 'success' ||
       needs.tag.result == 'skipped' && (github.event_name != 'push' || github.ref_type == 'branch' &&
       !contains(github.event.head_commit.message, '[release]')))
@@ -59,9 +61,8 @@ jobs:
         if: matrix.part == 'agent'
         id: rust
         run: |
-          rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal --component clippy,rustfmt
-          if ($LASTEXITCODE) { throw 'Could not install Rust' }
           rustup default stable-x86_64-pc-windows-msvc
+          if ($LASTEXITCODE) { throw 'Could not select Rust' }
           "version=$((rustc --version).Split(' ')[1])" >> $env:GITHUB_OUTPUT
       - if: matrix.part == 'agent'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -69,7 +70,9 @@ jobs:
           path: |
             ~/.cargo/registry
             agent/target
-          key: checks-${{ steps.rust.outputs.version }}-${{ hashFiles('agent/Cargo.lock') }}
+          # Cargo.lock doesn't list crate features, so hash Cargo.toml too.
+          key: agent-checks-${{ steps.rust.outputs.version }}-${{ hashFiles('agent/Cargo.lock', 'agent/**/Cargo.toml') }}
+          restore-keys: agent-checks-${{ steps.rust.outputs.version }}-
       - name: Run the checks
         shell: pwsh
         run: |
@@ -78,8 +81,8 @@ jobs:
 
   build:
     name: Build ${{ matrix.architecture }}
-    needs: checks
-    if: "!cancelled() && needs.checks.result == 'success'"
+    needs: tag
+    if: *unless-release-merge
     strategy:
       matrix:
         architecture: [x64, arm64]
@@ -93,16 +96,20 @@ jobs:
       - name: Set up Rust
         id: rust
         run: |
-          rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal --target aarch64-pc-windows-msvc
-          if ($LASTEXITCODE) { throw 'Could not install Rust' }
           rustup default stable-x86_64-pc-windows-msvc
+          if ($LASTEXITCODE) { throw 'Could not select Rust' }
+          if ('${{ matrix.architecture }}' -eq 'arm64') {
+            rustup target add aarch64-pc-windows-msvc
+            if ($LASTEXITCODE) { throw 'Could not add the ARM64 target' }
+          }
           "version=$((rustc --version).Split(' ')[1])" >> $env:GITHUB_OUTPUT
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             agent/target
-          key: build-${{ matrix.architecture }}-${{ steps.rust.outputs.version }}-${{ hashFiles('agent/Cargo.lock') }}
+          key: build-${{ matrix.architecture }}-${{ steps.rust.outputs.version }}-${{ hashFiles('agent/Cargo.lock', 'agent/**/Cargo.toml') }}
+          restore-keys: build-${{ matrix.architecture }}-${{ steps.rust.outputs.version }}-
       # build.ps1 and the next step compare every download with its checksum, cached or not.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -138,9 +145,10 @@ jobs:
   # Nightly stays off until the NIGHTLY_PUBLISHING repository variable is enabled.
   sign:
     name: Sign update manifest
-    needs: [tag, build]
+    needs: [tag, checks, build]
     if: >-
-      !cancelled() && github.event_name == 'push' && needs.build.result == 'success' &&
+      !cancelled() && github.event_name == 'push' &&
+      needs.checks.result == 'success' && needs.build.result == 'success' &&
       (github.ref == 'refs/heads/main' && vars.NIGHTLY_PUBLISHING == 'enabled' || needs.tag.result == 'success')
     runs-on: windows-2025
     timeout-minutes: 15
@@ -186,7 +194,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: ${{ github.ref_type == 'tag' && 'Draft release' || 'Publish Nightly' }}
+    name: Publish
     needs: sign
     if: "!cancelled() && needs.sign.result == 'success'"
     concurrency: publish-${{ github.ref }}
