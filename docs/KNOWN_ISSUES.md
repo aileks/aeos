@@ -66,10 +66,6 @@ Return `signedIn: null` from update status and choose "At next sign-in". In `upd
 
 Use Columns with four tiles, a work area 1,000 pixels wide, and an 8-pixel gap. Press Mod+Equals 19 times on each of the first three tiles in order. The Rust test produced widths of 9, 91, 900, and 0 pixels. `grow_column` shrinks the other columns proportionally. `platform::place` ignores the last rectangle, so the window can overlap other tiles.
 
-### Restoring a Minimized Window Breaks Alternating BSP Splits
-
-On a landscape display, tile two windows in BSP. Minimize the second, focus the first, open a third, and restore the second. The test produced three side-by-side tiles. The first and third should be stacked. `Tree::insert` chooses the split direction without the minimized sibling, then saves it in the full tree.
-
 ### Resizing in Monocle Changes Another Layout
 
 Use two tiles and the default 50% split. Focus the first tile in Monocle, press Mod+Equals six times, and switch to Main + Stack. The main tile took 80% of the available width. `Workspaces::resize` changes the main split in both Monocle and Float, where no split is visible.
@@ -98,15 +94,15 @@ Enable both sync options and choose "Restore original". Fail the lock screen res
 
 Set the modifier to Alt. Record Win+D for "Close window". Before choosing "Replace", switch the modifier to Win. `KeysSettings.qml` kept the earlier confirmation and saved Win+D. The agent rejected it because Win+D now opens the launcher. It falls back to default shortcuts.
 
-### Timer Settings Misread Thousands Separators
+### Number Settings Misread Thousands Separators
 
-With a German locale, enter `1.000` in "Focus duration in minutes". The Qt validator accepted 1,000, but `IntegerSetting.qml` passed 1 to the save handler. In US English, `1,000` passed validation and produced `NaN`. The validator uses the locale and `Number(text)` does not.
+With a German locale, enter `1.000` in "Focus duration in minutes". The Qt validator accepted 1,000, but `IntegerSetting.qml` passed 1 to the save handler. In US English, `1,000` passed validation and produced `NaN`. The validator uses the locale and `Number(text)` does not. `FocusDelayField.qml` has the same problem and sends the text to `aeosctl` as typed.
 
 ## Calendar and Tasks
 
 ### The Calendar Can Jump Back a Month
 
-Select today, browse to next month, and leave Calendar open across the month boundary without editing a note. In a simulated rollover, the selection advanced to December while the grid jumped back to November. `CalendarPage.qml` calls `showDay` when the selection changes. `MonthGrid.followDate` then subtracts the elapsed month again.
+Select today, browse to next month, and leave Calendar open across the month boundary without editing a note. In a simulated rollover, the selection advanced to December while the grid jumped back to November. `CalendarPage.qml` calls `showDay` when the selection changes. `MonthGrid.followDate` then subtracts the elapsed month again. From January, the grid also jumped back to November.
 
 ### Completing a Task Can Overwrite a Newer Edit
 
@@ -124,7 +120,7 @@ Add 50, 250, and 500 custom actions and switch to "Apps and Commands" in Keys. I
 
 ## Test Coverage
 
-Tests missed 15 of 40 targeted mutations and caught one intermittently. All mutations ran in temporary copies. Some changes may leave behavior unchanged.
+The tests miss each of these changes. They catch the timer change only some of the time. All mutations ran in temporary copies.
 
 - **Upgrades and releases.** Remove `Stop-Shell` from `Update-Shell`. The upgrade suite still passes because its waku upgrade also stops the shell. Test an upgrade that keeps the same waku version. The release suite also passes without checking the update installer's name in `Get-VerifiedPackages`.
 - **Window placement.** The core Rust tests passed after separately removing the lower bounds for the main split, column width, and a window's top position. They also passed without the `is_tiled` guard in `move_direction`.

@@ -143,7 +143,8 @@ impl Tree {
     }
 
     /// Splits the tile of `beside`, or the last one, across the split around it. The new window
-    /// takes the right or bottom part.
+    /// takes the right or bottom part. Like bspwm, this ignores minimized windows, and restoring one
+    /// turns nothing.
     pub fn insert(
         &mut self,
         id: WindowId,
@@ -539,6 +540,24 @@ mod tests {
         let without = tree.arrange(AREA, 8, |id| id != 4);
         assert_eq!(without[2], (2, rect(504, 38, 992, 822)));
         assert_eq!(tile(&tree, 4), rect(504, 434, 992, 822));
+    }
+
+    #[test]
+    fn a_new_window_ignores_minimized_ones_as_in_bspwm() {
+        let mut tree = tree(&[(1, 0), (2, 1)]);
+        tree.insert(3, Some(1), AREA, |id| id != 2);
+        assert_eq!(
+            tree.arrange(AREA, 8, |id| id != 2),
+            [(1, rect(8, 38, 496, 822)), (3, rect(504, 38, 992, 822))]
+        );
+        assert_eq!(
+            tree.arrange(AREA, 8, all),
+            [
+                (1, rect(8, 38, 248, 822)),
+                (3, rect(256, 38, 496, 822)),
+                (2, rect(504, 38, 992, 822)),
+            ]
+        );
     }
 
     #[test]
