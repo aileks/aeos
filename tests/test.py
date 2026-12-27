@@ -1030,6 +1030,7 @@ class KeysPageTests(InstalledShellTests):
                 id: page
                 keyList: HotkeyStatus {}
                 readonly property bool prompts: recording !== null
+                readonly property bool asks: confirming !== null
                 function start(): void { record({ id: "close", action: "Close window" }); }
             }
         """)
@@ -1053,6 +1054,13 @@ class KeysPageTests(InstalledShellTests):
         self.shell.host.processes[-1].finish('{"ok": true, "keys": "Win+Y"}', 0)
         self.assertEqual(self.saved()["keys"]["bindings"], {"close": "Win+Y"})
         self.assertFalse(self.keys.property("prompts"))
+
+    def test_a_new_modifier_drops_a_shortcut_waiting_for_confirmation(self):
+        self.keys.start()
+        self.shell.host.processes[-1].finish('{"ok": true, "keys": "Win+D", "replaces": "shows the desktop"}', 0)
+        self.assertTrue(self.keys.property("asks"))
+        self.keys.chooseModifier("alt")
+        self.assertFalse(self.keys.property("asks"))
 
     def test_the_modifier_stays_if_its_check_cannot_start(self):
         self.keys.chooseModifier("alt")

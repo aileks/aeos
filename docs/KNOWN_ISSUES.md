@@ -44,10 +44,6 @@ In the Qt test, Aeos displayed new messages from that app after each failure, ev
 
 Enable both sync options and choose "Restore original". Fail the lock screen restore and let both wallpaper requests succeed. `WallpaperChoice.qml` excluded the lock screen error from `restoreFailed`. The page replaced the error with "Original wallpaper restored." Both options were off, so repeating the action would skip the lock screen.
 
-### A Pending Shortcut Can Conflict With a New Modifier
-
-Set the modifier to Alt. Record Win+D for "Close window". Before choosing "Replace", switch the modifier to Win. `KeysSettings.qml` kept the earlier confirmation and saved Win+D. The agent rejected it because Win+D now opens the launcher. It falls back to default shortcuts.
-
 ### Number Settings Misread Thousands Separators
 
 With a German locale, enter `1.000` in "Focus duration in minutes". The Qt validator accepted 1,000, but `IntegerSetting.qml` passed 1 to the save handler. In US English, `1,000` passed validation and produced `NaN`. The validator uses the locale and `Number(text)` does not. `FocusDelayField.qml` has the same problem and sends the text to `aeosctl` as typed.

@@ -72,6 +72,8 @@ Column {
         if (modifier === keys.modifier || modifierCheck.running)
             return;
         failure = "";
+        // The agent checked this shortcut with the earlier modifier.
+        confirming = null;
         modifierCheck.choice = modifier;
         modifierCheck.request(["keys", "check-modifier", modifier]);
     }
