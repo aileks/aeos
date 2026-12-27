@@ -26,12 +26,6 @@ Rollback restores the files and settings, but it has no step to undo those pictu
 
 Change a preference while setup copies the new shell, then make the new shell fail its startup check. In the upgrade test, the modifier was Ctrl+Alt immediately before rollback and Alt afterward. `Update-Shell` calls `Save-UserState` before `New-Shell` and `Stop-Shell`, while the previous shell can still save changes.
 
-## Updates
-
-### A Sign-In Reminder Can Reappear Immediately
-
-Return `signedIn: null` from update status and choose "At next sign-in". In `updates.js`, `remind` wrote zero to both reminder fields. The next call to `advance` reopened the same prompt.
-
 ## Windows and Workspaces
 
 ### Resizing Can Leave a Column With No Width

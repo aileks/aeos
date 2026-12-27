@@ -93,6 +93,8 @@ ShellOverlay {
                 model: Schedule.reminders
                 delegate: Segment {
                     required property var modelData
+                    // Without the time of this sign-in, Aeos can't recognize the next one.
+                    visible: modelData.id !== "signIn" || !!Updates.status?.signedIn
                     text: modelData.label
                     onClicked: Updates.remind(modelData.id)
                 }

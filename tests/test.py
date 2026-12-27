@@ -1582,6 +1582,18 @@ class UpdateTests(InstalledShellTests):
         self.answer("status", **self.status(True))
         self.assertEqual(self.updates.property("prompt"), "install")
 
+    def test_the_next_sign_in_is_offered_only_if_this_one_is_known(self):
+        popup = self.shell.create("import Aeos.Overlays\nUpdatePrompt {}")
+        self.set_mode("install")
+        for signed_in in 5, None:
+            self.updates.call("run", "status")
+            self.answer("status", **{**self.status(True), "signedIn": signed_in})
+            self.updates.advance()
+            self.assertEqual(self.updates.property("prompt"), "install")
+            popup.setProperty("isChoosingReminder", True)
+            choices = [find_item(popup.property("contentItem"), "text", text).isVisible() for text in ("Tomorrow", "At next sign-in")]
+            self.assertEqual(choices, [True, signed_in is not None])
+
     def test_a_failed_check_waits_before_the_next_one(self):
         self.set_mode("download")
         self.updates.advance()
