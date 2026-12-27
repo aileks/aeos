@@ -8,6 +8,7 @@ AgentProcess {
     property var changes: []
     property bool diagnosticDataOff: true
     property string error: ""
+    property string skipped: ""
     /** The request that failed because System Protection is off. */
     property var needsProtection: null
     property var afterProtection: null
@@ -17,6 +18,7 @@ AgentProcess {
         if (running || (!Preferences.installed && args[0] !== "config"))
             return;
         error = "";
+        skipped = "";
         if (args[0] !== "config")
             needsProtection = null;
         request(args);
@@ -31,10 +33,12 @@ AgentProcess {
 
     onStartFailed: message => {
         running = false;
-        error = message;
+        error = [error, message].filter(Boolean).join("\n");
     }
     onExited: {
         const result = reply;
+        const action = command[1];
+        const omissions = result?.skipped?.map(entry => WindowsTools.label(entry.change, diagnosticDataOff) + ": " + entry.reason) ?? [];
         const next = command[1] === "enable-system-protection" ? afterProtection : null;
         if (next && result?.ok) {
             run(next);
@@ -55,13 +59,12 @@ AgentProcess {
                 // Some changes may have succeeded. Keep the error while refreshing the rows.
                 run(["config"]);
             }
-            error = command[1] === "revert-all" ? WindowsTools.revertFailure(result) : result?.error ?? "Agent unavailable";
+            const reason = action === "revert-all" ? WindowsTools.revertFailure(result) : result?.error ?? "Agent unavailable";
+            error = [error, reason].filter(Boolean).join("\n");
             // Keep this text in sync with restore.rs.
             if (failed[0] !== "config" && error.includes("System Protection is off"))
                 needsProtection = failed;
-            return;
-        }
-        if (command[1] === "config") {
+        } else if (action === "config") {
             if (JSON.stringify(changes) !== JSON.stringify(result.changes))
                 changes = result.changes;
             diagnosticDataOff = result.diagnosticDataOff;
@@ -71,5 +74,7 @@ AgentProcess {
                 ThemeSync.send();
             run(["config"]);
         }
+        if (omissions.length)
+            skipped = "Skipped:\n" + omissions.join("\n");
     }
 }

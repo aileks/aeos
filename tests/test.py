@@ -530,6 +530,82 @@ class InstalledShellTests(unittest.TestCase):
         return json.loads(self.shell.settings.read_text(encoding="utf-8"))
 
 
+class DayNoteTests(InstalledShellTests):
+    def setUp(self):
+        super().setUp()
+        self.path = self.shell.settings.parent / "notes.json"
+        self.path.parent.mkdir(exist_ok=True)
+        self.notes = self.shell.create("""
+            import QtQml
+            import Aeos.Services
+            QtObject {
+                function edit(day: string, text: string): void { Agenda.editNote(day, text); }
+                function select(day: string): void { Agenda.select(day); }
+                function reload(): void { Agenda.notes.reload(); }
+                readonly property bool pending: Agenda.hasDrafts
+            }
+        """)
+
+    def test_autosave_waits_for_inactivity_and_merges_by_day(self):
+        self.notes.edit("2026-12-01", "first")
+        QTest.qWait(1100)
+        self.notes.edit("2026-12-01", "updated")
+        self.notes.select("2026-12-02")
+        self.notes.edit("2026-12-02", "")
+        self.notes.select("2026-12-03")
+        self.path.write_text('{"2026-12-01":"old","2026-12-02":"removed","2026-12-03":"other"}')
+        QTest.qWait(1100)
+        self.assertNotIn(self.path, self.shell.host.writes)
+        QTest.qWait(1100)
+        self.assertEqual(self.shell.host.writes.count(self.path), 1)
+        self.assertEqual(json.loads(self.path.read_text()), {"2026-12-01": "updated", "2026-12-03": "other"})
+
+    def test_save_keeps_the_draft_until_the_file_can_be_written(self):
+        page = self.shell.create("import Aeos.Overlays\nCalendarPage { width: 900; height: 640 }")
+        self.shell.window.show()
+        app.processEvents()
+        self.notes.select("2026-12-01")
+        editor = find_item(page, "placeholderText", "Day note")
+        editor.forceActiveFocus()
+        QTest.keyClick(self.shell.window, Qt.Key.Key_A)
+        self.notes.select("2026-12-02")
+        self.assertEqual(editor.property("text"), "")
+        self.notes.select("2026-12-01")
+        self.assertEqual(editor.property("text"), "a")
+        save = find_item(page, "text", "Save")
+        self.path.write_text("invalid")
+        save.clicked.emit()
+        self.assertEqual(self.path.read_text(), "invalid")
+        self.path.write_text("{}")
+        self.notes.reload()
+        self.shell.host.writable = False
+        save.clicked.emit()
+        self.assertTrue(self.notes.property("pending"))
+        self.shell.host.writable = True
+        save.clicked.emit()
+        self.assertEqual(json.loads(self.path.read_text()), {"2026-12-01": "a"})
+        self.assertFalse(self.notes.property("pending"))
+        QTest.qWait(2100)
+        self.assertEqual(self.shell.host.writes.count(self.path), 2)
+
+
+class WindowsResultTests(InstalledShellTests):
+    def test_refresh_keeps_failures_and_skipped_settings_by_name(self):
+        agent = self.shell.create("import Aeos.Services\nWindowsStatus {}")
+        for command, result, prop, expected in [
+            (["revert-all"], {"windowError": "Busy", "failed": [{"change": "edge-arrange", "error": "Access denied"}]},
+             "error", "Window recovery failed: Busy\nCouldn't restore:\nSnap at screen edges: Access denied"),
+            (["apply", "--group", "window-behavior"], {"skipped": [{"change": "aero-shake", "reason": "Unavailable"}]},
+             "skipped", "Skipped:\nAero Shake: Unavailable"),
+        ]:
+            agent.run(command)
+            agent.finish(json.dumps({"ok": False, "error": "Other failures", **result}), 1)
+            app.processEvents()
+            agent.finish('{"ok":true,"changes":[],"diagnosticDataOff":true}', 0)
+            app.processEvents()
+            self.assertEqual(agent.property(prop), expected)
+
+
 class LogsTests(InstalledShellTests):
     def setUp(self):
         super().setUp()
@@ -547,7 +623,7 @@ class LogsTests(InstalledShellTests):
         find_item(self.page, "text", "Disabled").clicked.emit()
         app.processEvents()
         self.assertEqual(self.saved()["logs"]["level"], "disabled")
-        self.assertIsNotNone(find_item(self.page, "text", notice))
+        self.assertIsNone(find_item(self.page, "text", notice))
         first, = self.requests("Startup")
         # The script reads the setting only once, so a change while it runs needs another run.
         find_item(self.page, "text", "Basic").clicked.emit()
@@ -559,6 +635,17 @@ class LogsTests(InstalledShellTests):
         self.requests("Startup")[-1].finish("", 1)
         app.processEvents()
         self.assertIsNotNone(find_item(self.page, "text", "Couldn't change the shell's log. Try again."))
+        find_item(self.page, "text", "Retry").clicked.emit()
+        self.assertEqual(len(self.requests("Startup")), 3)
+        self.requests("Startup")[-1].finish("", 0)
+        app.processEvents()
+        self.assertIsNone(find_item(self.page, "text", "Couldn't change the shell's log. Try again."))
+        self.assertFalse(find_item(self.page, "text", "Retry").isVisible())
+        find_item(self.page, "text", "Disabled").clicked.emit()
+        app.processEvents()
+        self.requests("Startup")[-1].finish("", 0)
+        app.processEvents()
+        self.assertIsNotNone(find_item(self.page, "text", notice))
 
     def test_saving_the_logs_says_where_they_are(self):
         for reply, shown in (
@@ -1119,36 +1206,58 @@ class NotificationPopupTests(InstalledShellTests):
             }
         """)
 
+    def connect(self):
+        QTest.qWait(1100)
+        self.watch = next(p for p, command in zip(self.shell.host.processes, self.shell.host.commands)
+                          if "watch" in command and p.property("running"))
+        self.watch.receive('{"ok":true,"connected":true}')
+        self.assertEqual(self.popup.notificationListener("42"), "ready")
+        self.assertEqual(self.popup.notificationListener("999"), "unknown")
+
     def answer(self, **reply):
-        """Answers the next check. Without a reply, the check fails."""
-        self.shell.create("import QtQml\nimport Aeos.Settings\nQtObject { Component.onCompleted: Surfaces.notificationSettingsChanged() }")
-        deadline = time.time() + 5
-        check = None
-        while check is None and time.time() < deadline:
-            app.processEvents()
-            check = next((process for process in self.shell.host.processes
-                          if process.property("running") and "--listener" in process.property("command").toVariant()), None)
-        check.finish(json.dumps(reply) if reply else "", 0 if reply else 1)
+        if hasattr(self, "watch"):
+            self.shell.create("import QtQml\nimport Aeos.Settings\nQtObject { Component.onCompleted: Surfaces.notificationSettingsChanged() }")
+        else:
+            self.connect()
+        self.watch.receive(json.dumps(reply or {"ok": False}))
         app.processEvents()
+        self.assertEqual(self.popup.notificationListener("42"), "unknown")
+
+    def test_idle_shell_keeps_one_watch_and_only_renews_enabled_banners(self):
+        self.answer(ok=True, enabled=False, bannersDisabled=False)
+        QTest.qWait(5200)
+        self.assertEqual(self.watch.property("writes").toVariant(), ["1"])
+        self.answer(ok=True, enabled=True, bannersDisabled=False)
+        QTest.qWait(5200)
+        self.assertEqual(self.watch.property("writes").toVariant(), ["1", "1", "1"])
+        self.assertEqual([c[1] for c in self.shell.host.commands if c[1] in ("keys", "watch", "notifications")], ["watch"])
 
     def test_a_stopped_agent_is_reported_except_during_setup(self):
         self.popup.showAgentStatus()
         agent = next(process for process in self.shell.host.processes if "keys" in process.property("command").toVariant())
 
-        def check(**reply):
-            agent.check("")
-            agent.finish(json.dumps(reply), 0 if reply["ok"] else 1)
-            app.processEvents()
-            title = self.popup.property("title")
-            self.popup.next()
-            return title
-
-        stopped = {"ok": False, "error": "The Aeos agent isn't running", "setupRunning": False}
-        during_setup = {**stopped, "setupRunning": True}
-        running = {"ok": True, "active": True, "actions": [], "extras": []}
-        self.assertEqual(check(**running), "Agent running")
-        self.assertEqual([check(**during_setup) for _ in range(3)] + [check(**running)], [""] * 4)
-        self.assertEqual([check(**stopped), check(**stopped), check(**running)], ["", "Agent unavailable", "Agent reconnected"])
+        agent.finish('{"ok":true,"active":true}', 0)
+        self.assertEqual(self.popup.property("title"), "Agent running")
+        self.popup.next()
+        self.connect()
+        self.watch.finish("", 1)
+        self.connect()
+        self.assertEqual(self.popup.property("title"), "")
+        self.watch.finish("", 1)
+        QTest.qWait(1100)
+        self.watch.finish('{"ok":false}', 1)
+        self.assertTrue(agent.property("running"))
+        agent.finish('{"ok":false}', 1)
+        self.assertEqual(self.popup.property("title"), "Agent unavailable")
+        self.popup.next()
+        QTest.qWait(1100)
+        self.connect()
+        self.assertEqual(self.popup.property("title"), "Agent reconnected")
+        self.popup.next()
+        self.watch.finish('{"ok":false,"setupRunning":true}', 1)
+        QTest.qWait(1100)
+        self.assertFalse(self.watch.property("running"))
+        self.assertEqual(self.popup.property("title"), "")
 
     def test_waiting_pop_ups_survive_a_failed_check(self):
         managed = {"ok": True, "enabled": True, "bannersDisabled": True, "managedApps": ["App"], "durationMs": 5000}
@@ -1239,6 +1348,9 @@ class UpdateTests(InstalledShellTests):
             QtObject {
                 id: root
                 readonly property string prompt: Updates.prompt
+                readonly property string unavailable: Updates.unavailable
+                readonly property string notes: Updates.notes
+                readonly property bool changed: Updates.buildChanged
                 readonly property string problem: Updates.problem
                 readonly property string notesFor: Updates.notesBuild?.display ?? ""
                 property var announcements: []
@@ -1286,9 +1398,10 @@ class UpdateTests(InstalledShellTests):
 
     def status(self, downloaded=None, checked=0, commit=COMMIT, channel="beta", **update):
         found = None if downloaded is None else {
+            "channel": channel, "version": "1.0.0-beta.10",
             "display": "Beta 10", "commit": commit, "size": 4000000, "isDownloaded": downloaded,
             "failure": None, "needsWaku": None, **update}
-        return {"installed": {"display": "Beta 9", "commit": "a" * 40}, "channel": channel, "update": found, "hasStable": False,
+        return {"installed": {"display": "Beta 9", "channel": "beta", "version": "1.0.0-beta.9", "commit": "a" * 40}, "channel": channel, "update": found, "hasStable": False,
                 "signedIn": 5, "checked": None if checked is None else int(self.now) - checked}
 
     def set_mode(self, mode, **others):
@@ -1296,6 +1409,69 @@ class UpdateTests(InstalledShellTests):
 
     def prompts(self):
         return json.loads((self.shell.settings.parent / "update" / "prompts.json").read_text(encoding="utf-8"))
+
+    def test_a_channel_change_discards_the_first_reply_and_queued_work(self):
+        self.set_mode("install", channel="beta")
+        self.updates.advance()
+        self.updates.call("run", "check")
+        self.set_mode("install", channel="stable")
+        self.set_mode("install", channel="nightly")
+        self.answer("status", **self.status(True))
+        self.assertEqual(self.updates.property("prompt"), "")
+        self.answer("status", **self.status(channel="nightly"))
+        self.assertIsNone(self.running())
+
+    def test_retry_clears_an_old_status_error(self):
+        self.updates.advance()
+        self.answer("status", error="Not installed")
+        self.assertEqual(self.updates.property("unavailable"), "Not installed")
+        self.updates.call("run", "status")
+        self.answer("status", **self.status())
+        self.assertEqual(self.updates.property("unavailable"), "")
+
+    def test_channel_changes_during_download_drop_the_old_prompt(self):
+        self.set_mode("install", channel="beta")
+        self.updates.advance()
+        self.answer("status", **self.status(False))
+        self.set_mode("install", channel="stable")
+        self.set_mode("install", channel="nightly")
+        self.answer("download", **self.status(True))
+        self.assertEqual(self.updates.property("prompt"), "")
+        self.answer("status", **self.status(channel="nightly"))
+        self.assertIsNone(self.running())
+
+    def test_a_missing_download_does_not_keep_the_previous_consent(self):
+        self.updates.advance()
+        self.answer("status", **self.status(True))
+        self.updates.call("confirm", None)
+        self.updates.call("install", None)
+        self.answer("install", error="No update is downloaded.", refreshDownload=True)
+        self.answer("status", **self.status(False))
+        self.assertEqual(self.updates.property("prompt"), "")
+        self.assertIsNone(self.running())
+
+    def test_a_queued_install_keeps_its_build_and_replacement_needs_a_new_answer(self):
+        self.updates.advance()
+        self.answer("status", **self.status(True, notes="Old"))
+        self.updates.call("confirm", None)
+        self.updates.call("loadNotes", None)
+        self.updates.call("run", "status")
+        self.updates.call("install", None)
+        newer = self.status(True, version="1.0.0-beta.11", notes="New")
+        self.answer("status", **newer)
+        self.assertEqual(self.running(), "install")
+        self.assertIn("beta:1.0.0-beta.10:" + self.COMMIT, self.process.property("command").toVariant())
+        self.answer("install", error="Changed", refreshDownload=True)
+        self.updates.quiet(True)
+        self.answer("status", **newer)
+        self.assertEqual(self.updates.property("prompt"), "")
+        self.updates.quiet(False)
+        app.processEvents()
+        self.assertTrue(self.updates.property("changed"))
+        self.assertEqual(self.updates.property("prompt"), "install")
+        self.updates.call("loadNotes", None)
+        self.assertEqual(self.updates.property("notes"), "New")
+        self.assertIsNone(self.running())
 
     def test_disabled_never_contacts_github_by_itself(self):
         self.updates.advance()

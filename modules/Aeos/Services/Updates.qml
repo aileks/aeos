@@ -28,7 +28,9 @@ QtObject {
     readonly property var notesBuild: update ?? status?.installed ?? null
     property string notes: ""
     property string notesProblem: ""
-    property string notesCommit: ""
+    property string notesId: ""
+    property bool buildChanged: false
+    property bool refreshingDownload: false
     property bool hasNotes: false
 
     readonly property string channel: status?.channel ?? ""
@@ -64,13 +66,18 @@ QtObject {
         id: process
         property string operation: ""
         property bool isManual: false
+        property bool obsolete: false
         program: S.Shell.env("ProgramFiles") + "/aeos/aeos-update.exe"
         timeoutMode: AgentProcess.Start
-        onReplyChanged: if (reply?.received !== undefined)
+        onReplyChanged: if (!obsolete && reply?.received !== undefined)
             root.received = reply.received
         onExited: root.finish(operation, isManual, reply)
         onStartFailed: {
             running = false;
+            if (obsolete) {
+                root.run("status");
+                return;
+            }
             root.unavailable = "Couldn't start the updater. Reinstall Aeos to repair it.";
         }
     }
@@ -84,38 +91,89 @@ QtObject {
 
     onIsQuietChanged: Qt.callLater(advance)
     readonly property string preferences: settings ? JSON.stringify(settings) : ""
+    property string selection: ""
     onPreferencesChanged: {
         retryAt = 0;
         failures = 0;
+        const selected = settings?.channel ?? "auto";
+        const changed = selection && selection !== selected;
+        selection = selected;
+        if (changed && (status || updater.running || refreshingDownload || unavailable)) {
+            process.obsolete = updater.running;
+            queued = [];
+            prompt = "";
+            buildChanged = false;
+            refreshingDownload = false;
+            problem = "";
+            rejection = "";
+            status = null;
+            clearNotes();
+            if (!updater.running)
+                run("status");
+            return;
+        }
         // The updater drops a download that doesn't belong to the new channel.
         if (status)
             run("status");
     }
 
-    function run(operation: string, isManual = false): void {
+    function buildId(build: var): string {
+        return build ? [build.channel, build.version, build.commit].join(":") : "";
+    }
+
+    function clearNotes(): void {
+        notes = "";
+        notesId = "";
+        notesProblem = "";
+        hasNotes = false;
+    }
+
+    function run(operation: string, isManual = false, expectedBuild = ""): void {
         if (!Preferences.installed)
             return;
         if (updater.running) {
             if (!queued.some(entry => entry.operation === operation))
                 queued = queued.concat({
                     operation,
-                    isManual
+                    isManual,
+                    expectedBuild
                 });
             return;
         }
         process.operation = operation;
+        process.obsolete = false;
         process.isManual = isManual;
         if (operation === "check" || operation === "download")
             problem = "";
         // The updater describes the build it knows now, which can be newer than when this was queued.
         if (operation === "notes")
-            notesCommit = notesBuild.commit;
+            notesId = buildId(notesBuild);
         received = 0;
-        updater.request(operation === "install" ? ["install", "--confirm"] : [operation]);
+        if (operation === "install")
+            updater.request(["install", "--confirm", "--expected-build", expectedBuild]);
+        else if (operation === "notes")
+            updater.request(["notes", "--expected-build", notesId]);
+        else
+            updater.request([operation]);
     }
 
     function finish(operation: string, isManual: bool, reply: var): void {
+        if (process.obsolete) {
+            queued = [];
+            run("status");
+            return;
+        }
         const error = reply?.ok ? "" : reply?.error ?? "The updater stopped.";
+        if (reply?.refreshDownload) {
+            refreshingDownload = operation === "install" || prompt === "install";
+            prompt = "";
+            queued = [];
+            clearNotes();
+            status = null;
+            problem = error;
+            run("status");
+            return;
+        }
         if (operation === "notes") {
             hasNotes = true;
             notes = reply?.notes ?? "";
@@ -135,7 +193,19 @@ QtObject {
             if (!reply?.canceled)
                 problem = reply?.recoveryPending ? "" : error;
         } else if (!error) {
+            const replaced = prompt === "install" && buildId(update) !== buildId(reply.update);
+            if (replaced)
+                prompt = "";
+            if (buildId(notesBuild) !== buildId(reply.update ?? reply.installed))
+                clearNotes();
             status = reply;
+            if (Preferences.installed)
+                unavailable = "";
+            if (refreshingDownload || replaced) {
+                refreshingDownload = !!update?.isDownloaded && !update.needsWaku && !recoveryPending;
+                if (refreshingDownload)
+                    problem = "";
+            }
             if (!recoveryPending)
                 hasPostponed = false;
             else if (prompt === "install")
@@ -156,7 +226,7 @@ QtObject {
         const next = queued[0];
         queued = queued.slice(1);
         if (next)
-            run(next.operation, next.isManual);
+            run(next.operation, next.isManual, next.expectedBuild);
         else if (!error)
             Qt.callLater(advance);
     }
@@ -168,6 +238,15 @@ QtObject {
         const now = Date.now();
         if (!status || recoveryPending && now - readAt > 5000) {
             run("status");
+            return;
+        }
+        if (refreshingDownload) {
+            if (isQuiet)
+                return;
+            if (now - readAt > 5000)
+                run("status");
+            else
+                confirm();
             return;
         }
         if (announce())
@@ -196,6 +275,7 @@ QtObject {
             return;
         }
         isRequested = false;
+        buildChanged = false;
         prompt = wanted;
     }
 
@@ -301,13 +381,17 @@ QtObject {
 
     /** Opens the confirmation from Settings. */
     function confirm(): void {
+        buildChanged = refreshingDownload;
+        refreshingDownload = false;
         isRequested = true;
         prompt = "install";
     }
 
     function install(): void {
+        if (!update?.isDownloaded || recoveryPending)
+            return;
         prompt = "";
-        run("install", true);
+        run("install", true, buildId(update));
     }
 
     function loadNotes(): void {
@@ -315,16 +399,16 @@ QtObject {
             return;
         if (update?.notes) {
             queued = queued.filter(entry => entry.operation !== "notes");
-            notesCommit = update.commit;
+            notesId = buildId(update);
             notes = update.notes;
             notesProblem = "";
             hasNotes = true;
             return;
         }
-        if (notesCommit === notesBuild.commit && !notesProblem)
+        if (notesId === buildId(notesBuild) && !notesProblem)
             return;
         queued = queued.filter(entry => entry.operation !== "notes");
-        notesCommit = notesBuild.commit;
+        notesId = buildId(notesBuild);
         hasNotes = false;
         notes = "";
         notesProblem = "";

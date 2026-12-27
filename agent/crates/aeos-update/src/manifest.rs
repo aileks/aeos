@@ -181,13 +181,19 @@ impl Manifest {
         self.order > installed.order && (is_nightly.contains(&true) || is_later_version)
     }
 
+    pub(crate) fn packages_for(
+        &self,
+        architecture: Architecture,
+    ) -> impl Iterator<Item = &Package> + Clone {
+        self.packages
+            .iter()
+            .filter(move |package| package.architecture == architecture)
+    }
+
     /// The smallest installer that works here: the update package if the installation has every file
     /// it leaves out, or the full one.
     pub fn package(&self, architecture: Architecture, installed: &Assets) -> &Package {
-        let mut packages = self
-            .packages
-            .iter()
-            .filter(|package| package.architecture == architecture);
+        let mut packages = self.packages_for(architecture);
         let is_usable = |package: &&Package| {
             package
                 .requires

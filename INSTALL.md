@@ -54,13 +54,15 @@ The shell and the agent write their logs to `%LOCALAPPDATA%\aeos\logs`. Each use
 
 No level records window titles, anything else you type, passwords, or notifications. Both can hold file paths, which include your Windows user name.
 
-Change the level in Settings > Logs. The agent follows at once. The shell's log stops or starts when you next sign in, because waku reads that choice only when it starts.
+Change the level in Settings > Logs. The agent follows at once. The shell's log stops or starts when you next sign in, because waku reads that choice only when it starts. If Aeos can't change the startup task, click "Retry" to apply the saved choice.
 
-For a bug report, use "Save logs" there or run `& "$env:ProgramFiles\aeos\aeosctl.exe" logs` in PowerShell. Either one puts a zip in your Downloads folder. It holds these logs, Aeos's status and last update, and its setup logs. Setup logs list the options you chose. Look through the files before you share them.
+For a bug report, use "Save logs" there or run `& "$env:ProgramFiles\aeos\aeosctl.exe" logs` in PowerShell. The zip in Downloads includes `agent.log`, `waku.log`, and up to three older copies of each. It also includes a status report, build and update details, and available setup logs. Setup logs list the options you chose. Look through the files before you share them.
 
 ### Optional Tweaks
 
 Optional changes start unchecked on a new install. [Upgrades](#upgrades) keep your choices by default. The first ten groups are in the installer and Settings > Windows. Automatic sign-in requires a separate step in Settings. Changes marked "all accounts" affect everyone who uses the PC.
+
+In Settings > Windows, "Apply all" lists any settings it skipped and why. It reports failed changes separately. "Revert all" tries every recorded change and names the settings it couldn't restore.
 
 | Area | What Aeos can change |
 | --- | --- |
@@ -81,6 +83,8 @@ Optional changes start unchecked on a new install. [Upgrades](#upgrades) keep yo
 > Some options may not be supported in Windows 11 Home.
 
 In Settings > Windows > Aeos Panels, enable Aeos notification pop-ups to see messages below the bar. Keep Windows notifications and notification history on. Aeos turns off banners for registered apps and shows messages even from apps whose banners were already off. A new app's first banner can still come from Windows. Click to open, close to dismiss, or let a message time out to keep it in the bell.
+
+The shell keeps one copy of `aeosctl.exe` running to detect agent disconnects. While pop-ups are enabled, it also uses this connection to confirm every five seconds that it can show notifications.
 
 The agent restores the previous banner settings when you disable the option, uninstall, use recovery, or lose notification access. If the shell stops responding, restoration can take up to 20 seconds while the agent is running. If the agent also stops, use the recovery steps below.
 
@@ -126,6 +130,8 @@ If `%LOCALAPPDATA%\aeos\settings.json` exists from an earlier installation, setu
 
 Run the installer as the account that installed Aeos. Leave the agent and shell running so setup can read your current choices and restore wallpaper. Setup restarts both during the upgrade.
 
+If you're editing a day note in Calendar, click "Save" before upgrading. Calendar also saves after two seconds without an edit. Switching dates keeps drafts, but restarting the shell loses any unsaved text.
+
 Each release has two installers for x64 and two for ARM64. Files with `update` in their name are about 4 MB and only work on a PC that already has Aeos. They leave out waku, Iosevka NF, and the wallpapers. If your installed copies differ from the ones the new version needs, setup stops before it changes anything and asks you to use the full installer.
 
 Before it changes anything, setup copies the installed version to `%ProgramFiles%\aeos\upgrade` and adds a temporary scheduled task named "Aeos recovery". This needs at least 500 MB of free space. Setup then installs the new version and checks that the agent and shell start. If a check fails, it retries for about 15 seconds. Setup deletes the backup and task after it finishes your Windows choices.
@@ -162,6 +168,7 @@ Choose how to update in the installer or in Settings > Updates.
 - After you change the channel, Aeos waits until that channel is newer than your build. It never offers an older build.
 - "What's new" in Settings > Updates shows the changes in the available update, or in your installed version if there is none.
 - You can delay an update, or skip one version. Skipped versions stay available in Settings > Updates.
+- If the downloaded build changes while the prompt is open, Aeos asks you to confirm the replacement before setup starts.
 - Pop-ups wait while Do Not Disturb or a fullscreen app is active.
 - While recovery is pending, Aeos postpones installation and keeps the download. A notification and Settings > Updates explain how to finish setup.
 - If setup restores your previous version, Aeos tells you and leaves that build alone. Settings > Updates shows the reason and lets you try again.

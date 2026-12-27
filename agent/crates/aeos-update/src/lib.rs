@@ -34,6 +34,7 @@ pub enum Error {
     /// A development build, or no installation beside this program.
     NotOfficial,
     NotDownloaded,
+    BuildChanged,
     /// The installation changed since the download, so the update package no longer works for it.
     WrongPackage,
     /// The user installed waku, so setup can't replace it with this version.
@@ -61,6 +62,7 @@ impl fmt::Display for Error {
                 "Update postponed. Aeos needs to finish an earlier installation. Sign out and back in or run the installer again.",
             ),
             Error::NotOfficial => f.write_str("Only installed official builds can update."),
+            Error::BuildChanged => f.write_str("The downloaded build changed. Confirm the new build before installing."),
             Error::NotDownloaded => {
                 f.write_str("No update is downloaded. Run aeosctl update download.")
             }

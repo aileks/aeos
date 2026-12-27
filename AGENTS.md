@@ -53,7 +53,7 @@ tests/fake_waku.py         stand-ins for waku, so tests/test.py can load the rea
 tests/test-setup.ps1       tests for elevated and per-user setup, uninstall, and the installer's checks
 tests/test-upgrade.ps1     tests that interrupt upgrades, rollbacks, and recovery
 tests/test-release.ps1     tests for tools/release.ps1
-agent/                     Rust workspace for aeos-agent-core, aeos-agent, aeosctl, and aeos-update. aeos-update finds, checks, downloads, and starts updates. aeosctl update runs it. Its trusted keys are in aeos-update/update-keys.txt. Layouts, BSP splits, and workspaces live in aeos-agent-core/src/{layout,bsp,workspaces}.rs. Windows operations live in aeos-agent/src/wm/. The agent's log is aeos-agent/src/log.rs, and aeosctl logs collects every log (log_archive.rs).
+agent/                     Rust workspace for aeos-agent-core, aeos-agent, aeosctl, and aeos-update. aeos-update finds, checks, downloads, and starts updates. aeosctl update runs it. Its trusted keys are in aeos-update/update-keys.txt. Layouts, BSP splits, and workspaces live in aeos-agent-core/src/{layout,bsp,workspaces}.rs. Windows operations live in aeos-agent/src/wm/. The agent connection lives in aeos-agent/src/pipe.rs. The agent writes logs in log.rs. log_archive.rs lists the files aeosctl logs can include.
 installer/                 only what goes into the installers: Inno Setup, the waku release Aeos targets (WAKU_VERSION), the checks before setup (prepare.ps1), current choices (options.ps1), shared receipt validation (receipt.ps1), upgrade backup and restore (upgrade.ps1), checks for the files an update installer leaves out (assets.ps1), elevated setup, and per-user setup
 .github/workflows/build.yml  Windows checks, installers, signing, and publishing for pushes to main, version tags, and manual runs. See Continuous Integration
 ```
@@ -206,6 +206,12 @@ Update manifests are signed with [minisign](https://jedisct1.github.io/minisign/
 
 Check these before proposing a change to them. Reasons for narrower choices are in comments beside the code.
 
+- **Calendar saves day notes** when the user clicks "Save" or after two seconds without an edit. Keep drafts by date across navigation. The editor wins a conflict on an edited date. Preserve external changes to other dates.
+- **The installed shell watches the agent** through one unelevated `aeosctl watch` connection. Reconnect with backoff after a disconnect. While pop-ups are enabled, the agent checks the listener's process ID and the shell's responsiveness every five seconds. Restore banners if the shell stops responding.
+- **Mod+Shift+arrows moves tiles only within the current workspace.** Stop at the edge. Leave floating windows and the Float layout alone. Directional focus can still cross monitors.
+- **Update confirmation covers one build.** Match the channel, version, and full commit against the signed download under the updater lock. Ask again if a different build is ready.
+- **Update cleanup only removes verified installers.** Check the signed download manifest even after a channel change. Leave other executables alone. Hash bundled assets only when choosing a package, and reuse the result only within that command.
+- **"Apply all" skips unavailable settings** and reports their names and reasons. Keep write failures separate. Recovery still attempts every recorded change.
 - **The agent is Rust** (stable, Microsoft's `windows` crate), with plain threads and no async runtime. No garbage collector runs under the keyboard hook, which Windows silently removes if it stalls past `LowLevelHooksTimeout`. COM objects must stay on their thread.
 - **The agent runs elevated as the user**, started at sign-in by a scheduled task with highest privileges, from `%ProgramFiles%\aeos`. A SYSTEM service runs in session 0 and can't hook the keyboard, manage windows, or change per-user settings. User-level code must not be able to replace or steer an elevated program.
 - **The elevated agent talks directly to the installed waku control pipe.** Never start a per-user executable from the elevated agent. Check pipe naming, command quoting, limits, and foreground activation against `src/control/control.cpp` and `src/app/wakuc/main.cpp` at the pinned tag when changing waku versions.
@@ -238,6 +244,7 @@ Check these before proposing a change to them. Reasons for narrower choices are 
 
 ## Maintainer Preferences
 
+- The maintainer uses one monitor. Ignore multi-monitor issues unless a user with multiple monitors reports one or the bug is clear from the code, mutation testing, or unit tests of intended behavior. Either kind of evidence is enough. Remove a fixed issue once the behavior test passes. The maintainer does not need a second monitor to verify it.
 - **Ask in depth about scope, features, phases and anything hard to undo** before writing plans or roadmap changes. Several rounds of questions are welcome there.
 - **Don't ask about small values** (a size, a color shade, a default). Pick a sourced default, say what you picked, and move on.
 - "Theme" means the color palette only. Fonts and sizes are separate.

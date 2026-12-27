@@ -122,12 +122,6 @@ Column {
 
     onShellActionsChanged: if (confirming && isActionRemoved(confirming.action))
         confirming = null
-    Timer {
-        interval: 15000
-        running: root.visible && Preferences.installed && !recorder.running
-        repeat: true
-        onTriggered: root.keyList.check()
-    }
     AgentProcess {
         id: recorder
         timeoutMode: AgentProcess.Start

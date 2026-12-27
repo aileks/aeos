@@ -3,6 +3,7 @@ import QtQuick
 import "agenda.js" as Logic
 
 QtObject {
+    id: root
     property string selectedDay: Logic.dateKey(new Date())
     /** The date when the day was last selected or followed. */
     property string today: selectedDay
@@ -20,15 +21,34 @@ QtObject {
         initial: ({})
         validate: Logic.validNotes
     }
-    function saveNote(day: string, text: string): void {
-        notes.update(current => {
+    property var drafts: ({})
+    readonly property bool hasDrafts: Object.keys(drafts).length > 0
+    readonly property Timer autosave: Timer {
+        interval: 2000
+        onTriggered: root.saveNotes()
+    }
+    function editNote(day: string, text: string): void {
+        drafts = Object.assign({}, drafts, {
+            [day]: text
+        });
+        autosave.restart();
+    }
+    function saveNotes(): void {
+        autosave.stop();
+        if (!hasDrafts)
+            return;
+        const saved = notes.update(current => {
             const next = Object.assign({}, current);
-            if (text.trim())
-                next[day] = text;
-            else
-                delete next[day];
+            for (const day of Object.keys(drafts)) {
+                if (drafts[day].trim())
+                    next[day] = drafts[day];
+                else
+                    delete next[day];
+            }
             return next;
         });
+        if (saved)
+            drafts = {};
     }
     readonly property LocalStore tasks: LocalStore {
         filename: "tasks.json"

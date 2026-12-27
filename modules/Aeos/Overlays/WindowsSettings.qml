@@ -147,6 +147,11 @@ Column {
     Notice {
         text: windows.failure
     }
+    Notice {
+        text: windows.agent.skipped
+        onTextChanged: if (text)
+            windows.scrollToTop()
+    }
     Segment {
         visible: windows.storePage !== "" && windows.failure !== ""
         text: "Get it from the Microsoft Store"

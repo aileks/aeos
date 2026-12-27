@@ -8,10 +8,13 @@ use serde_json::{Value, json};
 use std::{
     error::Error,
     fs,
-    io::{self, Read, Write},
+    io::{self, BufRead, BufReader, Read, Write},
     os::windows::io::{AsHandle, AsRawHandle},
     path::PathBuf,
-    sync::mpsc::{self, RecvTimeoutError},
+    sync::{
+        Arc,
+        mpsc::{self, RecvTimeoutError},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -97,12 +100,72 @@ fn reply(stream: &mut Stream, answer: &Value, wait: Duration) -> Result<()> {
     Ok(result?)
 }
 
-fn handle(stream: &mut Stream) -> Result<Value> {
+fn handle(stream: &mut Stream) -> Result<()> {
     let pid = stream.peer_creds()?.pid().ok_or("Missing client PID")?;
     identity::check_client(pid)?;
     let request = serde_json::from_slice(&read(stream, CLIENT_WAIT, MAX_REQUEST_BYTES)?)?;
     let is_elevated = identity::is_client_elevated(raw(stream))?;
-    execute(request, Client { pid, is_elevated })
+    let client = Client { pid, is_elevated };
+    if matches!(request, Request::Watch) {
+        static WATCH: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        crate::notifications::listener(pid)?;
+        let _guard = WATCH
+            .try_lock()
+            .map_err(|_| "The shell is already connected")?;
+        return serve_watch(stream, |available| {
+            execute(Request::NotificationListener { available }, client)
+        });
+    }
+    reply(stream, &execute(request, client)?, CLIENT_WAIT)
+}
+
+/// Only the installed shell can hold this connection. Each byte requests a fresh
+/// listener check, including the callback that proves the shell is responsive.
+fn serve_watch(stream: &mut Stream, check: impl Fn(bool) -> Result<Value>) -> Result<()> {
+    reply(stream, &json!({"ok":true,"connected":true}), CLIENT_WAIT)?;
+    let mut byte = [0];
+    while stream.read(&mut byte)? != 0 {
+        let available = match byte[0] {
+            b'1' => true,
+            b'0' => false,
+            _ => return Err("Invalid listener request".into()),
+        };
+        let result = check(available).unwrap_or_else(|e| json!({"ok":false,"error":e.to_string()}));
+        reply(stream, &result, CLIENT_WAIT)?;
+    }
+    Ok(())
+}
+
+/// Block on the agent even when the shell has no notification requests to send.
+pub fn watch() -> Result<Value> {
+    let mut stream = connect()?;
+    writeln!(stream, "{}", serde_json::to_string(&Request::Watch)?)?;
+    let reader = Arc::new(stream);
+    let writer = Arc::clone(&reader);
+    thread::spawn(move || {
+        let mut byte = [0];
+        while io::stdin().read_exact(&mut byte).is_ok() {
+            if (&*writer).write_all(&byte).is_err() {
+                return;
+            }
+        }
+        // waku closed stdin on shutdown or reload. The other thread is blocked on the agent.
+        std::process::exit(0);
+    });
+    let mut reader = BufReader::new(&*reader);
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        reader
+            .by_ref()
+            .take(MAX_ANSWER_BYTES as u64)
+            .read_until(b'\n', &mut line)?;
+        if !line.ends_with(b"\n") {
+            return Err("The Aeos agent disconnected".into());
+        }
+        io::stdout().write_all(&line)?;
+        io::stdout().flush()?;
+    }
 }
 
 pub fn serve() -> Result<()> {
@@ -129,9 +192,10 @@ pub fn serve() -> Result<()> {
             continue;
         };
         thread::spawn(move || {
-            let result =
-                handle(&mut stream).unwrap_or_else(|e| json!({"ok":false,"error":e.to_string()}));
-            let _ = reply(&mut stream, &result, CLIENT_WAIT);
+            if let Err(error) = handle(&mut stream) {
+                let result = json!({"ok":false,"error":error.to_string()});
+                let _ = reply(&mut stream, &result, CLIENT_WAIT);
+            }
         });
     }
     Ok(())
@@ -242,12 +306,50 @@ mod tests {
             .unwrap()
         });
         let mut stream = listener.accept()?;
-        let config = handle(&mut stream)?;
-        writeln!(stream, "{config}")?;
+        handle(&mut stream)?;
         assert_eq!(
             client.join().unwrap()["changes"].as_array().unwrap().len(),
             aeos_agent_core::CATALOG.len()
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_watch_carries_listener_changes_and_enforces_a_single_byte_request() -> Result<()> {
+        let name = format!("aeos-watch-test-{}", std::process::id());
+        let listener = listener(name.clone())?;
+        let client = thread::spawn(move || {
+            let stream = Stream::connect(name.to_ns_name::<GenericNamespaced>().unwrap()).unwrap();
+            let mut lines = BufReader::new(&stream).lines();
+            let mut next =
+                || serde_json::from_str::<Value>(&lines.next().unwrap().unwrap()).unwrap();
+            assert_eq!(next()["connected"], true);
+            thread::scope(|scope| {
+                scope.spawn(|| {
+                    thread::sleep(Duration::from_millis(50));
+                    (&stream).write_all(b"10x").unwrap();
+                });
+                for byte in *b"10" {
+                    assert_eq!(next()["available"], byte == b'1');
+                }
+            });
+            assert!(lines.next().is_none());
+        });
+        let mut stream = listener.accept()?;
+        let handle = raw(&stream).0 as usize;
+        let (finished, timeout) = mpsc::channel::<()>();
+        let cancel = thread::spawn(move || {
+            if timeout.recv_timeout(CLIENT_WAIT) == Err(RecvTimeoutError::Timeout) {
+                let _ = unsafe { CancelIoEx(HANDLE(handle as *mut _), None) };
+            }
+        });
+        let error =
+            serve_watch(&mut stream, |available| Ok(json!({"available":available}))).unwrap_err();
+        drop(finished);
+        cancel.join().unwrap();
+        assert_eq!(error.to_string(), "Invalid listener request");
+        drop(stream);
+        client.join().unwrap();
         Ok(())
     }
 

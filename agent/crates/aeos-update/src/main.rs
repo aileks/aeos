@@ -23,7 +23,11 @@ enum Command {
     /// Check for an update without downloading it.
     Check,
     /// Show what changed in the last update found, or in the installed build without one.
-    Notes,
+    Notes {
+        /// The build shown above the notes in the shell.
+        #[arg(long)]
+        expected_build: Option<String>,
+    },
     /// Download the newest update.
     Download,
     /// Install the downloaded update. Aeos restarts during setup.
@@ -31,6 +35,9 @@ enum Command {
         /// Install without asking first. Windows still asks for administrator rights.
         #[arg(long)]
         confirm: bool,
+        /// The channel, version, and full commit shown in the shell's confirmation.
+        #[arg(long)]
+        expected_build: Option<String>,
     },
 }
 
@@ -95,8 +102,8 @@ fn run(cli: &Cli) -> Result<(String, Value), Error> {
     let status = match cli.command {
         Command::Status => updater.status()?,
         Command::Check => updater.check()?,
-        Command::Notes => {
-            let notes = updater.notes()?;
+        Command::Notes { ref expected_build } => {
+            let notes = updater.notes_for(expected_build.as_deref())?;
             return Ok((notes.clone(), json!({"notes":notes})));
         }
         Command::Download => {
@@ -109,8 +116,11 @@ fn run(cli: &Cli) -> Result<(String, Value), Error> {
                 shown = percent;
             })?
         }
-        Command::Install { confirm: confirmed } => {
-            let ready = updater.prepare()?;
+        Command::Install {
+            confirm: confirmed,
+            ref expected_build,
+        } => {
+            let ready = updater.prepare_for(expected_build.as_deref())?;
             if !confirmed {
                 if cli.json {
                     return Err(Error::Unconfirmed);
@@ -135,6 +145,12 @@ fn main() -> ExitCode {
     let (text, mut reply) = result.unwrap_or_else(|error| {
         let mut reply = json!({"error":error.to_string()});
         reply["temporary"] = json!(error.is_temporary());
+        if matches!(
+            error,
+            Error::BuildChanged | Error::NotDownloaded | Error::WrongPackage | Error::NeedsWaku(_)
+        ) {
+            reply["refreshDownload"] = json!(true);
+        }
         if matches!(error, Error::Canceled) {
             reply["canceled"] = json!(true);
         }

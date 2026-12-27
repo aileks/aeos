@@ -8,6 +8,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
+    cell::OnceCell,
     env,
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
@@ -110,7 +111,7 @@ struct Session {
     installed: Build,
     recovery_pending: bool,
     channel: Channel,
-    assets: Assets,
+    assets: OnceCell<Assets>,
     state: State,
     _lock: File,
 }
@@ -137,6 +138,26 @@ pub struct ReadyUpdate {
     installer: PathBuf,
     session: Session,
     _installer_lock: File,
+}
+
+fn check_build(
+    expected: Option<&str>,
+    channel: Channel,
+    version: &semver::Version,
+    commit: &str,
+) -> Result<(), Error> {
+    let Some(expected) = expected else {
+        return Ok(());
+    };
+    let channel = match channel {
+        Channel::Stable => "stable",
+        Channel::Beta => "beta",
+        Channel::Nightly => "nightly",
+    };
+    if expected != format!("{channel}:{version}:{commit}") {
+        return Err(Error::BuildChanged);
+    }
+    Ok(())
 }
 
 impl Updater {
@@ -166,11 +187,23 @@ impl Updater {
     /// What changed in the last update found, or in the installed build without one. In Markdown, and
     /// empty if GitHub has no notes.
     pub fn notes(&self) -> Result<String, Error> {
+        self.notes_for(None)
+    }
+
+    pub fn notes_for(&self, expected: Option<&str>) -> Result<String, Error> {
         let session = self.begin()?;
         let source = &*self.source;
         let Some(update) = self.known(&session) else {
+            let installed = &session.installed;
+            check_build(
+                expected,
+                installed.channel,
+                &installed.version,
+                &installed.commit,
+            )?;
             return self.installed_notes(&session);
         };
+        check_build(expected, update.channel, &update.version, &update.commit)?;
         if update.channel != Channel::Nightly {
             if let Some(notes) = session.release_notes(&update) {
                 return Ok(notes.to_owned());
@@ -221,9 +254,9 @@ impl Updater {
         };
         let package = found
             .manifest
-            .package(session.installed.architecture, &session.assets);
+            .package(session.installed.architecture, self.assets(&session));
         if !self.is_downloaded(&session, &found.manifest) {
-            self.clear_download()?;
+            self.clear_download(&session)?;
             let partial = self.folder().join("download.partial");
             source::retry(&*self.source, || {
                 self.save(package, &partial, &mut progress)
@@ -240,12 +273,22 @@ impl Updater {
 
     /// Checks the downloaded update again and keeps other programs from changing it.
     pub fn prepare(&self) -> Result<ReadyUpdate, Error> {
+        self.prepare_for(None)
+    }
+
+    pub fn prepare_for(&self, expected: Option<&str>) -> Result<ReadyUpdate, Error> {
         let session = self.begin()?;
         if session.recovery_pending {
             return Err(Error::RecoveryPending);
         }
         let manifest = self.downloaded(&session).ok_or(Error::NotDownloaded)?;
-        let package = manifest.package(session.installed.architecture, &session.assets);
+        check_build(
+            expected,
+            manifest.channel,
+            &manifest.version,
+            &manifest.commit,
+        )?;
+        let package = manifest.package(session.installed.architecture, self.assets(&session));
         let installer = self.folder().join(package.file_name());
         // Without write or delete sharing, the file can't change between this check and setup.
         let lock = OpenOptions::new()
@@ -337,7 +380,7 @@ impl Updater {
         let mut session = Session {
             recovery_pending: self.recovery_pending()?,
             channel: chosen_channel(&self.local).unwrap_or(installed.channel),
-            assets: Assets::read(&self.app, self.waku.clone()),
+            assets: OnceCell::new(),
             installed,
             state,
             _lock: lock,
@@ -345,7 +388,7 @@ impl Updater {
         self.settle(&mut session)?;
         // A download can stop being an update after a channel change or a manual upgrade.
         if self.downloaded(&session).is_none() {
-            self.clear_download()?;
+            self.clear_download(&session)?;
         }
         Ok(session)
     }
@@ -463,29 +506,43 @@ impl Updater {
     }
 
     fn open(&self, session: &Session, manifest: &str, signature: &str) -> Option<Manifest> {
-        let json = fs::read(self.folder().join(manifest)).ok()?;
-        let signature = fs::read(self.folder().join(signature)).ok()?;
-        Manifest::open(&self.keys, &json, &signature)
-            .ok()
+        self.verified(manifest, signature)
             .filter(|manifest| manifest.channel == session.channel)
             .filter(|manifest| manifest.updates(&session.installed))
     }
 
+    fn verified(&self, manifest: &str, signature: &str) -> Option<Manifest> {
+        let json = fs::read(self.folder().join(manifest)).ok()?;
+        let signature = fs::read(self.folder().join(signature)).ok()?;
+        Manifest::open(&self.keys, &json, &signature).ok()
+    }
+
+    fn assets<'a>(&self, session: &'a Session) -> &'a Assets {
+        session
+            .assets
+            .get_or_init(|| Assets::read(&self.app, self.waku.clone()))
+    }
+
     fn is_downloaded(&self, session: &Session, manifest: &Manifest) -> bool {
-        let package = manifest.package(session.installed.architecture, &session.assets);
+        let package = manifest.package(session.installed.architecture, self.assets(session));
         self.downloaded(session).as_ref() == Some(manifest)
             && package
                 .verify(&self.folder().join(package.file_name()))
                 .is_ok()
     }
 
-    fn clear_download(&self) -> Result<(), Error> {
+    fn clear_download(&self, session: &Session) -> Result<(), Error> {
+        let previous = self.verified(MANIFEST, SIGNATURE);
         // The manifest goes first, so an interruption never leaves one without its installer.
         self.remove([MANIFEST, SIGNATURE, "download.partial"])?;
-        for entry in fs::read_dir(self.folder())? {
-            let path = entry?.path();
-            if path.extension().is_some_and(|extension| extension == "exe") {
-                fs::remove_file(path)?;
+        if let Some(manifest) = previous {
+            for package in manifest.packages_for(session.installed.architecture) {
+                if package
+                    .verify(&self.folder().join(package.file_name()))
+                    .is_ok()
+                {
+                    self.remove([package.file_name()])?;
+                }
             }
         }
         Ok(())
@@ -533,7 +590,7 @@ impl Updater {
     }
 
     fn describe(&self, session: &Session, manifest: &Manifest) -> Update {
-        let package = manifest.package(session.installed.architecture, &session.assets);
+        let package = manifest.package(session.installed.architecture, self.assets(session));
         let failed = session.state.failed.as_ref();
         let has_waku = self.waku.as_ref() == Some(&manifest.waku) || owns_waku(&self.local);
         Update {

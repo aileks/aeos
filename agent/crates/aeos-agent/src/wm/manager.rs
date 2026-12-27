@@ -1589,13 +1589,10 @@ impl Manager {
             }
             Action::Move(direction) => {
                 if let (Some(id), Some(frame)) = (managed, platform::frame(foreground))
-                    && let Some(moved) =
-                        self.state
-                            .move_direction(id, frame, direction, &self.tiling)
+                    && self
+                        .state
+                        .move_direction(id, frame, direction, &self.tiling)
                 {
-                    if let Some(rect) = moved.bounds {
-                        platform::place(foreground, rect);
-                    }
                     self.apply();
                 }
             }

@@ -208,6 +208,11 @@ QtObject {
     property var command: []
     property bool running
     property bool elevated
+    property int processId: 42
+    property bool stdinEnabled
+    property var writes: []
+    function write(message: string): void { writes = writes.concat(message); }
+    function receive(line: string): void { stdout.read(line); }
     property QtObject stdout
     property string workingDirectory
     signal started
@@ -329,6 +334,7 @@ class Host(QObject):
         super().__init__()
         self.home = home
         self.writable = True
+        self.writes = []
         self.shown_wallpaper = "C:/old.png"
         self.wallpaper_accepted = True
         self.current_desktop_sets = []
@@ -355,6 +361,7 @@ class Host(QObject):
 
     @Slot(str, str, result=int)
     def write(self, path, text):
+        self.writes.append(Path(path))
         if not self.writable:
             return PERMISSION_DENIED
         Path(path).parent.mkdir(parents=True, exist_ok=True)

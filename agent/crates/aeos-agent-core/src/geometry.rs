@@ -32,11 +32,6 @@ impl Rect {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn contains(self, point: Point) -> bool {
-        (self.left..self.right).contains(&point.x) && (self.top..self.bottom).contains(&point.y)
-    }
-
     pub fn inset(self, by: i32) -> Rect {
         Rect {
             left: self.left + by,

@@ -28,9 +28,7 @@ pub fn save() -> Result<Value> {
     for (index, path) in setup_logs(&env::temp_dir()).into_iter().enumerate() {
         files.push((path, format!("setup/installer-{}.log", index + 1)));
     }
-    for entry in fs::read_dir(log::folder()?).into_iter().flatten().flatten() {
-        files.push((entry.path(), entry.file_name().to_string_lossy().into()));
-    }
+    files.extend(runtime_logs(&log::folder()?));
     let time = unsafe { GetLocalTime() };
     let name = format!(
         "aeos-logs-{:04}-{:02}-{:02}-{:02}{:02}{:02}.zip",
@@ -40,6 +38,17 @@ pub fn save() -> Result<Value> {
     let summary = serde_json::to_string_pretty(&status())?;
     write_archive(&archive, &files, &summary)?;
     Ok(json!({"ok":true, "path":archive}))
+}
+
+fn runtime_logs(folder: &Path) -> Vec<(PathBuf, String)> {
+    let mut logs = Vec::new();
+    for name in ["agent.log", "waku.log"] {
+        for suffix in ["", ".1", ".2", ".3"] {
+            let file = format!("{name}{suffix}");
+            logs.push((folder.join(&file), file));
+        }
+    }
+    logs
 }
 
 /// The newest logs of Aeos's own installers.
@@ -83,7 +92,7 @@ fn write_archive(archive: &Path, files: &[(PathBuf, String)], summary: &str) -> 
         fs::create_dir(folder.join("setup"))?;
         fs::write(folder.join("status.json"), summary)?;
         for (from, to) in files {
-            if from.is_file() {
+            if from.symlink_metadata().is_ok_and(|meta| meta.is_file()) {
                 fs::copy(from, folder.join(to))?;
             }
         }
@@ -121,21 +130,33 @@ mod tests {
         let mut open = fs::File::create(folder.join("waku.log"))?;
         open.write_all(b"line")?;
         let archive = folder.join("logs.zip");
-        let files = [
-            (folder.join("waku.log"), "waku.log".into()),
-            (folder.join("missing.log"), "setup/missing.log".into()),
-        ];
+        for name in [
+            "status.json",
+            "private.txt",
+            "agent.log.3",
+            "agent.log.4",
+            "other.log",
+        ] {
+            fs::write(folder.join(name), "test")?;
+        }
+        let files = runtime_logs(&folder);
         let saved = write_archive(&archive, &files, "{}");
+        let report = Command::new("tar.exe")
+            .arg("-xOf")
+            .arg(&archive)
+            .arg("status.json")
+            .output();
         let start = fs::read(&archive).map(|zip| zip[..2].to_vec());
         let listed = Command::new("tar.exe").arg("-tf").arg(&archive).output();
         drop(open);
         fs::remove_dir_all(&folder)?;
         saved?;
+        assert_eq!(report?.stdout, b"{}");
         assert_eq!(start?, b"PK");
         let listed = String::from_utf8(listed?.stdout)?;
         let mut names: Vec<_> = listed.lines().collect();
         names.sort_unstable();
-        assert_eq!(names, ["setup/", "status.json", "waku.log"]);
+        assert_eq!(names, ["agent.log.3", "setup/", "status.json", "waku.log"]);
         Ok(())
     }
 
