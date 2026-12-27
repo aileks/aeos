@@ -61,9 +61,8 @@ jobs:
         if: matrix.part == 'agent'
         id: rust
         run: |
-          rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal --component clippy,rustfmt
-          if ($LASTEXITCODE) { throw 'Could not install Rust' }
           rustup default stable-x86_64-pc-windows-msvc
+          if ($LASTEXITCODE) { throw 'Could not select Rust' }
           "version=$((rustc --version).Split(' ')[1])" >> $env:GITHUB_OUTPUT
       - if: matrix.part == 'agent'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -97,9 +96,12 @@ jobs:
       - name: Set up Rust
         id: rust
         run: |
-          rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal --target aarch64-pc-windows-msvc
-          if ($LASTEXITCODE) { throw 'Could not install Rust' }
           rustup default stable-x86_64-pc-windows-msvc
+          if ($LASTEXITCODE) { throw 'Could not select Rust' }
+          if ('${{ matrix.architecture }}' -eq 'arm64') {
+            rustup target add aarch64-pc-windows-msvc
+            if ($LASTEXITCODE) { throw 'Could not add the ARM64 target' }
+          }
           "version=$((rustc --version).Split(' ')[1])" >> $env:GITHUB_OUTPUT
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
