@@ -20,7 +20,7 @@ Mod+Shift+C, Mod+Shift+N, Mod+Shift+E, and Mod+Shift+R use Shift because Windows
 | Mod+1-9 | show workspace 1-9 on the focused window's monitor, else the pointer's | `workspace-1` to `workspace-9` |
 | Mod+Shift+1-9 | send the focused window to workspace 1-9 and stay | `send-to-workspace-1` to `send-to-workspace-9` |
 | Mod+arrows | focus the window to the left, below, above or to the right | `focus-left`, `focus-down`, `focus-up`, `focus-right` |
-| Mod+Shift+arrows | move the focused window left, down, up or right | `move-left`, `move-down`, `move-up`, `move-right` |
+| Mod+Shift+arrows | move the focused tile within its workspace. Floating windows and the Float layout stay put | `move-left`, `move-down`, `move-up`, `move-right` |
 | Mod+Shift+Space | float or tile the focused window | `float` |
 | Mod+[, Mod+] | switch to the previous or next layout | `previous-layout`, `next-layout` |
 | Mod+Minus, Mod+Equals | shrink or grow the main area, the focused column in Columns, or the focused window's part of its split in BSP | `shrink-main`, `grow-main` |
@@ -40,7 +40,7 @@ Use Mod+Shift+arrows to rearrange BSP windows.
 
 - A window that fills its side trades places with everything beside it. With one window on the right and two on the left, moving the right one left gives it the whole left side.
 - A window that shares its side swaps with the nearest window in that direction.
-- If there is no window in that direction, the focused window leaves its split and takes that side. For example, moving the top window left puts two stacked windows side by side. Repeat to take more of that side. Once the window fills the side, the next move takes it to the adjacent monitor if there is one.
+- If there is no window in that direction, the focused window leaves its split and takes that side. For example, moving the top window left puts two stacked windows side by side. Repeat to take more of that side. Once the window fills the side, it stops.
 
 Each monitor has nine workspaces. Opening an app that a rule assigns to a workspace shows that workspace. Focusing a window on a hidden workspace, for example from the taskbar or Alt+Tab, shows its workspace.
 

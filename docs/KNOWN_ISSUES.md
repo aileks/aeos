@@ -82,12 +82,6 @@ To reproduce it with two displays:
 
 A test of the workspace logic showed the wrong position. The fix hasn't been tried with two real displays.
 
-### Tiles Can Block a Floating Window From Moving to Another Display
-
-On the left display, tile two windows in "Main + Stack". Float a third window, press Mod+F, then press Mod+Shift+Right. The window stays on the left display.
-
-In a test with two simulated displays, `neighbor` picked the tile on the right under the fullscreen window. `move_direction` rejected the swap because the window was floating and never tried the other display.
-
 ### Workspaces Can Stay Off After a Failed Window Recovery
 
 Potential fix: [bf597a7](https://github.com/aileks/aeos/commit/bf597a7c1cccf04086e8d709c946bf6ff41721f3)
