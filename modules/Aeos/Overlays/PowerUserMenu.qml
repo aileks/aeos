@@ -85,7 +85,7 @@ ShellOverlay {
             }
             spacing: Tokens.pillSpacing
             Heading {
-                text: "Windows tools"
+                text: "Windows Tools"
             }
             Repeater {
                 model: WindowsTools.adminTools
