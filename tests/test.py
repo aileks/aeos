@@ -2173,7 +2173,7 @@ class WallpaperTests(InstalledShellTests):
         self.settle()
         self.answer(ok=False, error="")
         page = self.shell.create("import Aeos.Overlays\nWallpaperPage { width: 800 }")
-        for writable, expected in (False, []), (True, [["revert", "all-desktops-wallpaper"]]):
+        for writable, expected in (False, []), (True, [["revert", "lock-screen"]]):
             self.shell.host.writable = writable
             before = len(self.requests())
             find_item(page, "text", "Restore original").clicked.emit()
@@ -2181,6 +2181,25 @@ class WallpaperTests(InstalledShellTests):
             self.assertEqual(self.requests()[before:], expected)
             self.assertEqual(self.current()["look"]["wallpaperSync"], not writable)
             self.assertEqual(find_item(page, "text", "Can't save settings. Check folder permissions.") is None, writable)
+
+    def test_a_failed_lock_screen_restore_is_reported_and_tried_again(self):
+        self.shell.install_wallpapers(json.loads(logic.builtInThemes()))
+        self.settings.change("look", '{"wallpaperSync": true, "lockScreenSync": true}')
+        self.settle()
+        while self.wallpaper.property("busy"):
+            self.answer(ok=False, error="")
+        page = self.shell.create("import Aeos.Overlays\nWallpaperPage { width: 800 }")
+        for ok, message in (False, "Access denied"), (True, "Original wallpaper restored."):
+            before = len(self.requests())
+            find_item(page, "text", "Restore original").clicked.emit()
+            app.processEvents()
+            self.answer(ok=ok, error="" if ok else message)
+            self.answer(ok=True)
+            self.answer(ok=True)
+            self.assertEqual([request[1] for request in self.requests()[before:]], ["lock-screen", "all-desktops-wallpaper", "wallpaper"])
+            self.assertEqual(self.wallpaper.property("message"), message)
+            self.assertEqual(self.wallpaper.property("offersLockScreenSettings"), not ok)
+            self.assertFalse(self.wallpaper.property("busy"))
 
     def test_revert_all_stops_wallpaper_sync_only_if_the_agent_reverted(self):
         page = self.shell.create("""

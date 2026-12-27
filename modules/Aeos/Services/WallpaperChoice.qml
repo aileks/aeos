@@ -50,6 +50,10 @@ QtObject {
     function run(args: var): void {
         if (!Preferences.installed)
             return;
+        // Turning lock screen sync off and restoring the original both revert the lock screen.
+        const latest = queue.length ? queue[queue.length - 1] : agent.running ? agent.command.slice(1, -1) : [];
+        if (latest.join("\n") === args.join("\n"))
+            return;
         queue = queue.concat([args]);
         if (!agent.running)
             next();
@@ -77,6 +81,8 @@ QtObject {
         message = "";
         offersLockScreenSettings = false;
         restoreFailed = false;
+        // Does nothing unless an earlier attempt failed or sync just stopped.
+        run(["revert", "lock-screen"]);
         // Older records cover only one desktop.
         run(["revert", "all-desktops-wallpaper"]);
         run(["revert", "wallpaper"]);
@@ -117,7 +123,7 @@ QtObject {
             if (!reply?.ok) {
                 root.fail(reply?.error ?? "Agent unavailable");
                 root.offersLockScreenSettings = args[1] === "lock-screen" || root.message.includes("Settings > Lock screen");
-                root.restoreFailed = args[0] === "revert" && args[1] !== "lock-screen";
+                root.restoreFailed = args[0] === "revert";
             } else if (reply.current !== undefined) {
                 root.queue = [["confirm-wallpaper"]].concat(root.queue);
                 root.applying = args[1];
