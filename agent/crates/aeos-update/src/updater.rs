@@ -454,13 +454,16 @@ impl Updater {
     /// The newest signed build in the channel, if it updates the installed one.
     fn find(&self, session: &mut Session) -> Result<Option<Found>, Error> {
         let mut newest: Option<Found> = None;
+        let mut is_missing = false;
         let offer = source::offer(&*self.source, session.channel)?;
         for url in offer.manifests {
             // A Nightly can be replaced between two requests.
             let Some(json) = source::read(&*self.source, &url)? else {
+                is_missing = true;
                 continue;
             };
             let Some(signature) = source::read(&*self.source, &format!("{url}.sig"))? else {
+                is_missing = true;
                 continue;
             };
             let manifest = Manifest::open(&self.keys, &json, &signature)?;
@@ -478,6 +481,11 @@ impl Updater {
                 });
             }
         }
+        let update = newest.filter(|found| found.manifest.updates(&session.installed));
+        // The missing file can describe an update, so keep what the last check found.
+        if update.is_none() && is_missing {
+            return Err(Error::Network("a release file is missing".to_owned()));
+        }
         session.state.checked = Some(Check {
             channel: session.channel,
             notes: offer.notes,
@@ -485,7 +493,6 @@ impl Updater {
         });
         session.state.has_stable = offer.has_stable;
         self.save_state(&session.state)?;
-        let update = newest.filter(|found| found.manifest.updates(&session.installed));
         if let Some(found) = &update {
             fs::write(self.folder().join(FOUND), &found.json)?;
             fs::write(self.folder().join(FOUND_SIGNATURE), &found.signature)?;

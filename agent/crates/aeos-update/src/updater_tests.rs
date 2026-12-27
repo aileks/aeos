@@ -549,6 +549,22 @@ fn a_failed_check_does_not_count_as_a_check() {
 }
 
 #[test]
+fn a_missing_release_file_does_not_hide_the_update() {
+    let manifest = format!("{RELEASE}/update.json");
+    let signature = format!("{manifest}.sig");
+    for url in [LIST, &manifest, &signature] {
+        let fixture = Fixture::new();
+        fixture.download().unwrap();
+        let before = fixture.updater.status().unwrap();
+        fixture.answers.0.borrow_mut().remove(url);
+        let error = fixture.updater.check().unwrap_err();
+        assert!(error.is_temporary(), "{url}: {error:?}");
+        assert_eq!(fixture.updater.status().unwrap(), before, "{url}");
+        assert!(fixture.updater.prepare().is_ok(), "{url}");
+    }
+}
+
+#[test]
 fn a_final_release_makes_stable_available_on_every_channel() {
     let fixture = Fixture::new();
     let draft = r#"[{"tag_name":"v1.0.0","draft":true,"assets":[]}]"#;

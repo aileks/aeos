@@ -28,12 +28,6 @@ Change a preference while setup copies the new shell, then make the new shell fa
 
 ## Updates
 
-### Missing Release Files Hide a Downloaded Update
-
-Download a valid update. On the next check, return HTTP 404 for the release list, the advertised manifest, or its signature. Each case produced a successful check with no update. `status` also showed none, though `prepare` could still verify the local download.
-
-`source.rs` treats a missing list as empty. `Updater::find` skips missing files, records a fresh check, and removes the saved offer. The next automatic check can be a month away.
-
 ### A Temporary File Lock Invalidates a Download
 
 Open the downloaded `update.json.sig` with exclusive access and run `status`. In `updater.rs`, `verified` treats the read error as a failed verification. Cleanup deleted `update.json` before failing on the locked signature. After releasing the lock, the installer and signature remained, but the updater could no longer prepare the installation.

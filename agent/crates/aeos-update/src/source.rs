@@ -153,7 +153,8 @@ fn json<T: DeserializeOwned>(source: &dyn Source, url: &str) -> Result<Option<T>
 }
 
 fn releases(source: &dyn Source) -> Result<Vec<Release>, Error> {
-    Ok(json(source, &format!("{API}/releases?per_page=100"))?.unwrap_or_default())
+    json(source, &format!("{API}/releases?per_page=100"))?
+        .ok_or_else(|| Error::Network("the release list is missing".to_owned()))
 }
 
 pub(crate) fn offer(source: &dyn Source, channel: Channel) -> Result<Offer, Error> {
