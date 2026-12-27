@@ -1271,6 +1271,10 @@ mod tests {
             state.resize(0, None, Size::Grow, &tiling());
         }
         assert_eq!(state.monitors[0].workspaces[0].ratio, Some(RATIO_MAX));
+        for _ in 0..20 {
+            state.resize(0, None, Size::Shrink, &tiling());
+        }
+        assert_eq!(state.monitors[0].workspaces[0].ratio, Some(RATIO_MIN));
     }
 
     #[test]
@@ -1678,7 +1682,10 @@ mod tests {
             bottom: work.top + 350,
         };
         assert!(!state.move_direction(5, float, Direction::Right, &t));
+        // A tile on that side doesn't trade places with a floating window.
+        assert!(!state.move_direction(5, float, Direction::Left, &t));
         assert_eq!(state.locate(5), Some((0, 0)));
+        assert_eq!(state.monitors[0].workspaces[0].tiles, [3, 2, 1]);
     }
 
     #[test]

@@ -549,6 +549,21 @@ fn a_failed_check_does_not_count_as_a_check() {
 }
 
 #[test]
+fn a_manifest_counts_only_once_it_and_its_signature_are_uploaded() {
+    for name in ["update.json", "update.json.sig"] {
+        let fixture = Fixture::new();
+        let list = String::from_utf8(fixture.answers.0.borrow()[LIST].clone()).unwrap();
+        let uploading = list.replace(
+            &format!(r#""{name}","state":"uploaded""#),
+            &format!(r#""{name}","state":"starter""#),
+        );
+        assert_ne!(uploading, list);
+        fixture.answers.set(LIST, &uploading);
+        assert_eq!(fixture.check(), None, "{name}");
+    }
+}
+
+#[test]
 fn a_missing_release_file_does_not_hide_the_update() {
     let manifest = format!("{RELEASE}/update.json");
     let signature = format!("{manifest}.sig");

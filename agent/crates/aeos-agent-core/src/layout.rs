@@ -486,6 +486,16 @@ mod tests {
     }
 
     #[test]
+    fn a_column_stops_shrinking_at_the_least_width() {
+        let mut tiles = vec![None; 3];
+        for _ in 0..19 {
+            tiles = grow_column(&tiles, 1, -0.05);
+        }
+        let weights = weights(&tiles);
+        assert!((weights[1] / weights.iter().sum::<f64>() - RATIO_MIN).abs() < 1e-9);
+    }
+
+    #[test]
     fn monocle_stacks_every_tile_on_the_area() {
         assert_eq!(
             arrange(Layout::Monocle, AREA, 0, &Sizes::new(3, 0.5)),

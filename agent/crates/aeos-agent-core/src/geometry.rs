@@ -88,5 +88,7 @@ mod tests {
         assert_eq!(float.moved_between(first, second), float.at(1300, 50));
         let right_edge = float.at(1000, 600);
         assert_eq!(right_edge.moved_between(first, second), float.at(1700, 300));
+        let outside = float.at(-50, -40);
+        assert_eq!(outside.moved_between(first, second), float.at(1200, 0));
     }
 }

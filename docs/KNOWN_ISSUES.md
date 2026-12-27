@@ -53,13 +53,3 @@ Populate the active list with tasks due on the same day. Toggle the last task ni
 ### Large Shortcut Lists Delay Opening Apps and Commands
 
 Add 50, 250, and 500 custom actions and switch to "Apps and Commands" in Keys. In two local Qt runs, switching categories took 21-25 ms, 111-120 ms, and 201-235 ms, respectively. The `Repeater` in `KeysSettings.qml` creates every matching row, including those outside the visible area.
-
-## Test Coverage
-
-The tests miss each of these changes. They catch the timer change only some of the time. All mutations ran in temporary copies.
-
-- **Upgrades and releases.** Remove `Stop-Shell` from `Update-Shell`. The upgrade suite still passes because its waku upgrade also stops the shell. Test an upgrade that keeps the same waku version. The release suite also passes without checking the update installer's name in `Get-VerifiedPackages`.
-- **Window placement.** The core Rust tests passed after separately removing the lower bounds for the main split, column width, and a window's top position. They also passed without the `is_tiled` guard in `move_direction`.
-- **Update checks.** The updater tests passed when HTTP 5xx responses stopped qualifying for retry and when the manifest check ignored GitHub's upload state. Qt tests passed with retries fixed at 15 minutes and with the check for future timestamps removed.
-- **Validation and display.** Qt tests passed with duplicate task IDs allowed, a timer both running and paused, no 1,440-minute limit, an unknown update mode allowed, and wind speed rounded down.
-- **Timer expiry.** Change `deadline <= now` to `deadline < now`. The service failure test caught this twice in four isolated runs. It sleeps for 100 ms, so it can miss the exact deadline.

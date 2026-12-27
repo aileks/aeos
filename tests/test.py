@@ -28,6 +28,7 @@ import "modules/Aeos/Overlays/calculator.js" as Calculator
 import "modules/Aeos/Overlays/credits.js" as Credits
 import "modules/Aeos/Services/weather.js" as Weather
 import "modules/Aeos/Services/periods.js" as Periods
+import "modules/Aeos/Services/updates.js" as Updates
 import "modules/Aeos/Services/agenda.js" as Agenda
 import "modules/Aeos/Settings/settings.js" as Settings
 import "modules/Aeos/Settings/formats.js" as Formats
@@ -83,6 +84,8 @@ QtObject {
         if (!Periods.valid(current)) return "invalid";
         return JSON.stringify(Periods.expired(current, now) ? Periods.advance(current, 4) : current);
     }
+    function retryHours(failures: int): double { return Updates.retryDelay(failures) / Updates.hour; }
+    function isDue(checked: double, now: double): bool { return Updates.isDue(checked, "daily", now * 1000); }
     function sortedTasks(tasks: string, filter: string): string {
         const list = JSON.parse(tasks);
         return Agenda.validTasks(list) ? Agenda.visibleTasks(list, filter).map(t => t.id).join(",") : "invalid";
@@ -351,6 +354,11 @@ class SettingsTests(unittest.TestCase):
                         '{"tiling":{"rules":[{"action":"ignore"}]}}'):
             with self.subTest(invalid=invalid):
                 self.assertIn("Error", logic.resolve(defaults, invalid))
+
+    def test_timer_and_update_settings_have_limits(self):
+        for section, name, good, bad in (("timer", "focus", 1440, 1441), ("updates", "mode", "download", "always")):
+            self.assertEqual(self.resolved({section: {name: good}})[section][name], good)
+            self.assertIn("Error", logic.resolve(defaults, json.dumps({section: {name: bad}})))
 
     def test_disabled_and_unknown_widgets_skip_but_planned_widgets_stay(self):
         self.assertEqual(logic.selected(), "clock,tasks")
@@ -2312,8 +2320,9 @@ class AgendaTests(unittest.TestCase):
                  for i, priority in enumerate(["High", "Low", "High", ""])]
         self.assertEqual(logic.sortedTasks(json.dumps(tasks), "Active"), "2,1,0")
         self.assertEqual(logic.sortedTasks(json.dumps(tasks), "Done"), "3")
-        tasks[1]["date"] = "2027-02-29"
-        self.assertEqual(logic.sortedTasks(json.dumps(tasks), "All"), "invalid")
+        for changes in {"date": "2027-02-29"}, {"id": "0"}:
+            changed = [tasks[0], {**tasks[1], **changes}, *tasks[2:]]
+            self.assertEqual(logic.sortedTasks(json.dumps(changed), "All"), "invalid", changes)
 
 
 def weather_response():
@@ -2349,6 +2358,11 @@ class WeatherTests(unittest.TestCase):
             forecast = json.loads(logic.forecast(json.dumps(self.response)))
             self.assertEqual(forecast["windDirection"], direction, source)
 
+    def test_wind_speed_is_rounded(self):
+        for speed, shown in (9.4, 9), (9.6, 10):
+            self.response["current"]["wind_speed_10m"] = speed
+            self.assertEqual(json.loads(logic.forecast(json.dumps(self.response)))["wind"], shown)
+
     def test_reject_incomplete_forecasts(self):
         self.response["daily"]["temperature_2m_min"][3] = None
         self.assertEqual(logic.forecast(json.dumps(self.response)), "invalid")
@@ -2361,6 +2375,19 @@ class TimerTests(unittest.TestCase):
         recovered = logic.recover(json.dumps(state), 1000)
         self.assertEqual(json.loads(recovered), dict(state, period="longBreak", deadline=0))
         self.assertEqual(logic.recover(recovered, 2000), recovered)
+        # A period ends exactly at its deadline.
+        self.assertEqual(logic.recover(json.dumps(state), 100), recovered)
+        self.assertEqual(logic.recover(json.dumps(dict(state, paused=50)), 99), "invalid")
+
+
+class UpdateScheduleTests(unittest.TestCase):
+    def test_failed_requests_wait_twice_as_long_up_to_a_day(self):
+        self.assertEqual([logic.retryHours(failures) for failures in (1, 2, 3, 7, 8, 20)], [0.25, 0.5, 1, 16, 24, 24])
+
+    def test_a_check_is_due_after_a_day_or_if_the_clock_went_back(self):
+        day = 86400
+        for checked, due in (0, True), (1, False), (day, False), (day + 1, True):
+            self.assertEqual(logic.isDue(checked, day), due, checked)
 
 
 class CalendarTests(unittest.TestCase):

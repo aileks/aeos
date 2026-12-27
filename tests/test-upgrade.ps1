@@ -210,9 +210,10 @@ function Invoke-Prepare {
     Copy-Item -LiteralPath "$app\workspaces-$sid.json" -Destination "$upgradeFolder\workspaces.json"
     Start-Upgrade
 }
+$newWaku = '2.0.0'
 function Install-Package([string]$Name) {
     Remove-Item -LiteralPath "$app\shell" -Recurse
-    $files = Get-Package $Name '2.0.0'
+    $files = Get-Package $Name $newWaku
     foreach ($file in $files.Keys) { Use-Change "install $file"; Write-File "$app\$file" $files[$file] }
     $world.entry = 'new entry'
 }
@@ -254,6 +255,13 @@ try {
     $new = Get-World
     $total = $changeCount
     if ($new -match 'old\.qml|aeos-test|shell-backup|state\.txt|Aeos recovery|keys\.conf|version old' -or $new -notmatch 'mine\.png=mine' -or $new -notmatch 'waku=2\.0\.0\.0') { throw "Unexpected upgrade result:`n$new" }
+
+    # Replacing waku stops the old shell too. Without that, setup has to stop it.
+    Reset-World
+    $newWaku = '1.0.0'
+    Invoke-Upgrade
+    $newWaku = '2.0.0'
+    if ($world.shell -ne 'new' -or $world.waku -ne '1.0.0.0') { throw "Expected the new shell with the same waku. Got $($world.shell)." }
 
     # The ready file says the other copies are on the disk.
     Reset-World
