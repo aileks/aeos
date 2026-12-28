@@ -6,7 +6,7 @@ See the [changelog](../CHANGELOG.md) for fixes in each release.
 
 These were reproduced in a Windows 11 Home VM, build 26300, with 1.0.0. Open windows on several workspaces, then run `taskkill /f /im explorer.exe`. Windows didn't restart Explorer by itself.
 
-To get back to normal, start `explorer.exe` from PowerShell or Task Manager. If you used the recovery shortcut, also run `& "$env:ProgramFiles\aeos\aeosctl.exe" windows restore` in PowerShell.
+To get back to normal, start `explorer.exe` from PowerShell or Task Manager. Workspaces resumed by themselves 31 seconds later. If you used the recovery shortcut, also run `& "$env:ProgramFiles\aeos\aeosctl.exe" windows restore` in PowerShell.
 
 ### Workspaces Get Stuck
 
@@ -28,6 +28,20 @@ waku 0.13.4 turns auto-hide on while it hides the taskbar. On recovery, it asks 
 
 ### The Shell Freezes for About Two Seconds at a Time
 
-Run `wakuc status` repeatedly. Three of eight requests took about 2.3 seconds. They took 40 to 150 ms with Explorer running, and again after recovery.
+Run `wakuc status` repeatedly. Three of eight requests took about 2.3 seconds. They took 40 to 150 ms with Explorer running, and again after recovery. A later test had no freezes, probably because the taskbar was already on auto-hide when Aeos started.
 
 waku 0.13.4 checks the Windows taskbar every second on its UI thread. Without Explorer, each check waits while waku looks for it. Recovery stops the check, so it is the likely cause.
+
+### The Bar Loses Its Reserved Space
+
+Start `explorer.exe` again. The work area began 30 pixels from the top before, and at 0 afterward. Desktop icons and windows that aren't tiled can end up under the bar. Tiles still stay below it. Sign out and in to fix it.
+
+waku 0.13.4 registers the bar with Explorer once. It doesn't register again when Explorer restarts.
+
+## When the Shell Stops
+
+### Nothing Restarts the Shell, and the Taskbar Stays on Auto-Hide
+
+In the same VM, run `taskkill /f /im waku.exe`, then press Win+Ctrl+Alt+Backspace. Hidden windows came back. The bar disappeared, and the Windows taskbar stayed on auto-hide, so it looked missing. `aeosctl status` said "Last action failed: The system cannot find the file specified. (os error 2)". The shell still wasn't running almost three minutes later. Open Start to reach the taskbar. Sign out and in to get Aeos back.
+
+waku turns auto-hide on, and only waku turns it off again. The agent asks it to through a pipe that is gone once waku stops, and doesn't try anything else. The `waku` task in Task Scheduler allows three retries, but it didn't restart waku.
