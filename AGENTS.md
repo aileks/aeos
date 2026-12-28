@@ -25,6 +25,7 @@ Start trials with the [trial flags](docs/DEVELOPMENT.md#starting-a-trial), which
 | [CHANGELOG.md](CHANGELOG.md) | One entry per released version, newest first. Release builds and GitHub releases read their notes from it. |
 | `docs/unreleased.md` | Draft notes for the next release. Git ignores this file. Create it if missing. Use short bullets under New Features and Fixes. |
 | `docs/CHECKS.md` | Pending tests, then local check results by topic. Git ignores this file. Create it if missing. Replace a result when a newer one covers it. |
+| `docs/EXPERIMENTAL.md` | The local plan for work after 1.0. Git ignores this file. |
 | [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | Open issues grouped by topic, with reproduction steps and evidence. Cite report sources only when they are GitHub issues. Keep audit dates out of the list. |
 | [LICENSE](LICENSE) | GPL-3.0, which covers all of Aeos. |
 | [docs/KEYS.md](docs/KEYS.md) | The default key bindings. Update it whenever a binding changes. |
