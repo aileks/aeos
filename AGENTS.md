@@ -103,6 +103,7 @@ The maintainer has one monitor. Investigate multi-monitor issues when a user rep
 | `agent/` | Rust workspace. Keep Rust tests with their crates. |
 | `installer/` | Only files used by the installers, including `aeos.iss` and `WAKU_VERSION` |
 | `tools/` | `dev.ps1` runs development tasks. `build.ps1` downloads packages, builds the agent, and compiles installers. `lint.ps1` checks QML. `release.ps1` implements release and publishing rules. |
+| `tools/benchmark.py` | Records Windows desktop counters. Keep each run under a new ignored `benchmarks/` folder. Report private working set and private commit separately. |
 | `tests/` | PySide6 and PowerShell tests. `fake_waku.py` lets `test.py` load real Aeos modules without running waku. |
 | `.github/workflows/build.yml` | Checks, builds, signing, and publishing |
 

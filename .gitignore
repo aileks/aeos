@@ -1,4 +1,5 @@
 /agent/target/
+/benchmarks/
 /docs/CHECKS.md
 /docs/EXPERIMENTAL.md
 /docs/unreleased.md
