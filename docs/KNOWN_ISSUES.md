@@ -34,10 +34,6 @@ If registration fails partway through a fresh install, rollback can leave tasks 
 
 ## Recovery
 
-### Recovery Can Wait Indefinitely
-
-If the supervisor accepts a recovery request and then freezes with the connection open, pressing Win+Ctrl+Alt+Backspace again has no effect. In `supervisor.rs`, the 15-second timeout covers acceptance only. The shortcut ignores new requests until the first one finishes.
-
 ### Recovery Can Report Success Before It Starts
 
 If Aeos can't read the sign-in time or initialize the recovery record, it can say "You're back in Windows" without restoring anything. The error leaves the list of unfinished steps empty. For manual recovery, the dialog checks only that list and offers no "Retry" button.

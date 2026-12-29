@@ -21,13 +21,20 @@ use std::{
     panic::{self, AssertUnwindSafe},
     path::{Path, PathBuf},
     process::Child,
-    sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, mpsc},
+    sync::{
+        Arc, Condvar, Mutex, MutexGuard, OnceLock,
+        mpsc::{self, RecvTimeoutError},
+    },
     thread,
     time::{Duration, Instant},
 };
 
-/// How long a running owner gets to accept a request before it counts as stuck.
-const ACCEPT_WAIT: Duration = Duration::from_secs(15);
+/// How long a running owner can stay silent before it counts as stuck.
+const SILENCE_WAIT: Duration = Duration::from_secs(15);
+/// How often an owner says that it's still working.
+const REPORT_EVERY: Duration = Duration::from_secs(5);
+/// An owner that needs longer than this is stuck too, so it stops saying that it's working.
+const WORK_WAIT: Duration = Duration::from_secs(120);
 /// Outlasts another client that waits for a stuck owner and then replaces it.
 const CLAIM_WAIT: Duration = Duration::from_secs(20);
 const CONNECT_WAIT: Duration = Duration::from_secs(1);
@@ -52,7 +59,8 @@ enum Message {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 enum Answer {
-    Accepted,
+    /// Sent once the owner accepts a request, and again until the work ends.
+    Working,
     Finished(Outcome),
 }
 
@@ -639,24 +647,31 @@ pub(crate) fn report(part: Part) {
     }
     thread::spawn(move || {
         if let Ok(stream) = pipe_name().and_then(|name| pipe::open(&name, CONNECT_WAIT)) {
-            let _ = ask(stream, Message::Check(part));
+            let _ = ask(stream, Message::Check(part), SILENCE_WAIT);
         }
     });
 }
 
-/// Starts the supervisor if it isn't running.
+/// Starts the supervisor if it isn't running, and replaces a stuck one once.
 fn ask_supervisor(message: Message) -> Result<Outcome> {
     let (name, program) = (pipe_name()?, program()?);
-    let stream = match pipe::open(&name, CONNECT_WAIT) {
-        Ok(stream) => stream,
-        Err(_) => {
-            tasks::start(tasks::SUPERVISOR)?;
-            wait_for_supervisor(&name)?
+    for _ in 0..2 {
+        let stream = match pipe::open(&name, CONNECT_WAIT) {
+            Ok(stream) => stream,
+            Err(_) => {
+                tasks::start(tasks::SUPERVISOR)?;
+                wait_for_supervisor(&name)?
+            }
+        };
+        let pid = stream.peer_creds()?.pid().ok_or("Missing supervisor PID")?;
+        let supervisor = identity::Process::open(pid, &program)?;
+        if let Some(outcome) = ask(stream, message, SILENCE_WAIT) {
+            return Ok(outcome);
         }
-    };
-    let pid = stream.peer_creds()?.pid().ok_or("Missing supervisor PID")?;
-    let _supervisor = identity::Process::open(pid, &program)?;
-    ask(stream, message).ok_or_else(|| "The supervisor didn't answer".into())
+        log::basic("The supervisor didn't finish. Ending it");
+        supervisor.end()?;
+    }
+    Err("The supervisor didn't answer".into())
 }
 
 fn wait_for_supervisor(name: &str) -> Result<Stream> {
@@ -697,8 +712,8 @@ fn claim(name: &str, program: &Path) -> Result<Role> {
     }
 }
 
-/// Joins the owner's attempt, or becomes the owner. An owner that doesn't accept the request in time is
-/// stuck, so this ends it and takes over. Nothing about the pipe can keep Windows from coming back.
+/// Joins the owner's attempt, or becomes the owner. An owner that goes silent is stuck, so this ends it and
+/// takes over. Nothing about the pipe can keep Windows from coming back.
 fn request(name: &str, program: &Path, message: Message, work: Work) -> Outcome {
     loop {
         match claim(name, program) {
@@ -712,7 +727,7 @@ fn request(name: &str, program: &Path, message: Message, work: Work) -> Outcome 
                 return outcome;
             }
             Ok(Role::Client(owner, stream)) => {
-                if let Some(outcome) = ask(stream, message) {
+                if let Some(outcome) = ask(stream, message, SILENCE_WAIT) {
                     return outcome;
                 }
                 log::basic("The supervisor didn't finish. Taking over");
@@ -729,8 +744,8 @@ fn request(name: &str, program: &Path, message: Message, work: Work) -> Outcome 
     }
 }
 
-/// Returns nothing if the owner didn't accept the request in time or exited before it finished.
-fn ask(stream: Stream, message: Message) -> Option<Outcome> {
+/// Returns nothing if the owner was silent for `silence` or exited before it finished.
+fn ask(stream: Stream, message: Message, silence: Duration) -> Option<Outcome> {
     let message = serde_json::to_value(message).ok()?;
     pipe::reply(&stream, &message, pipe::CLIENT_WAIT).ok()?;
     let (sender, answers) = mpsc::channel();
@@ -744,13 +759,10 @@ fn ask(stream: Stream, message: Message) -> Option<Outcome> {
             }
         }
     });
-    match answers.recv_timeout(ACCEPT_WAIT).ok()? {
-        Answer::Finished(outcome) => return Some(outcome),
-        Answer::Accepted => {}
-    }
-    match answers.recv().ok()? {
-        Answer::Finished(outcome) => Some(outcome),
-        Answer::Accepted => None,
+    loop {
+        if let Answer::Finished(outcome) = answers.recv_timeout(silence).ok()? {
+            return Some(outcome);
+        }
     }
 }
 
@@ -773,14 +785,38 @@ fn handle(stream: &Stream, owner: &Owner, work: Work) -> Result<()> {
     let send =
         |answer: Answer| pipe::reply(stream, &serde_json::to_value(answer)?, pipe::CLIENT_WAIT);
     // The work goes on even if the client is gone by now.
-    let accepted = send(Answer::Accepted);
-    let outcome = match message {
+    let accepted = send(Answer::Working);
+    let report = || send(Answer::Working);
+    let outcome = while_reporting(REPORT_EVERY, WORK_WAIT, report, || match message {
         // Never waits for other work, because a recovery can take a while.
         Message::Check(_) => work(message),
         _ => owner.run(message, || work(message)),
-    };
+    });
     accepted?;
     send(Answer::Finished(outcome))
+}
+
+/// Reports until the work ends, so the client can tell a slow owner from a frozen one. Gives up on reports
+/// after `limit`, but not on the work.
+fn while_reporting<T>(
+    every: Duration,
+    limit: Duration,
+    report: impl Fn() -> Result<()> + Send,
+    work: impl FnOnce() -> T,
+) -> T {
+    let started = Instant::now();
+    let (finished, is_finished) = mpsc::channel::<()>();
+    thread::scope(|scope| {
+        scope.spawn(move || {
+            while is_finished.recv_timeout(every) == Err(RecvTimeoutError::Timeout)
+                && started.elapsed() < limit
+                && report().is_ok()
+            {}
+        });
+        let result = work();
+        drop(finished);
+        result
+    })
 }
 
 #[cfg(test)]
@@ -789,6 +825,11 @@ mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
 
     const RECOVER: Message = Message::Recover(Reason::Requested);
+
+    fn answer(stream: &Stream, answer: Answer) {
+        let answer = serde_json::to_value(answer).unwrap();
+        pipe::reply(stream, &answer, pipe::CLIENT_WAIT).unwrap();
+    }
 
     fn left(step: Step) -> Outcome {
         Outcome {
@@ -951,7 +992,10 @@ mod tests {
             panic!("expected one owner");
         };
         assert!(owner.is_running());
-        assert_eq!(ask(stream, RECOVER), Some(left(Step::Windows)));
+        assert_eq!(
+            ask(stream, RECOVER, SILENCE_WAIT),
+            Some(left(Step::Windows))
+        );
         server.join().unwrap();
         assert_eq!(RUNS.load(Ordering::SeqCst), 1);
         assert_eq!(request(&name, &program, RECOVER, work), left(Step::Windows));
@@ -969,12 +1013,77 @@ mod tests {
         let server = thread::spawn(move || {
             let stream = listener.accept().unwrap();
             pipe::read(&stream, pipe::CLIENT_WAIT, pipe::MAX_REQUEST_BYTES).unwrap();
-            let accepted = serde_json::to_value(Answer::Accepted).unwrap();
-            pipe::reply(&stream, &accepted, pipe::CLIENT_WAIT).unwrap();
+            answer(&stream, Answer::Working);
         });
-        assert_eq!(ask(pipe::open(&name, CONNECT_WAIT)?, RECOVER), None);
+        let stream = pipe::open(&name, CONNECT_WAIT)?;
+        assert_eq!(ask(stream, RECOVER, SILENCE_WAIT), None);
         server.join().unwrap();
         Ok(())
+    }
+
+    #[test]
+    fn a_client_waits_for_a_slow_owner_but_not_for_a_frozen_one() -> Result<()> {
+        const SILENCE: Duration = Duration::from_millis(300);
+        let name = format!("aeos-test-shell-frozen-{}", std::process::id());
+        let listener = pipe::listener(name.clone())?;
+        let (release, is_released) = mpsc::channel::<()>();
+        let server = thread::spawn(move || {
+            for is_frozen in [false, true] {
+                let stream = listener.accept().unwrap();
+                pipe::read(&stream, pipe::CLIENT_WAIT, pipe::MAX_REQUEST_BYTES).unwrap();
+                answer(&stream, Answer::Working);
+                if is_frozen {
+                    // It accepted the request and keeps the connection open.
+                    let _ = is_released.recv();
+                    return;
+                }
+                for _ in 0..5 {
+                    thread::sleep(SILENCE / 3);
+                    answer(&stream, Answer::Working);
+                }
+                answer(&stream, Answer::Finished(left(Step::Shell)));
+            }
+        });
+        let slow = ask(pipe::open(&name, CONNECT_WAIT)?, RECOVER, SILENCE);
+        assert_eq!(slow, Some(left(Step::Shell)));
+        let started = Instant::now();
+        let frozen = ask(pipe::open(&name, CONNECT_WAIT)?, RECOVER, SILENCE);
+        assert_eq!(frozen, None);
+        assert!(started.elapsed() < SILENCE_WAIT);
+        drop(release);
+        server.join().unwrap();
+        Ok(())
+    }
+
+    #[test]
+    fn an_owner_reports_until_its_work_ends_or_takes_too_long() {
+        let ms = Duration::from_millis;
+        let reports = AtomicU32::new(0);
+        let report = || {
+            reports.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        };
+        let work = |time| {
+            move || {
+                thread::sleep(time);
+                "done"
+            }
+        };
+        assert_eq!(
+            while_reporting(ms(20), ms(5000), report, work(ms(200))),
+            "done"
+        );
+        assert!(reports.swap(0, Ordering::SeqCst) >= 2);
+        assert_eq!(
+            while_reporting(ms(5000), ms(5000), report, work(ms(0))),
+            "done"
+        );
+        assert_eq!(reports.load(Ordering::SeqCst), 0);
+        assert_eq!(
+            while_reporting(ms(20), ms(0), report, work(ms(100))),
+            "done"
+        );
+        assert_eq!(reports.load(Ordering::SeqCst), 0);
     }
 
     #[test]
