@@ -17,6 +17,7 @@ windows = { version = "0.101", features = [
     "Foundation_Collections",
     "ApplicationModel",
     "Management_Deployment",
+    "Networking_Connectivity",
     "Storage",
     "Storage_Streams",
     "System_UserProfile",

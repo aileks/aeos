@@ -238,6 +238,28 @@ import QtQml
 QtObject { function env(name: string): string { return host.env(name); } }
 """,
     "IdleInhibitor": "import QtQml\nQtObject { property bool enabled; property var window }",
+    "Network": """
+pragma Singleton
+import QtQml
+QtObject {
+    property bool available: true
+    property string kind: "ethernet"
+    property int connectivity: 1
+    property string ipAddress: "172.26.0.1"
+    property bool wifiAvailable: true
+    property bool wifiEnabled: true
+    property bool wifiSwitching
+    property bool scanning
+    property string wifiSwitchError
+    property string ssid: "Office"
+    property int signalPercent: 80
+    property var networks: []
+    signal wifiConnectionFailed(string ssid, string reason)
+    signal wifiConnectionSucceeded(string ssid)
+    signal updated
+    function refreshConnectivity(): void { updated(); }
+}
+""",
     "Systray": """
 pragma Singleton
 import QtQml
