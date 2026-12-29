@@ -271,7 +271,7 @@ pub(crate) fn was_auto_hidden() -> Option<bool> {
 fn answers(part: Part) -> bool {
     match part {
         Part::Shell => waku::status().is_ok(),
-        Part::Agent => pipe::ask(Request::Windows, pipe::CLIENT_WAIT).is_ok(),
+        Part::Agent => pipe::ask_ok(Request::Windows, pipe::CLIENT_WAIT).is_ok(),
     }
 }
 
@@ -320,12 +320,25 @@ pub(crate) fn start_ready(part: Part, is_canceled: impl Fn() -> bool) -> Result<
     }
 }
 
-fn stop(part: Part) {
-    let stopped = match part {
+/// Ends a part that doesn't get ready, because a frozen one keeps its place until it's gone.
+pub(crate) fn start_or_replace(part: Part) -> Result<()> {
+    let Err(error) = start_ready(part, || false) else {
+        return Ok(());
+    };
+    log::basic(format!("Replacing {part:?}: {error}"));
+    end(part)?;
+    start_ready(part, || false)
+}
+
+fn end(part: Part) -> Result<()> {
+    match part {
         Part::Shell => waku::close(),
         Part::Agent => supervisor::end_agent(),
-    };
-    if let Err(error) = stopped {
+    }
+}
+
+fn stop(part: Part) {
+    if let Err(error) = end(part) {
         log::basic(format!("Couldn't stop {part:?}: {error}"));
     }
 }
@@ -496,15 +509,14 @@ impl Supervision<'_> {
     fn follow(&mut self, part: Part) {
         let found = match part {
             Part::Shell => waku::process(),
-            Part::Agent => supervisor::agent_process().inspect(|_| {
-                if let Err(error) = pipe::ask(Request::Supervise, pipe::CLIENT_WAIT) {
-                    log::basic(format!("The agent didn't accept the supervisor: {error}"));
-                }
+            Part::Agent => supervisor::agent_process().and_then(|agent| {
+                pipe::ask_ok(Request::Supervise, pipe::CLIENT_WAIT)?;
+                Ok(agent)
             }),
         };
         match found {
             Ok(process) => *self.process(part) = Some(process),
-            // It stopped again already. The next pass starts it.
+            // It stopped again already, or the agent refused. The next pass tries again.
             Err(error) => log::basic(format!("Couldn't follow {part:?}: {error}")),
         }
     }
@@ -647,14 +659,20 @@ impl Supervision<'_> {
             }
         }
         self.explorer = desktop::process();
-        if let Err(error) = pipe::ask(Request::ExplorerReturned, pipe::CLIENT_WAIT) {
+        if let Err(error) = pipe::ask_ok(Request::ExplorerReturned, pipe::CLIENT_WAIT) {
             log::basic(format!("Couldn't resume workspaces: {error}"));
         }
-        // waku 0.13.4 reserves the bar's space only when it starts.
-        if self.shell.is_none() || wait_until(WORK_AREA_WAIT, || desktop::work_areas() == areas) {
+        if self.shell.is_none() {
             return true;
         }
-        log::basic("Restarting the shell, because Explorer dropped the bar's space");
+        // waku 0.13.4 reserves the bar's space only when it creates its windows.
+        let is_reserved = || desktop::work_areas() == areas;
+        match waku::reload() {
+            Ok(()) if wait_until(WORK_AREA_WAIT, is_reserved) => return true,
+            Ok(()) => log::basic("Reloading the shell didn't reserve the bar's space"),
+            Err(error) => log::basic(format!("Couldn't reload the shell: {error}")),
+        }
+        log::basic("Restarting the shell");
         self.shell = None;
         stop(Part::Shell);
         // Not a failure, unless the shell doesn't start.

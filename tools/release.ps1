@@ -98,7 +98,7 @@ function Get-ManifestName($Identity) {
 
 <#
 .SYNOPSIS
-Checks the release subject, notes, and tag against the checked-out commit on main.
+Checks that the checked-out commit is a merge on main with the right release subject, notes, and tag.
 #>
 function Assert-ReleaseTag([string]$Root) {
     $identity = Get-BuildIdentity $Root release x64
@@ -114,6 +114,8 @@ function Assert-ReleaseTag([string]$Root) {
     $target = git -C $Root rev-parse --verify --quiet "refs/tags/$tag^{commit}"
     if ($LASTEXITCODE) { throw "Missing release tag $tag or it does not point to a commit" }
     if ($target -cne $identity.commit) { throw "Tag $tag does not point to $($identity.commit)" }
+    git -C $Root rev-parse --verify --quiet 'HEAD^2' | Out-Null
+    if ($LASTEXITCODE) { throw "$($identity.commit) is not a merge" }
 }
 
 <#

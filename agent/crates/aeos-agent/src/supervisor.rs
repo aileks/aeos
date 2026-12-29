@@ -21,13 +21,19 @@ use std::{
     panic::{self, AssertUnwindSafe},
     path::{Path, PathBuf},
     process::Child,
-    sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, mpsc},
+    sync::{
+        Arc, Condvar, Mutex, MutexGuard, OnceLock,
+        mpsc::{self, RecvTimeoutError},
+    },
     thread,
     time::{Duration, Instant},
 };
 
-/// How long a running owner gets to accept a request before it counts as stuck.
-const ACCEPT_WAIT: Duration = Duration::from_secs(15);
+/// How long a running owner can stay silent before it counts as stuck.
+const SILENCE_WAIT: Duration = Duration::from_secs(15);
+const REPORT_EVERY: Duration = Duration::from_secs(5);
+/// An owner that works longer than this counts as stuck too.
+const WORK_WAIT: Duration = Duration::from_secs(120);
 /// Outlasts another client that waits for a stuck owner and then replaces it.
 const CLAIM_WAIT: Duration = Duration::from_secs(20);
 const CONNECT_WAIT: Duration = Duration::from_secs(1);
@@ -52,7 +58,8 @@ enum Message {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 enum Answer {
-    Accepted,
+    /// Sent once the owner accepts a request, and again until the work ends.
+    Working,
     Finished(Outcome),
 }
 
@@ -417,11 +424,16 @@ fn describe(step: Step) -> &'static str {
 
 fn restore(reason: Reason) -> Outcome {
     log::basic(format!("Returning to Windows: {reason:?}"));
+    let was_auto_hidden = supervision::was_auto_hidden();
     let recovery = identity::logon_time()
-        .and_then(|session| Recovery::begin(session, reason, supervision::was_auto_hidden()));
+        .and_then(|session| Recovery::begin(session, reason, was_auto_hidden));
     match recovery {
         Ok(mut recovery) => finish(&mut recovery),
-        Err(error) => Outcome::failed(error),
+        Err(error) => {
+            // Only a later process needs the record, to finish what this one can't.
+            log::basic(format!("Continuing without a recovery record: {error}"));
+            restore_steps(BTreeSet::from(STEPS), was_auto_hidden, Side::User, |_| {})
+        }
     }
 }
 
@@ -447,6 +459,7 @@ fn restore_steps(
 ) -> Outcome {
     let started = Instant::now();
     let mut explorer = None;
+    let mut suspended = Suspended::default();
     let mut is_shell_running = steps.contains(&Step::Shell);
     let remaining = complete(steps, RESTORE_WAIT, RETRY_PAUSE, |step| {
         match step {
@@ -455,7 +468,7 @@ fn restore_steps(
                 is_shell_running = false;
             }
             Step::Desktop => restore_desktop(side, &mut explorer)?,
-            Step::Windows => suspend(side, "windows")?,
+            Step::Windows => suspended.windows(|| suspend(side))?,
             Step::Taskbar if is_shell_running => return Err("The shell is still running".into()),
             Step::Taskbar => {
                 desktop::restore_taskbar(was_auto_hidden)?;
@@ -467,7 +480,7 @@ fn restore_steps(
                     log::basic(format!("Couldn't delete waku's taskbar record: {error}"));
                 }
             }
-            Step::Banners => suspend(side, "banners")?,
+            Step::Banners => suspended.banners(|| suspend(side))?,
         }
         finished(step);
         log::basic(format!(
@@ -521,14 +534,42 @@ fn restore_desktop(side: Side, explorer: &mut Option<Child>) -> Result<()> {
     desktop::wait_until_ready()
 }
 
-fn suspend(side: Side, part: &str) -> Result<()> {
-    let reply = match side {
-        Side::User => ask_agent(&Request::Suspend)?,
-        Side::Agent => crate::suspend(),
-    };
-    match reply[part].as_str().or(reply["error"].as_str()) {
-        Some(error) => Err(error.into()),
-        None => Ok(()),
+fn suspend(side: Side) -> Result<Value> {
+    match side {
+        Side::User => {
+            supervision::start_or_replace(Part::Agent)?;
+            ask_agent(&Request::Suspend)
+        }
+        Side::Agent => Ok(crate::suspend()),
+    }
+}
+
+/// The agent restores windows and banners in one request, so one answer covers both steps.
+#[derive(Default)]
+struct Suspended(Option<std::result::Result<Value, String>>);
+
+impl Suspended {
+    fn windows(&mut self, ask: impl FnOnce() -> Result<Value>) -> Result<()> {
+        let answer = ask().map_err(|error| error.to_string());
+        let result = Self::check(&answer, "windows");
+        self.0 = Some(answer);
+        result
+    }
+
+    fn banners(&mut self, ask: impl FnOnce() -> Result<Value>) -> Result<()> {
+        let answer = self
+            .0
+            .take()
+            .unwrap_or_else(|| ask().map_err(|error| error.to_string()));
+        Self::check(&answer, "banners")
+    }
+
+    fn check(answer: &std::result::Result<Value, String>, part: &str) -> Result<()> {
+        let reply = answer.as_ref().map_err(String::clone)?;
+        match reply[part].as_str() {
+            Some(error) => Err(error.into()),
+            None => Ok(()),
+        }
     }
 }
 
@@ -554,11 +595,7 @@ pub(crate) fn end_agent() -> Result<()> {
 
 fn ask_agent(request: &Request) -> Result<Value> {
     supervision::start_ready(Part::Agent, || false)?;
-    let reply = pipe::ask(request.clone(), PART_WAIT)?;
-    match reply["error"].as_str() {
-        Some(error) if reply["ok"] != true => Err(error.into()),
-        _ => Ok(reply),
-    }
+    pipe::ask_ok(request.clone(), PART_WAIT)
 }
 
 /// Starts what isn't running. After a return to Windows, that also turns shortcuts and workspaces back on.
@@ -603,18 +640,14 @@ fn is_agent_suspended() -> Result<bool> {
 }
 
 fn start_parts(is_off: bool) -> Result<()> {
+    supervision::start_or_replace(Part::Agent)?;
     if is_off || is_agent_suspended()? {
         ask_agent(&Request::Resume)?;
         // Shortcuts and workspaces turn off once per agent process, so they need a new one.
         end_agent()?;
+        supervision::start_ready(Part::Agent, || false)?;
     }
-    supervision::start_ready(Part::Agent, || false)?;
-    if supervision::start_ready(Part::Shell, || false).is_err() {
-        // A frozen one keeps its place until it's gone.
-        waku::close()?;
-        supervision::start_ready(Part::Shell, || false)?;
-    }
-    Ok(())
+    supervision::start_or_replace(Part::Shell)
 }
 
 /// For the elevated agent.
@@ -639,24 +672,31 @@ pub(crate) fn report(part: Part) {
     }
     thread::spawn(move || {
         if let Ok(stream) = pipe_name().and_then(|name| pipe::open(&name, CONNECT_WAIT)) {
-            let _ = ask(stream, Message::Check(part));
+            let _ = ask(stream, Message::Check(part), SILENCE_WAIT);
         }
     });
 }
 
-/// Starts the supervisor if it isn't running.
+/// Starts the supervisor if it isn't running, and replaces a stuck one once.
 fn ask_supervisor(message: Message) -> Result<Outcome> {
     let (name, program) = (pipe_name()?, program()?);
-    let stream = match pipe::open(&name, CONNECT_WAIT) {
-        Ok(stream) => stream,
-        Err(_) => {
-            tasks::start(tasks::SUPERVISOR)?;
-            wait_for_supervisor(&name)?
+    for _ in 0..2 {
+        let stream = match pipe::open(&name, CONNECT_WAIT) {
+            Ok(stream) => stream,
+            Err(_) => {
+                tasks::start(tasks::SUPERVISOR)?;
+                wait_for_supervisor(&name)?
+            }
+        };
+        let pid = stream.peer_creds()?.pid().ok_or("Missing supervisor PID")?;
+        let supervisor = identity::Process::open(pid, &program)?;
+        if let Some(outcome) = ask(stream, message, SILENCE_WAIT) {
+            return Ok(outcome);
         }
-    };
-    let pid = stream.peer_creds()?.pid().ok_or("Missing supervisor PID")?;
-    let _supervisor = identity::Process::open(pid, &program)?;
-    ask(stream, message).ok_or_else(|| "The supervisor didn't answer".into())
+        log::basic("The supervisor didn't finish. Ending it");
+        supervisor.end()?;
+    }
+    Err("The supervisor didn't answer".into())
 }
 
 fn wait_for_supervisor(name: &str) -> Result<Stream> {
@@ -697,8 +737,8 @@ fn claim(name: &str, program: &Path) -> Result<Role> {
     }
 }
 
-/// Joins the owner's attempt, or becomes the owner. An owner that doesn't accept the request in time is
-/// stuck, so this ends it and takes over. Nothing about the pipe can keep Windows from coming back.
+/// Joins the owner's attempt, or becomes the owner. An owner that goes silent is stuck, so this ends it and
+/// takes over. Nothing about the pipe can keep Windows from coming back.
 fn request(name: &str, program: &Path, message: Message, work: Work) -> Outcome {
     loop {
         match claim(name, program) {
@@ -712,7 +752,7 @@ fn request(name: &str, program: &Path, message: Message, work: Work) -> Outcome 
                 return outcome;
             }
             Ok(Role::Client(owner, stream)) => {
-                if let Some(outcome) = ask(stream, message) {
+                if let Some(outcome) = ask(stream, message, SILENCE_WAIT) {
                     return outcome;
                 }
                 log::basic("The supervisor didn't finish. Taking over");
@@ -729,8 +769,8 @@ fn request(name: &str, program: &Path, message: Message, work: Work) -> Outcome 
     }
 }
 
-/// Returns nothing if the owner didn't accept the request in time or exited before it finished.
-fn ask(stream: Stream, message: Message) -> Option<Outcome> {
+/// Returns nothing if the owner was silent for `silence` or exited before it finished.
+fn ask(stream: Stream, message: Message, silence: Duration) -> Option<Outcome> {
     let message = serde_json::to_value(message).ok()?;
     pipe::reply(&stream, &message, pipe::CLIENT_WAIT).ok()?;
     let (sender, answers) = mpsc::channel();
@@ -744,13 +784,10 @@ fn ask(stream: Stream, message: Message) -> Option<Outcome> {
             }
         }
     });
-    match answers.recv_timeout(ACCEPT_WAIT).ok()? {
-        Answer::Finished(outcome) => return Some(outcome),
-        Answer::Accepted => {}
-    }
-    match answers.recv().ok()? {
-        Answer::Finished(outcome) => Some(outcome),
-        Answer::Accepted => None,
+    loop {
+        if let Answer::Finished(outcome) = answers.recv_timeout(silence).ok()? {
+            return Some(outcome);
+        }
     }
 }
 
@@ -773,14 +810,37 @@ fn handle(stream: &Stream, owner: &Owner, work: Work) -> Result<()> {
     let send =
         |answer: Answer| pipe::reply(stream, &serde_json::to_value(answer)?, pipe::CLIENT_WAIT);
     // The work goes on even if the client is gone by now.
-    let accepted = send(Answer::Accepted);
-    let outcome = match message {
+    let accepted = send(Answer::Working);
+    let report = || send(Answer::Working);
+    let outcome = while_reporting(REPORT_EVERY, WORK_WAIT, report, || match message {
         // Never waits for other work, because a recovery can take a while.
         Message::Check(_) => work(message),
         _ => owner.run(message, || work(message)),
-    };
+    });
     accepted?;
     send(Answer::Finished(outcome))
+}
+
+/// Reports until the work ends or `limit` passes, so the client can tell a slow owner from a frozen one.
+fn while_reporting<T>(
+    every: Duration,
+    limit: Duration,
+    report: impl Fn() -> Result<()> + Send,
+    work: impl FnOnce() -> T,
+) -> T {
+    let started = Instant::now();
+    let (finished, is_finished) = mpsc::channel::<()>();
+    thread::scope(|scope| {
+        scope.spawn(move || {
+            while is_finished.recv_timeout(every) == Err(RecvTimeoutError::Timeout)
+                && started.elapsed() < limit
+                && report().is_ok()
+            {}
+        });
+        let result = work();
+        drop(finished);
+        result
+    })
 }
 
 #[cfg(test)]
@@ -789,6 +849,11 @@ mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
 
     const RECOVER: Message = Message::Recover(Reason::Requested);
+
+    fn answer(stream: &Stream, answer: Answer) {
+        let answer = serde_json::to_value(answer).unwrap();
+        pipe::reply(stream, &answer, pipe::CLIENT_WAIT).unwrap();
+    }
 
     fn left(step: Step) -> Outcome {
         Outcome {
@@ -923,6 +988,34 @@ mod tests {
     }
 
     #[test]
+    fn one_answer_from_the_agent_covers_both_steps_until_one_fails() {
+        let requests = AtomicU32::new(0);
+        let ask = |windows: Option<&'static str>, banners: Option<&'static str>| {
+            let requests = &requests;
+            move || {
+                requests.fetch_add(1, Ordering::SeqCst);
+                Ok(serde_json::json!({"ok":true, "windows":windows, "banners":banners}))
+            }
+        };
+        let requested = || requests.swap(0, Ordering::SeqCst);
+        let mut suspended = Suspended::default();
+        assert!(suspended.windows(ask(None, Some("denied"))).is_ok());
+        assert!(suspended.banners(ask(None, None)).is_err());
+        assert_eq!(requested(), 1);
+        assert!(suspended.banners(ask(None, None)).is_ok());
+        assert_eq!(requested(), 1);
+
+        assert!(suspended.windows(ask(Some("hidden"), None)).is_err());
+        assert!(suspended.banners(ask(None, None)).is_ok());
+        assert_eq!(requested(), 1);
+
+        let unanswered = || Err("The agent didn't answer".into());
+        assert!(suspended.windows(unanswered).is_err());
+        assert!(suspended.banners(ask(None, None)).is_err());
+        assert_eq!(requested(), 0);
+    }
+
+    #[test]
     fn a_client_gets_the_owners_outcome_and_the_next_one_can_take_over() -> Result<()> {
         static RUNS: AtomicU32 = AtomicU32::new(0);
         fn work(_: Message) -> Outcome {
@@ -951,7 +1044,10 @@ mod tests {
             panic!("expected one owner");
         };
         assert!(owner.is_running());
-        assert_eq!(ask(stream, RECOVER), Some(left(Step::Windows)));
+        assert_eq!(
+            ask(stream, RECOVER, SILENCE_WAIT),
+            Some(left(Step::Windows))
+        );
         server.join().unwrap();
         assert_eq!(RUNS.load(Ordering::SeqCst), 1);
         assert_eq!(request(&name, &program, RECOVER, work), left(Step::Windows));
@@ -969,12 +1065,76 @@ mod tests {
         let server = thread::spawn(move || {
             let stream = listener.accept().unwrap();
             pipe::read(&stream, pipe::CLIENT_WAIT, pipe::MAX_REQUEST_BYTES).unwrap();
-            let accepted = serde_json::to_value(Answer::Accepted).unwrap();
-            pipe::reply(&stream, &accepted, pipe::CLIENT_WAIT).unwrap();
+            answer(&stream, Answer::Working);
         });
-        assert_eq!(ask(pipe::open(&name, CONNECT_WAIT)?, RECOVER), None);
+        let stream = pipe::open(&name, CONNECT_WAIT)?;
+        assert_eq!(ask(stream, RECOVER, SILENCE_WAIT), None);
         server.join().unwrap();
         Ok(())
+    }
+
+    #[test]
+    fn a_client_waits_for_a_slow_owner_but_not_for_a_frozen_one() -> Result<()> {
+        const SILENCE: Duration = Duration::from_millis(300);
+        let name = format!("aeos-test-shell-frozen-{}", std::process::id());
+        let listener = pipe::listener(name.clone())?;
+        let (release, is_released) = mpsc::channel::<()>();
+        let server = thread::spawn(move || {
+            for is_frozen in [false, true] {
+                let stream = listener.accept().unwrap();
+                pipe::read(&stream, pipe::CLIENT_WAIT, pipe::MAX_REQUEST_BYTES).unwrap();
+                answer(&stream, Answer::Working);
+                if is_frozen {
+                    let _ = is_released.recv();
+                    return;
+                }
+                for _ in 0..5 {
+                    thread::sleep(SILENCE / 3);
+                    answer(&stream, Answer::Working);
+                }
+                answer(&stream, Answer::Finished(left(Step::Shell)));
+            }
+        });
+        let slow = ask(pipe::open(&name, CONNECT_WAIT)?, RECOVER, SILENCE);
+        assert_eq!(slow, Some(left(Step::Shell)));
+        let started = Instant::now();
+        let frozen = ask(pipe::open(&name, CONNECT_WAIT)?, RECOVER, SILENCE);
+        assert_eq!(frozen, None);
+        assert!(started.elapsed() < SILENCE_WAIT);
+        drop(release);
+        server.join().unwrap();
+        Ok(())
+    }
+
+    #[test]
+    fn an_owner_reports_until_its_work_ends_or_takes_too_long() {
+        let ms = Duration::from_millis;
+        let reports = AtomicU32::new(0);
+        let report = || {
+            reports.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        };
+        let work = |time| {
+            move || {
+                thread::sleep(time);
+                "done"
+            }
+        };
+        assert_eq!(
+            while_reporting(ms(20), ms(5000), report, work(ms(200))),
+            "done"
+        );
+        assert!(reports.swap(0, Ordering::SeqCst) >= 2);
+        assert_eq!(
+            while_reporting(ms(5000), ms(5000), report, work(ms(0))),
+            "done"
+        );
+        assert_eq!(reports.load(Ordering::SeqCst), 0);
+        assert_eq!(
+            while_reporting(ms(20), ms(0), report, work(ms(100))),
+            "done"
+        );
+        assert_eq!(reports.load(Ordering::SeqCst), 0);
     }
 
     #[test]

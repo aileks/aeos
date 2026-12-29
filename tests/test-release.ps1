@@ -79,6 +79,9 @@ try {
     Assert-Fails { Assert-ReleaseTag $repository } 'first-parent history'
     Invoke-Git update-ref refs/remotes/origin/main $side
     Assert-Fails { Assert-ReleaseTag $repository } 'does not point to'
+    Invoke-Git tag --no-sign -f -m 'release beta 10' v1.0.0-beta.10 | Out-Null
+    Assert-Fails { Assert-ReleaseTag $repository } 'is not a merge'
+    Invoke-Git tag --no-sign -f -m 'release beta 10' v1.0.0-beta.10 $merge | Out-Null
     Invoke-Git switch -q main
 
     foreach ($case in @(@('1.0.0-rc', 'beta 1.0.0 RC'), @('1.0.0', 'stable 1.0.0'))) {

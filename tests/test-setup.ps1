@@ -446,6 +446,19 @@ Assert-Operations ''
 'Installer waku checks passed.'
 
 Microsoft.PowerShell.Management\Remove-Item -Path function:Test-Path, function:Get-Content
+# Stands in for Task Scheduler's COM interface.
+class TaskFolder {
+    [hashtable]$Commands
+    TaskFolder([hashtable]$Commands) { $this.Commands = $Commands }
+    [void] Connect() { }
+    [object] GetFolder([string]$Path) { return $this }
+    [object] GetTask([string]$Name) {
+        if (!$this.Commands.ContainsKey($Name)) { throw [IO.FileNotFoundException]::new($Name) }
+        return @{Definition = @{Actions = [Collections.ArrayList]@($null, @{Path = $this.Commands[$Name]})}}
+    }
+}
+$otherTasks = @{}
+function New-Object($ComObject) { [TaskFolder]::new($otherTasks) }
 $programs = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
 New-Item -ItemType Directory -Path "$programs\aeos" | Out-Null
 Set-Content -LiteralPath "$programs\aeos\owner.txt" -Value 'S-1-0-0'
@@ -497,6 +510,14 @@ try {
         Set-Content -LiteralPath "$programs\build.json" -Value '{"wakuPackage":"","font":"","wallpapers":""}'
         & "$programs\prepare.ps1" -WakuVersion 0.13.4 -Update
         if ($LASTEXITCODE -ne 9 -or $agentChecks -or (Test-Path -LiteralPath "$programs\aeos\upgrade")) { throw "Expected the update to need the full installer. Got $LASTEXITCODE." }
+        $otherTasks = @{'Aeos shell' = 'C:\Tools\backup.exe'}
+        & "$programs\prepare.ps1" -WakuVersion 0.13.4
+        if ($LASTEXITCODE -ne 10 -or $agentChecks -or (Test-Path -LiteralPath "$programs\aeos\upgrade")) { throw "Expected another program's task to stop the upgrade. Got $LASTEXITCODE." }
+        Rename-Item -LiteralPath "$programs\aeos\owner.txt" owner.old
+        & "$programs\prepare.ps1" -WakuVersion 0.13.4
+        if ($LASTEXITCODE -ne 10) { throw "Expected another program's task to stop a new installation. Got $LASTEXITCODE." }
+        Rename-Item -LiteralPath "$programs\aeos\owner.old" owner.txt
+        $otherTasks = @{'Aeos agent' = "$programs\aeos\aeos-agent.exe"; 'Aeos desktop' = "$env:SystemRoot\explorer.exe"}
         & "$programs\prepare.ps1" -WakuVersion 0.13.4
         if ($LASTEXITCODE) { throw "Expected the upgrade to continue. Got $LASTEXITCODE." }
         $kept = [IO.File]::ReadAllText($workspaces)
@@ -555,8 +576,9 @@ try {
         # An agent that won't stop keeps running, and nothing is left to undo.
         [IO.File]::Delete("$backup\state.txt")
         function Get-Process($Name) { 'aeos-agent' }
+        $otherTasks = @{'Aeos recovery' = "conhost.exe -File ""$backup\scripts\setup.ps1"" -Mode UndoUpgrade"}
         function Start-ScheduledTask($TaskName) { $operations.Add("start $TaskName") }
-        function Unregister-ScheduledTask($TaskName, [switch]$Confirm) { $operations.Add("unregister $TaskName") }
+        function Unregister-ScheduledTask($TaskName, $TaskPath, [switch]$Confirm) { $operations.Add("unregister $TaskName") }
         $operations.Clear()
         & "$programs\prepare.ps1" -WakuVersion 0.13.4
         if ($LASTEXITCODE -ne 1 -or (Test-Path -LiteralPath $backup)) { throw 'Expected a running agent to stop the upgrade' }

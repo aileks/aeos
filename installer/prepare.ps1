@@ -2,7 +2,7 @@
 # Exit codes for aeos.iss: 2 another account, 3 a waku version Aeos can't use, 4 window recovery
 # failed, 5 invalid receipt, 6 not enough disk space, 7 recovery is running or a silent update has to wait
 # for it, 8 an earlier upgrade couldn't be undone or finished, 9 an update installer needs files this
-# installation doesn't have, 1 anything else.
+# installation doesn't have, 10 another program has a task with a name Aeos needs, 1 anything else.
 param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9]+(\.[0-9]+){2}$')][string]$WakuVersion,
     # Set by an update installer, which leaves out waku, the font, and the wallpapers.
@@ -46,6 +46,7 @@ try {
     if ($package.Version -ne "$WakuVersion.0" -and ($package -or $upgrade)) {
         if (!$upgrade -or !$installed.package) { exit 3 }
     }
+    if (Get-NamedTasks | Where-Object { !$_.IsOwn }) { exit 10 }
     if (!$upgrade) { exit 0 }
     if ($Update) {
         . "$PSScriptRoot\assets.ps1"

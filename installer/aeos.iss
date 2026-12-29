@@ -416,6 +416,7 @@ begin
       7: Result := 'Aeos needs to finish an earlier installation. Sign out and back in or run the installer again.';
       8: Result := 'Setup could not undo an earlier unfinished upgrade. Sign out and back in, then try again.';
       9: Result := 'This update needs files your installation does not have. Use the full installer from {#ReleasesPage} instead.';
+      10: Result := 'Another program has a scheduled task named "Aeos agent", "Aeos shell", "Aeos desktop", or "Aeos recovery". Remove it in Task Scheduler, then try again.';
     else
       if Upgrade then
         Result := 'Stop the Aeos agent before upgrading.'

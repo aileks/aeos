@@ -189,6 +189,18 @@ function Stop-Agent {
 
 <#
 .SYNOPSIS
+Starts the supervisor, the last thing that can fail a new installation. Until then, a rollback needs the
+settings and Windows choices from before it.
+#>
+function Complete-Install {
+    Start-Supervisor
+    $folder = "$env:LOCALAPPDATA\aeos"
+    $backup = "$folder\settings-$(Get-Content -LiteralPath $owner -Tail 1).bak"
+    Remove-Item -LiteralPath "$folder\kept-changes.json", $backup, "$backup.absent" -ErrorAction SilentlyContinue
+}
+
+<#
+.SYNOPSIS
 Removes the user setup task an interrupted upgrade left behind.
 #>
 function Clear-SetupTask {
@@ -431,8 +443,10 @@ try {
     $policy = New-ScheduledTaskSettingsSet @settings
     if ($Mode -eq 'Install') {
         Remove-Item -LiteralPath $log -ErrorAction SilentlyContinue
-        if (Get-ScheduledTask -TaskName $agent -ErrorAction SilentlyContinue) { throw 'Agent task name already in use' }
+        if (Get-NamedTasks | Where-Object { !$_.IsOwn }) { throw 'Another program has a scheduled task with a name Aeos needs' }
     } elseif (!(Confirm-Owner)) {
+        # The installation stopped while it added its tasks, and hasn't changed anything else.
+        Remove-OwnTasks ($shellTasks + $agent)
         return
     }
     $state = Get-UpgradeState
@@ -465,7 +479,7 @@ try {
         $action = New-ScheduledTaskAction -Execute "$app\aeos-agent.exe"
         $principal = New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Highest
         $trigger = New-ScheduledTaskTrigger -AtLogOn -User $account.Name
-        Register-ScheduledTask -TaskName $agent -Action $action -Trigger $trigger -Principal $principal -Settings $policy -Force:($Mode -eq 'Upgrade') | Out-Null
+        Register-ScheduledTask -TaskName $agent -Action $action -Trigger $trigger -Principal $principal -Settings $policy -Force | Out-Null
         Register-ShellTasks
         if ($Mode -eq 'Install') { Set-Content -LiteralPath $owner -Value @($sid, [guid]::NewGuid().ToString()) }
     }
@@ -484,9 +498,12 @@ try {
         } else {
             if ($Mode -eq 'Install') { Approve-Changes }
             $result = Invoke-UserSetup
-            if ($Mode -ne 'Remove') { Start-Supervisor }
-            if ($Mode -eq 'Install') { exit $result }
+            if ($Mode -eq 'Install') {
+                Complete-Install
+                exit $result
+            }
             if ($Mode -eq 'Upgrade') {
+                Start-Supervisor
                 [IO.File]::Delete("$app\shell-files.txt")
                 [IO.File]::Delete($log)
                 # From here on, an interruption keeps the new version.
@@ -507,8 +524,7 @@ try {
         Show-Step 'Removing the agent'
         Stop-Agent
         # The supervisor can't work without the agent, so an interruption must not leave only its task.
-        foreach ($name in $shellTasks) { Remove-ShellTask $name }
-        if (Get-ScheduledTask -TaskName $agent -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $agent -Confirm:$false }
+        Remove-OwnTasks ($shellTasks + $agent)
         Invoke-UserSetup -Step Finish | Out-Null
         Remove-UpgradeBackup
         foreach ($file in "changes-$sid.json","changes-$sid.tmp",'changes-machine.json','changes-machine.tmp',"guard-$sid.txt","recovery-$sid.txt","hidden-$sid.json","hidden-$sid.tmp","pins-$sid.json","pins-$sid.tmp","workspaces-$sid.json","workspaces-$sid.tmp","workspaces-$sid.bad.json",'shell-files.txt','setup.log','removed.txt','owner.txt') {

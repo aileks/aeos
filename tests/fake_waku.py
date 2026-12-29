@@ -277,7 +277,8 @@ pragma Singleton
 import QtQml
 QtObject {
     property bool available: true
-    function refresh(): void {}
+    property int refreshes: 0
+    function refresh(): void { refreshes++; }
     function activate(id: int): void {}
     function dismiss(id: int): void {}
 }
