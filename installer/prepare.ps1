@@ -46,7 +46,6 @@ try {
     if ($package.Version -ne "$WakuVersion.0" -and ($package -or $upgrade)) {
         if (!$upgrade -or !$installed.package) { exit 3 }
     }
-    # Setup would replace these tasks, and uninstall would remove them.
     if (Get-NamedTasks | Where-Object { !$_.IsOwn }) { exit 10 }
     if (!$upgrade) { exit 0 }
     if ($Update) {

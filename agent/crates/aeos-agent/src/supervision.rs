@@ -320,7 +320,7 @@ pub(crate) fn start_ready(part: Part, is_canceled: impl Fn() -> bool) -> Result<
     }
 }
 
-/// Like `start_ready`, but replaces a part that doesn't get ready. A frozen one keeps its place until it's gone.
+/// Ends a part that doesn't get ready, because a frozen one keeps its place until it's gone.
 pub(crate) fn start_or_replace(part: Part) -> Result<()> {
     let Err(error) = start_ready(part, || false) else {
         return Ok(());
@@ -510,7 +510,6 @@ impl Supervision<'_> {
         let found = match part {
             Part::Shell => waku::process(),
             Part::Agent => supervisor::agent_process().and_then(|agent| {
-                // Otherwise the agent wouldn't notice when the supervisor stops.
                 pipe::ask_ok(Request::Supervise, pipe::CLIENT_WAIT)?;
                 Ok(agent)
             }),

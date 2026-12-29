@@ -625,7 +625,6 @@ mod tests {
         };
         let windows: BTreeMap<_, _> = (1..=4).map(|id| (id, saved.clone())).collect();
         let requests = RefCell::new(Vec::new());
-        // The app closes window 3 after the first request, and another window gets its handle.
         let read = |id| match id {
             1 => Ok(None),
             2 => Ok(Some(other.clone())),
@@ -635,7 +634,6 @@ mod tests {
         };
         let show = |id| requests.borrow_mut().push(id);
         let still = wait_until_shown(&windows, ms(0), ms(150), read, |_| true, show);
-        // Nobody knows whether window 4 is the right one, so it keeps its record.
         assert_eq!(still, [4]);
         assert_eq!(*requests.borrow(), [3]);
     }

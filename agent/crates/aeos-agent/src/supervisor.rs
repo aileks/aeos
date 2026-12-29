@@ -31,9 +31,8 @@ use std::{
 
 /// How long a running owner can stay silent before it counts as stuck.
 const SILENCE_WAIT: Duration = Duration::from_secs(15);
-/// How often an owner says that it's still working.
 const REPORT_EVERY: Duration = Duration::from_secs(5);
-/// An owner that needs longer than this is stuck too, so it stops saying that it's working.
+/// An owner that works longer than this counts as stuck too.
 const WORK_WAIT: Duration = Duration::from_secs(120);
 /// Outlasts another client that waits for a stuck owner and then replaces it.
 const CLAIM_WAIT: Duration = Duration::from_secs(20);
@@ -545,8 +544,7 @@ fn suspend(side: Side) -> Result<Value> {
     }
 }
 
-/// The agent restores windows and banners in one request, so its answer to the first step also counts for the
-/// second. After a failure, each step asks again.
+/// The agent restores windows and banners in one request, so one answer covers both steps.
 #[derive(Default)]
 struct Suspended(Option<std::result::Result<Value, String>>);
 
@@ -823,8 +821,7 @@ fn handle(stream: &Stream, owner: &Owner, work: Work) -> Result<()> {
     send(Answer::Finished(outcome))
 }
 
-/// Reports until the work ends, so the client can tell a slow owner from a frozen one. Gives up on reports
-/// after `limit`, but not on the work.
+/// Reports until the work ends or `limit` passes, so the client can tell a slow owner from a frozen one.
 fn while_reporting<T>(
     every: Duration,
     limit: Duration,
@@ -1005,7 +1002,6 @@ mod tests {
         assert!(suspended.windows(ask(None, Some("denied"))).is_ok());
         assert!(suspended.banners(ask(None, None)).is_err());
         assert_eq!(requested(), 1);
-        // Only banners are left, so the retry has to ask.
         assert!(suspended.banners(ask(None, None)).is_ok());
         assert_eq!(requested(), 1);
 
@@ -1013,7 +1009,6 @@ mod tests {
         assert!(suspended.banners(ask(None, None)).is_ok());
         assert_eq!(requested(), 1);
 
-        // An agent that doesn't answer is asked once per round.
         let unanswered = || Err("The agent didn't answer".into());
         assert!(suspended.windows(unanswered).is_err());
         assert!(suspended.banners(ask(None, None)).is_err());
@@ -1090,7 +1085,6 @@ mod tests {
                 pipe::read(&stream, pipe::CLIENT_WAIT, pipe::MAX_REQUEST_BYTES).unwrap();
                 answer(&stream, Answer::Working);
                 if is_frozen {
-                    // It accepted the request and keeps the connection open.
                     let _ = is_released.recv();
                     return;
                 }

@@ -78,7 +78,7 @@ function Save-Settings([string]$Text) {
 function Start-Sleep { }
 function Get-Process($Name) { if ($Name -contains 'aeos-agent' -and $world.agent) { 'running' } }
 function Wait-Process { }
-# Stands in for Task Scheduler's COM interface. Its real errors for missing tasks have this type.
+# Stands in for Task Scheduler's COM interface.
 class TaskFolder {
     [hashtable]$Commands
     TaskFolder([hashtable]$Commands) { $this.Commands = $Commands }
@@ -586,7 +586,6 @@ try {
         & "$From\setup.ps1" -Mode $Mode -Rollback:$Rollback
         $LASTEXITCODE
     }
-    # What the installer has copied by the time it runs setup.ps1 for a new installation.
     function Reset-NewInstallation {
         Reset-World
         foreach ($path in $app, $folder, $config) { [IO.Directory]::Delete($path, $true) }
@@ -617,7 +616,6 @@ try {
         if ((Invoke-Setup Remove) -ne 1 -or $userRuns.Count -or $world.tasks[$setup] -ne 'another program' -or
             [IO.File]::ReadAllText($log) -notmatch 'already in use') { throw 'Expected another program''s task to stop uninstall' }
 
-        # Setup, rollback, and uninstall leave another program's tasks alone, whatever their names.
         $unrelated = 'C:\Tools\backup.exe --nightly'
         foreach ($name in @($agent) + $shellTasks + $recoveryTask) {
             Reset-NewInstallation
@@ -636,7 +634,6 @@ try {
             if ("$left" -ne $name -or $world.tasks[$name] -ne $unrelated) { throw "Expected uninstall to leave only another program's $name. Got $left." }
         }
 
-        # Registration can stop at any task, or before setup records who owns the installation.
         $registerTask = ${function:Register-ScheduledTask}
         $setContent = ${function:Set-Content}
         foreach ($failure in @($agent) + $shellTasks + 'owner.txt') {
@@ -656,8 +653,7 @@ try {
             if ((Invoke-Setup Remove -Rollback) -ne 0 -or $world.tasks.Count) { throw "Expected no tasks after failing at $failure. Left $($world.tasks.Keys)." }
         }
 
-        # A power loss leaves no time for a rollback, so the next installation replaces what's left. Its rollback
-        # needs the earlier preferences until the supervisor runs.
+        # A power loss can leave a task behind, because nothing rolls back.
         $startAny = ${function:Start-ScheduledTask}
         foreach ($hasPreferences in $true, $false) {
             Reset-NewInstallation

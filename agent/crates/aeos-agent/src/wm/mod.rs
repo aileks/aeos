@@ -61,7 +61,6 @@ enum Command {
     Launching(bool),
     /// The app being started already has the focus, so it may not open a window.
     LaunchReusesFocus,
-    /// Shows every window, and answers with what went wrong.
     Stop(Sender<std::result::Result<(), String>>),
 }
 

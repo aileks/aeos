@@ -446,7 +446,7 @@ Assert-Operations ''
 'Installer waku checks passed.'
 
 Microsoft.PowerShell.Management\Remove-Item -Path function:Test-Path, function:Get-Content
-# Stands in for Task Scheduler's COM interface. Its real errors for missing tasks have this type.
+# Stands in for Task Scheduler's COM interface.
 class TaskFolder {
     [hashtable]$Commands
     TaskFolder([hashtable]$Commands) { $this.Commands = $Commands }
@@ -510,7 +510,6 @@ try {
         Set-Content -LiteralPath "$programs\build.json" -Value '{"wakuPackage":"","font":"","wallpapers":""}'
         & "$programs\prepare.ps1" -WakuVersion 0.13.4 -Update
         if ($LASTEXITCODE -ne 9 -or $agentChecks -or (Test-Path -LiteralPath "$programs\aeos\upgrade")) { throw "Expected the update to need the full installer. Got $LASTEXITCODE." }
-        # Setup would replace another program's task, so it stops before it changes anything.
         $otherTasks = @{'Aeos shell' = 'C:\Tools\backup.exe'}
         & "$programs\prepare.ps1" -WakuVersion 0.13.4
         if ($LASTEXITCODE -ne 10 -or $agentChecks -or (Test-Path -LiteralPath "$programs\aeos\upgrade")) { throw "Expected another program's task to stop the upgrade. Got $LASTEXITCODE." }
