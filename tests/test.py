@@ -1046,6 +1046,58 @@ class BarPopupTests(InstalledShellTests):
         self.assertEqual(backdrops, expected)
         self.click_outside(popup)
 
+    def test_network_follows_internet_access_even_when_ethernet_stays_up(self):
+        network = self.shell.create("""
+            import QtQml
+            import waku.services as S
+            QtObject {
+                function change(level: int): void {
+                    S.Network.connectivity = level;
+                    S.Network.updated();
+                }
+            }
+        """)
+        popup = self.open("import Aeos.Bar\nBarNetwork {}")
+        host = self.shell.host
+
+        def shown(text):
+            label = find_item(popup.contentItem(), "text", text)
+            return label is not None and label.isVisible()
+
+        def lookups():
+            return [cmd for cmd in host.commands if cmd[1:] == ["internet-address", "--json"]]
+
+        self.assertTrue(shown("Disconnected"))
+        self.assertFalse(shown("IP 172.26.0.1"))
+        self.assertEqual(lookups(), [])
+        network.change(3)
+        self.assertEqual(host.commands[-1][1:], ["internet-address", "--json"])
+        host.processes[-1].finish('{"ok":true,"address":"192.168.1.2"}', 0)
+        self.assertTrue(shown("Ethernet connected"))
+        self.assertTrue(shown("IP 192.168.1.2"))
+        network.change(1)
+        self.assertTrue(shown("Disconnected"))
+        self.assertFalse(shown("IP 192.168.1.2"))
+        network.change(3)
+        network.change(0)
+        network.change(3)
+        host.processes[-1].finish('{"ok":true,"address":"192.168.1.2"}', 0)
+        self.assertFalse(shown("IP 192.168.1.2"))
+        host.processes[-1].finish('{"ok":true,"address":"192.168.1.3"}', 0)
+        self.assertTrue(shown("IP 192.168.1.3"))
+        self.click_outside(popup)
+        network.change(3)
+        self.assertEqual(len(lookups()), 3)
+        QTest.qWait(260)
+        QMetaObject.invokeMethod(popup, "toggle")
+        self.assertEqual(len(lookups()), 4)
+        self.assertFalse(shown("IP 192.168.1.3"))
+        host.processes[-1].finish('{"ok":true,"address":null}', 0)
+        self.assertTrue(shown("Ethernet connected"))
+        self.assertFalse(shown("IP 172.26.0.1"))
+        QMetaObject.invokeMethod(popup, "close")
+        self.wait_until_closed()
+
     def test_the_tray_stays_open_for_a_menu_and_closes_on_an_outside_click(self):
         popup = self.open("import Aeos.Bar\nBarTray {}")
         self.click(popup, popup.width() // 2, popup.height() // 2, Qt.MouseButton.RightButton)
