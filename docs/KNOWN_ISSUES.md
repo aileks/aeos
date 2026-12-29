@@ -22,12 +22,6 @@ Qt can move the departing monitor's windows to the primary. waku 0.13.4 waits 1.
 
 When a message arrives, waku schedules a history refresh. Once notification access is set up, `ToastWindow.qml` also requests a refresh when the agent checks the message. The second read may still be needed if Explorer stops or notification access returns.
 
-## Release Checks
-
-### A Release Can Pass Without a Merge
-
-In a test repository, give a single-parent commit on `main` the expected release subject, version, changelog entry, and tag. `Assert-ReleaseTag` in `tools/release.ps1` checks all four and the first-parent history, but never checks that the commit is a merge.
-
 ## When Explorer Stops
 
 ### Aeos Pauses for About Seven Seconds
