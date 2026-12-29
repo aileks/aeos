@@ -78,7 +78,7 @@ pub struct Package {
 pub struct Manifest {
     pub channel: Channel,
     pub version: Version,
-    /// Name shown to users, such as `Beta 8`.
+    /// Name shown to users, such as `1.0.0 Beta 8`.
     pub display: String,
     pub commit: String,
     /// First-parent commits up to this build, so builds from every channel have one order.
