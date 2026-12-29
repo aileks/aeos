@@ -563,17 +563,18 @@ impl Manager {
             }
             for command in commands.try_iter() {
                 if let Command::Stop(reply) = command {
-                    self.stop();
-                    let _ = reply.send(());
+                    let _ = reply.send(self.stop().map_err(|error| error.to_string()));
                     return;
                 }
                 self.command(command);
             }
         }
-        self.stop();
+        if let Err(error) = self.stop() {
+            set_off(&format!("Window recovery failed: {error}"));
+        }
     }
 
-    fn stop(&mut self) {
+    fn stop(&mut self) -> Result<()> {
         let fullscreen = self.state.windows.values().any(|window| window.fullscreen);
         self.forget_fullscreen();
         self.save();
@@ -582,9 +583,7 @@ impl Manager {
             self.pause("Window management stopped.".into(), None);
             self.apply();
         }
-        if let Err(error) = recovered {
-            set_off(&format!("Window recovery failed: {error}"));
-        }
+        recovered
     }
 
     /// Call before `apply` gathers the windows. Only recovery puts them behind the visible ones.
@@ -1990,7 +1989,7 @@ mod tests {
             .state
             .toggle_fullscreen(id, Rect::default(), &tiling);
         assert!(manager.state.windows[&id].fullscreen);
-        manager.stop();
+        manager.stop()?;
         assert!(!manager.state.windows[&id].fullscreen);
         drop(manager);
         let restarted = Manager::load(
@@ -2290,7 +2289,7 @@ mod tests {
                 for window in manager.state.windows.values_mut() {
                     window.fullscreen = true;
                 }
-                manager.stop();
+                let _ = manager.stop();
             },
         ];
         for recover in recoveries {

@@ -460,6 +460,7 @@ fn restore_steps(
 ) -> Outcome {
     let started = Instant::now();
     let mut explorer = None;
+    let mut suspended = Suspended::default();
     let mut is_shell_running = steps.contains(&Step::Shell);
     let remaining = complete(steps, RESTORE_WAIT, RETRY_PAUSE, |step| {
         match step {
@@ -468,7 +469,7 @@ fn restore_steps(
                 is_shell_running = false;
             }
             Step::Desktop => restore_desktop(side, &mut explorer)?,
-            Step::Windows => suspend(side, "windows")?,
+            Step::Windows => suspended.windows(|| suspend(side))?,
             Step::Taskbar if is_shell_running => return Err("The shell is still running".into()),
             Step::Taskbar => {
                 desktop::restore_taskbar(was_auto_hidden)?;
@@ -480,7 +481,7 @@ fn restore_steps(
                     log::basic(format!("Couldn't delete waku's taskbar record: {error}"));
                 }
             }
-            Step::Banners => suspend(side, "banners")?,
+            Step::Banners => suspended.banners(|| suspend(side))?,
         }
         finished(step);
         log::basic(format!(
@@ -534,17 +535,43 @@ fn restore_desktop(side: Side, explorer: &mut Option<Child>) -> Result<()> {
     desktop::wait_until_ready()
 }
 
-fn suspend(side: Side, part: &str) -> Result<()> {
-    let reply = match side {
+fn suspend(side: Side) -> Result<Value> {
+    match side {
         Side::User => {
             supervision::start_or_replace(Part::Agent)?;
-            ask_agent(&Request::Suspend)?
+            ask_agent(&Request::Suspend)
         }
-        Side::Agent => crate::suspend(),
-    };
-    match reply[part].as_str().or(reply["error"].as_str()) {
-        Some(error) => Err(error.into()),
-        None => Ok(()),
+        Side::Agent => Ok(crate::suspend()),
+    }
+}
+
+/// The agent restores windows and banners in one request, so its answer to the first step also counts for the
+/// second. After a failure, each step asks again.
+#[derive(Default)]
+struct Suspended(Option<std::result::Result<Value, String>>);
+
+impl Suspended {
+    fn windows(&mut self, ask: impl FnOnce() -> Result<Value>) -> Result<()> {
+        let answer = ask().map_err(|error| error.to_string());
+        let result = Self::check(&answer, "windows");
+        self.0 = Some(answer);
+        result
+    }
+
+    fn banners(&mut self, ask: impl FnOnce() -> Result<Value>) -> Result<()> {
+        let answer = self
+            .0
+            .take()
+            .unwrap_or_else(|| ask().map_err(|error| error.to_string()));
+        Self::check(&answer, "banners")
+    }
+
+    fn check(answer: &std::result::Result<Value, String>, part: &str) -> Result<()> {
+        let reply = answer.as_ref().map_err(String::clone)?;
+        match reply[part].as_str() {
+            Some(error) => Err(error.into()),
+            None => Ok(()),
+        }
     }
 }
 
@@ -965,6 +992,36 @@ mod tests {
             remaining,
             BTreeMap::from([(Step::Banners, "denied".into())])
         );
+    }
+
+    #[test]
+    fn one_answer_from_the_agent_covers_both_steps_until_one_fails() {
+        let requests = AtomicU32::new(0);
+        let ask = |windows: Option<&'static str>, banners: Option<&'static str>| {
+            let requests = &requests;
+            move || {
+                requests.fetch_add(1, Ordering::SeqCst);
+                Ok(serde_json::json!({"ok":true, "windows":windows, "banners":banners}))
+            }
+        };
+        let requested = || requests.swap(0, Ordering::SeqCst);
+        let mut suspended = Suspended::default();
+        assert!(suspended.windows(ask(None, Some("denied"))).is_ok());
+        assert!(suspended.banners(ask(None, None)).is_err());
+        assert_eq!(requested(), 1);
+        // Only banners are left, so the retry has to ask.
+        assert!(suspended.banners(ask(None, None)).is_ok());
+        assert_eq!(requested(), 1);
+
+        assert!(suspended.windows(ask(Some("hidden"), None)).is_err());
+        assert!(suspended.banners(ask(None, None)).is_ok());
+        assert_eq!(requested(), 1);
+
+        // An agent that doesn't answer is asked once per round.
+        let unanswered = || Err("The agent didn't answer".into());
+        assert!(suspended.windows(unanswered).is_err());
+        assert!(suspended.banners(ask(None, None)).is_err());
+        assert_eq!(requested(), 0);
     }
 
     #[test]

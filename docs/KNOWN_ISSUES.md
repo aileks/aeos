@@ -34,10 +34,6 @@ If registration fails partway through a fresh install, rollback can leave tasks 
 
 ## Recovery
 
-### Recovery Repeats Work
-
-During a full recovery, the supervisor sends `Suspend` once for windows and again for banners. Each request restores both. If the window manager has already stopped, `wm::stop` and `wm::release` can also read and restore the same windows twice per request.
-
 ### The Supervisor Can Miss an Agent Error
 
 If the agent rejects `Supervise`, it replies with `ok: false`. The supervisor treats any readable reply as success. The agent can then miss a supervisor crash. The readiness check accepts a failed window query for the same reason.

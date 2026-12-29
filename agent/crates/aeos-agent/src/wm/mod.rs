@@ -61,7 +61,8 @@ enum Command {
     Launching(bool),
     /// The app being started already has the focus, so it may not open a window.
     LaunchReusesFocus,
-    Stop(Sender<()>),
+    /// Shows every window, and answers with what went wrong.
+    Stop(Sender<std::result::Result<(), String>>),
 }
 
 static MANAGER: Mutex<Option<(u32, Sender<Command>)>> = Mutex::new(None);
@@ -190,30 +191,28 @@ pub fn explorer_returned() {
     let _ = post(Command::ExplorerReturned);
 }
 
-/// Shows every window and stops managing them, for recovery.
-pub fn stop(reason: &str) {
+/// Shows every window, stops managing them, and says what's left. Can run again after Explorer returns.
+pub fn release(reason: &str) -> Result<()> {
     let lifecycle = LIFECYCLE.lock().unwrap_or_else(|e| e.into_inner());
     set_off(reason);
     let (reply, done) = channel();
-    match post(Command::Stop(reply)) {
+    let is_released = match post(Command::Stop(reply)) {
         Ok(true) => {
             drop(lifecycle);
-            let _ = done.recv_timeout(ANSWER_WAIT);
+            matches!(done.recv_timeout(ANSWER_WAIT), Ok(Ok(())))
         }
-        Ok(false) => {
-            if let Err(error) = hidden::recover().and_then(hidden::check_released) {
-                set_off(&format!("{reason} Window recovery failed: {error}"));
-            }
-        }
-        Err(_) => {}
+        _ => false,
+    };
+    let released = if is_released {
+        Ok(())
+    } else {
+        hidden::recover().and_then(hidden::check_released)
+    };
+    if let Err(error) = &released {
+        set_off(&format!("{reason} Window recovery failed: {error}"));
     }
     crate::active_tracking::unpaused(|| ());
-}
-
-/// Like `stop`, but says what's left. Can run again after Explorer returns.
-pub fn release(reason: &str) -> Result<()> {
-    stop(reason);
-    hidden::check_released(hidden::recover()?)
+    released
 }
 
 #[cfg(test)]
