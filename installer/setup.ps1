@@ -431,7 +431,7 @@ try {
     $policy = New-ScheduledTaskSettingsSet @settings
     if ($Mode -eq 'Install') {
         Remove-Item -LiteralPath $log -ErrorAction SilentlyContinue
-        if (Get-ScheduledTask -TaskName $agent -ErrorAction SilentlyContinue) { throw 'Agent task name already in use' }
+        if (Get-NamedTasks | Where-Object { !$_.IsOwn }) { throw 'Another program has a scheduled task with a name Aeos needs' }
     } elseif (!(Confirm-Owner)) {
         return
     }
@@ -465,7 +465,7 @@ try {
         $action = New-ScheduledTaskAction -Execute "$app\aeos-agent.exe"
         $principal = New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Highest
         $trigger = New-ScheduledTaskTrigger -AtLogOn -User $account.Name
-        Register-ScheduledTask -TaskName $agent -Action $action -Trigger $trigger -Principal $principal -Settings $policy -Force:($Mode -eq 'Upgrade') | Out-Null
+        Register-ScheduledTask -TaskName $agent -Action $action -Trigger $trigger -Principal $principal -Settings $policy -Force | Out-Null
         Register-ShellTasks
         if ($Mode -eq 'Install') { Set-Content -LiteralPath $owner -Value @($sid, [guid]::NewGuid().ToString()) }
     }
@@ -507,8 +507,7 @@ try {
         Show-Step 'Removing the agent'
         Stop-Agent
         # The supervisor can't work without the agent, so an interruption must not leave only its task.
-        foreach ($name in $shellTasks) { Remove-ShellTask $name }
-        if (Get-ScheduledTask -TaskName $agent -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $agent -Confirm:$false }
+        Remove-OwnTasks ($shellTasks + $agent)
         Invoke-UserSetup -Step Finish | Out-Null
         Remove-UpgradeBackup
         foreach ($file in "changes-$sid.json","changes-$sid.tmp",'changes-machine.json','changes-machine.tmp',"guard-$sid.txt","recovery-$sid.txt","hidden-$sid.json","hidden-$sid.tmp","pins-$sid.json","pins-$sid.tmp","workspaces-$sid.json","workspaces-$sid.tmp","workspaces-$sid.bad.json",'shell-files.txt','setup.log','removed.txt','owner.txt') {

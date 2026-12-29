@@ -114,7 +114,7 @@ The agent restores the previous banner settings when you disable the option, uni
 
 The shell starts when setup finishes. Setup lists each step while it runs. After a new or clean installation, the last page offers to restart your PC so that every change takes effect. Click "View log" on the last page to open the full log. It stays in your temporary folder as `Setup Log <date> #<number>.txt`.
 
-Setup stops if it finds existing waku startup tasks. If you installed a different waku version, setup stops and offers its download page.
+Setup stops if it finds existing waku startup tasks, or if another program has a scheduled task with a name Aeos uses. If you installed a different waku version, setup stops and offers its download page.
 
 If a Windows option you chose fails, setup finishes anyway and lists what failed and why. You can try it again in Settings > Windows. If the installation itself fails, setup undoes its changes, and you can run it again.
 

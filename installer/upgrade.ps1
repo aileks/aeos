@@ -60,9 +60,35 @@ function Register-ShellTasks {
     }
 }
 
-# Explorer keeps running even if the task started it.
-function Remove-ShellTask([string]$Name) {
-    if (Get-ScheduledTask -TaskName $Name -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $Name -Confirm:$false }
+<#
+.SYNOPSIS
+Finds the tasks with the names Aeos keeps, and whether each one runs an Aeos program. Another program can use
+the same name.
+#>
+function Get-NamedTasks {
+    $commands = @{
+        'Aeos agent' = "$app\aeos-agent.exe*"
+        $shellTasks[0] = "$app\aeos-shell.exe*"
+        $shellTasks[1] = "$env:SystemRoot\explorer.exe"
+        $recoveryTask = "*$upgradeFolder\scripts\setup.ps1*"
+    }
+    # Get-ScheduledTask can fail because of any damaged task on the PC, and a missing task is an error too.
+    $service = New-Object -ComObject Schedule.Service
+    $service.Connect()
+    $root = $service.GetFolder('\')
+    foreach ($name in $commands.Keys) {
+        try { $action = $root.GetTask($name).Definition.Actions.Item(1) } catch [IO.FileNotFoundException] { continue }
+        $command = "$($action.Path) $($action.Arguments)".Replace('"', '').Trim()
+        [pscustomobject]@{ Name = $name; IsOwn = $command -like $commands[$name] }
+    }
+}
+
+# Explorer keeps running even if its task started it.
+function Remove-OwnTasks([string[]]$Names) {
+    $own = @(Get-NamedTasks | Where-Object IsOwn | ForEach-Object Name)
+    foreach ($name in $Names) {
+        if ($name -in $own) { Unregister-ScheduledTask -TaskName $name -TaskPath '\' -Confirm:$false }
+    }
 }
 
 function Test-FreeSpace {
@@ -185,7 +211,7 @@ function Restore-Package {
     foreach ($name in $shellTasks) {
         if (Test-Path -LiteralPath "$upgradeFolder\$name.xml") {
             Register-ScheduledTask -TaskName $name -Xml (Get-Content -LiteralPath "$upgradeFolder\$name.xml" -Raw) -Force | Out-Null
-        } else { Remove-ShellTask $name }
+        } else { Remove-OwnTasks $name }
     }
 }
 
@@ -193,8 +219,6 @@ function Remove-UpgradeBackup {
     if (Test-Path -LiteralPath $upgradeFolder) { Save-ToDisk }
     # The recovery task can be running this, so it goes only once nothing is left to undo.
     if (Test-Path -LiteralPath "$upgradeFolder\state.txt") { Remove-Item -LiteralPath "$upgradeFolder\state.txt" }
-    if (Get-ScheduledTask -TaskName $recoveryTask -ErrorAction SilentlyContinue) {
-        Unregister-ScheduledTask -TaskName $recoveryTask -Confirm:$false
-    }
+    Remove-OwnTasks $recoveryTask
     if (Test-Path -LiteralPath $upgradeFolder) { Remove-Item -LiteralPath $upgradeFolder -Recurse -Force }
 }

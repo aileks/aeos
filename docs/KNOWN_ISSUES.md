@@ -24,10 +24,6 @@ Start a fresh install with preferences saved from an earlier uninstall. If waku 
 
 An isolated test with temporary files and a simulated task reproduced both losses. `user.ps1` deletes the backup and saved choices before `setup.ps1` checks the supervisor.
 
-### Setup Can Overwrite Existing Tasks
-
-If an unrelated scheduled task is named "Aeos shell" or "Aeos desktop", setup can replace it. A test with simulated tasks confirmed that setup overwrote both and uninstall removed them. Neither operation checks who owns these tasks.
-
 ### Failed Setup Can Leave Tasks Behind
 
 If registration fails partway through a fresh install, rollback can leave tasks behind. Setup writes `owner.txt` only after registering all three tasks. Without that file, rollback exits before removing them.
