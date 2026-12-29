@@ -22,12 +22,6 @@ Qt can move the departing monitor's windows to the primary. waku 0.13.4 waits 1.
 
 When a message arrives, waku schedules a history refresh. Once notification access is set up, `ToastWindow.qml` also requests a refresh when the agent checks the message. The second read may still be needed if Explorer stops or notification access returns.
 
-## Command Line
-
-### Shortcut Diagnostics Omit `shellStarted`
-
-Compare `aeosctl keys diagnose --json` and `aeosctl keys stop-diagnostics --json` on 1.0.0 and Nightly `a44e05c`. Both commands returned a Boolean `shellStarted` in 1.0.0. The Nightly removed it along with the old startup check, which can break scripts that read it.
-
 ## Release Checks
 
 ### A Release Can Pass Without a Merge
