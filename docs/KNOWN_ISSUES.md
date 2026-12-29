@@ -20,12 +20,6 @@ Qt can move the departing monitor's windows to the primary. waku 0.13.4 waits 1.
 
 Potential fix: [`a8dfd4f`](https://github.com/aileks/aeos/commit/a8dfd4fa2e79e836011fcafaf07cf90080e248fc) hides a bar as soon as its display disconnects. It still needs a test with a bar on each of two displays.
 
-## Notifications
-
-### Aeos Can Read Notification History Twice
-
-When a message arrives, waku schedules a history refresh. Once notification access is set up, `ToastWindow.qml` also requests a refresh when the agent checks the message. The second read may still be needed if Explorer stops or notification access returns.
-
 ## When Explorer Stops
 
 ### Aeos Pauses for About Five Seconds

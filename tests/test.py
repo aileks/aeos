@@ -1380,6 +1380,7 @@ class NotificationPopupTests(InstalledShellTests):
             import Aeos.Overlays
             ToastWindow {
                 readonly property string title: current?.title ?? ""
+                readonly property int refreshes: S.Notifications.refreshes
                 function receive(ids: var): void {
                     receiveAt(ids, Date.now());
                 }
@@ -1560,6 +1561,16 @@ class NotificationPopupTests(InstalledShellTests):
         self.answer(**managed)
         self.popup.receiveAt([4], time.time() * 1000 + 1000)
         self.assertEqual(shown(), ["Message 4"])
+
+    def test_the_history_is_read_again_only_when_access_changes(self):
+        managed = {"ok": True, "enabled": True, "bannersDisabled": True, "managedApps": ["App"], "durationMs": 5000}
+        blocked = {"ok": True, "enabled": True, "bannersDisabled": False, "managedApps": [], "warning": "Allow access"}
+        refreshes = []
+        for reply in (managed, managed, blocked, blocked, managed, managed):
+            self.answer(**reply)
+            refreshes.append(self.popup.property("refreshes"))
+        started = refreshes[0]
+        self.assertEqual(refreshes, [started + count for count in (0, 0, 1, 1, 2, 2)])
 
 
 class ServiceFailureTests(InstalledShellTests):

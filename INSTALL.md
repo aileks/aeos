@@ -83,7 +83,7 @@ In Settings > Windows, "Apply all" lists any settings it skipped and why. It rep
 
 In Settings > Windows > Aeos Panels, enable Aeos notification pop-ups to see messages below the bar. Keep Windows notifications and notification history on. Aeos turns off banners for registered apps and shows messages even from apps whose banners were already off. A new app's first banner can still come from Windows. Click to open, close to dismiss, or let a message time out to keep it in the bell.
 
-The shell keeps one copy of `aeosctl.exe` running to detect agent disconnects. While pop-ups are enabled, the agent also uses this connection after each notification to confirm that the shell can still show them. Each of these checks also rereads the notification history.
+The shell keeps one copy of `aeosctl.exe` running to detect agent disconnects. While pop-ups are enabled, the agent also uses this connection after each notification to confirm that the shell can still show them.
 
 The agent restores the previous banner settings when you disable the option, uninstall, use recovery, or lose notification access. If the shell closes or crashes, the agent restores them right away. If the shell stops responding, the agent notices at the next notification and restores them about 16 seconds later. Until then, messages appear only in Windows notification history. If the agent also stops, use the recovery steps below.
 
