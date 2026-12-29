@@ -2,12 +2,6 @@
 
 See the [changelog](../CHANGELOG.md) for fixes in each release.
 
-## Workspace Shortcuts Stall While a Game Loads
-
-Start Path of Exile 2, switch workspaces within a few seconds of its window opening, and switch again while the game loads. Aeos can take several seconds to catch up.
-
-On 1.0.0, the detailed agent log showed four shortcuts queued immediately. A request for the window list took 3,434 ms. Aeos then switched through three workspaces in 42 ms. The log didn't show which call held up the window manager.
-
 ## When Explorer Stops
 
 These were reproduced in a Windows 11 Home VM, build 26300, with 1.0.0. Open windows on several workspaces, then run `taskkill /f /im explorer.exe`. Windows didn't restart Explorer by itself.
