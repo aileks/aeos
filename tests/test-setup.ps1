@@ -764,7 +764,7 @@ $client = {
     if ('quit' -in $args) { $script:shellRuns = $false }
     if ('enable' -in $args) {
         $script:shellTask = [pscustomobject]@{
-            TaskName = 'waku'; Actions = @{Arguments = "--config-home $config $($args[4..99] -join ' ')"}; Triggers = @('sign-in')
+            TaskName = 'waku'; Actions = @{Arguments = "--config-home $config $($args[4..99] -join ' ')"}; Triggers = @([pscustomobject]@{Enabled = $true})
             Settings = [pscustomobject]@{RestartCount = 0; RestartInterval = ''}
         }
     }
@@ -782,6 +782,14 @@ function New-ScheduledTaskTrigger { [pscustomobject]@{Delay = ''} }
 function Set-ScheduledTask($InputObject) { $script:shellTask = $InputObject }
 function Get-Process { }
 function Start-ScheduledTask { $script:shellRuns = $true }
+$supervisorCommands = [Collections.Generic.List[string]]::new()
+$supervisorResult = 'works'
+function Invoke-Supervisor([string]$Command) {
+    $supervisorCommands.Add($Command)
+    if ($supervisorResult -eq 'blocked') { throw 'blocked' }
+    $script:shellRuns = $supervisorResult -eq 'works' -and $Command -eq 'start'
+    $supervisorResult -eq 'works'
+}
 $failedCommands.Clear()
 
 function Write-File([string]$Path, [string]$Text) {
@@ -837,8 +845,32 @@ try {
     if ($errorMessage -notmatch 'mismatched') { throw 'Expected another installation''s receipt to stay' }
     'Installer receipt checks passed.'
 
+    # Uninstall deletes the record of a return to Windows, so it finishes that first.
+    foreach ($case in @(
+        @('null', ''), @('{"remaining":[],"was_auto_hidden":true}', ''),
+        @('{"remaining":["taskbar"],"was_auto_hidden":false}', 'recover'), @('{', 'recover'), @('', 'recover'),
+        @('{}', 'recover'), @('[]', 'recover'), @('{"remaining":null}', 'recover')
+    )) {
+        foreach ($supervisorResult in 'works', 'fails', 'blocked') {
+            Reset-Installation
+            Install-Shell
+            Write-File "$folder\recovery.json" $case[0]
+            $supervisorCommands.Clear()
+            $operations.Clear()
+            $Mode = 'Remove'
+            $errorMessage = try { Remove-Shell } catch { $_.Exception.Message }
+            if ($supervisorCommands -join ',' -ne $case[1]) { throw "Unexpected recovery before uninstall for $($case[0]): $supervisorCommands" }
+            $isBlocked = $errorMessage -match 'Some of Windows did not come back|blocked'
+            if ($isBlocked -ne ($case[1] -and $supervisorResult -ne 'works')) { throw "Unexpected uninstall result for $($case[0]): $errorMessage" }
+            if ($missing = $mandatory -split ',' | Where-Object { $_ -notin $operations }) { throw "Expected uninstall to try every step. Missing $($missing -join ', ')." }
+            if ($isBlocked -ne (Test-Path "$config\shell.qml")) { throw 'Expected only a finished recovery to let uninstall continue' }
+        }
+    }
+    $supervisorResult = 'works'
+
     # A failed first install leaves nothing that blocks the next one.
     $saveTask = ${function:Set-ScheduledTask}
+    $supervisor = ${function:Invoke-Supervisor}
     $writeToDisk = ${function:Write-ToDisk}
     $fontFile = "$root\local\Fonts\font.ttf"
     $fontKey = "$testKey\Fonts"
@@ -878,6 +910,7 @@ try {
         if ($failure -eq 'font name') { Microsoft.PowerShell.Management\Remove-Item function:New-ItemProperty }
         ${function:Set-ScheduledTask} = $saveTask
         . $loadFunctions 'user.ps1'
+        ${function:Invoke-Supervisor} = $supervisor
         if ($errorMessage -notmatch 'disk full|denied') { throw "Expected the install to fail. Got $errorMessage." }
         $Mode = 'Remove'
         $Rollback = $true
@@ -926,8 +959,7 @@ try {
         Install-Shell
     }
     if ($applied.Count) { throw "Expected setup to change only the Windows settings the user picks. Got $($applied -join ', ')." }
-    $retries = "$($shellTask.Triggers.Count) $($shellTask.Triggers[-1].Delay) $($shellTask.Settings.RestartCount) $($shellTask.Settings.RestartInterval)"
-    if ($retries -ne '2 PT5S 3 PT1M') { throw "Expected startup to try again if the shell can't start. Got $retries." }
+    if ($shellTask.Triggers.Enabled -or $shellTask.Settings.RestartCount) { throw 'Expected only the supervisor to start the shell' }
     Write-File "$config\wallpapers\mine.png" 'mine'
     Write-File "$config\shell.qml" 'edited'
     Write-File "$config\wallpapers\c.png" 'my c'

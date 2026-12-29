@@ -1,5 +1,9 @@
 use crate::Result;
-use std::time::{Duration, UNIX_EPOCH};
+use std::{
+    fs,
+    path::Path,
+    time::{Duration, UNIX_EPOCH},
+};
 use windows::{
     Win32::{
         Foundation::*,
@@ -8,13 +12,17 @@ use windows::{
             Authorization::ConvertSidToStringSidW,
             *,
         },
-        System::{Pipes::ImpersonateNamedPipeClient, Threading::*},
+        System::{
+            Pipes::ImpersonateNamedPipeClient, RemoteDesktop::ProcessIdToSessionId, Threading::*,
+        },
         UI::{Shell::IsUserAnAdmin, WindowsAndMessaging::GetWindowThreadProcessId},
     },
-    core::{HSTRING, PWSTR, w},
+    core::{HSTRING, PWSTR},
 };
 
 pub struct Owned(pub(crate) HANDLE);
+// Windows handles work from any thread.
+unsafe impl Send for Owned {}
 impl Drop for Owned {
     fn drop(&mut self) {
         unsafe {
@@ -27,6 +35,99 @@ pub(crate) fn open_process(pid: u32) -> Result<Owned> {
     Ok(Owned(unsafe {
         OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)?
     }))
+}
+
+pub(crate) fn session(pid: u32) -> Result<u32> {
+    let mut id = 0;
+    unsafe { ProcessIdToSessionId(pid, &mut id)? };
+    Ok(id)
+}
+
+pub(crate) fn is_same_file(a: &Path, b: &Path) -> bool {
+    fs::canonicalize(a).is_ok_and(|a| fs::canonicalize(b).is_ok_and(|b| a == b))
+}
+
+/// Whether setup, an uninstall, or a rollback is working on the installation.
+pub(crate) fn maintenance_is_running() -> bool {
+    // setup.ps1 creates this mutex.
+    let recovery = sid().map(|sid| HSTRING::from(format!(r"Global\AeosRecovery-{sid}")));
+    setup_is_running() || recovery.is_ok_and(|name| mutex_exists(&name))
+}
+
+/// A checked process. Its handle keeps the process ID from being reused.
+pub(crate) struct Process {
+    pid: u32,
+    process: Owned,
+}
+
+impl Process {
+    /// Checks the program, account, and session.
+    pub fn open(pid: u32, program: &Path) -> Result<Self> {
+        let process = Self::already_checked(pid)?;
+        let path = executable(process.process.0)?;
+        if account(process.process.0)? != sid()? || session(pid)? != session(std::process::id())? {
+            return Err("Unexpected account or session".into());
+        }
+        if !is_same_file(Path::new(&path), program) {
+            return Err(format!("Unexpected program: {path}").into());
+        }
+        Ok(process)
+    }
+
+    /// The caller must hold another handle to the process it checked.
+    pub fn already_checked(pid: u32) -> Result<Self> {
+        let access = PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE;
+        let process = Owned(unsafe { OpenProcess(access, false, pid)? });
+        Ok(Self { pid, process })
+    }
+
+    pub fn handle(&self) -> HANDLE {
+        self.process.0
+    }
+
+    pub fn wait(&self) {
+        unsafe { WaitForSingleObject(self.process.0, INFINITE) };
+    }
+
+    pub fn exits_within(&self, limit: Duration) -> bool {
+        unsafe { WaitForSingleObject(self.process.0, limit.as_millis() as u32) == WAIT_OBJECT_0 }
+    }
+
+    /// Nothing while the process runs.
+    pub fn exit_code(&self) -> Option<u32> {
+        let mut code = 0;
+        unsafe {
+            if WaitForSingleObject(self.process.0, 0) != WAIT_OBJECT_0 {
+                return None;
+            }
+            GetExitCodeProcess(self.process.0, &mut code).ok()?;
+        }
+        Some(code)
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.exit_code().is_none()
+    }
+
+    /// Ends only this process, and waits until it's gone.
+    pub fn end(&self) -> Result<()> {
+        const EXIT_WAIT_MS: u32 = 5000;
+        if !self.is_running() {
+            return Ok(());
+        }
+        unsafe {
+            let process = Owned(OpenProcess(
+                PROCESS_TERMINATE | PROCESS_SYNCHRONIZE,
+                false,
+                self.pid,
+            )?);
+            TerminateProcess(process.0, 1)?;
+            if WaitForSingleObject(process.0, EXIT_WAIT_MS) != WAIT_OBJECT_0 {
+                return Err("The process didn't end".into());
+            }
+        }
+        Ok(())
+    }
 }
 
 fn process_token(process: HANDLE) -> Result<Owned> {
@@ -90,7 +191,11 @@ pub fn single_instance() -> Result<Owned> {
 
 /// aeos.iss creates this mutex.
 pub fn setup_is_running() -> bool {
-    match unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, w!("AeosSetup")) } {
+    mutex_exists(&HSTRING::from("AeosSetup"))
+}
+
+fn mutex_exists(name: &HSTRING) -> bool {
+    match unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, name) } {
         Ok(mutex) => {
             drop(Owned(mutex));
             true

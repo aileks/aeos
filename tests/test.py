@@ -1403,21 +1403,48 @@ class NotificationPopupTests(InstalledShellTests):
 
     def answer(self, **reply):
         if hasattr(self, "watch"):
-            self.shell.create("import QtQml\nimport Aeos.Settings\nQtObject { Component.onCompleted: Surfaces.notificationSettingsChanged() }")
+            self.change_settings()
         else:
             self.connect()
         self.watch.receive(json.dumps(reply or {"ok": False}))
         app.processEvents()
         self.assertEqual(self.popup.notificationListener("42"), "unknown")
 
-    def test_idle_shell_keeps_one_watch_and_only_renews_enabled_banners(self):
-        self.answer(ok=True, enabled=False, bannersDisabled=False)
+    def change_settings(self):
+        self.shell.create("import QtQml\nimport Aeos.Settings\nQtObject { Component.onCompleted: Surfaces.notificationSettingsChanged() }")
+
+    def test_the_shell_checks_only_when_the_agent_asks(self):
+        managed = {"ok": True, "enabled": True, "bannersDisabled": True, "managedApps": ["App"], "durationMs": 5000}
+        self.answer(**managed)
         QTest.qWait(5200)
         self.assertEqual(self.watch.property("writes").toVariant(), ["1"])
-        self.answer(ok=True, enabled=True, bannersDisabled=False)
-        QTest.qWait(5200)
+        self.watch.receive('{"changed":true,"bannersDisabled":true}')
+        self.watch.receive('{"changed":true,"bannersDisabled":true}')
+        self.assertEqual(self.watch.property("writes").toVariant(), ["1", "1"])
+        # The second message came during a check, so the shell checks once more.
+        for _ in range(2):
+            self.watch.receive(json.dumps(managed))
+            app.processEvents()
         self.assertEqual(self.watch.property("writes").toVariant(), ["1", "1", "1"])
         self.assertEqual([c[1] for c in self.shell.host.commands if c[1] in ("keys", "watch", "notifications")], ["watch"])
+
+    def test_the_shell_stops_connecting_until_the_agent_calls(self):
+        self.popup.setProperty("connectionAttempts", 2)
+        self.connect()
+
+        def running():
+            return self.watch.property("running")
+
+        self.watch.finish("", 1)
+        QTest.qWait(1100)
+        self.assertTrue(running())
+        self.watch.finish('{"ok":false}', 1)
+        QTest.qWait(2200)
+        self.assertFalse(running())
+        self.popup.agentCalled()
+        self.assertTrue(running())
+        self.watch.receive('{"ok":true,"connected":true}')
+        self.assertEqual(self.watch.property("writes").toVariant(), ["1", "1"])
 
     def test_a_stopped_agent_is_reported_except_during_setup(self):
         self.popup.showAgentStatus()
@@ -1483,45 +1510,22 @@ class NotificationPopupTests(InstalledShellTests):
         self.answer(ok=False, error="Access denied", bannersDisabled=False)
         self.assertFalse(shows(3))
 
-        # The agent restores banners once the watch has been down for a while. A stopped agent can't.
-        self.popup.setProperty("bannerTimeout", 300)
-
-        def asked():
-            QTest.qWait(400)
-            return next((p for p in self.shell.host.processes
-                         if p.property("running") and "notifications" in p.property("command").toVariant()), None)
-
+        # The agent gave them back because the shell didn't answer in time.
         self.answer(**managed)
-        self.watch.finish("", 1)
-        asked().finish('{"ok":false,"error":"No agent"}', 1)
-        self.assertTrue(shows(4))
-        self.connect()
+        self.watch.receive('{"changed":true,"bannersDisabled":false}')
+        self.assertFalse(shows(4))
         self.watch.receive(json.dumps(managed))
-        self.watch.finish("", 1)
-        asked().finish('{"ok":true,"enabled":true,"bannersDisabled":true}', 0)
         self.assertTrue(shows(5))
-        QTest.qWait(700)
-        late = asked()
-        late.finish('{"ok":true,"enabled":true,"bannersDisabled":false}', 0)
-        self.assertFalse(shows(6))
-        self.assertIsNone(asked())
 
-    def test_a_late_answer_about_banners_does_not_stop_new_pop_ups(self):
-        managed = json.dumps({"ok": True, "enabled": True, "bannersDisabled": True, "managedApps": ["App"], "durationMs": 5000})
-        self.answer(**json.loads(managed))
-        self.popup.setProperty("bannerTimeout", 300)
-        self.watch.receive('{"ok":true,"connected":true}')
-        self.watch.receive(managed)
+        # A stopped agent leaves banners off. It gives them back when it starts.
         self.watch.finish("", 1)
-        QTest.qWait(400)
-        question = next(p for p in self.shell.host.processes
-                        if p.property("running") and "notifications" in p.property("command").toVariant())
-        self.connect()
-        self.watch.receive(managed)
-        question.finish('{"ok":true,"enabled":true,"bannersDisabled":false}', 0)
-        self.popup.receive([1])
-        app.processEvents()
-        self.assertEqual(self.popup.property("title"), "Message 1")
+        self.assertTrue(shows(6))
+        self.change_settings()
+        self.assertTrue(shows(7))
+        self.watch.finish("", 1)
+        self.popup.agentCalled()
+        self.assertFalse(shows(8))
+        self.assertTrue(self.watch.property("running"))
 
     def test_restored_access_shows_only_new_messages(self):
         managed = {"ok": True, "enabled": True, "bannersDisabled": True, "managedApps": ["App"], "durationMs": 5000}

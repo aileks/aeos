@@ -55,6 +55,7 @@ enum Command {
     Key(Action),
     Float(WindowId, Sender<()>),
     Dropped(WindowId),
+    ExplorerReturned,
     Reload,
     /// A shortcut is starting an app, or the shell refused to start it.
     Launching(bool),
@@ -84,7 +85,7 @@ fn set_off(reason: &str) {
     *OFF_REASON.lock().unwrap_or_else(|e| e.into_inner()) = Some(reason.to_owned());
 }
 
-/// If recovery or the crash guard disabled shortcuts, only restore pins and hidden windows.
+/// If recovery disabled shortcuts, only restore pins and hidden windows.
 pub fn start() {
     let (sender, commands) = channel();
     let (started, starting) = channel();
@@ -185,7 +186,11 @@ pub fn reload() {
     let _ = post(Command::Reload);
 }
 
-/// Shows every window and stops managing them, for recovery and the crash guard.
+pub fn explorer_returned() {
+    let _ = post(Command::ExplorerReturned);
+}
+
+/// Shows every window and stops managing them, for recovery.
 pub fn stop(reason: &str) {
     let lifecycle = LIFECYCLE.lock().unwrap_or_else(|e| e.into_inner());
     set_off(reason);
@@ -203,6 +208,12 @@ pub fn stop(reason: &str) {
         Err(_) => {}
     }
     crate::active_tracking::unpaused(|| ());
+}
+
+/// Like `stop`, but says what's left. Can run again after Explorer returns.
+pub fn release(reason: &str) -> Result<()> {
+    stop(reason);
+    hidden::check_released(hidden::recover()?)
 }
 
 #[cfg(test)]

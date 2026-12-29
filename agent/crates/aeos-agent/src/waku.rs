@@ -1,4 +1,4 @@
-use crate::{Result, identity};
+use crate::{Result, identity, tasks};
 use std::{
     fs::{File, OpenOptions},
     io::{Read, Write},
@@ -9,14 +9,14 @@ use std::{
 use windows::{
     Management::Deployment::PackageManager,
     Win32::{
-        Foundation::HANDLE,
+        Foundation::{HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT},
         Security::Cryptography::{BCRYPT_SHA1_ALG_HANDLE, BCryptHash},
         Storage::{FileSystem::SECURITY_ANONYMOUS, Packaging::Appx::GetPackageFullName},
         System::{
             Pipes::{
                 GetNamedPipeServerProcessId, PIPE_NOWAIT, PeekNamedPipe, SetNamedPipeHandleState,
             },
-            RemoteDesktop::ProcessIdToSessionId,
+            Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
         },
         UI::WindowsAndMessaging::AllowSetForegroundWindow,
     },
@@ -67,16 +67,10 @@ fn command(args: &[String]) -> Result<String> {
     Ok(line)
 }
 
-fn session(pid: u32) -> Result<u32> {
-    let mut id = 0;
-    unsafe { ProcessIdToSessionId(pid, &mut id)? };
-    Ok(id)
-}
-
 fn verify_server(pid: u32) -> Result<identity::Owned> {
     let process = identity::open_process(pid)?;
     if identity::account(process.0)? != identity::sid()?
-        || session(pid)? != session(std::process::id())?
+        || identity::session(pid)? != identity::session(std::process::id())?
     {
         return Err("Unexpected shell account or session.".into());
     }
@@ -214,13 +208,87 @@ fn opens_window(line: &str) -> bool {
         || line == "call aeos terminal\n"
 }
 
-pub fn send(args: &[String]) -> Result<String> {
-    let deadline = Instant::now() + TIMEOUT;
-    let line = command(args)?;
+/// Opens the running shell's pipe. Its process handle keeps the process ID valid.
+fn open_shell() -> Result<(File, u32, identity::Owned)> {
     let pipe = connect(&pipe_name(&shell_folder()?)?)?;
     let mut pid = 0;
     unsafe { GetNamedPipeServerProcessId(HANDLE(pipe.as_raw_handle()), &mut pid)? };
-    let _server = verify_server(pid)?;
+    let server = verify_server(pid)?;
+    Ok((pipe, pid, server))
+}
+
+/// Whether the shell is running and still is after `limit`. Returns as soon as it exits.
+pub fn keeps_running(limit: Duration) -> bool {
+    let process = open_shell().and_then(|(_, pid, _server)| {
+        Ok(identity::Owned(unsafe {
+            OpenProcess(PROCESS_SYNCHRONIZE, false, pid)?
+        }))
+    });
+    process.is_ok_and(|process| unsafe {
+        WaitForSingleObject(process.0, limit.as_millis() as u32) == WAIT_TIMEOUT
+    })
+}
+
+/// The running shell, to notice when it stops.
+pub(crate) fn process() -> Result<identity::Process> {
+    let (_, pid, _server) = open_shell()?;
+    identity::Process::already_checked(pid)
+}
+
+/// Closes the shell and returns once it's gone. waku restores the taskbar on the way out if it can.
+pub fn close() -> Result<()> {
+    const QUIT_WAIT_MS: u32 = 5000;
+    const STOP_WAIT_MS: u32 = 2000;
+    let is_gone = |process: &identity::Process, wait| unsafe {
+        WaitForSingleObject(process.handle(), wait) == WAIT_OBJECT_0
+    };
+    let process = match process() {
+        Ok(process) => {
+            // A frozen shell can't take this, so there's nothing to wait for.
+            if send(&["quit".into()]).is_ok() && is_gone(&process, QUIT_WAIT_MS) {
+                return Ok(());
+            }
+            process
+        }
+        // A frozen shell stops taking connections, and one that just started has no pipe yet.
+        Err(error) => match started_by_task()? {
+            Some(process) => process,
+            None if crate::pipe::is_missing(&*error) => return Ok(()),
+            None => return Err(error),
+        },
+    };
+    // Task Scheduler doesn't start a program again after it stopped it itself.
+    let _ = tasks::stop(tasks::WAKU);
+    if is_gone(&process, STOP_WAIT_MS) {
+        return Ok(());
+    }
+    process.end()
+}
+
+fn started_by_task() -> Result<Option<identity::Process>> {
+    let Some(pid) = tasks::process_id(tasks::WAKU)? else {
+        return Ok(None);
+    };
+    let _checked = verify_server(pid)?;
+    identity::Process::already_checked(pid).map(Some)
+}
+
+/// Reports a shell that doesn't answer, so the supervisor checks it.
+pub fn send(args: &[String]) -> Result<String> {
+    const ERROR_PIPE_BUSY: i32 = 231;
+    let started = Instant::now();
+    send_before(args, started + TIMEOUT).inspect_err(|error| {
+        let error = error.downcast_ref::<std::io::Error>();
+        let is_busy = error.is_some_and(|e| e.raw_os_error() == Some(ERROR_PIPE_BUSY));
+        if is_busy || started.elapsed() >= TIMEOUT {
+            crate::supervisor::report(crate::supervision::Part::Shell);
+        }
+    })
+}
+
+fn send_before(args: &[String], deadline: Instant) -> Result<String> {
+    let line = command(args)?;
+    let (pipe, pid, _server) = open_shell()?;
     if Instant::now() >= deadline {
         return Err("Shell command timed out.".into());
     }
@@ -323,6 +391,19 @@ mod tests {
         let pipe = connect(&format!(r"\\.\pipe\{name}"))?;
         drop(listener.accept()?);
         assert!(exchange(pipe, "status\n", Instant::now() + TIMEOUT).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_shell_that_takes_no_more_connections_is_not_missing() -> Result<()> {
+        let name = format!("aeos-waku-frozen-{}", std::process::id());
+        let path = format!(r"\\.\pipe\{name}");
+        assert!(crate::pipe::is_missing(&*connect(&path).unwrap_err()));
+        let _frozen = ListenerOptions::new()
+            .name(name.as_str().to_ns_name::<GenericNamespaced>()?)
+            .create_sync()?;
+        let _first = connect(&path)?;
+        assert!(!crate::pipe::is_missing(&*connect(&path).unwrap_err()));
         Ok(())
     }
 

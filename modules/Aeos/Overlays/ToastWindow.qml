@@ -10,10 +10,8 @@ CornerOverlay {
     id: root
     property int alertDuration: 5000
     property var managedApps: []
-    /** When the agent last confirmed `managedApps`. */
-    property real bannersCheckedAt: 0
-    /** The agent restores Windows banners once the shell has been silent this long. It looks every 5 seconds. */
-    property int bannerTimeout: 15000
+    /** Failed connections in a row before the shell waits for the agent to call when it starts. That takes about 30 seconds. */
+    property int connectionAttempts: 6
     /** When notification access came back, until waku has read the history again. Otherwise 0. */
     property real accessRestoredAt: 0
     readonly property bool available: S.Notifications.available && S.NotificationFeed.available
@@ -52,35 +50,6 @@ CornerOverlay {
             }
             requested = false;
         }
-    }
-    AgentProcess {
-        id: banners
-        property real askedAfter: 0
-        timeoutMode: AgentProcess.Reply
-        function check(): void {
-            if (running || !root.managedApps.length)
-                return;
-            askedAfter = root.bannersCheckedAt;
-            request(["notifications"]);
-        }
-        onAnswered: reply => {
-            // The watch has answered since.
-            if (askedAfter !== root.bannersCheckedAt)
-                return;
-            // Banners stay off while the agent isn't running, so the pop-ups go on.
-            if (reply?.bannersDisabled === false)
-                root.releaseApps();
-            else if (reply?.ok && Date.now() - askedAfter < root.bannerTimeout + 10000)
-                bannersDue.wait(1000);
-        }
-    }
-    Timer {
-        id: bannersDue
-        function wait(duration: int): void {
-            interval = duration;
-            restart();
-        }
-        onTriggered: banners.check()
     }
     Connections {
         target: FocusTimer
@@ -131,6 +100,20 @@ CornerOverlay {
         previous = available ? result.ids : null;
         queue = result.queue;
     }
+    function checkBanners(): void {
+        if (listener.connected) {
+            listener.check();
+            return;
+        }
+        listener.failures = 0;
+        listener.connect();
+    }
+    /** The agent calls without a connection only while Windows shows the banners, such as after it starts. */
+    function agentCalled(): void {
+        if (!listener.connected)
+            releaseApps();
+        checkBanners();
+    }
     /** Windows shows these apps' banners again. */
     function releaseApps(): void {
         managedApps = [];
@@ -150,7 +133,7 @@ CornerOverlay {
     Connections {
         target: Surfaces
         function onNotificationSettingsChanged(): void {
-            listener.check();
+            root.checkBanners();
         }
     }
     // Let waku fill its asynchronous history before asking the agent to take over.
@@ -161,13 +144,7 @@ CornerOverlay {
         id: reconnect
         interval: 1000
         running: Preferences.installed
-        onTriggered: {
-            if (listener.running)
-                return;
-            listener.setupRunning = false;
-            responseTimeout.restart();
-            listener.running = true;
-        }
+        onTriggered: listener.connect()
     }
     Timer {
         id: responseTimeout
@@ -176,13 +153,6 @@ CornerOverlay {
             listener.running = false;
             listener.disconnected();
         }
-    }
-    Timer {
-        id: heartbeat
-        interval: 5000
-        running: listener.connected && listener.configured
-        repeat: true
-        onTriggered: listener.check()
     }
     S.Process {
         id: listener
@@ -195,6 +165,15 @@ CornerOverlay {
         property bool configured: false
         property bool again: false
         onExited: disconnected()
+        function connect(): void {
+            if (!Preferences.installed || running)
+                return;
+            reconnect.stop();
+            setupRunning = false;
+            responseTimeout.restart();
+            running = true;
+        }
+        // Banners stay off while the agent isn't running, so the pop-ups go on.
         function disconnected(): void {
             if (reconnect.running)
                 return;
@@ -204,9 +183,9 @@ CornerOverlay {
             failures = setupRunning ? 0 : failures + 1;
             if (failures === 2 && !reported)
                 agent.check();
-            else if (failures > 2 && !bannersDue.running)
-                banners.check();
-            reconnect.interval = setupRunning ? 30000 : Math.min(30000, 1000 * Math.pow(2, failures - 1));
+            if (failures >= root.connectionAttempts)
+                return;
+            reconnect.interval = setupRunning ? 30000 : 1000 * Math.pow(2, failures - 1);
             reconnect.restart();
         }
         function check(): void {
@@ -246,6 +225,12 @@ CornerOverlay {
             }
             if (!connected)
                 return;
+            if (reply.changed) {
+                if (!reply.bannersDisabled)
+                    root.releaseApps();
+                check();
+                return;
+            }
             responseTimeout.stop();
             const wasBlocked = Surfaces.notificationWarning !== "";
             Surfaces.notificationWarning = reply?.ok ? reply.warning ?? "" : reply?.error ?? "Check the Aeos agent.";
@@ -259,8 +244,6 @@ CornerOverlay {
                     root.accessRestoredAt = wasBlocked && reply.bannersDisabled ? Date.now() : 0;
                 }
                 root.managedApps = reply.bannersDisabled ? reply.managedApps : [];
-                root.bannersCheckedAt = Date.now();
-                bannersDue.wait(root.bannerTimeout);
                 root.updateQueue();
             } else {
                 configured = true;

@@ -182,6 +182,7 @@ function Stop-Agent {
     # The task stops before the process exits, and nothing can replace or delete a running agent.
     Wait-Process -Name aeos-agent -Timeout 15 -ErrorAction SilentlyContinue
     if (Get-Process aeos-agent -ErrorAction SilentlyContinue) { throw 'The agent did not stop' }
+    Stop-Supervisor
     Stop-Updater
     Wait-Process -Name aeosctl -Timeout 5 -ErrorAction SilentlyContinue
 }
@@ -414,6 +415,7 @@ function Undo-Upgrade {
     }
     Start-Agent
     $result = Invoke-UserSetup -Step UndoUpgrade
+    if (Get-ScheduledTask -TaskName $shellTasks[0] -ErrorAction SilentlyContinue) { Start-ScheduledTask -TaskName $shellTasks[0] }
     $restored = [IO.File]::ReadAllText("$app\shell\version.txt").Trim()
     $outcome = if ($result) { "Setup restored Aeos $restored, but it did not start. Sign out and back in." } else { "Setup restored Aeos $restored." }
     Add-Content -LiteralPath $log -Value $outcome
@@ -460,11 +462,11 @@ try {
     } elseif (Get-ScheduledTask -TaskName $setup -ErrorAction SilentlyContinue) { throw 'Setup task name already in use' }
     if ($Mode -ne 'Remove') {
         Show-Step 'Adding the agent to startup'
-        $agentPolicy = New-ScheduledTaskSettingsSet @settings -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
         $action = New-ScheduledTaskAction -Execute "$app\aeos-agent.exe"
         $principal = New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Highest
         $trigger = New-ScheduledTaskTrigger -AtLogOn -User $account.Name
-        Register-ScheduledTask -TaskName $agent -Action $action -Trigger $trigger -Principal $principal -Settings $agentPolicy -Force:($Mode -eq 'Upgrade') | Out-Null
+        Register-ScheduledTask -TaskName $agent -Action $action -Trigger $trigger -Principal $principal -Settings $policy -Force:($Mode -eq 'Upgrade') | Out-Null
+        Register-ShellTasks
         if ($Mode -eq 'Install') { Set-Content -LiteralPath $owner -Value @($sid, [guid]::NewGuid().ToString()) }
     }
     if ($Mode -eq 'Install') { Invoke-UserSetup -Step Prepare | Out-Null }
@@ -482,6 +484,7 @@ try {
         } else {
             if ($Mode -eq 'Install') { Approve-Changes }
             $result = Invoke-UserSetup
+            if ($Mode -ne 'Remove') { Start-Supervisor }
             if ($Mode -eq 'Install') { exit $result }
             if ($Mode -eq 'Upgrade') {
                 [IO.File]::Delete("$app\shell-files.txt")
@@ -503,6 +506,8 @@ try {
     if ($Mode -eq 'Remove') {
         Show-Step 'Removing the agent'
         Stop-Agent
+        # The supervisor can't work without the agent, so an interruption must not leave only its task.
+        foreach ($name in $shellTasks) { Remove-ShellTask $name }
         if (Get-ScheduledTask -TaskName $agent -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $agent -Confirm:$false }
         Invoke-UserSetup -Step Finish | Out-Null
         Remove-UpgradeBackup

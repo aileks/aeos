@@ -80,7 +80,7 @@ Select or hover over a supported app to see Run as admin. Windows handles the el
 - Win+L stays with Windows and locks the PC.
 - With Win as the modifier, Aeos takes Win+Shift+Space (input language switch), Win+Minus and Win+Plus (Magnifier). Win+Space still switches input languages.
 - Ctrl+Esc opens Start. With Win as the modifier, tapping Win alone does nothing.
-- Win+Ctrl+Alt+Backspace disables Aeos shortcuts, tiling, and workspace switching for the current session. It requests [window and taskbar recovery](../INSTALL.md#undoing-changes).
+- Win+Ctrl+Alt+Backspace returns to Windows. It closes the Aeos shell and disables shortcuts, tiling, and workspace switching until you [start Aeos again](../INSTALL.md#undoing-changes) or sign in again. You can press it again if something didn't come back.
 
 ## Optional Keys
 
@@ -118,4 +118,4 @@ Open Central Command with the bar button and choose Settings > Keys. If the agen
 
 Win+X > Agent status checks the agent and shows a notification. Click it to open Settings > Keys.
 
-If the agent connection closes, Aeos tries to reconnect before warning you. After an outage alert, Aeos tells you when the connection returns. Windows retries a crashed agent up to three times, one minute apart. If it stays down, run the Aeos agent task in Task Scheduler.
+If the agent connection closes, Aeos tries to reconnect before warning you. After an outage alert, Aeos tells you when the connection returns. Aeos restarts a crashed agent right away. If restarting doesn't help, Aeos returns to Windows. [Start it again](../INSTALL.md#undoing-changes) without signing out.

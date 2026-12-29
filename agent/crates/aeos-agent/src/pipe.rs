@@ -1,18 +1,23 @@
 use crate::{Client, Result, execute, identity, log, settings};
 use aeos_agent_core::Request;
 use interprocess::{
+    ConnectWaitMode,
     local_socket::{GenericNamespaced, ListenerOptions, Stream, prelude::*},
-    os::windows::{local_socket::ListenerOptionsExt, security_descriptor::SecurityDescriptor},
+    os::windows::{
+        local_socket::ListenerOptionsExt,
+        named_pipe::{DuplexPipeStream, local_socket, pipe_mode::Bytes},
+        security_descriptor::SecurityDescriptor,
+    },
 };
 use serde_json::{Value, json};
 use std::{
     error::Error,
     fs,
     io::{self, BufRead, BufReader, Read, Write},
-    os::windows::io::{AsHandle, AsRawHandle},
+    os::windows::io::{AsHandle, AsRawHandle, OwnedHandle},
     path::PathBuf,
     sync::{
-        Arc,
+        Arc, Mutex, MutexGuard,
         mpsc::{self, RecvTimeoutError},
     },
     thread,
@@ -32,11 +37,11 @@ fn name() -> Result<String> {
     Ok(format!("aeos-{}", identity::sid()?))
 }
 
-const MAX_REQUEST_BYTES: usize = 64 * 1024;
+pub(crate) const MAX_REQUEST_BYTES: usize = 64 * 1024;
 /// Allow for workspace snapshots with hundreds of window titles.
 pub(crate) const MAX_ANSWER_BYTES: usize = 8 * 1024 * 1024;
 /// How long a client gets to send its request, and to read the answer.
-const CLIENT_WAIT: Duration = Duration::from_secs(5);
+pub(crate) const CLIENT_WAIT: Duration = Duration::from_secs(5);
 /// Restore points and app removals can take minutes.
 const ANSWER_WAIT: Duration = Duration::from_secs(300);
 /// How long a change waits for another one. Clients wait longer, so a change never starts after its
@@ -48,7 +53,7 @@ fn raw(stream: &Stream) -> HANDLE {
     HANDLE(pipe.inner().as_handle().as_raw_handle())
 }
 
-fn read(stream: &mut Stream, wait: Duration, limit: usize) -> Result<Vec<u8>> {
+pub(crate) fn read(mut stream: &Stream, wait: Duration, limit: usize) -> Result<Vec<u8>> {
     let handle = raw(stream);
     let deadline = Instant::now() + wait;
     let mut buffer = [0; 16 * 1024];
@@ -78,7 +83,7 @@ fn read(stream: &mut Stream, wait: Duration, limit: usize) -> Result<Vec<u8>> {
 }
 
 /// Hangs up on a client that stops reading, because its thread would otherwise wait for it forever.
-fn reply(stream: &mut Stream, answer: &Value, wait: Duration) -> Result<()> {
+pub(crate) fn reply(mut stream: &Stream, answer: &Value, wait: Duration) -> Result<()> {
     let line = format!("{answer}\n");
     let pipe = raw(stream).0 as usize;
     let (written, is_written) = mpsc::channel::<()>();
@@ -100,44 +105,87 @@ fn reply(stream: &mut Stream, answer: &Value, wait: Duration) -> Result<()> {
     Ok(result?)
 }
 
-fn handle(stream: &mut Stream) -> Result<()> {
+fn handle(stream: &Arc<Stream>) -> Result<()> {
     let pid = stream.peer_creds()?.pid().ok_or("Missing client PID")?;
     identity::check_client(pid)?;
     let request = serde_json::from_slice(&read(stream, CLIENT_WAIT, MAX_REQUEST_BYTES)?)?;
     let is_elevated = identity::is_client_elevated(raw(stream))?;
     let client = Client { pid, is_elevated };
     if matches!(request, Request::Watch) {
-        static WATCH: std::sync::Mutex<()> = std::sync::Mutex::new(());
         crate::notifications::listener(pid)?;
-        let _guard = WATCH
-            .try_lock()
-            .map_err(|_| "The shell is already connected")?;
-        return serve_watch(stream, |available| {
-            execute(Request::NotificationListener { available }, client)
-        });
+        let watch = WATCH.open(stream)?;
+        let result =
+            watch.serve(|available| execute(Request::NotificationListener { available }, client));
+        drop(watch);
+        thread::spawn(crate::notifications::disconnected);
+        return result;
     }
     reply(stream, &execute(request, client)?, CLIENT_WAIT)
 }
 
-/// Only the installed shell can hold this connection. Each byte requests a fresh
-/// listener check, including the callback that proves the shell is responsive.
-fn serve_watch(stream: &mut Stream, check: impl Fn(bool) -> Result<Value>) -> Result<()> {
-    reply(stream, &json!({"ok":true,"connected":true}), CLIENT_WAIT)?;
-    let mut byte = [0];
-    while stream.read(&mut byte)? != 0 {
-        let available = match byte[0] {
-            b'1' => true,
-            b'0' => false,
-            _ => return Err("Invalid listener request".into()),
-        };
-        let result = check(available).unwrap_or_else(|e| json!({"ok":false,"error":e.to_string()}));
-        reply(stream, &result, CLIENT_WAIT)?;
+static WATCH: Watch = Watch(Mutex::new(None));
+
+/// The shell's open connection. Only the installed shell can hold it.
+struct Watch(Mutex<Option<Arc<Stream>>>);
+
+impl Watch {
+    fn lock(&self) -> MutexGuard<'_, Option<Arc<Stream>>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
-    Ok(())
+
+    fn open(&self, stream: &Arc<Stream>) -> Result<OpenWatch<'_>> {
+        let mut open = self.lock();
+        if open.is_some() {
+            return Err("The shell is already connected".into());
+        }
+        reply(stream, &json!({"ok":true,"connected":true}), CLIENT_WAIT)?;
+        *open = Some(Arc::clone(stream));
+        Ok(OpenWatch(self, Arc::clone(stream)))
+    }
+
+    /// Holds the lock while writing, so lines from different threads can't mix.
+    fn send(&self, message: &Value) -> Result<()> {
+        let open = self.lock();
+        let stream = open.as_ref().ok_or("The shell isn't connected")?;
+        reply(stream, message, CLIENT_WAIT)
+    }
+}
+
+struct OpenWatch<'a>(&'a Watch, Arc<Stream>);
+
+impl OpenWatch<'_> {
+    /// Each byte requests a fresh listener check, including the callback that proves the shell is
+    /// responsive.
+    fn serve(&self, check: impl Fn(bool) -> Result<Value>) -> Result<()> {
+        let mut byte = [0];
+        while (&*self.1).read(&mut byte)? != 0 {
+            let available = match byte[0] {
+                b'1' => true,
+                b'0' => false,
+                _ => return Err("Invalid listener request".into()),
+            };
+            let result =
+                check(available).unwrap_or_else(|e| json!({"ok":false,"error":e.to_string()}));
+            self.0.send(&result)?;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for OpenWatch<'_> {
+    fn drop(&mut self) {
+        *self.0.lock() = None;
+    }
+}
+
+/// Sends a line to the connected shell without waiting for it to ask.
+pub(crate) fn tell_shell(message: &Value) -> Result<()> {
+    WATCH.send(message)
 }
 
 /// Block on the agent even when the shell has no notification requests to send.
 pub fn watch() -> Result<Value> {
+    let mut connecting = Some(report_if_slow());
     let mut stream = connect()?;
     writeln!(stream, "{}", serde_json::to_string(&Request::Watch)?)?;
     let reader = Arc::new(stream);
@@ -163,6 +211,7 @@ pub fn watch() -> Result<Value> {
         if !line.ends_with(b"\n") {
             return Err("The Aeos agent disconnected".into());
         }
+        drop(connecting.take());
         io::stdout().write_all(&line)?;
         io::stdout().flush()?;
     }
@@ -175,26 +224,31 @@ pub fn serve() -> Result<()> {
     let _lock = identity::single_instance()?;
     let listener = listener(name()?)?;
     // Without the settings, the agent can't tell whether the user disabled logging.
-    log::start(settings::log_level().unwrap_or(log::Level::Disabled));
+    log::start(
+        settings::log_level().unwrap_or(log::Level::Disabled),
+        "agent.log",
+    );
     log::basic(started());
     crate::active_tracking::restore_saved();
     crate::keys::start();
     crate::notifications::start();
     crate::wm::start();
+    crate::supervision::expect_supervisor();
     if let Ok(state) = crate::journal::State::load() {
         crate::frames::start(&state.entries);
     }
     // One thread per request, so status checks answer while a slow change runs.
     for client in listener.incoming() {
         // A client that disconnects before the agent accepts it must not stop the agent.
-        let Ok(mut stream) = client else {
+        let Ok(stream) = client else {
             thread::sleep(Duration::from_millis(50));
             continue;
         };
         thread::spawn(move || {
-            if let Err(error) = handle(&mut stream) {
+            let stream = Arc::new(stream);
+            if let Err(error) = handle(&stream) {
                 let result = json!({"ok":false,"error":error.to_string()});
-                let _ = reply(&mut stream, &result, CLIENT_WAIT);
+                let _ = reply(&stream, &result, CLIENT_WAIT);
             }
         });
     }
@@ -218,7 +272,7 @@ fn started() -> String {
     )
 }
 
-fn listener(name: String) -> Result<interprocess::local_socket::Listener> {
+pub(crate) fn listener(name: String) -> Result<interprocess::local_socket::Listener> {
     let sddl = U16CString::from_str(format!("D:P(A;;GRGW;;;{})", identity::sid()?))?;
     Ok(ListenerOptions::new()
         .name(name.to_ns_name::<GenericNamespaced>()?)
@@ -226,8 +280,21 @@ fn listener(name: String) -> Result<interprocess::local_socket::Listener> {
         .create_sync()?)
 }
 
+/// A stuck server accepts nothing, and `Stream::connect` in interprocess 2.4.11 would wait for it forever.
+pub(crate) fn open(name: &str, wait: Duration) -> Result<Stream> {
+    let pipe = DuplexPipeStream::<Bytes>::connect_by_path_with_wait_mode(
+        format!(r"\\.\pipe\{name}"),
+        ConnectWaitMode::Timeout(wait),
+    )?;
+    let stream = OwnedHandle::try_from(pipe)
+        .ok()
+        .and_then(|handle| local_socket::Stream::try_from(handle).ok())
+        .ok_or("Couldn't use the pipe")?;
+    Ok(Stream::NamedPipe(stream))
+}
+
 fn connect() -> Result<Stream> {
-    let stream = Stream::connect(name()?.to_ns_name::<GenericNamespaced>()?)?;
+    let stream = open(&name()?, CLIENT_WAIT)?;
     let pid = stream.peer_creds()?.pid().ok_or("Missing agent PID")?;
     check_server(pid, &agent_paths()?)?;
     Ok(stream)
@@ -267,7 +334,20 @@ pub fn server() -> Result<u32> {
     pid.ok_or_else(|| "Missing agent PID".into())
 }
 
+/// Tells the supervisor if the agent takes too long, until dropped. Slow changes are fine, because the
+/// supervisor checks before it acts.
+fn report_if_slow() -> mpsc::Sender<()> {
+    let (answered, waiting) = mpsc::channel();
+    thread::spawn(move || {
+        if waiting.recv_timeout(CLIENT_WAIT) == Err(RecvTimeoutError::Timeout) {
+            crate::supervisor::report(crate::supervision::Part::Agent);
+        }
+    });
+    answered
+}
+
 pub fn send(request: Request) -> Result<Value> {
+    let _answered = report_if_slow();
     ask(request, ANSWER_WAIT).map_err(|error| {
         if is_missing(&*error) {
             return "The Aeos agent isn't running".into();
@@ -280,7 +360,7 @@ pub fn ask(request: Request, wait: Duration) -> Result<Value> {
     let mut stream = connect()?;
     writeln!(stream, "{}", serde_json::to_string(&request)?)?;
     Ok(serde_json::from_slice(&read(
-        &mut stream,
+        &stream,
         wait,
         MAX_ANSWER_BYTES,
     )?)?)
@@ -300,13 +380,10 @@ mod tests {
             let mut stream =
                 Stream::connect(name.to_ns_name::<GenericNamespaced>().unwrap()).unwrap();
             writeln!(stream, "\"config\"").unwrap();
-            serde_json::from_slice::<Value>(
-                &read(&mut stream, ANSWER_WAIT, MAX_ANSWER_BYTES).unwrap(),
-            )
-            .unwrap()
+            serde_json::from_slice::<Value>(&read(&stream, ANSWER_WAIT, MAX_ANSWER_BYTES).unwrap())
+                .unwrap()
         });
-        let mut stream = listener.accept()?;
-        handle(&mut stream)?;
+        handle(&Arc::new(listener.accept()?))?;
         assert_eq!(
             client.join().unwrap()["changes"].as_array().unwrap().len(),
             aeos_agent_core::CATALOG.len()
@@ -315,7 +392,8 @@ mod tests {
     }
 
     #[test]
-    fn a_watch_carries_listener_changes_and_enforces_a_single_byte_request() -> Result<()> {
+    fn a_watch_carries_checks_and_agent_messages_and_enforces_a_single_byte_request() -> Result<()>
+    {
         let name = format!("aeos-watch-test-{}", std::process::id());
         let listener = listener(name.clone())?;
         let client = thread::spawn(move || {
@@ -324,6 +402,8 @@ mod tests {
             let mut next =
                 || serde_json::from_str::<Value>(&lines.next().unwrap().unwrap()).unwrap();
             assert_eq!(next()["connected"], true);
+            // The agent sends this while it waits for the first byte.
+            assert_eq!(next()["changed"], true);
             thread::scope(|scope| {
                 scope.spawn(|| {
                     thread::sleep(Duration::from_millis(50));
@@ -335,7 +415,7 @@ mod tests {
             });
             assert!(lines.next().is_none());
         });
-        let mut stream = listener.accept()?;
+        let stream = Arc::new(listener.accept()?);
         let handle = raw(&stream).0 as usize;
         let (finished, timeout) = mpsc::channel::<()>();
         let cancel = thread::spawn(move || {
@@ -343,11 +423,24 @@ mod tests {
                 let _ = unsafe { CancelIoEx(HANDLE(handle as *mut _), None) };
             }
         });
-        let error =
-            serve_watch(&mut stream, |available| Ok(json!({"available":available}))).unwrap_err();
+        let watch = Watch(Mutex::new(None));
+        assert!(watch.send(&json!({})).is_err());
+        let open = watch.open(&stream)?;
+        assert!(watch.open(&stream).is_err());
+        let error = thread::scope(|scope| {
+            scope.spawn(|| {
+                thread::sleep(Duration::from_millis(50));
+                watch.send(&json!({"changed":true})).unwrap();
+            });
+            open.serve(|available| Ok(json!({"available":available})))
+                .unwrap_err()
+                .to_string()
+        });
+        drop(open);
+        assert!(watch.send(&json!({})).is_err());
         drop(finished);
         cancel.join().unwrap();
-        assert_eq!(error.to_string(), "Invalid listener request");
+        assert_eq!(error, "Invalid listener request");
         drop(stream);
         client.join().unwrap();
         Ok(())
@@ -368,8 +461,8 @@ mod tests {
                 .custom_flags(flags)
                 .open(format!(r"\\.\pipe\{name}"))?;
             client.write_all(b"\"config\"\n")?;
-            let mut stream = listener.accept()?;
-            read(&mut stream, CLIENT_WAIT, 100)?;
+            let stream = listener.accept()?;
+            read(&stream, CLIENT_WAIT, 100)?;
             assert_eq!(identity::is_client_elevated(raw(&stream))?, expected);
         }
         Ok(())
@@ -399,9 +492,9 @@ mod tests {
                 stream.write_all(b"\n").unwrap();
                 stream
             });
-            let mut stream = listener.accept()?;
+            let stream = listener.accept()?;
             let _client = client.join().unwrap();
-            Ok(read(&mut stream, CLIENT_WAIT, 100))
+            Ok(read(&stream, CLIENT_WAIT, 100))
         };
         assert_eq!(read_message(100)??.len(), 100);
         assert!(read_message(101)?.is_err());
@@ -416,18 +509,18 @@ mod tests {
         let answer = json!("x".repeat(1024 * 1024));
 
         let _client = connect()?;
-        let mut stream = listener.accept()?;
+        let stream = listener.accept()?;
         let started = Instant::now();
-        assert!(reply(&mut stream, &answer, Duration::from_millis(100)).is_err());
+        assert!(reply(&stream, &answer, Duration::from_millis(100)).is_err());
         drop(stream);
         assert!(started.elapsed() < CLIENT_WAIT);
 
-        let mut client = connect()?;
-        let mut stream = listener.accept()?;
+        let client = connect()?;
+        let stream = listener.accept()?;
         let received = thread::spawn(move || {
-            read(&mut client, CLIENT_WAIT, MAX_ANSWER_BYTES).map_or(0, |bytes| bytes.len())
+            read(&client, CLIENT_WAIT, MAX_ANSWER_BYTES).map_or(0, |bytes| bytes.len())
         });
-        reply(&mut stream, &answer, CLIENT_WAIT)?;
+        reply(&stream, &answer, CLIENT_WAIT)?;
         assert_eq!(received.join().unwrap(), 1024 * 1024 + 3);
         Ok(())
     }
@@ -446,9 +539,8 @@ mod tests {
         let name = format!("aeos-test-large-{}", std::process::id());
         let listener = listener(name.clone())?;
         let client = thread::spawn(move || {
-            let mut stream =
-                Stream::connect(name.to_ns_name::<GenericNamespaced>().unwrap()).unwrap();
-            read(&mut stream, ANSWER_WAIT, MAX_ANSWER_BYTES).unwrap()
+            let stream = Stream::connect(name.to_ns_name::<GenericNamespaced>().unwrap()).unwrap();
+            read(&stream, ANSWER_WAIT, MAX_ANSWER_BYTES).unwrap()
         });
         let mut stream = listener.accept()?;
         let title = "x".repeat(4 * MAX_REQUEST_BYTES);

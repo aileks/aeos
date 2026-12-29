@@ -29,7 +29,7 @@ Download the installer for your PC from the [releases page](https://github.com/a
 
 ## Undoing Changes
 
-Press <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Backspace</kbd> to disable Aeos shortcuts, tiling, and workspace switching for the current session. The agent tries to show hidden windows and the Windows taskbar. See [Undoing Changes](INSTALL.md#undoing-changes) for recovery and uninstall options.
+Press <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Backspace</kbd> to return to Windows without signing out. Aeos tries to show hidden windows and the Windows taskbar, then stays off until you start it or sign in again. See [Undoing Changes](INSTALL.md#undoing-changes) for recovery and uninstall options.
 
 ## Local Development
 

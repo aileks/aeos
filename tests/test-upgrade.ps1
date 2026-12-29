@@ -19,6 +19,7 @@ $sid = 'S-1'
 $agent = 'Aeos agent'
 $setup = 'Aeos user setup'
 $recoveryTask = 'Aeos recovery'
+$shellTasks = 'Aeos shell', 'Aeos desktop'
 $log = "$app\setup.log"
 $userLog = "$root\local\aeos\setup.log"
 $installId = 'test'
@@ -80,7 +81,7 @@ function Wait-Process { }
 function Get-ScheduledTask($TaskName) {
     foreach ($name in $TaskName) {
         if ($world.tasks.ContainsKey($name)) {
-            $running = switch ($name) { $agent { $world.agent } 'waku' { $world.shell } }
+            $running = switch ($name) { $agent { $world.agent } 'waku' { $world.shell } 'Aeos shell' { $world.supervisor } }
             [pscustomobject]@{TaskName = $name; State = $(if ($running) { 'Running' } else { 'Ready' }); Actions = [pscustomobject]@{Arguments = $world.tasks[$name]}; Triggers = @(); Settings = [pscustomobject]@{RestartCount = 0; RestartInterval = ''}}
         }
     }
@@ -88,7 +89,7 @@ function Get-ScheduledTask($TaskName) {
 function Show-Step { }
 function Save-ToDisk { }
 function Export-ScheduledTask($TaskName) { $world.tasks[$TaskName] }
-function New-ScheduledTaskAction($Execute, $Argument) { $Argument }
+function New-ScheduledTaskAction($Execute, $Argument) { if ($Argument) { $Argument } else { $Execute } }
 function New-ScheduledTaskPrincipal { }
 function New-ScheduledTaskTrigger { [pscustomobject]@{Delay = ''} }
 function New-ScheduledTaskSettingsSet { }
@@ -99,7 +100,7 @@ function Register-ScheduledTask($TaskName, $Xml, $Action, $Principal, $Trigger, 
 }
 function Set-ScheduledTask($InputObject) {
     Use-Change "set $($InputObject.TaskName)"
-    $world.tasks[$InputObject.TaskName] += ' with retries'
+    $world.tasks[$InputObject.TaskName] += ' without triggers'
 }
 function Unregister-ScheduledTask($TaskName, $Confirm) {
     Use-Change "unregister $TaskName"
@@ -108,6 +109,7 @@ function Unregister-ScheduledTask($TaskName, $Confirm) {
 function Start-ScheduledTask($TaskName) {
     Use-Change "start $TaskName"
     if ($TaskName -eq $agent) { $world.agent = [IO.File]::ReadAllText("$app\aeos-agent.exe") }
+    if ($TaskName -eq 'Aeos shell') { $world.supervisor = [IO.File]::ReadAllText("$app\aeos-shell.exe") }
     if ($TaskName -eq 'waku' -and !$world.shell -and (Test-Path -LiteralPath "$config\shell.qml")) { $world.shell = [IO.File]::ReadAllText("$config\shell.qml") }
 }
 function Stop-ScheduledTask($TaskName) {
@@ -123,12 +125,20 @@ function Add-AppxPackage($Path, [switch]$ForceUpdateFromAnyVersion, [switch]$For
 function Get-CimInstance { if ($world.shell) { @{CommandLine = "waku.exe --config-home $config"; ProcessId = 1} } }
 function Stop-Process($Id, $Name, [switch]$Force) {
     if ($Id) { $world.shell = $null }
+    if ($Name -eq 'aeos-shell') { $world.supervisor = $null }
     if ($Name -eq 'aeos-update') { $world.updaterStoppedAfterMove = !(Test-Path -LiteralPath "$app\aeos-update.exe") }
 }
 function reg.exe($Verb, $Key, $File) {
     $global:LASTEXITCODE = 0
     if ($Verb -eq 'export') { [IO.File]::WriteAllText($File, $world.entry) }
     if ($Verb -eq 'import') { Use-Change 'import'; $world.entry = [IO.File]::ReadAllText($Key) }
+}
+# The supervisor starts the agent and the shell.
+function Invoke-Supervisor([string]$Command) {
+    $world.commands.Add($Command)
+    if ($world.isBlocked) { throw 'blocked' }
+    foreach ($name in 'Aeos shell', $agent, 'waku') { Start-ScheduledTask $name }
+    $world.shell -notmatch 'broken'
 }
 $aeosctl = {
     $global:LASTEXITCODE = 0
@@ -172,19 +182,30 @@ function Invoke-UserSetup([string]$Step = 'Upgrade') {
     0
 }
 
+function Start-SignInTasks {
+    foreach ($name in $agent, 'Aeos shell', 'waku') {
+        $task = Get-ScheduledTask $name
+        if ($task -and $task.State -ne 'Running') { Start-ScheduledTask $name }
+    }
+}
+
 function Get-Package([string]$Name, [string]$Waku) {
-    @{
+    $files = @{
         'aeos-agent.exe' = $Name; 'aeosctl.exe' = $Name; 'aeos-update.exe' = $Name; 'WAKU_VERSION' = $Waku; 'waku.msix' = "$Waku.0"
         'build.json' = "{`"commit`":`"$Name`"}"; "only-$Name.ps1" = $Name
         'shell\shell.qml' = $Name; 'shell\version.txt' = $Name; "shell\modules\$Name.qml" = $Name
     }
+    # Versions through 1.0.0 have no supervisor.
+    if ($Name -ne 'old') { $files['aeos-shell.exe'] = $Name }
+    $files
 }
 function Reset-World {
     $script:stopAt = $script:changeCount = 0
     if (Test-Path -LiteralPath $root) { [IO.Directory]::Delete($root, $true) }
     $script:world = @{
         tasks = @{$agent = 'old agent task'; 'waku' = "--config-home $config --version old"; 'waku keys' = "--config-home $config"}
-        agent = 'old'; shell = 'old'; waku = '1.0.0.0'; entry = 'old entry'; hung = $false
+        agent = 'old'; shell = 'old'; supervisor = $null; waku = '1.0.0.0'; entry = 'old entry'; hung = $false
+        commands = [Collections.Generic.List[string]]::new(); isBlocked = $false
     }
     $files = Get-Package old '1.0.0'
     foreach ($file in $files.Keys) {
@@ -221,11 +242,13 @@ function Invoke-Upgrade([string]$Name = 'new', [switch]$StopAfterStartup) {
     Invoke-Prepare
     Install-Package $Name
     Register-ScheduledTask -TaskName $agent -Action 'new agent task' -Force
+    Register-ShellTasks
     Start-Agent
     # Records the new agent writes. A rollback keeps them, except the workspaces from before the upgrade.
     Write-File "$app\changes-$sid.json" 'new changes'
     Write-File "$app\workspaces-$sid.json" 'gathered'
     Invoke-UserSetup | Out-Null
+    Start-Supervisor
     [IO.File]::Delete("$app\shell-files.txt")
     [IO.File]::Delete($log)
     Confirm-Upgrade
@@ -239,7 +262,7 @@ function Get-World {
         if ($name -notmatch 'setup\.log$|changes-S-1|hidden-S-1') { "$name=$([IO.File]::ReadAllText($file.FullName).Trim())" }
     }
     $tasks = $world.tasks.Keys | Sort-Object | ForEach-Object { "task $_=$($world.tasks[$_])" }
-    (@($files | Sort-Object) + $tasks + @("agent=$($world.agent)", "shell=$($world.shell)", "waku=$($world.waku)", "entry=$($world.entry)")) -join "`n"
+    (@($files | Sort-Object) + $tasks + @("agent=$($world.agent)", "shell=$($world.shell)", "supervisor=$($world.supervisor)", "waku=$($world.waku)", "entry=$($world.entry)")) -join "`n"
 }
 function Assert-World([string]$Expected, [string]$Message) {
     $actual = Get-World
@@ -254,6 +277,7 @@ try {
     Invoke-Upgrade
     $new = Get-World
     $total = $changeCount
+    if ($new -notmatch 'task Aeos shell=.*\\aeos-shell\.exe' -or $new -notmatch 'task Aeos desktop=.*\\explorer\.exe') { throw "Expected the upgrade to add the supervisor's tasks:`n$new" }
     if ($new -match 'old\.qml|aeos-test|shell-backup|state\.txt|Aeos recovery|keys\.conf|version old' -or $new -notmatch 'mine\.png=mine' -or $new -notmatch 'waku=2\.0\.0\.0') { throw "Unexpected upgrade result:`n$new" }
 
     # Replacing waku stops the old shell too. Without that, setup has to stop it.
@@ -308,6 +332,24 @@ try {
         if ([IO.File]::ReadAllText("$app\changes-$sid.json") -ne 'new changes') { throw 'Expected the record of Windows changes to stay current' }
     }
 
+    # Going back to a version with a supervisor restores that version's tasks and starts it through the supervisor.
+    Reset-World
+    Invoke-Upgrade earlier
+    foreach ($name in $shellTasks) { $world.tasks[$name] = "earlier $name" }
+    $earlier = Get-World
+    $world.commands.Clear()
+    $problem = try { Invoke-Upgrade broken; 'none' } catch { $_.Exception.Message }
+    if ($problem -notmatch 'shell reported an error') { throw "Expected the upgrade to fail. Got $problem." }
+    if ((Undo-Upgrade) -ne 0) { throw 'Expected the earlier version to start' }
+    Assert-World $earlier 'Expected the earlier version and its tasks'
+    if ($world.commands -join ',' -ne 'start,start') { throw "Expected the supervisor to start each version. Got $($world.commands)." }
+
+    # Windows can refuse to run the restored supervisor. The rollback still finishes and says so.
+    try { Invoke-Upgrade broken } catch { }
+    $world.isBlocked = $true
+    if ((Undo-Upgrade) -ne 2) { throw 'Expected the rollback to say that Aeos did not start' }
+    if ((Test-Path $upgradeFolder) -or $world.tasks.ContainsKey($recoveryTask)) { throw 'Expected a finished rollback' }
+
     # Another program can hold the new state file open, so Windows can't rename it.
     Reset-World
     $held = $null
@@ -357,7 +399,7 @@ try {
         $stopAt = $point
         $stopped = try { Invoke-Upgrade; 'nowhere' } catch { $_.Exception.Message }
         # Signing in again starts the old or new agent and shell, whichever is there.
-        $world.agent = $world.shell = $null
+        $world.agent = $world.shell = $world.supervisor = $null
         $stopAt = 0
         $isComplete = (Get-UpgradeState) -eq 'complete'
         $needsUndo = [bool](Get-UpgradeState)
@@ -365,7 +407,7 @@ try {
             Remove-UpgradeBackup
             [IO.File]::Delete("$app\shell-files.txt")
         }
-        foreach ($name in $agent, 'waku') { if (!(Get-ScheduledTask $name).State.Equals('Running')) { Start-ScheduledTask $name } }
+        Start-SignInTasks
         if ($isComplete -or $point -ge $total - 1 -and (Get-World) -ceq $new) { $finished++; Assert-World $new "Expected the new version after change $point, $stopped" }
         else {
             [IO.File]::Delete("$app\shell-files.txt")
@@ -390,9 +432,9 @@ try {
         $stopped = try { Undo-Upgrade | Out-Null; $null } catch { $_.Exception.Message }
         $stopAt = 0
         if ($stopped) {
-            $world.agent = $world.shell = $null
+            $world.agent = $world.shell = $world.supervisor = $null
             if (Get-UpgradeState) { Undo-Upgrade | Out-Null } else { Remove-UpgradeBackup }
-            foreach ($name in $agent, 'waku') { if (!(Get-ScheduledTask $name).State.Equals('Running')) { Start-ScheduledTask $name } }
+            Start-SignInTasks
         }
         Assert-World $old "Expected the previous version after stopping the rollback at change $points, $stopped"
     } while ($stopped)
@@ -491,9 +533,9 @@ try {
         $phase = Get-UpgradeState
         if ($phase -eq 'started' -and [IO.File]::ReadAllText($settings) -match 'Sync') { throw "Enabled sync before change $point" }
         if ($phase -eq 'started' -and !(Test-Path "$upgradeFolder\choices.json")) { break }
-        $world.agent = $world.shell = $null
+        $world.agent = $world.shell = $world.supervisor = $null
         if ($phase -or $world.tasks.ContainsKey($recoveryTask)) { Undo-Upgrade | Out-Null } else { Remove-UpgradeBackup }
-        foreach ($name in $agent, 'waku') { if (!(Get-ScheduledTask $name).State.Equals('Running')) { Start-ScheduledTask $name } }
+        Start-SignInTasks
         $made = @($actions | Where-Object { $_ -ne 'reload' })
         if ($phase -eq 'started') {
             $undone++
@@ -541,9 +583,10 @@ try {
             if ($isRecovering) { Start-CleanUpgrade } else { Reset-World }
             foreach ($name in 'changes', 'hidden') { Write-File "$app\$name-$sid.json" '{}' }
             $world.tasks[$setup] = "-File `"$app\user.ps1`" -Mode Remove"
+            Register-ShellTasks
             if ((Invoke-Setup Remove) -ne 0) { throw "Expected uninstall to finish. Got $([IO.File]::ReadAllText($log))" }
             if ($userRuns -join ',' -ne 'Remove,Finish') { throw "Expected uninstall to run no choices. Got $userRuns" }
-            $tasksLeft = $agent, $setup, $recoveryTask | Where-Object { $world.tasks.ContainsKey($_) }
+            $tasksLeft = @($agent, $setup, $recoveryTask) + $shellTasks | Where-Object { $world.tasks.ContainsKey($_) }
             if ($tasksLeft -or (Test-Path "$app\owner.txt") -or (Test-Path $upgradeFolder)) { throw "Expected uninstall to clean up. Left $tasksLeft" }
         }
 

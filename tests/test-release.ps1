@@ -68,7 +68,7 @@ try {
     Assert-Equal (Get-PackageName $nightly) "aeos-nightly-2026.12.23-$($merge.Substring(0, 7))-x64" 'Unexpected Nightly file name'
     Assert-Equal (Get-PackageName $nightly update) "aeos-nightly-2026.12.23-$($merge.Substring(0, 7))-update-x64" 'Unexpected Nightly update name'
     $beta = Get-BuildIdentity $repository release arm64
-    Assert-Equal "$($beta.channel) $($beta.display) $(Get-PackageName $beta)" 'beta Beta 10 aeos-1.0.0-beta.10-arm64' 'Unexpected beta identity'
+    Assert-Equal "$($beta.channel) $($beta.display) $(Get-PackageName $beta)" 'beta 1.0.0 Beta 10 aeos-1.0.0-beta.10-arm64' 'Unexpected beta identity'
     $dev = Get-BuildIdentity $repository dev x64
     Assert-Equal "$($dev.display) $($dev.order) $(Get-PackageName $dev)" "Development $($merge.Substring(0, 7))  aeos-x64" 'Unexpected development identity'
 

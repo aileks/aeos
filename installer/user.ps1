@@ -513,15 +513,28 @@ function Enable-Startup {
     if (Test-Logging) { $options += '--log-file', "$logs\waku.log" }
     & $client --config-home $config startup enable -- @options
     if ($LASTEXITCODE) { throw 'Could not enable startup' }
-    # Windows can refuse to start a packaged app right after sign-in, and waku's task never tries again.
-    # The delayed trigger does nothing if the shell is already running.
+    # Only the supervisor starts the shell at sign-in, so nothing can start it after a return to Windows.
     $task = Get-ScheduledTask -TaskName 'waku'
-    $retry = New-ScheduledTaskTrigger -AtLogOn -User $account.Name
-    $retry.Delay = 'PT5S'
-    $task.Triggers += $retry
-    $task.Settings.RestartCount = 3
-    $task.Settings.RestartInterval = 'PT1M'
+    foreach ($trigger in $task.Triggers) { $trigger.Enabled = $false }
     Set-ScheduledTask -InputObject $task | Out-Null
+}
+
+<#
+.SYNOPSIS
+Runs aeos-shell.exe and returns whether it succeeded. Doesn't use Start-Process -Wait, which would also wait for
+an Explorer it started.
+#>
+function Invoke-Supervisor([ValidateSet('start', 'recover')][string]$Command) {
+    try { $process = Start-Process -FilePath "$app\aeos-shell.exe" -ArgumentList $Command -PassThru }
+    catch { throw "Could not run aeos-shell.exe. $($_.Exception.Message)" }
+    try {
+        # .NET can only read the exit code later if something asked for the handle first.
+        $process.Handle | Out-Null
+        if ($process.WaitForExit(120000)) { return $process.ExitCode -eq 0 }
+        # This one only passes on the request. The supervisor and Explorer keep running.
+        try { $process.Kill() } catch { }
+        $false
+    } finally { $process.Dispose() }
 }
 
 function Stop-Shell {
@@ -575,9 +588,13 @@ function Update-Shell {
         & $client --config-home $config startup disable
         if ($LASTEXITCODE) { throw 'Could not replace the startup tasks' }
         Enable-Startup
-        Start-ScheduledTask -TaskName 'waku'
     }
     Write-Step 'Checking that Aeos starts'
+    # Also turns shortcuts and workspaces back on if Aeos was off.
+    if ($installed.startup -and !(Invoke-Supervisor start)) {
+        $problem = Get-StartProblem
+        throw $(if ($problem) { $problem } else { 'Aeos did not start. See %LOCALAPPDATA%\aeos\logs\shell.log.' })
+    }
     Wait-Healthy
 }
 
@@ -750,8 +767,14 @@ function Undo-Shell {
     Stop-AnyShell
     Restore-UserState
     if ((Get-Receipt).startup) {
-        foreach ($name in $startupTasks) {
-            if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) { Start-ScheduledTask -TaskName $name }
+        if (Test-Path -LiteralPath "$app\aeos-shell.exe") {
+            # The check below says what's wrong. An error here would leave the rollback unfinished.
+            try { Invoke-Supervisor start | Out-Null } catch { }
+        } else {
+            # Versions through 1.0.0 have no supervisor.
+            foreach ($name in $startupTasks) {
+                if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) { Start-ScheduledTask -TaskName $name }
+            }
         }
     }
     try { Wait-Healthy } catch { $_.Exception.Message }
@@ -779,11 +802,33 @@ function Test-StartupOwner([string]$Arguments) {
     $Arguments -match '--config-home\s+(?:"([^"]+)"|(\S+))' -and "$($Matches[1])$($Matches[2])" -eq $config
 }
 
+<#
+.SYNOPSIS
+Whether a return to Windows still has steps left. A record nobody can read counts as unfinished.
+#>
+function Test-UnfinishedRecovery {
+    $record = "$folder\recovery.json"
+    if (!(Test-Path -LiteralPath $record)) { return $false }
+    try {
+        $text = [IO.File]::ReadAllText($record)
+        if ($text.Trim() -eq 'null') { return $false }
+        # An empty file or one without the list isn't an error in ConvertFrom-Json.
+        $remaining = ($text | ConvertFrom-Json).remaining
+        $remaining -isnot [array] -or $remaining.Count -gt 0
+    } catch { $true }
+}
+
 function Remove-Shell {
     Write-Step 'Undoing changes to Windows'
     $kept = Get-KeptGroups
     # Try every revert and keep Aeos installed until all succeed so uninstall can retry.
     $failures = [Collections.Generic.List[string]]::new()
+    # The record has the taskbar's earlier setting, and uninstall deletes it.
+    try {
+        if ((Test-UnfinishedRecovery) -and !(Invoke-Supervisor recover)) {
+            throw 'Some of Windows did not come back. See %LOCALAPPDATA%\aeos\logs\shell.log.'
+        }
+    } catch { $failures.Add($_.Exception.Message) }
     $revert = {
         try { Invoke-Agent @args } catch { $failures.Add($_.Exception.Message) }
     }
@@ -883,6 +928,7 @@ function Remove-Shell {
 function Finish-Removal {
     # A retry can come here again after the receipt is gone.
     if ((Test-Path -LiteralPath $receipt) -and (Get-Receipt)) { Remove-Item -LiteralPath $receipt }
+    foreach ($file in 'recovery.json', 'supervisor.json') { [IO.File]::Delete("$folder\$file") }
     [IO.File]::Delete("$receipt.tmp")
     # Setup has stopped the agent by now. After a failed installation, the logs help find the reason.
     if (!$Rollback -and (Test-Path -LiteralPath $logs)) { Remove-Item -LiteralPath $logs -Recurse -Force }

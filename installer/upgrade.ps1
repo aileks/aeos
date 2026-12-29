@@ -3,6 +3,8 @@
 # administrators can change the backup.
 
 $recoveryTask = 'Aeos recovery'
+# The supervisor, and Explorer for when the supervisor can't start.
+$shellTasks = 'Aeos shell', 'Aeos desktop'
 $uninstallKey = 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Aeos_is1'
 
 # Files the agent or setup writes. An upgrade and its rollback both keep the current ones.
@@ -19,6 +21,48 @@ function Get-PackageItems {
 function Stop-Updater {
     Stop-Process -Name aeos-update -Force -ErrorAction SilentlyContinue
     Wait-Process -Name aeos-update -Timeout 5 -ErrorAction SilentlyContinue
+}
+
+# Explorer and other programs the supervisor started keep running.
+function Stop-Supervisor {
+    Stop-Process -Name aeos-shell -Force -ErrorAction SilentlyContinue
+    Wait-Process -Name aeos-shell -Timeout 5 -ErrorAction SilentlyContinue
+}
+
+function Start-Supervisor {
+    Start-ScheduledTask -TaskName $shellTasks[0]
+    for ($attempt = 0; $attempt -lt 20; $attempt++) {
+        if ((Get-ScheduledTask -TaskName $shellTasks[0]).State -eq 'Running') {
+            # One that can't run ends right away.
+            Start-Sleep -Milliseconds 1000
+            if ((Get-ScheduledTask -TaskName $shellTasks[0]).State -eq 'Running') { return }
+        }
+        Start-Sleep -Milliseconds 250
+    }
+    throw 'The supervisor did not start'
+}
+
+<#
+.SYNOPSIS
+Adds the tasks that run without the agent's administrator rights. The supervisor starts at sign-in, and
+Explorer only if the supervisor can't start it.
+#>
+function Register-ShellTasks {
+    $principal = New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Limited
+    # Explorer would pass the usual priority for tasks, which is below normal, on to every app.
+    $policy = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -Priority 4
+    $programs = "$app\aeos-shell.exe", "$env:SystemRoot\explorer.exe"
+    foreach ($index in 0, 1) {
+        $action = New-ScheduledTaskAction -Execute $programs[$index]
+        $task = @{ TaskName = $shellTasks[$index]; Action = $action; Principal = $principal; Settings = $policy }
+        if ($index -eq 0) { $task.Trigger = New-ScheduledTaskTrigger -AtLogOn -User $account.Name }
+        Register-ScheduledTask @task -Force | Out-Null
+    }
+}
+
+# Explorer keeps running even if the task started it.
+function Remove-ShellTask([string]$Name) {
+    if (Get-ScheduledTask -TaskName $Name -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $Name -Confirm:$false }
 }
 
 function Test-FreeSpace {
@@ -48,6 +92,11 @@ function New-UpgradeBackup {
     }
     Copy-Registry export
     Export-ScheduledTask -TaskName 'Aeos agent' | Set-Content -LiteralPath "$upgradeFolder\agent.xml" -Encoding Unicode
+    foreach ($name in $shellTasks) {
+        if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) {
+            Export-ScheduledTask -TaskName $name | Set-Content -LiteralPath "$upgradeFolder\$name.xml" -Encoding Unicode
+        }
+    }
 }
 
 function Get-UpgradeState {
@@ -133,6 +182,11 @@ function Restore-Package {
     }
     Copy-Registry import
     Register-ScheduledTask -TaskName 'Aeos agent' -Xml (Get-Content -LiteralPath "$upgradeFolder\agent.xml" -Raw) -Force | Out-Null
+    foreach ($name in $shellTasks) {
+        if (Test-Path -LiteralPath "$upgradeFolder\$name.xml") {
+            Register-ScheduledTask -TaskName $name -Xml (Get-Content -LiteralPath "$upgradeFolder\$name.xml" -Raw) -Force | Out-Null
+        } else { Remove-ShellTask $name }
+    }
 }
 
 function Remove-UpgradeBackup {
