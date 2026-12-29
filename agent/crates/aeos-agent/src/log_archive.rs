@@ -42,7 +42,7 @@ pub fn save() -> Result<Value> {
 
 fn runtime_logs(folder: &Path) -> Vec<(PathBuf, String)> {
     let mut logs = Vec::new();
-    for name in ["agent.log", "waku.log"] {
+    for name in ["agent.log", "shell.log", "waku.log"] {
         for suffix in ["", ".1", ".2", ".3"] {
             let file = format!("{name}{suffix}");
             logs.push((folder.join(&file), file));

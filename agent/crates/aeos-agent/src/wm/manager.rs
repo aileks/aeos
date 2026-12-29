@@ -1579,6 +1579,7 @@ impl Manager {
                 }
                 let _ = reply.send(());
             }
+            Command::ExplorerReturned => self.input(Input::ExplorerRestarted),
             Command::Dropped(id) => {
                 self.dropped(id);
                 self.apply();

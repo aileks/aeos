@@ -198,7 +198,7 @@ Column {
         text: root.keyList.bindingError
     }
     Caption {
-        text: "Win+Ctrl+Alt+Backspace disables hotkeys until your next sign-in."
+        text: "Win+Ctrl+Alt+Backspace returns to Windows without signing out."
         color: Colors.textMuted
         width: parent.width
         wrapMode: Text.Wrap

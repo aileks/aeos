@@ -106,7 +106,7 @@ The maintainer has one monitor. Investigate multi-monitor issues when a user rep
 | `tests/` | PySide6 and PowerShell tests. `fake_waku.py` lets `test.py` load real Aeos modules without running waku. |
 | `.github/workflows/build.yml` | Checks, builds, signing, and publishing |
 
-Under `agent/crates/`, keep layout, BSP, and workspace logic in `aeos-agent-core/src/{layout,bsp,workspaces}.rs`. Windows operations belong in `aeos-agent/src/wm/`. In `aeos-agent/src/`, `pipe.rs` handles the connection, `log.rs` writes logs, and `log_archive.rs` lists the files `aeosctl logs` can collect. `aeosctl update` runs the separate `aeos-update` program.
+Under `agent/crates/`, keep layout, BSP, and workspace logic in `aeos-agent-core/src/{layout,bsp,workspaces}.rs`. Windows operations belong in `aeos-agent/src/wm/`. In `aeos-agent/src/`, `pipe.rs` handles the connection, `log.rs` writes logs, and `log_archive.rs` lists the files `aeosctl logs` can collect. `supervisor.rs` runs `aeos-shell.exe` as the normal user, `supervision.rs` restarts parts that stop, `recovery.rs` keeps its record, `dialog.rs` shows the recovery window, `desktop.rs` restores Explorer and the taskbar, and `tasks.rs` starts Aeos's scheduled tasks. `aeosctl update` runs the separate `aeos-update` program.
 
 ### Documentation
 

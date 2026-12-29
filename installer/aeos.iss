@@ -134,6 +134,7 @@ Source: "upgrade.ps1"; Flags: dontcopy
 Source: "upgrade.ps1"; DestDir: "{app}"
 Source: "..\agent\target\{#Target}\release\aeos-agent.exe"; DestDir: "{app}"; Flags: ignoreversion; BeforeInstall: AddStep('Unpacking the agent')
 Source: "..\agent\target\{#Target}\release\aeosctl.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\agent\target\{#Target}\release\aeos-shell.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\agent\target\{#Target}\release\aeos-update.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}build.json"; DestDir: "{app}"
 #if Package == "full"
@@ -627,7 +628,7 @@ begin
   Modifier := CreateInputOptionPage(ImportPage.ID, 'Keyboard shortcuts',
     'Choose a modifier key.',
     'Aeos starts at sign-in, hides the taskbar, and arranges windows. Its administrator task handles keyboard input.' + #13#10#13#10 +
-    'With Win selected, use Ctrl+Esc to open Start. Win+Ctrl+Alt+Backspace restores the taskbar and disables shortcuts until your next sign-in.',
+    'With Win selected, use Ctrl+Esc to open Start. Win+Ctrl+Alt+Backspace returns to Windows without signing out.',
     True, False);
   Modifier.Add('Win');
   Modifier.Add('Alt');
