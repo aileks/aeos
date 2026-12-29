@@ -18,10 +18,6 @@ Qt can move the departing monitor's windows to the primary. waku 0.13.4 waits 1.
 
 ## Notifications
 
-### Aeos Can Miss a Settings Change
-
-Change notification access while Aeos is checking a new message. If the setting changes after Aeos reads it but before it resumes watching the registry, Aeos can miss the change until another event. The registry test in `notifications.rs` confirms that a new watch misses changes made during the gap.
-
 ### Aeos Can Read Notification History Twice
 
 When a message arrives, waku schedules a history refresh. Once notification access is set up, `ToastWindow.qml` also requests a refresh when the agent checks the message. The second read may still be needed if Explorer stops or notification access returns.
