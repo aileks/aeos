@@ -220,7 +220,9 @@ Use one `## <version>` heading per release, a one-line summary, and short bullet
 
 A release push to `main` requires a matching version, changelog entry, and tag on the exact merge commit. Stop on mismatch. If the tag is missing, the maintainer can push it on that commit and rerun the failed workflow.
 
-Other pushes to `main` build Nightlies. Publish only when `NIGHTLY_PUBLISHING` is `enabled`. Manual runs produce development artifacts. Other branches and tags alone trigger no builds. Link the run after a push. Never monitor CI in the background.
+Other pushes to `main` build Nightlies. Publish only when `NIGHTLY_PUBLISHING` is `enabled`. Manual runs produce development artifacts. Other branches and tags alone trigger no builds.
+
+**Never monitor CI.** The maintainer handles all CI monitoring. After a push, link the run and stop there.
 
 Require all checks and both architectures to pass before signing or publishing. Build full and update installers for x64 and ARM64. Verify omitted assets against `build.json` before changing the installation. Publish the signed manifest only after verifying all four uploads.
 
