@@ -597,11 +597,7 @@ pub(crate) fn end_agent() -> Result<()> {
 
 fn ask_agent(request: &Request) -> Result<Value> {
     supervision::start_ready(Part::Agent, || false)?;
-    let reply = pipe::ask(request.clone(), PART_WAIT)?;
-    match reply["error"].as_str() {
-        Some(error) if reply["ok"] != true => Err(error.into()),
-        _ => Ok(reply),
-    }
+    pipe::ask_ok(request.clone(), PART_WAIT)
 }
 
 /// Starts what isn't running. After a return to Windows, that also turns shortcuts and workspaces back on.

@@ -271,7 +271,7 @@ pub(crate) fn was_auto_hidden() -> Option<bool> {
 fn answers(part: Part) -> bool {
     match part {
         Part::Shell => waku::status().is_ok(),
-        Part::Agent => pipe::ask(Request::Windows, pipe::CLIENT_WAIT).is_ok(),
+        Part::Agent => pipe::ask_ok(Request::Windows, pipe::CLIENT_WAIT).is_ok(),
     }
 }
 
@@ -509,15 +509,15 @@ impl Supervision<'_> {
     fn follow(&mut self, part: Part) {
         let found = match part {
             Part::Shell => waku::process(),
-            Part::Agent => supervisor::agent_process().inspect(|_| {
-                if let Err(error) = pipe::ask(Request::Supervise, pipe::CLIENT_WAIT) {
-                    log::basic(format!("The agent didn't accept the supervisor: {error}"));
-                }
+            Part::Agent => supervisor::agent_process().and_then(|agent| {
+                // Otherwise the agent wouldn't notice when the supervisor stops.
+                pipe::ask_ok(Request::Supervise, pipe::CLIENT_WAIT)?;
+                Ok(agent)
             }),
         };
         match found {
             Ok(process) => *self.process(part) = Some(process),
-            // It stopped again already. The next pass starts it.
+            // It stopped again already, or the agent refused. The next pass tries again.
             Err(error) => log::basic(format!("Couldn't follow {part:?}: {error}")),
         }
     }
@@ -660,7 +660,7 @@ impl Supervision<'_> {
             }
         }
         self.explorer = desktop::process();
-        if let Err(error) = pipe::ask(Request::ExplorerReturned, pipe::CLIENT_WAIT) {
+        if let Err(error) = pipe::ask_ok(Request::ExplorerReturned, pipe::CLIENT_WAIT) {
             log::basic(format!("Couldn't resume workspaces: {error}"));
         }
         // waku 0.13.4 reserves the bar's space only when it starts.

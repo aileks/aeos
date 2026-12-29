@@ -32,12 +32,6 @@ If an unrelated scheduled task is named "Aeos shell" or "Aeos desktop", setup ca
 
 If registration fails partway through a fresh install, rollback can leave tasks behind. Setup writes `owner.txt` only after registering all three tasks. Without that file, rollback exits before removing them.
 
-## Recovery
-
-### The Supervisor Can Miss an Agent Error
-
-If the agent rejects `Supervise`, it replies with `ok: false`. The supervisor treats any readable reply as success. The agent can then miss a supervisor crash. The readiness check accepts a failed window query for the same reason.
-
 ## Notifications
 
 ### Aeos Can Miss a Settings Change
