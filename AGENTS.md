@@ -46,6 +46,7 @@ Build experimental installers manually and locally with `.\tools\dev.ps1 install
 - Make focused local commits as you work. No separate request is needed. Verify each change before moving on. Stage only your own work, including related tests and docs. Follow [Issue Verification](#issue-verification) for attempted fixes.
 - Sign every commit, including squash commits and merges. `git commit` and `git merge` sign by default here. Use `-S` with `git commit-tree`.
 - Use one short, lowercase subject with a type prefix and no date. Describe the change, for example `feat: pin tray icons` or `fix: restore hidden windows before resuming workspaces`. Use `fix:` for the specific bug fixed. Reserve `release:` for release merges.
+- If a commit changes only `docs/KNOWN_ISSUES.md`, use exactly `docs: update known issues list`.
 - Never commit secrets, tokens, or personal data.
 - **Every push, amend, or rebase requires an explicit request.** This includes new branches. Never squash or rebase `main`.
 - For ordinary pushes, include every configured remote. Check names with `git remote`. Run local checks before pushing `dev`. For releases, follow [Cutting a Release](#cutting-a-release). Only the maintainer pushes version tags and publishes drafts.

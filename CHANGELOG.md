@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.1.0-beta.1
+
+Aeos can now recover from crashes and return you to Windows without signing out. Beta 1 also fixes issues with multiple monitors, notifications, and workspace switching.
+
+### New Features
+
+- Implemented a new recovery system so agent, shell, and other crashes or freezes don't leave your system in a broken or half-working state.
+- Aeos can now restart `explorer.exe` after a crash if Windows fails to recover it.
+- <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Backspace</kbd> now returns you to Windows and lets you restart Aeos without signing out.
+- Added a `recover` option to the `aeos-shell.exe` program for easy manual recovery via the CLI.
+- Added `aeos-shell.exe start` to start Aeos again without signing out. Both `start` and `recover` exit with 0 on success and 1 on failure.
+- In `aeosctl keys diagnose --json` and `aeosctl keys stop-diagnostics --json`, `shellStarted` now reports whether the shell is running without a load error. Before, it reported whether the shell started at sign-in.
+- Beta names in JSON now include the version number, such as "1.1.0 Beta 1" instead of "Beta 1". This affects `version` in `aeosctl status --json` and `display` in `aeosctl update` commands with `--json`.
+
+### Fixes
+
+- Settings, setup, and `aeosctl status` now correctly include the version number in beta releases.
+- Improved "Detailed" level logs to show how long workspace switches and focus changes take.
+- Fixed an issue that could leave windows hidden and the taskbar on auto-hide after recovery if Explorer or the Aeos shell had stopped.
+- Improved how Aeos handles notifications.
+- Windows notification banners now return immediately when the Aeos shell closes or crashes.
+- Fixed an issue that could delay workspace switches by several seconds while a fullscreen app was loading.
+- Fixed a bug where the network pop-up could show the incorrect local IP address if the active network was disconnected.
+- Fixed an issue that could leave floating windows on the primary monitor after another monitor reconnects.
+- Fixed an issue that could briefly show two bars on the primary monitor after another monitor disconnects.
+
 ## 1.0.0
 
 The first stable release of Aeos is here!
