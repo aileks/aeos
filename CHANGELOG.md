@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.1.0-beta.1
+
+Aeos can now recover from crashes and return you to Windows without signing out. Beta 1 also fixes issues with multiple monitors, notifications, and workspace switching.
+
+### New Features
+
+- Aeos automatically restarts the shell or agent if it crashes, stops responding, or fails to start. If two restarts don't help, Aeos returns you to Windows and explains what happened.
+- Press Win+Ctrl+Alt+Backspace to return to Windows with your apps still open. Choose "Restart Aeos" to come back without signing out, or "Stay in Windows" to keep using Windows for the session.
+- If the shortcut doesn't work, open Task Manager, choose "Run new task", and enter `"%ProgramFiles%\aeos\aeos-shell.exe" recover`. If recovery is incomplete, Aeos lists what still needs attention and offers "Retry".
+- Detailed logs now show how long workspace switches and focus changes take. "Save logs" includes the shell supervisor's log.
+- Settings, setup, and `aeosctl status` now include the version number in beta names, such as "1.1.0 Beta 1".
+
+### Fixes
+
+- If Explorer stops and Windows doesn't restart it, Aeos starts it again. Workspaces resume, and maximized windows leave room for the bar again.
+- Fixed an issue that could leave windows hidden and the taskbar on auto-hide after recovery if Explorer or the Aeos shell had stopped.
+- Aeos no longer checks notification pop-ups every five seconds. It checks when a message arrives or a setting changes.
+- Windows notification banners now return immediately when the Aeos shell closes or crashes.
+- Fixed an issue that could delay workspace switches by several seconds while a game was loading.
+- Fixed an issue that could leave the network pop-up showing "Ethernet connected" during an outage and the wrong IP address after reconnecting.
+- Fixed an issue that could leave floating windows on the primary monitor after another monitor reconnects.
+- Fixed an issue that could briefly show two bars on the primary monitor after another monitor disconnects.
+
 ## 1.0.0
 
 The first stable release of Aeos is here!
