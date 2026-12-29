@@ -75,7 +75,7 @@ Use PowerShell 7 and Git. Check [local prerequisites](README.md#local-developmen
 
 - Automated tests must leave real Windows settings alone. In Rust, skip or replace calls that change Windows under `cfg!(test)` unless the test is ignored by default.
 - Use `.\tools\dev.ps1 run`, `status`, and `stop` to manage trials. Use the [trial flags](docs/DEVELOPMENT.md#starting-a-trial) to keep window titles reachable. Always stop trials afterward.
-- Build installers with `.\tools\dev.ps1 installer`. See [Installer Builds](docs/DEVELOPMENT.md#installer-builds). Keep downloads and generated packages in the ignored `installer/build/` directory.
+- Build installers with `.\tools\dev.ps1 installer`. See [Installer Builds](docs/DEVELOPMENT.md#installer-builds). Use the script's filenames and output directory under `installer/build/`. Don't rename installers or copy them into extra folders.
 - Windows 11 x64 is available locally. Record local checks, hosted builds, and installed results separately in `docs/CHECKS.md`. Mark unavailable hardware and untested cases explicitly.
 
 ### Issue Verification
