@@ -662,11 +662,17 @@ impl Supervision<'_> {
         if let Err(error) = pipe::ask_ok(Request::ExplorerReturned, pipe::CLIENT_WAIT) {
             log::basic(format!("Couldn't resume workspaces: {error}"));
         }
-        // waku 0.13.4 reserves the bar's space only when it starts.
-        if self.shell.is_none() || wait_until(WORK_AREA_WAIT, || desktop::work_areas() == areas) {
+        if self.shell.is_none() {
             return true;
         }
-        log::basic("Restarting the shell, because Explorer dropped the bar's space");
+        // waku 0.13.4 reserves the bar's space only when it creates its windows.
+        let is_reserved = || desktop::work_areas() == areas;
+        match waku::reload() {
+            Ok(()) if wait_until(WORK_AREA_WAIT, is_reserved) => return true,
+            Ok(()) => log::basic("Reloading the shell didn't reserve the bar's space"),
+            Err(error) => log::basic(format!("Couldn't reload the shell: {error}")),
+        }
+        log::basic("Restarting the shell");
         self.shell = None;
         stop(Part::Shell);
         // Not a failure, unless the shell doesn't start.
