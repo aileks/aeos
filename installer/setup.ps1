@@ -433,6 +433,8 @@ try {
         Remove-Item -LiteralPath $log -ErrorAction SilentlyContinue
         if (Get-NamedTasks | Where-Object { !$_.IsOwn }) { throw 'Another program has a scheduled task with a name Aeos needs' }
     } elseif (!(Confirm-Owner)) {
+        # The installation stopped while it added its tasks, and hasn't changed anything else.
+        Remove-OwnTasks ($shellTasks + $agent)
         return
     }
     $state = Get-UpgradeState

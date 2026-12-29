@@ -636,6 +636,26 @@ try {
             if ("$left" -ne $name -or $world.tasks[$name] -ne $unrelated) { throw "Expected uninstall to leave only another program's $name. Got $left." }
         }
 
+        # Registration can stop at any task, or before setup records who owns the installation.
+        $registerTask = ${function:Register-ScheduledTask}
+        $setContent = ${function:Set-Content}
+        foreach ($failure in @($agent) + $shellTasks + 'owner.txt') {
+            Reset-NewInstallation
+            if ($failure -eq 'owner.txt') {
+                function Set-Content($LiteralPath, $Value) { if ($LiteralPath -like '*owner.txt') { throw 'denied' }; & $setContent -LiteralPath $LiteralPath -Value $Value }
+            } else {
+                function Register-ScheduledTask($TaskName, $Action, $Principal, $Trigger, $Settings, [switch]$Force) {
+                    if ($TaskName -eq $failure) { throw 'denied' }
+                    & $registerTask -TaskName $TaskName -Action $Action -Force:$Force
+                }
+            }
+            $code = Invoke-Setup Install
+            ${function:Register-ScheduledTask} = $registerTask
+            ${function:Set-Content} = $setContent
+            if ($code -ne 1 -or $userRuns.Count) { throw "Expected setup to stop at $failure. Got $code, $userRuns." }
+            if ((Invoke-Setup Remove -Rollback) -ne 0 -or $world.tasks.Count) { throw "Expected no tasks after failing at $failure. Left $($world.tasks.Keys)." }
+        }
+
         # A successful result doesn't let uninstall delete records of changes that are still in effect.
         foreach ($isResuming in $false, $true) {
             Reset-World

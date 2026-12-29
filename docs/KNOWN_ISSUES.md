@@ -24,10 +24,6 @@ Start a fresh install with preferences saved from an earlier uninstall. If waku 
 
 An isolated test with temporary files and a simulated task reproduced both losses. `user.ps1` deletes the backup and saved choices before `setup.ps1` checks the supervisor.
 
-### Failed Setup Can Leave Tasks Behind
-
-If registration fails partway through a fresh install, rollback can leave tasks behind. Setup writes `owner.txt` only after registering all three tasks. Without that file, rollback exits before removing them.
-
 ## Notifications
 
 ### Aeos Can Miss a Settings Change
