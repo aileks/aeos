@@ -7,6 +7,7 @@ use aeos_agent_core::workspaces::{Identity, WindowId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
+    cell::RefCell,
     collections::BTreeMap,
     path::PathBuf,
     thread,
@@ -16,6 +17,10 @@ use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUn
 
 /// How long a window its app hid gets to show itself, so Aeos can uncloak it.
 const REVEAL_WAIT: Duration = Duration::from_millis(500);
+/// How long Explorer gets to show windows after it accepts the requests.
+const SHOW_WAIT: Duration = Duration::from_secs(4);
+/// On build 26300, a new Explorer accepted a request for Calculator but kept it hidden.
+const NEW_EXPLORER_WAIT: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -88,6 +93,56 @@ fn uncloak_hidden(id: WindowId, cloaker: &mut Option<cloak::Cloaker>) -> Result<
         Outcome::HiddenByApp
     } else {
         Outcome::Shown
+    })
+}
+
+/// A window on another virtual desktop stays cloaked, and that's fine.
+fn is_still_hidden(id: WindowId) -> bool {
+    let window = platform::hwnd(id);
+    platform::is_visible(window)
+        && platform::is_cloaked(window)
+        && platform::is_on_current_desktop(window)
+}
+
+/// Repeats requests until no window has been hidden for as long as `steady`. Returns the windows that are
+/// still hidden after `limit`.
+fn wait_until_shown(
+    ids: &[WindowId],
+    steady: Duration,
+    limit: Duration,
+    is_hidden: impl Fn(WindowId) -> bool,
+    mut show: impl FnMut(WindowId),
+) -> Vec<WindowId> {
+    let started = Instant::now();
+    let mut shown_since = None;
+    loop {
+        let hidden: Vec<_> = ids.iter().copied().filter(|&id| is_hidden(id)).collect();
+        if hidden.is_empty() {
+            if shown_since.get_or_insert_with(Instant::now).elapsed() >= steady {
+                return hidden;
+            }
+        } else {
+            if started.elapsed() >= limit {
+                return hidden;
+            }
+            shown_since = None;
+            hidden.into_iter().for_each(&mut show);
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn confirm_shown(ids: &[WindowId], cloaker: &mut Option<cloak::Cloaker>) -> Vec<WindowId> {
+    if ids.is_empty() {
+        return Vec::new();
+    }
+    let steady = if crate::desktop::is_explorer_new() {
+        NEW_EXPLORER_WAIT
+    } else {
+        Duration::ZERO
+    };
+    wait_until_shown(ids, steady, SHOW_WAIT, is_still_hidden, |id| {
+        let _ = cloak::set(cloaker, platform::hwnd(id), false);
     })
 }
 
@@ -227,37 +282,57 @@ impl Hidden {
 
     /// Put restored windows behind visible ones unless they have their own always-on-top setting.
     pub fn show_all(&mut self, cloaker: &mut Option<cloak::Cloaker>) -> Result<()> {
-        self.restore_all(Saved::read, |id| {
-            platform::send_to_back(platform::hwnd(id));
-            uncloak(id, cloaker)
-        })
+        let cloaker = RefCell::new(cloaker);
+        self.restore_all(
+            Saved::read,
+            |id| {
+                platform::send_to_back(platform::hwnd(id));
+                uncloak(id, &mut cloaker.borrow_mut())
+            },
+            |ids| confirm_shown(ids, &mut cloaker.borrow_mut()),
+        )
     }
 
     /// Uncloaks even the windows their apps hid, for when nothing watches the windows afterward.
     /// Returns how many stay cloaked because their app isn't responding.
     pub fn release_all(&mut self, cloaker: &mut Option<cloak::Cloaker>) -> Result<usize> {
         let mut cloaked = 0;
-        self.restore_all(Saved::read, |id| {
-            platform::send_to_back(platform::hwnd(id));
-            let mut outcome = uncloak(id, cloaker)?;
-            if outcome == Outcome::HiddenByApp {
-                outcome = uncloak_hidden(id, cloaker)?;
-            }
-            cloaked += usize::from(outcome == Outcome::HiddenByApp);
-            Ok(outcome)
-        })?;
+        let cloaker = RefCell::new(cloaker);
+        self.restore_all(
+            Saved::read,
+            |id| {
+                let cloaker = &mut cloaker.borrow_mut();
+                platform::send_to_back(platform::hwnd(id));
+                let mut outcome = uncloak(id, cloaker)?;
+                if outcome == Outcome::HiddenByApp {
+                    outcome = uncloak_hidden(id, cloaker)?;
+                }
+                cloaked += usize::from(outcome == Outcome::HiddenByApp);
+                Ok(outcome)
+            },
+            |ids| confirm_shown(ids, &mut cloaker.borrow_mut()),
+        )?;
         Ok(cloaked)
     }
 
+    /// `confirm` gets the shown windows and returns those that are still hidden. They keep their entries.
     fn restore_all(
         &mut self,
         mut read: impl FnMut(WindowId) -> Result<Option<Saved>>,
         mut show: impl FnMut(WindowId) -> Result<Outcome>,
+        confirm: impl FnOnce(&[WindowId]) -> Vec<WindowId>,
     ) -> Result<()> {
         let mut first_error = None;
         for id in self.ids() {
             if let Err(error) = self.restore(id, &mut read, &mut show) {
                 first_error.get_or_insert(error);
+            }
+        }
+        let shown: Vec<_> = self.shown.keys().copied().collect();
+        for id in confirm(&shown) {
+            if let Some(saved) = self.shown.remove(&id) {
+                self.windows.insert(id, saved);
+                first_error.get_or_insert_with(|| "Explorer didn't show every window".into());
             }
         }
         if let Err(error) = self.save_shown() {
@@ -357,6 +432,7 @@ mod tests {
                     shown.push(id);
                     Ok(Outcome::Shown)
                 },
+                |_| vec![],
             )
             .unwrap_err();
         assert!(error.to_string().contains("Process query failed"));
@@ -369,6 +445,7 @@ mod tests {
                 shown.push(id);
                 Ok(Outcome::Shown)
             },
+            |_| vec![],
         )?;
         assert_eq!(shown, [6, 1, 4, 5]);
         assert!(Hidden::load_from(path.clone())?.ids().is_empty());
@@ -393,17 +470,26 @@ mod tests {
                 assert_eq!(Hidden::load_from(path.clone())?.ids(), [1, 2, 3]);
                 Ok(Outcome::Shown)
             },
+            |_| vec![],
         )?;
         assert!(Hidden::load_from(path.clone())?.ids().is_empty());
         fs::remove_file(path)?;
 
         hidden.add((1..=3).map(|id| (id, saved.clone())))?;
         let path = std::mem::replace(&mut hidden.path, "missing-folder/hidden.json".into());
-        let result = hidden.restore_all(|_| Ok(Some(saved.clone())), |_| Ok(Outcome::Shown));
+        let result = hidden.restore_all(
+            |_| Ok(Some(saved.clone())),
+            |_| Ok(Outcome::Shown),
+            |_| vec![],
+        );
         assert!(result.is_err());
         assert_eq!(hidden.ids(), [1, 2, 3]);
         hidden.path = path.clone();
-        hidden.restore_all(|_| Ok(Some(saved.clone())), |_| Ok(Outcome::Shown))?;
+        hidden.restore_all(
+            |_| Ok(Some(saved.clone())),
+            |_| Ok(Outcome::Shown),
+            |_| vec![],
+        )?;
         assert!(Hidden::load_from(path.clone())?.ids().is_empty());
         fs::remove_file(path)?;
         Ok(())
@@ -429,10 +515,64 @@ mod tests {
                     Outcome::Shown
                 })
             },
+            |_| vec![],
         )?;
         assert_eq!(Hidden::load_from(path.clone())?.ids(), [1]);
         fs::remove_file(path)?;
         Ok(())
+    }
+
+    #[test]
+    fn a_window_explorer_keeps_hidden_stays_recorded_for_a_retry() -> Result<()> {
+        let (mut hidden, path) = test_journal("kept-hidden");
+        let saved = Saved {
+            identity: Identity {
+                pid: 10,
+                started: 42,
+            },
+            class: "Button".into(),
+        };
+        hidden.add((1..=3).map(|id| (id, saved.clone())))?;
+        let show = |_| Ok(Outcome::Shown);
+        let read = |_| Ok(Some(saved.clone()));
+        let error = hidden
+            .restore_all(read, show, |shown| {
+                assert_eq!(shown, [1, 2, 3]);
+                vec![2]
+            })
+            .unwrap_err();
+        assert!(error.to_string().contains("1 window"));
+        assert_eq!(Hidden::load_from(path.clone())?.ids(), [2]);
+        hidden.restore_all(read, show, |_| vec![])?;
+        assert!(Hidden::load_from(path.clone())?.ids().is_empty());
+        fs::remove_file(path)?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_window_explorer_hides_again_is_shown_again() {
+        let ms = Duration::from_millis;
+        let started = Instant::now();
+        let hidden = std::cell::Cell::new(true);
+        let requests = std::cell::Cell::new(0);
+        // Explorer takes the first request and hides the window again soon after.
+        let is_hidden = |id| {
+            if id == 2 && requests.get() == 1 && started.elapsed() > ms(100) {
+                hidden.set(true);
+            }
+            id == 2 && hidden.get()
+        };
+        let show = |id| {
+            assert_eq!(id, 2);
+            requests.set(requests.get() + 1);
+            hidden.set(false);
+        };
+        assert!(wait_until_shown(&[1, 2], ms(200), ms(2000), is_hidden, show).is_empty());
+        assert_eq!(requests.get(), 2);
+        assert!(started.elapsed() >= ms(300));
+
+        let still = wait_until_shown(&[1, 2], ms(0), ms(100), |id| id == 1, |_| {});
+        assert_eq!(still, [1]);
     }
 
     #[test]

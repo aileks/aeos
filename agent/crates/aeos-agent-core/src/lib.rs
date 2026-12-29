@@ -429,6 +429,14 @@ pub enum Request {
     Config,
     SquareCorners,
     Watch,
+    /// From the supervisor, so the agent notices when it stops.
+    Supervise,
+    /// From the supervisor, because Explorer's own message can miss the elevated agent.
+    ExplorerReturned,
+    /// Turns off shortcuts, workspaces, and pop-ups for this sign-in, and shows every window.
+    Suspend,
+    /// Lets the next agent start normally after `Suspend`.
+    Resume,
     Notifications,
     NotificationListener {
         available: bool,

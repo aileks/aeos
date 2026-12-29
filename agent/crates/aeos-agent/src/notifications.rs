@@ -31,6 +31,7 @@ const PUSH_NOTIFICATIONS: &str = r"Software\Microsoft\Windows\CurrentVersion\Pus
 const ACCESS: &str = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener";
 /// How long the shell gets to answer or reconnect.
 const TIMEOUT: Duration = Duration::from_secs(15);
+const REPORT_AFTER: Duration = Duration::from_secs(2);
 /// Windows shows a new app's first banner. The shell must see that message before it takes the app
 /// over, or it would show the message again.
 const SETTLE: Duration = Duration::from_secs(1);
@@ -412,6 +413,17 @@ pub(crate) fn disconnected() {
     give_back(lost, reason);
 }
 
+/// Unlike `give_back`, tries once and returns the error.
+pub(crate) fn release_now() -> Result<()> {
+    let mut session = session();
+    let mut state = State::user()?;
+    if state.entries.contains_key(&CHANGE) {
+        restore(&mut state)?;
+    }
+    session.suppressed = false;
+    Ok(())
+}
+
 /// Aeos stops showing pop-ups once its shortcuts are disabled for this sign-in.
 pub(crate) fn recover(reason: &'static str) {
     thread::spawn(move || give_back(Instant::now(), reason));
@@ -426,9 +438,21 @@ fn ask_shell() {
         State::user().is_ok_and(|state| state.entries.contains_key(&CHANGE))
     };
     if is_enabled && request_check().is_ok() {
-        drop(ANSWERED.wait_timeout_while(session(), TIMEOUT, |session| {
-            session.answered.is_none_or(|last| last < asked)
-        }));
+        // The supervisor's own wait starts early, so a frozen shell is back soon after the banners.
+        for wait in [REPORT_AFTER, TIMEOUT - REPORT_AFTER] {
+            let (session, waited) = ANSWERED
+                .wait_timeout_while(session(), wait, |session| {
+                    session.answered.is_none_or(|last| last < asked)
+                })
+                .unwrap_or_else(|e| e.into_inner());
+            drop(session);
+            if !waited.timed_out() {
+                break;
+            }
+            if wait == REPORT_AFTER {
+                crate::supervisor::report(crate::supervision::Part::Shell);
+            }
+        }
     }
     give_back(asked, "The shell didn't answer");
 }

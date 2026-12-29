@@ -23,10 +23,6 @@ use windows::Win32::{
     UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 };
 
-/// Failed shell starts in a row before the hook stays off.
-const GUARD_LIMIT: u32 = 3;
-/// How long a sign-in waits for the shell before counting a failed start.
-const GUARD_WAIT: Duration = Duration::from_secs(120);
 /// Retry interval for a failed hook installation.
 const RETRY_MS: u32 = 60_000;
 const RESTART_HOOKS: u32 = WM_APP + 1;
@@ -40,13 +36,11 @@ const OWN_INPUT: usize = 0x4145_4F53;
 static INSTALLED: AtomicBool = AtomicBool::new(false);
 /// Set once per session, so neither a refresh nor a manual restart undoes recovery.
 static DISABLED: OnceLock<&str> = OnceLock::new();
-const RECOVERY: &str = "Recovery disabled hotkeys until your next sign-in.";
-const CRASH_GUARD: &str = "Hotkeys are disabled after three failed shell starts.";
+pub(crate) const RECOVERY: &str = "Aeos is off until you start it or sign in again.";
 static HOOK_ERROR: Mutex<Option<String>> = Mutex::new(None);
 static JOURNAL_ERROR: OnceLock<String> = OnceLock::new();
 static COMMAND_ERROR: Mutex<Option<String>> = Mutex::new(None);
 static HOOK_ATTEMPTS: AtomicU32 = AtomicU32::new(0);
-static SHELL_READY: AtomicBool = AtomicBool::new(false);
 static DIAGNOSTICS: Mutex<Option<VecDeque<Value>>> = Mutex::new(None);
 static MATCHES: AtomicU32 = AtomicU32::new(0);
 static DROPPED: AtomicU32 = AtomicU32::new(0);
@@ -59,7 +53,7 @@ pub fn diagnostics(enabled: bool) -> Value {
         *history = Some(VecDeque::new());
     }
     json!({"ok":true, "enabled":enabled, "active":is_active(), "hookAttempts":HOOK_ATTEMPTS.load(Ordering::Relaxed),
-        "shellStarted":SHELL_READY.load(Ordering::Relaxed), "hookError":*HOOK_ERROR.lock().unwrap(),
+        "hookError":*HOOK_ERROR.lock().unwrap(),
         "journalError": JOURNAL_ERROR.get(),
         "matched":MATCHES.load(Ordering::Relaxed), "dropped":DROPPED.load(Ordering::Relaxed),
         "commandError":*COMMAND_ERROR.lock().unwrap(), "disabledReason":DISABLED.get(), "recent":*history})
@@ -96,7 +90,7 @@ pub fn is_active() -> bool {
     INSTALLED.load(Ordering::SeqCst) && DISABLED.get().is_none()
 }
 
-/// Why recovery or the crash guard turned Aeos's keys off for the current session.
+/// Why recovery turned Aeos's keys off for the current session.
 pub fn disabled() -> Option<&'static str> {
     DISABLED.get().copied()
 }
@@ -539,6 +533,35 @@ impl HookState {
     }
 
     /// Handles one key event. Returns true when it must not reach Windows or apps.
+    /// Releases what the other shortcuts hold. The modifiers can still be down for another try.
+    fn stop_shortcuts(&mut self) {
+        let modifiers = std::mem::take(&mut self.modifiers);
+        self.reset();
+        self.modifiers = modifiers;
+    }
+
+    /// Only the recovery shortcut works while Aeos is off, so it can retry what failed.
+    fn handle_while_off(&mut self, event: KeyEvent) -> bool {
+        if self.caps_target.is_some() || self.switcher_open {
+            self.stop_shortcuts();
+        }
+        self.modifiers.forget_missed_releases();
+        if let Some(slot) = Modifiers::slot(VIRTUAL_KEY(event.key)) {
+            self.modifiers.set(slot, event.down);
+            return false;
+        }
+        let index = usize::from(event.key & 0xFF);
+        if !event.down {
+            return std::mem::take(&mut self.swallowed[index]);
+        }
+        let repeat = self.swallowed[index];
+        if !repeat && keys::is_recovery(self.held(), event.key) {
+            self.swallowed[index] = true;
+            request_recovery();
+        }
+        self.swallowed[index]
+    }
+
     fn handle(&mut self, event: KeyEvent) -> bool {
         if event.key == keys::VK_CAPITAL {
             return self.caps(event.down, keys::caps_lock_target(features()));
@@ -595,12 +618,14 @@ impl HookState {
     }
 
     fn press(&mut self, key: u16, held: Held) -> bool {
+        let index = usize::from(key & 0xFF);
         if keys::is_recovery(held, key) {
             let _ = DISABLED.set(RECOVERY);
-            unsafe { PostQuitMessage(0) };
+            self.stop_shortcuts();
+            self.swallowed[index] = true;
+            request_recovery();
             return true;
         }
-        let index = usize::from(key & 0xFF);
         if self.swallowed[index] {
             return true;
         }
@@ -686,7 +711,7 @@ fn with_hook(handle: impl FnOnce(&mut HookState) -> bool) -> bool {
 }
 
 unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    if code == HC_ACTION as i32 && is_active() {
+    if code == HC_ACTION as i32 && INSTALLED.load(Ordering::SeqCst) {
         let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
         // Other programs' sent keys count. Emacs swallows Win+1 and resends it this way.
         if info.dwExtraInfo != OWN_INPUT {
@@ -696,7 +721,14 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
                 down: message == WM_KEYDOWN || message == WM_SYSKEYDOWN,
                 injected: (info.flags & LLKHF_INJECTED).0 != 0,
             };
-            if with_hook(|state| state.handle(event)) {
+            let is_off = DISABLED.get().is_some();
+            if with_hook(|state| {
+                if is_off {
+                    state.handle_while_off(event)
+                } else {
+                    state.handle(event)
+                }
+            }) {
                 return LRESULT(1);
             }
         }
@@ -731,12 +763,14 @@ fn install() -> Result<Hooks> {
         let module = GetModuleHandleW(None)?;
         let keyboard = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook_proc), Some(module.into()), 0)?;
         let mut hooks = Hooks(vec![keyboard]);
-        hooks.0.push(SetWindowsHookExW(
-            WH_MOUSE_LL,
-            Some(mouse_proc),
-            Some(module.into()),
-            0,
-        )?);
+        if DISABLED.get().is_none() {
+            hooks.0.push(SetWindowsHookExW(
+                WH_MOUSE_LL,
+                Some(mouse_proc),
+                Some(module.into()),
+                0,
+            )?);
+        }
         Ok(hooks)
     }
 }
@@ -759,9 +793,6 @@ fn run_hook(
     HOOK.with(|local| *local.borrow_mut() = Some(state));
     let mut hooks = None;
     let mut refresh = || {
-        if let Some(reason) = DISABLED.get() {
-            return Err((*reason).to_owned());
-        }
         HOOK_ATTEMPTS.fetch_add(1, Ordering::Relaxed);
         let result = match install() {
             Ok(next) => {
@@ -817,9 +848,6 @@ fn run_hook(
         }
     });
     INSTALLED.store(false, Ordering::SeqCst);
-    if DISABLED.get().is_some() {
-        return Ok(());
-    }
     Err("Hook message loop stopped.".into())
 }
 
@@ -912,16 +940,47 @@ fn record_result(pressed: Instant, started: Instant, action: Action, error: Opti
 }
 
 fn remember_disabled() -> Result<()> {
-    let reason = if DISABLED.get() == Some(&RECOVERY) {
-        "recovery"
-    } else {
-        "guard"
-    };
+    // A rollback can bring back 1.0.0, which keeps shortcuts off for good if the reason is missing.
     fs::write(
         journal::user_path("recovery", "txt")?,
-        format!("{} {reason}", identity::logon_time()?),
+        format!("{} recovery", identity::logon_time()?),
     )?;
     Ok(())
+}
+
+/// Turns shortcuts off for this sign-in, except the recovery shortcut. A new agent process stays off too.
+pub(crate) fn suspend() {
+    if DISABLED.set(RECOVERY).is_ok() {
+        log::basic(RECOVERY);
+    }
+    if let Err(error) = remember_disabled() {
+        log::basic(format!("Couldn't save that Aeos is off: {error}"));
+    }
+}
+
+/// Lets the next agent process turn shortcuts on. This one stays off.
+pub(crate) fn resume() -> Result<()> {
+    match fs::remove_file(journal::user_path("recovery", "txt")?) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
+        _ => Ok(()),
+    }
+}
+
+/// Returns to Windows without holding up the keyboard hook. Pressing the shortcut again during a run changes
+/// nothing.
+fn request_recovery() {
+    static RUNNING: Mutex<()> = Mutex::new(());
+    if cfg!(test) {
+        return;
+    }
+    thread::spawn(|| {
+        let Ok(_running) = RUNNING.try_lock() else {
+            return;
+        };
+        suspend();
+        crate::notifications::recover(RECOVERY);
+        *COMMAND_ERROR.lock().unwrap() = crate::supervisor::return_to_windows().problem();
+    });
 }
 
 fn disabled_this_session() -> Result<Option<&'static str>> {
@@ -930,55 +989,12 @@ fn disabled_this_session() -> Result<Option<&'static str>> {
         return Ok(None);
     }
     let saved = fs::read_to_string(&path)?;
-    let (time, reason) = saved.split_once(' ').ok_or("Invalid recovery record")?;
+    let time = saved.split(' ').next().ok_or("Invalid recovery record")?;
     if time.parse::<i64>()? != identity::logon_time()? {
         fs::remove_file(path)?;
         return Ok(None);
     }
-    Ok(Some(if reason == "recovery" {
-        RECOVERY
-    } else {
-        CRASH_GUARD
-    }))
-}
-
-fn failed_starts() -> u32 {
-    journal::user_path("guard", "txt")
-        .ok()
-        .and_then(|path| fs::read_to_string(path).ok())
-        .and_then(|text| text.trim().parse().ok())
-        .unwrap_or(0)
-}
-
-fn watch_shell_start(failures: u32) {
-    let deadline = Instant::now() + GUARD_WAIT;
-    let started = loop {
-        if crate::waku::send(&["status".into()]).is_ok_and(|status| status.contains("error=none")) {
-            break true;
-        }
-        if Instant::now() > deadline {
-            break false;
-        }
-        thread::sleep(Duration::from_secs(2));
-    };
-    SHELL_READY.store(started, Ordering::Relaxed);
-    let failures = if started { 0 } else { failures + 1 };
-    if started {
-        log::basic("The shell is running");
-    } else {
-        log::basic(format!(
-            "The shell didn't start in time, {failures} in a row"
-        ));
-    }
-    if failures >= GUARD_LIMIT && DISABLED.set(CRASH_GUARD).is_ok() {
-        log::basic(CRASH_GUARD);
-        let _ = remember_disabled();
-        crate::notifications::recover(CRASH_GUARD);
-        wm::stop(CRASH_GUARD);
-    }
-    if let Ok(path) = journal::user_path("guard", "txt") {
-        let _ = fs::write(path, failures.to_string());
-    }
+    Ok(Some(RECOVERY))
 }
 
 /// Turns on the recorded optional changes, then loads the shortcuts once.
@@ -1007,18 +1023,8 @@ pub fn start() {
     {
         log::basic(reason);
         let _ = DISABLED.set(reason);
-        return;
     }
-    let failures = failed_starts();
-    if failures >= GUARD_LIMIT {
-        log::basic(CRASH_GUARD);
-        let _ = DISABLED.set(CRASH_GUARD);
-        let _ = remember_disabled();
-    }
-    thread::spawn(move || watch_shell_start(failures));
-    if DISABLED.get().is_some() {
-        return;
-    }
+    // Even while Aeos is off, the recovery shortcut has to work.
     let (sender, receiver) = channel();
     let (commands, command_receiver) = channel();
     thread::spawn(move || split_actions(receiver, commands, manage_windows));
@@ -1026,15 +1032,7 @@ pub fn start() {
     let (drags, drag_receiver) = channel();
     thread::spawn(move || drag::run(drag_receiver));
     thread::spawn(move || {
-        let result = run_hook(HookState::new(sender, drags), RETRY_MS, install);
-        if DISABLED.get() == Some(&RECOVERY) {
-            log::basic(RECOVERY);
-            let _ = remember_disabled();
-            crate::notifications::recover(RECOVERY);
-            wm::stop(RECOVERY);
-            let result = crate::waku::send(&["taskbar".into(), "show".into()]);
-            *COMMAND_ERROR.lock().unwrap() = result.err().map(|e| e.to_string());
-        } else if let Err(error) = result {
+        if let Err(error) = run_hook(HookState::new(sender, drags), RETRY_MS, install) {
             *HOOK_ERROR.lock().unwrap() = Some(error.to_string());
         }
     });
@@ -1099,6 +1097,24 @@ mod tests {
                 .map(|(_, action)| action)
                 .eq([Action::Launcher, Action::Terminal])
         );
+    }
+
+    #[test]
+    fn only_the_recovery_shortcut_works_while_aeos_is_off() {
+        let (sender, actions) = channel();
+        let mut state = HookState::new(sender, channel().0);
+        for key in [VK_LWIN, VK_LCONTROL, VK_LMENU] {
+            assert!(!state.handle_while_off(physical(key.0, true)));
+        }
+        assert!(!state.handle_while_off(physical(VK_SPACE.0, true)));
+        assert!(!state.handle_while_off(physical(VK_SPACE.0, false)));
+        // Held, released, and pressed again without letting go of the modifiers.
+        for down in [true, true, false, true, false] {
+            assert!(state.handle_while_off(physical(VK_BACK.0, down)));
+        }
+        assert!(!state.handle_while_off(physical(VK_LWIN.0, false)));
+        assert!(!state.handle_while_off(physical(VK_BACK.0, true)));
+        assert!(actions.try_recv().is_err());
     }
 
     #[test]
@@ -1407,7 +1423,7 @@ mod tests {
                     Ok(Hooks(vec![]))
                 }
             })
-            .unwrap();
+            .unwrap_err();
         });
         let tick = || attempts.recv_timeout(Duration::from_secs(2)).unwrap();
         assert!(tick());

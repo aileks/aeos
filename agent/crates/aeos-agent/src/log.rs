@@ -1,5 +1,5 @@
-//! The agent's log. It sits beside waku's in the user's profile, where any program the user runs can put a
-//! link in place of a file or folder. So the thread that writes gives up administrator rights first.
+//! The agent's log, and the supervisor's. It sits beside waku's in the user's profile, where any program the user runs can put a
+//! link in place of a file or folder. So the thread that writes for the agent gives up administrator rights first.
 
 use crate::{Result, identity};
 use serde::Deserialize;
@@ -50,7 +50,7 @@ pub fn folder() -> Result<PathBuf> {
     Ok(PathBuf::from(std::env::var("LOCALAPPDATA")?).join(r"aeos\logs"))
 }
 
-pub fn start(level: Level) {
+pub fn start(level: Level, file: &'static str) {
     let Ok(folder) = folder() else {
         return;
     };
@@ -60,11 +60,11 @@ pub fn start(level: Level) {
     }
     LEVEL.store(level as u8, Ordering::Relaxed);
     thread::spawn(move || {
-        if identity::give_up_elevation().is_err() {
+        if identity::elevated() && identity::give_up_elevation().is_err() {
             LEVEL.store(Level::Disabled as u8, Ordering::Relaxed);
             return;
         }
-        write_messages(&folder.join("agent.log"), &messages);
+        write_messages(&folder.join(file), &messages);
     });
     panic::set_hook(Box::new(|info| {
         basic(format!("A thread stopped: {info}"));

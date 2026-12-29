@@ -81,6 +81,7 @@ try {
         Stop-ScheduledTask -TaskName 'Aeos agent'
         Wait-Process -Name aeos-agent -Timeout 15 -ErrorAction SilentlyContinue
         if (Get-Process aeos-agent -ErrorAction SilentlyContinue) { throw 'The agent did not stop' }
+        Stop-Supervisor
         Stop-Updater
         # The shell's watch exits when the agent closes the pipe. Let Windows release aeosctl.exe.
         Wait-Process -Name aeosctl -Timeout 5 -ErrorAction SilentlyContinue
@@ -89,7 +90,10 @@ try {
         Start-Upgrade
     } catch {
         # Nothing has changed yet, so the installed version can carry on.
-        try { Start-ScheduledTask -TaskName 'Aeos agent' } finally { Remove-UpgradeBackup }
+        try {
+            Start-ScheduledTask -TaskName 'Aeos agent'
+            if (Get-ScheduledTask -TaskName $shellTasks[0] -ErrorAction SilentlyContinue) { Start-ScheduledTask -TaskName $shellTasks[0] }
+        } finally { Remove-UpgradeBackup }
         throw
     }
 } catch {

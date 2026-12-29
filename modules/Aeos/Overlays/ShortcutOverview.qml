@@ -110,7 +110,7 @@ ShellOverlay {
             anchors.bottom: parent.bottom
             width: parent.width
             color: Colors.textMuted
-            text: "Win+Ctrl+Alt+Backspace disables shortcuts until your next sign-in."
+            text: "Win+Ctrl+Alt+Backspace returns to Windows without signing out."
         }
     }
 }

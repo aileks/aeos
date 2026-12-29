@@ -9,8 +9,15 @@ use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, POINT, RECT, WPARAM},
         Graphics::{Dwm::*, Gdi::*},
-        System::Threading::{AttachThreadInput, GetCurrentThreadId},
-        UI::{HiDpi::*, WindowsAndMessaging::*},
+        System::{
+            Com::{CLSCTX_INPROC_SERVER, CoCreateInstance},
+            Threading::{AttachThreadInput, GetCurrentThreadId},
+        },
+        UI::{
+            HiDpi::*,
+            Shell::{IVirtualDesktopManager, VirtualDesktopManager},
+            WindowsAndMessaging::*,
+        },
     },
     core::BOOL,
 };
@@ -38,6 +45,19 @@ pub fn exists(window: HWND) -> bool {
 
 pub fn is_visible(window: HWND) -> bool {
     unsafe { IsWindowVisible(window) }.as_bool()
+}
+
+/// True if Windows doesn't say, because Aeos doesn't use virtual desktops itself. Needs COM on this thread.
+pub fn is_on_current_desktop(window: HWND) -> bool {
+    unsafe {
+        CoCreateInstance::<_, IVirtualDesktopManager>(
+            &VirtualDesktopManager,
+            None,
+            CLSCTX_INPROC_SERVER,
+        )
+        .and_then(|desktops| desktops.IsWindowOnCurrentVirtualDesktop(window))
+    }
+    .map_or(true, |is_on| is_on.as_bool())
 }
 
 pub fn is_cloaked(window: HWND) -> bool {

@@ -1,15 +1,20 @@
 use crate::{Client, Result, execute, identity, log, settings};
 use aeos_agent_core::Request;
 use interprocess::{
+    ConnectWaitMode,
     local_socket::{GenericNamespaced, ListenerOptions, Stream, prelude::*},
-    os::windows::{local_socket::ListenerOptionsExt, security_descriptor::SecurityDescriptor},
+    os::windows::{
+        local_socket::ListenerOptionsExt,
+        named_pipe::{DuplexPipeStream, local_socket, pipe_mode::Bytes},
+        security_descriptor::SecurityDescriptor,
+    },
 };
 use serde_json::{Value, json};
 use std::{
     error::Error,
     fs,
     io::{self, BufRead, BufReader, Read, Write},
-    os::windows::io::{AsHandle, AsRawHandle},
+    os::windows::io::{AsHandle, AsRawHandle, OwnedHandle},
     path::PathBuf,
     sync::{
         Arc, Mutex, MutexGuard,
@@ -32,11 +37,11 @@ fn name() -> Result<String> {
     Ok(format!("aeos-{}", identity::sid()?))
 }
 
-const MAX_REQUEST_BYTES: usize = 64 * 1024;
+pub(crate) const MAX_REQUEST_BYTES: usize = 64 * 1024;
 /// Allow for workspace snapshots with hundreds of window titles.
 pub(crate) const MAX_ANSWER_BYTES: usize = 8 * 1024 * 1024;
 /// How long a client gets to send its request, and to read the answer.
-const CLIENT_WAIT: Duration = Duration::from_secs(5);
+pub(crate) const CLIENT_WAIT: Duration = Duration::from_secs(5);
 /// Restore points and app removals can take minutes.
 const ANSWER_WAIT: Duration = Duration::from_secs(300);
 /// How long a change waits for another one. Clients wait longer, so a change never starts after its
@@ -48,7 +53,7 @@ fn raw(stream: &Stream) -> HANDLE {
     HANDLE(pipe.inner().as_handle().as_raw_handle())
 }
 
-fn read(mut stream: &Stream, wait: Duration, limit: usize) -> Result<Vec<u8>> {
+pub(crate) fn read(mut stream: &Stream, wait: Duration, limit: usize) -> Result<Vec<u8>> {
     let handle = raw(stream);
     let deadline = Instant::now() + wait;
     let mut buffer = [0; 16 * 1024];
@@ -78,7 +83,7 @@ fn read(mut stream: &Stream, wait: Duration, limit: usize) -> Result<Vec<u8>> {
 }
 
 /// Hangs up on a client that stops reading, because its thread would otherwise wait for it forever.
-fn reply(mut stream: &Stream, answer: &Value, wait: Duration) -> Result<()> {
+pub(crate) fn reply(mut stream: &Stream, answer: &Value, wait: Duration) -> Result<()> {
     let line = format!("{answer}\n");
     let pipe = raw(stream).0 as usize;
     let (written, is_written) = mpsc::channel::<()>();
@@ -180,6 +185,7 @@ pub(crate) fn tell_shell(message: &Value) -> Result<()> {
 
 /// Block on the agent even when the shell has no notification requests to send.
 pub fn watch() -> Result<Value> {
+    let mut connecting = Some(report_if_slow());
     let mut stream = connect()?;
     writeln!(stream, "{}", serde_json::to_string(&Request::Watch)?)?;
     let reader = Arc::new(stream);
@@ -205,6 +211,7 @@ pub fn watch() -> Result<Value> {
         if !line.ends_with(b"\n") {
             return Err("The Aeos agent disconnected".into());
         }
+        drop(connecting.take());
         io::stdout().write_all(&line)?;
         io::stdout().flush()?;
     }
@@ -217,12 +224,16 @@ pub fn serve() -> Result<()> {
     let _lock = identity::single_instance()?;
     let listener = listener(name()?)?;
     // Without the settings, the agent can't tell whether the user disabled logging.
-    log::start(settings::log_level().unwrap_or(log::Level::Disabled));
+    log::start(
+        settings::log_level().unwrap_or(log::Level::Disabled),
+        "agent.log",
+    );
     log::basic(started());
     crate::active_tracking::restore_saved();
     crate::keys::start();
     crate::notifications::start();
     crate::wm::start();
+    crate::supervision::expect_supervisor();
     if let Ok(state) = crate::journal::State::load() {
         crate::frames::start(&state.entries);
     }
@@ -261,7 +272,7 @@ fn started() -> String {
     )
 }
 
-fn listener(name: String) -> Result<interprocess::local_socket::Listener> {
+pub(crate) fn listener(name: String) -> Result<interprocess::local_socket::Listener> {
     let sddl = U16CString::from_str(format!("D:P(A;;GRGW;;;{})", identity::sid()?))?;
     Ok(ListenerOptions::new()
         .name(name.to_ns_name::<GenericNamespaced>()?)
@@ -269,8 +280,21 @@ fn listener(name: String) -> Result<interprocess::local_socket::Listener> {
         .create_sync()?)
 }
 
+/// A stuck server accepts nothing, and `Stream::connect` in interprocess 2.4.11 would wait for it forever.
+pub(crate) fn open(name: &str, wait: Duration) -> Result<Stream> {
+    let pipe = DuplexPipeStream::<Bytes>::connect_by_path_with_wait_mode(
+        format!(r"\\.\pipe\{name}"),
+        ConnectWaitMode::Timeout(wait),
+    )?;
+    let stream = OwnedHandle::try_from(pipe)
+        .ok()
+        .and_then(|handle| local_socket::Stream::try_from(handle).ok())
+        .ok_or("Couldn't use the pipe")?;
+    Ok(Stream::NamedPipe(stream))
+}
+
 fn connect() -> Result<Stream> {
-    let stream = Stream::connect(name()?.to_ns_name::<GenericNamespaced>()?)?;
+    let stream = open(&name()?, CLIENT_WAIT)?;
     let pid = stream.peer_creds()?.pid().ok_or("Missing agent PID")?;
     check_server(pid, &agent_paths()?)?;
     Ok(stream)
@@ -310,7 +334,20 @@ pub fn server() -> Result<u32> {
     pid.ok_or_else(|| "Missing agent PID".into())
 }
 
+/// Tells the supervisor if the agent takes too long, until dropped. Slow changes are fine, because the
+/// supervisor checks before it acts.
+fn report_if_slow() -> mpsc::Sender<()> {
+    let (answered, waiting) = mpsc::channel();
+    thread::spawn(move || {
+        if waiting.recv_timeout(CLIENT_WAIT) == Err(RecvTimeoutError::Timeout) {
+            crate::supervisor::report(crate::supervision::Part::Agent);
+        }
+    });
+    answered
+}
+
 pub fn send(request: Request) -> Result<Value> {
+    let _answered = report_if_slow();
     ask(request, ANSWER_WAIT).map_err(|error| {
         if is_missing(&*error) {
             return "The Aeos agent isn't running".into();

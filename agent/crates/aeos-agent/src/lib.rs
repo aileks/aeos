@@ -1,6 +1,8 @@
 mod active_tracking;
 mod approval;
 mod catalog;
+mod desktop;
+mod dialog;
 mod drag;
 mod found;
 mod frames;
@@ -14,10 +16,14 @@ mod network;
 mod notifications;
 mod packages;
 mod pipe;
+mod recovery;
 mod restore;
 mod settings;
 mod sign_in;
 mod status;
+mod supervision;
+mod supervisor;
+mod tasks;
 mod waku;
 mod wallpaper;
 mod wm;
@@ -49,6 +55,7 @@ pub use log_archive::save as save_logs;
 pub use network::internet_address;
 pub use pipe::{send, serve, watch};
 pub use status::status;
+pub use supervisor::supervise;
 
 /// The program that sent a request.
 #[derive(Clone, Copy)]
@@ -138,6 +145,13 @@ fn answer(request: Request, client: Client) -> Result<Value> {
             approval::grant(approvals);
             Ok(json!({"ok":true}))
         }
+        Request::Supervise => supervision::attend(client.pid).map(|()| json!({"ok":true})),
+        Request::ExplorerReturned => {
+            wm::explorer_returned();
+            Ok(json!({"ok":true}))
+        }
+        Request::Suspend => Ok(suspend()),
+        Request::Resume => keys::resume().map(|()| json!({"ok":true})),
         Request::Keys => Ok(keys::status()),
         Request::Reload => Ok(keys::reload()),
         Request::RecordKey(id) => keys::record(&id),
@@ -162,6 +176,13 @@ fn answer(request: Request, client: Client) -> Result<Value> {
             execute_change(request, client)
         }
     }
+}
+
+/// Can run again to retry what failed. Showing hidden windows needs Explorer.
+fn suspend() -> Value {
+    keys::suspend();
+    let error = |result: Result<()>| result.err().map(|error| error.to_string());
+    json!({"ok":true, "windows":error(wm::release(keys::RECOVERY)), "banners":error(notifications::release_now())})
 }
 
 fn lock_until(changing: &Mutex<()>, deadline: Instant) -> Result<MutexGuard<'_, ()>> {
