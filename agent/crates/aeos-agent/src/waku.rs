@@ -9,7 +9,7 @@ use std::{
 use windows::{
     Management::Deployment::PackageManager,
     Win32::{
-        Foundation::HANDLE,
+        Foundation::{HANDLE, WAIT_TIMEOUT},
         Security::Cryptography::{BCRYPT_SHA1_ALG_HANDLE, BCryptHash},
         Storage::{FileSystem::SECURITY_ANONYMOUS, Packaging::Appx::GetPackageFullName},
         System::{
@@ -17,6 +17,7 @@ use windows::{
                 GetNamedPipeServerProcessId, PIPE_NOWAIT, PeekNamedPipe, SetNamedPipeHandleState,
             },
             RemoteDesktop::ProcessIdToSessionId,
+            Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
         },
         UI::WindowsAndMessaging::AllowSetForegroundWindow,
     },
@@ -214,13 +215,31 @@ fn opens_window(line: &str) -> bool {
         || line == "call aeos terminal\n"
 }
 
-pub fn send(args: &[String]) -> Result<String> {
-    let deadline = Instant::now() + TIMEOUT;
-    let line = command(args)?;
+/// Opens the running shell's pipe. Its process handle keeps the process ID valid.
+fn open_shell() -> Result<(File, u32, identity::Owned)> {
     let pipe = connect(&pipe_name(&shell_folder()?)?)?;
     let mut pid = 0;
     unsafe { GetNamedPipeServerProcessId(HANDLE(pipe.as_raw_handle()), &mut pid)? };
-    let _server = verify_server(pid)?;
+    let server = verify_server(pid)?;
+    Ok((pipe, pid, server))
+}
+
+/// Whether the shell is running and still is after `limit`. Returns as soon as it exits.
+pub fn keeps_running(limit: Duration) -> bool {
+    let process = open_shell().and_then(|(_, pid, _server)| {
+        Ok(identity::Owned(unsafe {
+            OpenProcess(PROCESS_SYNCHRONIZE, false, pid)?
+        }))
+    });
+    process.is_ok_and(|process| unsafe {
+        WaitForSingleObject(process.0, limit.as_millis() as u32) == WAIT_TIMEOUT
+    })
+}
+
+pub fn send(args: &[String]) -> Result<String> {
+    let deadline = Instant::now() + TIMEOUT;
+    let line = command(args)?;
+    let (pipe, pid, _server) = open_shell()?;
     if Instant::now() >= deadline {
         return Err("Shell command timed out.".into());
     }

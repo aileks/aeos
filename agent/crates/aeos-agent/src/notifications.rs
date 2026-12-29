@@ -1,31 +1,61 @@
-use crate::{Result, catalog, journal::State, keys, log};
+use crate::{Result, catalog, identity::Owned, journal::State, keys, log};
 use aeos_agent_core::{Banner, Change, Entry, Request, Value};
 use serde_json::json;
 use std::{
     collections::BTreeMap,
-    sync::Mutex,
+    sync::{Condvar, Mutex, MutexGuard},
     thread,
     time::{Duration, Instant},
 };
-use windows::UI::Notifications::Management::{
-    UserNotificationListener, UserNotificationListenerAccessStatus,
+use windows::{
+    UI::Notifications::Management::{
+        UserNotificationListener, UserNotificationListenerAccessStatus,
+    },
+    Win32::{
+        Foundation::{HANDLE, WAIT_OBJECT_0},
+        System::{
+            Registry::{
+                HKEY, REG_NOTIFY_CHANGE_LAST_SET, REG_NOTIFY_CHANGE_NAME, RegNotifyChangeKeyValue,
+            },
+            Threading::{CreateEventW, INFINITE, WaitForSingleObject},
+        },
+    },
 };
-use windows_registry::{CURRENT_USER, Key, Type};
+use windows_registry::{CURRENT_USER, Key, LOCAL_MACHINE, Type};
 
 const CHANGE: Change = Change::NotificationPopups;
 const SETTINGS: &str = r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings";
 const BANNER: &str = "ShowBanner";
+const PUSH_NOTIFICATIONS: &str = r"Software\Microsoft\Windows\CurrentVersion\PushNotifications";
+/// Undocumented. On build 26300, Windows writes the notification access setting here.
+const ACCESS: &str = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener";
+/// How long the shell gets to answer or reconnect.
 const TIMEOUT: Duration = Duration::from_secs(15);
-static LAST_READY: Mutex<Option<Instant>> = Mutex::new(None);
+/// Windows shows a new app's first banner. The shell must see that message before it takes the app
+/// over, or it would show the message again.
+const SETTLE: Duration = Duration::from_secs(1);
 
 type Banners = BTreeMap<String, Banner>;
 
-pub(crate) fn session() -> std::sync::MutexGuard<'static, Option<Instant>> {
-    LAST_READY.lock().unwrap_or_else(|e| e.into_inner())
+pub(crate) struct Session {
+    /// Aeos may have turned banners off. True at first, because an earlier agent may have.
+    suppressed: bool,
+    /// When the shell last asked for a check.
+    answered: Option<Instant>,
+}
+
+static SESSION: Mutex<Session> = Mutex::new(Session {
+    suppressed: true,
+    answered: None,
+});
+static ANSWERED: Condvar = Condvar::new();
+
+pub(crate) fn session() -> MutexGuard<'static, Session> {
+    SESSION.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 pub fn disable(state: &mut State) -> Result<()> {
-    let mut ready = session();
+    let mut session = session();
     let mut current = State::user()?;
     if current.entries.contains_key(&CHANGE) {
         restore(&mut current)?;
@@ -33,7 +63,7 @@ pub fn disable(state: &mut State) -> Result<()> {
         current.save_banners()?;
     }
     state.entries.remove(&CHANGE);
-    *ready = None;
+    session.suppressed = false;
     settings_changed();
     Ok(())
 }
@@ -59,16 +89,26 @@ pub fn enable(state: &mut State) -> Result<()> {
     Ok(())
 }
 
-// A CLI change can enable banners while the shell has no heartbeat running.
 fn settings_changed() {
     if !cfg!(test) {
-        thread::spawn(|| {
-            let _ = crate::waku::send(&[
-                "call".into(),
-                "aeos".into(),
-                "notificationSettingsChanged".into(),
-            ]);
-        });
+        thread::spawn(tell_shell);
+    }
+}
+
+/// Asks the connected shell to check again. Until then, it stops its pop-ups if Windows shows the banners.
+fn request_check() -> Result<()> {
+    let suppressed = session().suppressed;
+    crate::pipe::tell_shell(&json!({"changed":true, "bannersDisabled":suppressed}))
+}
+
+fn tell_shell() {
+    if request_check().is_err() {
+        // A shell that isn't connected connects now.
+        let _ = crate::waku::send(&[
+            "call".into(),
+            "aeos".into(),
+            "notificationSettingsChanged".into(),
+        ]);
     }
 }
 
@@ -164,7 +204,7 @@ fn warning(available: bool) -> Option<&'static str> {
         return Some(reason);
     }
     if CURRENT_USER
-        .open(r"Software\Microsoft\Windows\CurrentVersion\PushNotifications")
+        .open(PUSH_NOTIFICATIONS)
         .and_then(|key| key.get_u32("ToastEnabled"))
         == Ok(0)
     {
@@ -258,51 +298,56 @@ fn banners_are_back(error: &str) -> serde_json::Value {
 pub fn status(request: Request, pid: u32) -> Result<serde_json::Value> {
     let duration = catalog::message_duration_ms()?;
     let received = Instant::now();
-    let listening = matches!(request, Request::NotificationListener { .. }) && listener(pid)?;
-    let mut ready = session();
-    if received.elapsed() >= crate::waku::TIMEOUT || ready.is_some_and(|last| last > received) {
-        return Err("Expired notification listener request.".into());
+    let available = match request {
+        Request::NotificationListener { available } => Some(listener(pid)? && available),
+        _ => None,
+    };
+    let mut session = session();
+    if available.is_some() {
+        if received.elapsed() >= crate::waku::TIMEOUT
+            || session.answered.is_some_and(|last| last > received)
+        {
+            return Err("Expired notification listener request.".into());
+        }
+        session.answered = Some(received);
+        ANSWERED.notify_all();
     }
-    let was_ready = ready.is_some();
     let mut state = State::user()?;
     let enabled = state.entries.contains_key(&CHANGE);
     let mut managed = Vec::new();
     let mut problem = None;
-    if enabled && let Request::NotificationListener { available } = request {
-        problem = warning(available && listening);
-        if problem.is_none() {
+    if enabled && let Some(available) = available {
+        problem = warning(available);
+        if let Some(problem) = problem {
+            if session.suppressed {
+                log::basic(format!("Windows banners are back: {problem}"));
+            }
+            release(&mut session, &mut state)?;
+        } else {
             let root = CURRENT_USER.open(SETTINGS)?;
+            let was_suppressed = session.suppressed;
+            session.suppressed = true;
             match sync(&mut state, &root) {
                 Ok(apps) => {
-                    if !was_ready {
+                    if !was_suppressed {
                         log::basic(
                             "Aeos shows notification pop-ups now, so Windows banners are off",
                         );
                     }
-                    *ready = Some(received);
                     managed = apps;
                 }
                 Err(error) => {
-                    *ready = Some(received);
                     log::basic(format!("Notification pop-ups failed: {error}"));
-                    restore_banners(&mut state, &root)?;
-                    *ready = None;
+                    release(&mut session, &mut state)?;
                     return Ok(banners_are_back(&error.to_string()));
                 }
             }
-        } else {
-            if was_ready && let Some(problem) = problem {
-                log::basic(format!("Windows banners are back: {problem}"));
-            }
-            restore(&mut state)?;
-            *ready = None;
         }
     }
     let reply = json!({"ok":true, "enabled":enabled, "durationMs":duration, "warning":problem,
-        "bannersDisabled":enabled && ready.is_some(), "managedApps":managed});
+        "bannersDisabled":enabled && session.suppressed, "managedApps":managed});
     if serde_json::to_vec(&reply)?.len() >= crate::pipe::MAX_ANSWER_BYTES {
-        restore(&mut state)?;
-        *ready = None;
+        release(&mut session, &mut state)?;
         return Ok(banners_are_back(
             "Too many notification senders for the Aeos agent.",
         ));
@@ -310,26 +355,158 @@ pub fn status(request: Request, pid: u32) -> Result<serde_json::Value> {
     Ok(reply)
 }
 
-/// A crashed shell can't request restoration. Also recovers writes from an earlier agent.
+/// Gives the banners back to Windows, and tries again in the background after a failure.
+fn release(session: &mut Session, state: &mut State) -> Result<()> {
+    let restored = restore(state);
+    session.suppressed = restored.is_err();
+    if restored.is_err() {
+        let failed = Instant::now();
+        thread::spawn(move || give_back(failed, "A second try worked"));
+    }
+    restored
+}
+
+/// Gives the banners back unless the shell has asked for a check since. After repeated failures, the
+/// record stays for the next notification, disconnection, or agent start.
+fn give_back(since: Instant, reason: &str) {
+    for wait in [0, 1, 5] {
+        thread::sleep(Duration::from_secs(wait));
+        let mut session = session();
+        if !session.suppressed || session.answered.is_some_and(|last| last >= since) {
+            return;
+        }
+        let restored = State::user().and_then(|mut state| {
+            let is_enabled = state.entries.contains_key(&CHANGE);
+            if is_enabled {
+                restore(&mut state)?;
+            }
+            Ok(is_enabled)
+        });
+        match restored {
+            Ok(is_enabled) => {
+                session.suppressed = false;
+                drop(session);
+                if is_enabled {
+                    log::basic(format!("Windows banners are back: {reason}"));
+                }
+                tell_shell();
+                return;
+            }
+            Err(error) => log::basic(format!("Couldn't give Windows banners back: {error}")),
+        }
+    }
+}
+
+/// The shell reconnects after losing only the connection, and shows pop-ups until then. A shell that
+/// stopped can't.
+pub(crate) fn disconnected() {
+    let lost = Instant::now();
+    if !session().suppressed {
+        return;
+    }
+    let reason = if crate::waku::keeps_running(TIMEOUT) {
+        "The shell didn't reconnect"
+    } else {
+        "The shell stopped"
+    };
+    give_back(lost, reason);
+}
+
+/// Aeos stops showing pop-ups once its shortcuts are disabled for this sign-in.
+pub(crate) fn recover(reason: &'static str) {
+    thread::spawn(move || give_back(Instant::now(), reason));
+}
+
+/// Asks the shell to check after Windows recorded a notification or a changed setting. A frozen shell
+/// can't show the next one either, so Windows shows the banners again.
+fn ask_shell() {
+    let asked = Instant::now();
+    let is_enabled = {
+        let _session = session();
+        State::user().is_ok_and(|state| state.entries.contains_key(&CHANGE))
+    };
+    if is_enabled && request_check().is_ok() {
+        drop(ANSWERED.wait_timeout_while(session(), TIMEOUT, |session| {
+            session.answered.is_none_or(|last| last < asked)
+        }));
+    }
+    give_back(asked, "The shell didn't answer");
+}
+
+/// Registry keys to wait for. Windows writes to an app's key for each of its notifications.
+struct Changes {
+    _keys: Vec<Key>,
+    event: Owned,
+}
+
+impl Changes {
+    fn watch<'a>(keys: impl IntoIterator<Item = (&'a Key, &'a str, bool)>) -> Result<Self> {
+        let event = Owned(unsafe { CreateEventW(None, true, false, None)? });
+        let keys = keys
+            .into_iter()
+            .map(|(root, path, subkeys)| watch_key(root, path, subkeys, event.0))
+            .collect::<Result<_>>()?;
+        Ok(Self { _keys: keys, event })
+    }
+
+    fn wait(&self, limit: u32) -> bool {
+        unsafe { WaitForSingleObject(self.event.0, limit) == WAIT_OBJECT_0 }
+    }
+}
+
+/// Watches the closest existing parent of a missing key until Windows creates the next one.
+fn watch_key(root: &Key, path: &str, subkeys: bool, event: HANDLE) -> Result<Key> {
+    let mut existing = path;
+    let key = loop {
+        if let Some(key) = catalog::optional(root.open(existing))? {
+            break key;
+        }
+        existing = existing.rsplit_once('\\').ok_or("Missing registry key")?.0;
+    };
+    let is_found = existing == path;
+    let filter = if is_found {
+        REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET
+    } else {
+        REG_NOTIFY_CHANGE_NAME
+    };
+    unsafe {
+        RegNotifyChangeKeyValue(
+            HKEY(key.as_raw()),
+            is_found && subkeys,
+            filter,
+            Some(event),
+            true,
+        )
+        .ok()?
+    };
+    Ok(key)
+}
+
+fn wait_for_change() -> Result<()> {
+    let changes = Changes::watch([
+        (CURRENT_USER, SETTINGS, true),
+        (CURRENT_USER, PUSH_NOTIFICATIONS, false),
+        (CURRENT_USER, ACCESS, true),
+        (LOCAL_MACHINE, ACCESS, true),
+    ])?;
+    changes.wait(INFINITE);
+    thread::sleep(SETTLE);
+    // The keys close here, so the changes Aeos makes next don't count.
+    Ok(())
+}
+
 pub fn start() {
     thread::spawn(|| {
-        let mut startup = true;
+        // Also tells a shell that stopped trying to connect that the agent is back.
+        give_back(Instant::now(), "The agent started");
         loop {
-            {
-                let mut ready = session();
-                if ready.map_or(startup, |last| {
-                    last.elapsed() >= TIMEOUT || keys::disabled().is_some()
-                }) && let Ok(mut state) = State::user()
-                    && (!state.entries.contains_key(&CHANGE) || restore(&mut state).is_ok())
-                {
-                    if ready.is_some() {
-                        log::basic("Windows banners are back, because the shell stopped answering");
-                    }
-                    *ready = None;
-                    startup = false;
+            match wait_for_change() {
+                Ok(()) => ask_shell(),
+                Err(error) => {
+                    log::basic(format!("Couldn't watch notification settings: {error}"));
+                    thread::sleep(Duration::from_secs(60));
                 }
             }
-            thread::sleep(Duration::from_secs(5));
         }
     });
 }
@@ -395,6 +572,31 @@ mod tests {
         CURRENT_USER.remove_tree(format!(r"Software\{name}"))?;
         std::fs::remove_file(folder.join("user.json"))?;
         std::fs::remove_dir(folder)?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_change_to_a_watched_key_or_a_new_key_ends_the_wait() -> Result<()> {
+        let name = format!("aeos-watch-test-{}", std::process::id());
+        let root = CURRENT_USER.create(format!(r"Software\{name}"))?;
+        let path = format!(r"Software\{name}\Settings\Apps");
+        let watch = || Changes::watch([(CURRENT_USER, path.as_str(), true)]);
+        let assert_ends = |change: &dyn Fn()| -> Result<()> {
+            let changes = watch()?;
+            assert!(!changes.wait(0));
+            change();
+            assert!(changes.wait(1000));
+            Ok(())
+        };
+        for missing in ["Settings", r"Settings\Apps", r"Settings\Apps\New"] {
+            assert_ends(&|| drop(root.create(missing).unwrap()))?;
+        }
+        let app = root.create(r"Settings\Apps\New")?;
+        assert_ends(&|| app.set_u64("LastNotificationAddedTime", 1).unwrap())?;
+        // Changes made while nothing watches don't count later.
+        app.set_u32(BANNER, 0)?;
+        assert!(!watch()?.wait(100));
+        CURRENT_USER.remove_tree(format!(r"Software\{name}"))?;
         Ok(())
     }
 
