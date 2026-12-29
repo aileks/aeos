@@ -656,6 +656,36 @@ try {
             if ((Invoke-Setup Remove -Rollback) -ne 0 -or $world.tasks.Count) { throw "Expected no tasks after failing at $failure. Left $($world.tasks.Keys)." }
         }
 
+        # A power loss leaves no time for a rollback, so the next installation replaces what's left. Its rollback
+        # needs the earlier preferences until the supervisor runs.
+        $startAny = ${function:Start-ScheduledTask}
+        foreach ($hasPreferences in $true, $false) {
+            Reset-NewInstallation
+            Register-ScheduledTask -TaskName $agent -Action "$app\aeos-agent.exe" -Force
+            function Start-ScheduledTask($TaskName) {
+                & $startAny $TaskName
+                # user.ps1 writes these.
+                if ($TaskName -ne $setup -or $userRuns[-1] -ne 'Prepare') { return }
+                $id = [IO.File]::ReadAllLines("$app\owner.txt")[1]
+                Write-File "$folder\settings-$id.bak$(if (!$hasPreferences) { '.absent' })" 'earlier settings'
+                Write-File "$folder\kept-changes.json" '["animations"]'
+            }
+            $startSupervisor = ${function:Start-ScheduledTask}
+            function Start-ScheduledTask($TaskName) { if ($TaskName -eq 'Aeos shell') { throw 'denied' }; & $startSupervisor $TaskName }
+            if ((Invoke-Setup Install) -ne 1 -or $userRuns -join ',' -ne 'Prepare,Install') { throw "Expected setup to stop at the supervisor. Got $userRuns." }
+            $saved = @(Get-ChildItem -LiteralPath $folder -File | Where-Object Name -Match '\.bak(\.absent)?$|^kept-changes')
+            if ($saved.Count -ne 2) { throw "Expected the rollback to find the earlier preferences. Got $($saved.Name)." }
+
+            [IO.File]::Delete("$app\owner.txt")
+            $saved | ForEach-Object { [IO.File]::Delete($_.FullName) }
+            ${function:Start-ScheduledTask} = $startSupervisor
+            $code = Invoke-Setup Install
+            ${function:Start-ScheduledTask} = $startAny
+            if ($code -ne 0 -or !$world.supervisor) { throw "Expected the installation to finish. Got $code, $([IO.File]::ReadAllText($log))" }
+            $saved = @(Get-ChildItem -LiteralPath $folder -File | Where-Object Name -Match '\.bak(\.absent)?$|^kept-changes')
+            if ($saved) { throw "Expected no copies after the installation. Got $($saved.Name)." }
+        }
+
         # A successful result doesn't let uninstall delete records of changes that are still in effect.
         foreach ($isResuming in $false, $true) {
             Reset-World

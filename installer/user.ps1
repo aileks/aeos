@@ -979,9 +979,6 @@ try {
             if ($requested) { $warnings = @(Set-Changes ($requested | Select-Object -Unique)) }
             Write-Step 'Starting Aeos'
             Start-ScheduledTask -TaskName 'waku'
-            foreach ($path in $keptChanges, "$folder\settings-$installId.bak", "$folder\settings-$installId.bak.absent") {
-                Remove-Item -LiteralPath $path -ErrorAction SilentlyContinue
-            }
         }
         'Upgrade' { Update-Shell }
         'FinishUpgrade' { $warnings = @(Complete-Shell) }

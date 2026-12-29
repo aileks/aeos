@@ -16,14 +16,6 @@ With a bar on each monitor, disconnect the second monitor. Two bars can briefly 
 
 Qt can move the departing monitor's windows to the primary. waku 0.13.4 waits 1.5 seconds after the last display change before rebuilding the panels. That delay could explain the overlap. It hasn't been reproduced locally on two displays.
 
-## Setup and Uninstall
-
-### Failed Setup Can Lose Saved Preferences
-
-Start a fresh install with preferences saved from an earlier uninstall. If waku starts but the "Aeos shell" task fails to start, rollback can leave the new settings in place and lose the saved Windows choices.
-
-An isolated test with temporary files and a simulated task reproduced both losses. `user.ps1` deletes the backup and saved choices before `setup.ps1` checks the supervisor.
-
 ## Notifications
 
 ### Aeos Can Miss a Settings Change

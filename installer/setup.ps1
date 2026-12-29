@@ -189,6 +189,18 @@ function Stop-Agent {
 
 <#
 .SYNOPSIS
+Starts the supervisor, the last thing that can fail a new installation. Until then, a rollback needs the
+settings and Windows choices from before it.
+#>
+function Complete-Install {
+    Start-Supervisor
+    $folder = "$env:LOCALAPPDATA\aeos"
+    $backup = "$folder\settings-$(Get-Content -LiteralPath $owner -Tail 1).bak"
+    Remove-Item -LiteralPath "$folder\kept-changes.json", $backup, "$backup.absent" -ErrorAction SilentlyContinue
+}
+
+<#
+.SYNOPSIS
 Removes the user setup task an interrupted upgrade left behind.
 #>
 function Clear-SetupTask {
@@ -486,9 +498,12 @@ try {
         } else {
             if ($Mode -eq 'Install') { Approve-Changes }
             $result = Invoke-UserSetup
-            if ($Mode -ne 'Remove') { Start-Supervisor }
-            if ($Mode -eq 'Install') { exit $result }
+            if ($Mode -eq 'Install') {
+                Complete-Install
+                exit $result
+            }
             if ($Mode -eq 'Upgrade') {
+                Start-Supervisor
                 [IO.File]::Delete("$app\shell-files.txt")
                 [IO.File]::Delete($log)
                 # From here on, an interruption keeps the new version.
