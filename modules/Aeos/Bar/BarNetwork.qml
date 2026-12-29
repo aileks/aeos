@@ -2,15 +2,16 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import waku.services as S
+import Aeos.Settings
 import Aeos.Ui
 import Aeos.Theme
 
 Segment {
     id: root
     flat: true
-    readonly property string kind: S.Network.kind
+    readonly property string kind: hasInternet() ? S.Network.kind : "none"
     /** On Ethernet, the Wi-Fi list stays closed and unscanned until the user expands it. */
-    readonly property bool wifiShown: S.Network.wifiAvailable && (kind !== "ethernet" || wifiExpanded)
+    readonly property bool wifiShown: S.Network.wifiAvailable && (S.Network.kind !== "ethernet" || wifiExpanded)
     property bool wifiExpanded: false
     property string failure: ""
     property string pending: ""
@@ -19,6 +20,11 @@ Segment {
     glyph: kind === "ethernet" ? "" : kind === "wifi" ? wifiGlyph(S.Network.signalPercent) : ""
     hint: kind === "ethernet" ? "Ethernet" : kind === "wifi" ? S.Network.ssid : "Disconnected"
     onClicked: popup.toggle()
+
+    // Windows reports InternetAccess as 3. Ethernet can stay up during an outage.
+    function hasInternet(): bool {
+        return S.Network.connectivity === 3;
+    }
 
     /** Windows' Wi-Fi strength glyphs, stepped at waku's 20% signal bands (waku's Wifi.qml). */
     function wifiGlyph(percent: int): string {
@@ -30,8 +36,34 @@ Segment {
             S.Network.refresh();
     }
 
+    // waku can pick a virtual adapter's address independently of the internet connection.
+    AgentProcess {
+        id: lookup
+        property string address: ""
+        property bool refreshPending: false
+        timeoutMode: AgentProcess.Reply
+        function refresh(): void {
+            refreshPending = requestTimeout.running;
+            if (!root.hasInternet())
+                address = "";
+            else if (!refreshPending)
+                request(["internet-address"]);
+        }
+        onAnswered: result => {
+            if (!popup.visible || !root.hasInternet())
+                return;
+            if (refreshPending)
+                refresh();
+            else
+                address = result?.address ?? "";
+        }
+    }
     Connections {
         target: S.Network
+        function onUpdated(): void {
+            if (popup.visible)
+                lookup.refresh();
+        }
         function onWifiConnectionFailed(ssid: string, reason: string): void {
             root.failure = ssid + ": " + reason;
         }
@@ -43,10 +75,13 @@ Segment {
         id: popup
         anchor.item: root
         onOpened: {
+            S.Network.refreshConnectivity();
             if (root.wifiShown)
                 root.scan();
         }
         onClosed: {
+            lookup.address = "";
+            lookup.refreshPending = true;
             password.clear();
             root.pending = "";
             root.failure = "";
@@ -54,7 +89,7 @@ Segment {
         }
         Caption {
             width: Tokens.popupWidth
-            text: root.kind === "ethernet" ? "Ethernet connected" : root.kind === "wifi" ? S.Network.ssid : "Disconnected"
+            text: root.kind === "ethernet" ? "Ethernet connected" : root.hint
         }
         Caption {
             width: Tokens.popupWidth
@@ -64,14 +99,14 @@ Segment {
         }
         Caption {
             width: Tokens.popupWidth
-            visible: S.Network.ipAddress !== ""
-            text: "IP " + S.Network.ipAddress
+            visible: root.kind !== "none" && lookup.address !== ""
+            text: "IP " + lookup.address
             color: Colors.textMuted
         }
         Row {
             spacing: Tokens.pillSpacing
             Segment {
-                visible: root.kind === "ethernet" && S.Network.wifiAvailable
+                visible: S.Network.kind === "ethernet" && S.Network.wifiAvailable
                 text: "Wi-Fi"
                 selected: root.wifiExpanded
                 onClicked: {
@@ -82,7 +117,7 @@ Segment {
             }
             Segment {
                 text: "Settings"
-                onClicked: S.Shell.open(root.kind === "ethernet" ? "ms-settings:network-ethernet" : root.kind === "wifi" ? "ms-settings:network-wifi" : "ms-settings:network-status")
+                onClicked: S.Shell.open(S.Network.kind === "ethernet" ? "ms-settings:network-ethernet" : S.Network.kind === "wifi" ? "ms-settings:network-wifi" : "ms-settings:network-status")
             }
         }
         Column {

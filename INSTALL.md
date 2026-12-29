@@ -49,7 +49,7 @@ The shell and the agent write their logs to `%LOCALAPPDATA%\aeos\logs`. Each use
 | --- | --- |
 | Disabled | Nothing new. Earlier logs stay until you delete them. |
 | Basic | When Aeos, its shortcuts, and its workspaces start, pause, or fail. Your Windows version, screen layout, and the Windows settings Aeos changed. The names of apps with tray icons. This is the default. |
-| Detailed | Also every request to the agent, the Aeos shortcuts you use, and when windows open, close, or move to another workspace, with their program names and window classes. If a window rule or custom shortcut can't be used, it can name that too. |
+| Detailed | Also every request to the agent, the Aeos shortcuts you use, and when windows open, close, or move to another workspace, with their program names and window classes. It records how long workspace switches and their focus requests take. If a window rule or custom shortcut can't be used, it can name that too. |
 
 No level records window titles, anything else you type, passwords, or notifications. Both can hold file paths, which include your Windows user name.
 

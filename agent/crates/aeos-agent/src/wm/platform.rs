@@ -365,6 +365,34 @@ pub fn desktop() -> HWND {
     unsafe { GetShellWindow() }
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(super) static WORKSPACE_FOCUS: std::cell::Cell<Option<HWND>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+pub fn request_workspace_focus(target: HWND) {
+    WORKSPACE_FOCUS.set(Some(target));
+}
+
+/// A loading game can stop pumping messages before Windows considers it hung.
+/// Keep both input queues separate and let the workspace timer check the result.
+#[cfg(not(test))]
+pub fn request_workspace_focus(target: HWND) {
+    let source = foreground();
+    if target.is_invalid() || source == target {
+        return;
+    }
+    let (accepted, ms) = crate::log::timed(|| unsafe { SetForegroundWindow(target).as_bool() });
+    crate::log::detailed(|| {
+        format!(
+            "Workspace focus {} to {}: SetForegroundWindow {ms} ms (accepted {accepted})",
+            id(source),
+            id(target)
+        )
+    });
+}
+
 /// Join both input queues to transfer focus. Joining only the foreground queue
 /// can trap focus in Terminal, whose windows share a UI thread. Joining a hung
 /// queue would hang the agent too, so a hung foreground app is left out.

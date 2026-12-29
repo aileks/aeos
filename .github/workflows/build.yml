@@ -1,26 +1,25 @@
 name: Windows build
-run-name: ${{ github.event_name != 'push' && 'Development' || github.ref_type == 'tag' && format('Release {0}', github.ref_name) || contains(github.event.head_commit.message, '[release]') && 'Release merge (nothing to build)' || 'Nightly' }}
+run-name: >-
+  ${{ github.event_name != 'push' && 'Development' ||
+  startsWith(github.event.head_commit.message, 'release:') && github.event.head_commit.message || 'Nightly' }}
 
 on:
   push:
     branches: [main]
-    tags: ['v*']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 env:
-  BUILD_TYPE: ${{ github.event_name != 'push' && 'dev' || github.ref_type == 'tag' && 'release' || 'nightly' }}
   CARGO_INCREMENTAL: '0'
   # Only affects the checks. Skipping debug info makes them build faster and their cache smaller.
   CARGO_PROFILE_DEV_DEBUG: '0'
 
-# Moving a tag isn't a release, so the first jobs skip a tag push that didn't create the tag.
 jobs:
   tag:
     name: Release tag
-    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created
+    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -32,16 +31,13 @@ jobs:
         shell: pwsh
         run: |
           . ./tools/release.ps1
-          Assert-ReleaseTag $PWD $env:GITHUB_REF_NAME
+          Assert-ReleaseTag $PWD
 
-  # A release merge runs nothing. Its tag runs the checks and builds the installers.
   checks:
     name: Check ${{ matrix.part }}
     needs: tag
-    if: &unless-release-merge >-
-      !cancelled() && (needs.tag.result == 'success' ||
-      needs.tag.result == 'skipped' && (github.event_name != 'push' || github.ref_type == 'branch' &&
-      !contains(github.event.head_commit.message, '[release]')))
+    if: &can-build >-
+      !cancelled() && (needs.tag.result == 'success' || needs.tag.result == 'skipped')
     strategy:
       matrix:
         part: [shell, installer, agent]
@@ -82,7 +78,9 @@ jobs:
   build:
     name: Build ${{ matrix.architecture }}
     needs: tag
-    if: *unless-release-merge
+    if: *can-build
+    env: &build-env
+      BUILD_TYPE: ${{ github.event_name != 'push' && 'dev' || needs.tag.result == 'success' && 'release' || 'nightly' }}
     strategy:
       matrix:
         architecture: [x64, arm64]
@@ -141,15 +139,16 @@ jobs:
             installer/build/${{ matrix.architecture }}/build.json
           if-no-files-found: error
 
-  # The only job that can read the signing key. The signing environment limits it to main and version tags.
+  # The only job that can read the signing key.
   # Nightly stays off until the NIGHTLY_PUBLISHING repository variable is enabled.
   sign:
     name: Sign update manifest
     needs: [tag, checks, build]
     if: >-
-      !cancelled() && github.event_name == 'push' &&
+      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       needs.checks.result == 'success' && needs.build.result == 'success' &&
-      (github.ref == 'refs/heads/main' && vars.NIGHTLY_PUBLISHING == 'enabled' || needs.tag.result == 'success')
+      (needs.tag.result == 'success' || vars.NIGHTLY_PUBLISHING == 'enabled')
+    env: *build-env
     runs-on: windows-2025
     timeout-minutes: 15
     environment: signing
@@ -195,9 +194,10 @@ jobs:
 
   publish:
     name: Publish
-    needs: sign
+    needs: [tag, sign]
     if: "!cancelled() && needs.sign.result == 'success'"
-    concurrency: publish-${{ github.ref }}
+    env: *build-env
+    concurrency: publish-${{ needs.tag.result == 'success' && github.sha || 'nightly' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -220,6 +220,7 @@ jobs:
           $manifest = "$env:RUNNER_TEMP/files/update-manifest/$(Get-ManifestName $identity)"
           $files = @(Get-VerifiedPackages $PWD "$env:RUNNER_TEMP/files" $env:BUILD_TYPE) + "$manifest.sig" + $manifest
           if ($env:BUILD_TYPE -eq 'release') {
+            Assert-ReleaseTag $PWD
             Publish-Draft $PWD $env:GITHUB_REPOSITORY $files $identity
           } else {
             Publish-Nightly $PWD $env:GITHUB_REPOSITORY $files $identity

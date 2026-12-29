@@ -338,9 +338,16 @@ struct Pause {
     before: Option<Workspaces>,
 }
 
-/// Makes sure the window that had the focus before a switch doesn't keep it once it's hidden.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FocusChange {
+    WorkspaceSwitch,
+    WindowMove,
+}
+
+/// Makes sure a window doesn't keep focus once it's hidden.
 #[derive(Clone, Copy)]
 struct FocusCheck {
+    change: FocusChange,
     before: WindowId,
     /// Where the focus belongs now.
     monitor: usize,
@@ -620,7 +627,7 @@ impl Manager {
                 self.save();
             }
             RESUME_TIMER => self.resume(),
-            FOCUS_TIMER => self.check_focus(),
+            FOCUS_TIMER => self.check_focus(platform::foreground()),
             RELEASE_TIMER => {
                 self.window.stop_timer(id);
                 let _ = self.pins.confirm_releases();
@@ -1067,8 +1074,7 @@ impl Manager {
     }
 
     /// Whether Windows left the focus on a hidden or missing window.
-    fn is_focus_lost(&self) -> bool {
-        let foreground = platform::foreground();
+    fn is_focus_lost(&self, foreground: HWND) -> bool {
         let id = platform::id(foreground);
         foreground.is_invalid()
             || !platform::is_visible(foreground)
@@ -1078,23 +1084,34 @@ impl Manager {
     }
 
     fn refocus(&self, target: Focus) {
-        if self.is_focus_lost() {
-            self.focus(target);
+        if self.is_focus_lost(platform::foreground()) {
+            self.focus_shown(target);
         }
     }
 
-    /// Focuses a window after a switch hid `before`, then checks that it stays that way.
-    fn focus_shown(&mut self, before: WindowId, monitor: usize, target: Focus) {
+    fn watch_focus(&mut self, change: FocusChange, before: WindowId, monitor: usize) {
         self.focus_check = Some(FocusCheck {
+            change,
             before,
             monitor,
             left: FOCUS_CHECKS,
         });
         self.window.start_timer(FOCUS_TIMER, FOCUS_MS);
-        self.focus(target);
     }
 
-    fn check_focus(&mut self) {
+    fn focus_shown(&self, target: Focus) {
+        if self
+            .focus_check
+            .is_some_and(|check| check.change == FocusChange::WorkspaceSwitch)
+        {
+            // waku's fallback also attaches to the foreground thread.
+            platform::request_workspace_focus(Self::focus_handle(target));
+        } else {
+            self.focus(target);
+        }
+    }
+
+    fn check_focus(&mut self, foreground: HWND) {
         let check = self.focus_check.take().filter(|check| {
             check.left > 0 && self.paused.is_none() && check.monitor < self.state.monitors.len()
         });
@@ -1106,7 +1123,19 @@ impl Manager {
             left: check.left - 1,
             ..check
         });
-        self.refocus(self.state.focus_on(check.monitor));
+        let lost = self.is_focus_lost(foreground);
+        if check.change == FocusChange::WorkspaceSwitch && (check.left == FOCUS_CHECKS || lost) {
+            log::detailed(|| {
+                format!(
+                    "Workspace focus check: foreground {}, lost {lost}, {} checks left",
+                    platform::id(foreground),
+                    check.left - 1
+                )
+            });
+        }
+        if lost {
+            self.focus_shown(self.state.focus_on(check.monitor));
+        }
     }
 
     fn foreground(&mut self, window: HWND) {
@@ -1219,12 +1248,15 @@ impl Manager {
         }
     }
 
-    fn focus(&self, target: Focus) {
-        let window = match target {
+    fn focus_handle(target: Focus) -> HWND {
+        match target {
             Focus::Window(id) => platform::hwnd(id),
             Focus::Desktop(_) => platform::desktop(),
-        };
-        if platform::activate(window) {
+        }
+    }
+
+    fn focus(&self, target: Focus) {
+        if cfg!(test) || platform::activate(Self::focus_handle(target)) {
             return;
         }
         if let Focus::Window(id) = target {
@@ -1252,9 +1284,17 @@ impl Manager {
             .switch(monitor, workspace)
             .ok_or("No such workspace")?;
         log::detailed(|| format!("Monitor {} shows workspace {}", monitor + 1, workspace + 1));
-        self.apply();
+        let (_, apply_ms) = log::timed(|| self.apply());
         self.check_switching()?;
-        self.focus_shown(before, monitor, focus);
+        self.watch_focus(FocusChange::WorkspaceSwitch, before, monitor);
+        let (_, focus_ms) = log::timed(|| self.focus_shown(focus));
+        log::detailed(|| {
+            format!(
+                "Monitor {} workspace {}: apply {apply_ms} ms, focus {focus_ms} ms",
+                monitor + 1,
+                workspace + 1
+            )
+        });
         Ok(())
     }
 
@@ -1295,7 +1335,8 @@ impl Manager {
         self.apply();
         self.check_switching()?;
         if let Some(next) = next {
-            self.focus_shown(id, source, next);
+            self.watch_focus(FocusChange::WindowMove, id, source);
+            self.focus_shown(next);
         }
         Ok(())
     }
@@ -1691,21 +1732,26 @@ impl Manager {
             }
             Ask::Show(window) => {
                 self.resume();
-                if self.is_managed(window) && !self.state.is_shown(window) {
+                let switch = self.state.locate(window).filter(|&(monitor, workspace)| {
+                    self.state.monitors[monitor].active != workspace
+                });
+                if let Some((monitor, _)) = switch {
                     self.check_switching()?;
                     let before = platform::id(platform::foreground());
                     self.state.focused(window);
                     self.apply();
                     self.check_switching()?;
-                    if let Some((monitor, _)) = self.state.locate(window) {
-                        self.focus_shown(before, monitor, Focus::Window(window));
-                    }
+                    self.watch_focus(FocusChange::WorkspaceSwitch, before, monitor);
                 }
                 let handle = platform::hwnd(window);
                 if platform::is_minimized(handle) {
                     platform::restore(handle);
                 }
-                self.focus(Focus::Window(window));
+                if switch.is_some() {
+                    self.focus_shown(Focus::Window(window));
+                } else {
+                    self.focus(Focus::Window(window));
+                }
             }
             Ask::CycleLayout(m) => {
                 let m = monitor(self, m)?;
@@ -2051,6 +2097,36 @@ mod tests {
     }
 
     #[test]
+    fn workspace_focus_retries_only_while_focus_is_lost() -> Result<()> {
+        let mut scene = Scene::new("workspace-focus")?;
+        let [game, editor, other] = [visible_window()?, visible_window()?, visible_window()?];
+        let game_id = scene.assign(&game, 0);
+        scene.assign(&editor, 1);
+        scene.manager.state.switch(0, 0);
+        explorer(Explorer::Refuses(vec![]));
+
+        scene.manager.switch(0, 1)?;
+        assert_eq!(platform::WORKSPACE_FOCUS.take(), Some(editor.0));
+        scene.manager.check_focus(game.0);
+        assert_eq!(platform::WORKSPACE_FOCUS.take(), Some(editor.0));
+        scene.manager.check_focus(other.0);
+        assert_eq!(platform::WORKSPACE_FOCUS.take(), None);
+
+        scene.manager.ask(Ask::Show(game_id))?;
+        assert_eq!(platform::WORKSPACE_FOCUS.take(), Some(game.0));
+        for _ in 0..FOCUS_CHECKS {
+            scene.manager.check_focus(editor.0);
+            assert_eq!(platform::WORKSPACE_FOCUS.take(), Some(game.0));
+        }
+        scene.manager.check_focus(editor.0);
+        assert_eq!(platform::WORKSPACE_FOCUS.take(), None);
+
+        scene.manager.switch(0, 2)?;
+        assert_eq!(platform::WORKSPACE_FOCUS.take(), Some(platform::desktop()));
+        Ok(())
+    }
+
+    #[test]
     fn the_window_a_switch_hid_cannot_bring_its_workspace_back_at_once() -> Result<()> {
         let mut scene = Scene::new("leftover-focus")?;
         let window = MessageWindow::new()?;
@@ -2058,6 +2134,7 @@ mod tests {
         scene.manager.state.switch(0, 0);
         scene.manager.quiet_until = Instant::now();
         scene.manager.focus_check = Some(FocusCheck {
+            change: FocusChange::WorkspaceSwitch,
             before: id,
             monitor: 0,
             left: 1,

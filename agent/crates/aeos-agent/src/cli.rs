@@ -42,6 +42,9 @@ enum Command {
     /// Keep an installed shell connected until either side stops.
     #[command(hide = true)]
     Watch,
+    /// Read the address of the current internet connection for the network pop-up.
+    #[command(hide = true)]
+    InternetAddress,
     /// Show the Windows settings Aeos can change and their current state.
     Config,
     #[command(hide = true)]
@@ -241,6 +244,9 @@ fn run(command: Command) -> aeos_agent::Result<Value> {
         Command::FocusDelay { ms } => Request::FocusDelay(ms),
         Command::Status => return Ok(aeos_agent::status()),
         Command::Watch => return aeos_agent::watch(),
+        Command::InternetAddress => {
+            return Ok(json!({"ok":true, "address":aeos_agent::internet_address()?}));
+        }
         Command::Logs => return aeos_agent::save_logs(),
         Command::CheckTitle { pattern } => {
             aeos_agent_core::tiling::check_title(&pattern)?;

@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 pub fn answer(command: &Command, reply: &Value) -> String {
     match command {
         Command::Status => status(reply),
+        Command::InternetAddress => reply["address"].as_str().unwrap_or_default().into(),
         Command::Config => config(reply),
         Command::SquareCorners => format!("Square corners: {}", state(&reply["square"])),
         Command::ConfigureSignIn => "Automatic sign-in is set up.".into(),
