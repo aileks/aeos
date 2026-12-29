@@ -107,33 +107,47 @@ fn is_still_hidden(id: WindowId) -> bool {
 /// Repeats requests until no window has been hidden for as long as `steady`. Returns the windows that are
 /// still hidden after `limit`.
 fn wait_until_shown(
-    ids: &[WindowId],
+    windows: &BTreeMap<WindowId, Saved>,
     steady: Duration,
     limit: Duration,
+    read: impl Fn(WindowId) -> Result<Option<Saved>>,
     is_hidden: impl Fn(WindowId) -> bool,
     mut show: impl FnMut(WindowId),
 ) -> Vec<WindowId> {
     let started = Instant::now();
     let mut shown_since = None;
     loop {
-        let hidden: Vec<_> = ids.iter().copied().filter(|&id| is_hidden(id)).collect();
+        // A window can close at any time, and Windows can give its handle to another one.
+        let hidden: Vec<_> = windows
+            .iter()
+            .filter(|&(&id, _)| is_hidden(id))
+            .map(|(&id, saved)| (id, read(id).and_then(|current| saved.matches(current))))
+            .filter(|(_, is_same)| !matches!(is_same, Ok(false)))
+            .collect();
         if hidden.is_empty() {
             if shown_since.get_or_insert_with(Instant::now).elapsed() >= steady {
-                return hidden;
+                return Vec::new();
             }
         } else {
             if started.elapsed() >= limit {
-                return hidden;
+                return hidden.into_iter().map(|(id, _)| id).collect();
             }
             shown_since = None;
-            hidden.into_iter().for_each(&mut show);
+            for (id, is_same) in hidden {
+                if is_same.is_ok() {
+                    show(id);
+                }
+            }
         }
         thread::sleep(Duration::from_millis(50));
     }
 }
 
-fn confirm_shown(ids: &[WindowId], cloaker: &mut Option<cloak::Cloaker>) -> Vec<WindowId> {
-    if ids.is_empty() {
+fn confirm_shown(
+    windows: &BTreeMap<WindowId, Saved>,
+    cloaker: &mut Option<cloak::Cloaker>,
+) -> Vec<WindowId> {
+    if windows.is_empty() {
         return Vec::new();
     }
     let steady = if crate::desktop::is_explorer_new() {
@@ -141,9 +155,16 @@ fn confirm_shown(ids: &[WindowId], cloaker: &mut Option<cloak::Cloaker>) -> Vec<
     } else {
         Duration::ZERO
     };
-    wait_until_shown(ids, steady, SHOW_WAIT, is_still_hidden, |id| {
-        let _ = cloak::set(cloaker, platform::hwnd(id), false);
-    })
+    wait_until_shown(
+        windows,
+        steady,
+        SHOW_WAIT,
+        Saved::read,
+        is_still_hidden,
+        |id| {
+            let _ = cloak::set(cloaker, platform::hwnd(id), false);
+        },
+    )
 }
 
 /// Fails if apps that aren't responding kept windows cloaked.
@@ -170,7 +191,7 @@ pub fn released_reply(cloaked: usize) -> Value {
 pub struct Hidden {
     path: PathBuf,
     windows: BTreeMap<WindowId, Saved>,
-    /// Shown windows that are still in the file.
+    /// Shown and closed windows that are still in the file.
     shown: BTreeMap<WindowId, Saved>,
 }
 
@@ -289,7 +310,7 @@ impl Hidden {
                 platform::send_to_back(platform::hwnd(id));
                 uncloak(id, &mut cloaker.borrow_mut())
             },
-            |ids| confirm_shown(ids, &mut cloaker.borrow_mut()),
+            |windows| confirm_shown(windows, &mut cloaker.borrow_mut()),
         )
     }
 
@@ -310,17 +331,18 @@ impl Hidden {
                 cloaked += usize::from(outcome == Outcome::HiddenByApp);
                 Ok(outcome)
             },
-            |ids| confirm_shown(ids, &mut cloaker.borrow_mut()),
+            |windows| confirm_shown(windows, &mut cloaker.borrow_mut()),
         )?;
         Ok(cloaked)
     }
 
-    /// `confirm` gets the shown windows and returns those that are still hidden. They keep their entries.
+    /// `confirm` gets the shown and closed windows and returns those that are still hidden. They keep their
+    /// entries.
     fn restore_all(
         &mut self,
         mut read: impl FnMut(WindowId) -> Result<Option<Saved>>,
         mut show: impl FnMut(WindowId) -> Result<Outcome>,
-        confirm: impl FnOnce(&[WindowId]) -> Vec<WindowId>,
+        confirm: impl FnOnce(&BTreeMap<WindowId, Saved>) -> Vec<WindowId>,
     ) -> Result<()> {
         let mut first_error = None;
         for id in self.ids() {
@@ -328,8 +350,7 @@ impl Hidden {
                 first_error.get_or_insert(error);
             }
         }
-        let shown: Vec<_> = self.shown.keys().copied().collect();
-        for id in confirm(&shown) {
+        for id in confirm(&self.shown) {
             if let Some(saved) = self.shown.remove(&id) {
                 self.windows.insert(id, saved);
                 first_error.get_or_insert_with(|| "Explorer didn't show every window".into());
@@ -537,7 +558,7 @@ mod tests {
         let read = |_| Ok(Some(saved.clone()));
         let error = hidden
             .restore_all(read, show, |shown| {
-                assert_eq!(shown, [1, 2, 3]);
+                assert!(shown.keys().eq(&[1, 2, 3]));
                 vec![2]
             })
             .unwrap_err();
@@ -552,6 +573,15 @@ mod tests {
     #[test]
     fn a_window_explorer_hides_again_is_shown_again() {
         let ms = Duration::from_millis;
+        let saved = Saved {
+            identity: Identity {
+                pid: 10,
+                started: 42,
+            },
+            class: "Button".into(),
+        };
+        let windows = BTreeMap::from([(1, saved.clone()), (2, saved.clone())]);
+        let read = |_| Ok(Some(saved.clone()));
         let started = Instant::now();
         let hidden = std::cell::Cell::new(true);
         let requests = std::cell::Cell::new(0);
@@ -567,12 +597,47 @@ mod tests {
             requests.set(requests.get() + 1);
             hidden.set(false);
         };
-        assert!(wait_until_shown(&[1, 2], ms(200), ms(2000), is_hidden, show).is_empty());
+        let still = wait_until_shown(&windows, ms(200), ms(2000), read, is_hidden, show);
+        assert!(still.is_empty());
         assert_eq!(requests.get(), 2);
         assert!(started.elapsed() >= ms(300));
 
-        let still = wait_until_shown(&[1, 2], ms(0), ms(100), |id| id == 1, |_| {});
+        let still = wait_until_shown(&windows, ms(0), ms(100), read, |id| id == 1, |_| {});
         assert_eq!(still, [1]);
+    }
+
+    #[test]
+    fn repeats_leave_closed_and_replaced_windows_alone() {
+        let ms = Duration::from_millis;
+        let saved = Saved {
+            identity: Identity {
+                pid: 10,
+                started: 42,
+            },
+            class: "Button".into(),
+        };
+        let other = Saved {
+            identity: Identity {
+                pid: 11,
+                started: 43,
+            },
+            ..saved.clone()
+        };
+        let windows: BTreeMap<_, _> = (1..=4).map(|id| (id, saved.clone())).collect();
+        let requests = RefCell::new(Vec::new());
+        // The app closes window 3 after the first request, and another window gets its handle.
+        let read = |id| match id {
+            1 => Ok(None),
+            2 => Ok(Some(other.clone())),
+            3 if requests.borrow().contains(&3) => Ok(Some(other.clone())),
+            4 => Err("Process query failed".into()),
+            _ => Ok(Some(saved.clone())),
+        };
+        let show = |id| requests.borrow_mut().push(id);
+        let still = wait_until_shown(&windows, ms(0), ms(150), read, |_| true, show);
+        // Nobody knows whether window 4 is the right one, so it keeps its record.
+        assert_eq!(still, [4]);
+        assert_eq!(*requests.borrow(), [3]);
     }
 
     #[test]

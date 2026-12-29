@@ -34,12 +34,6 @@ If registration fails partway through a fresh install, rollback can leave tasks 
 
 ## Recovery
 
-### Recovery Can Try to Show the Wrong Window
-
-If an app closes while its window is hidden, Windows can reuse its handle for another window. In a simulation with a different process and a hidden replacement window, the first identity check skipped the replacement. The retry tried to show it twice and kept the stale record.
-
-`wm/hidden.rs` puts closed windows and restored windows on the same list. The retry uses the handle without checking the window's identity again.
-
 ### Recovery Can Wait Indefinitely
 
 If the supervisor accepts a recovery request and then freezes with the connection open, pressing Win+Ctrl+Alt+Backspace again has no effect. In `supervisor.rs`, the 15-second timeout covers acceptance only. The shortcut ignores new requests until the first one finishes.
