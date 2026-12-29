@@ -34,10 +34,6 @@ If registration fails partway through a fresh install, rollback can leave tasks 
 
 ## Recovery
 
-### Recovery Can Report Success Before It Starts
-
-If Aeos can't read the sign-in time or initialize the recovery record, it can say "You're back in Windows" without restoring anything. The error leaves the list of unfinished steps empty. For manual recovery, the dialog checks only that list and offers no "Retry" button.
-
 ### A Frozen Agent Can Block Recovery
 
 In a VM, we froze the agent and ran `aeos-shell.exe recover`. After 41 seconds, Aeos warned that some windows might still be hidden and Windows notification banners might still be off. "Retry" succeeded after the test resumed the agent. Manual recovery stops automatic restarts before asking the agent to restore windows and banners.

@@ -425,11 +425,16 @@ fn describe(step: Step) -> &'static str {
 
 fn restore(reason: Reason) -> Outcome {
     log::basic(format!("Returning to Windows: {reason:?}"));
+    let was_auto_hidden = supervision::was_auto_hidden();
     let recovery = identity::logon_time()
-        .and_then(|session| Recovery::begin(session, reason, supervision::was_auto_hidden()));
+        .and_then(|session| Recovery::begin(session, reason, was_auto_hidden));
     match recovery {
         Ok(mut recovery) => finish(&mut recovery),
-        Err(error) => Outcome::failed(error),
+        Err(error) => {
+            // Only a later process needs the record, to finish what this one can't.
+            log::basic(format!("Continuing without a recovery record: {error}"));
+            restore_steps(BTreeSet::from(STEPS), was_auto_hidden, Side::User, |_| {})
+        }
     }
 }
 
