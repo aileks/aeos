@@ -1,6 +1,6 @@
 //! Coordinates are physical pixels because the window manager thread is per-monitor DPI aware.
 
-use crate::identity;
+use crate::{identity, log};
 use aeos_agent_core::{
     geometry::{Point, Rect},
     workspaces::{Display, Identity, WindowId},
@@ -374,24 +374,43 @@ pub fn activate(target: HWND) -> bool {
         if source == target {
             return true;
         }
-        if IsHungAppWindow(target).as_bool() {
+        let (is_target_hung, target_ms) = log::timed(|| IsHungAppWindow(target).as_bool());
+        if is_target_hung {
+            log::detailed(|| {
+                format!(
+                    "Skipped focus from {} to {}: IsHungAppWindow returned true after {target_ms} ms",
+                    id(source),
+                    id(target)
+                )
+            });
             return false;
         }
-        let is_source_hung = !source.is_invalid() && IsHungAppWindow(source).as_bool();
+        let (is_source_hung, source_ms) =
+            log::timed(|| !source.is_invalid() && IsHungAppWindow(source).as_bool());
         let own = GetCurrentThreadId();
         let from = GetWindowThreadProcessId(source, None);
         let to = GetWindowThreadProcessId(target, None);
-        let joined_from =
-            from != 0 && !is_source_hung && AttachThreadInput(own, from, true).as_bool();
-        let joined_to = to != from && AttachThreadInput(own, to, true).as_bool();
-        let _ = SetForegroundWindow(target);
-        if joined_to {
-            let _ = AttachThreadInput(own, to, false);
-        }
-        if joined_from {
-            let _ = AttachThreadInput(own, from, false);
-        }
-        GetForegroundWindow() == target
+        let (joined_from, join_from_ms) = log::timed(|| {
+            from != 0 && !is_source_hung && AttachThreadInput(own, from, true).as_bool()
+        });
+        let (joined_to, join_to_ms) =
+            log::timed(|| to != from && AttachThreadInput(own, to, true).as_bool());
+        let (accepted, set_ms) = log::timed(|| SetForegroundWindow(target).as_bool());
+        let (_, detach_to_ms) =
+            log::timed(|| joined_to && AttachThreadInput(own, to, false).as_bool());
+        let (_, detach_from_ms) =
+            log::timed(|| joined_from && AttachThreadInput(own, from, false).as_bool());
+        let focused = GetForegroundWindow() == target;
+        log::detailed(|| {
+            format!(
+                "Focus {} to {}: IsHungAppWindow target {target_ms} ms, source {source_ms} ms (hung {is_source_hung}), \
+                 AttachThreadInput source {join_from_ms} ms (joined {joined_from}), target {join_to_ms} ms (joined {joined_to}), \
+                 SetForegroundWindow {set_ms} ms (accepted {accepted}), detach target {detach_to_ms} ms, source {detach_from_ms} ms, focused {focused}",
+                id(source),
+                id(target)
+            )
+        });
+        focused
     }
 }
 

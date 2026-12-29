@@ -15,7 +15,7 @@ use std::{
         mpsc::{Receiver, Sender, channel},
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use windows::Win32::System::{
     SystemInformation::GetLocalTime,
@@ -106,6 +106,13 @@ pub fn detailed(text: impl FnOnce() -> String) {
     if is_on(Level::Detailed) {
         send(Message::Line(line(&now(), &text())));
     }
+}
+
+/// Collect milliseconds for a detailed entry without logging between Windows calls.
+pub fn timed<T>(operation: impl FnOnce() -> T) -> (T, u128) {
+    let start = is_on(Level::Detailed).then(Instant::now);
+    let result = operation();
+    (result, start.map_or(0, |t| t.elapsed().as_millis()))
 }
 
 /// Keeps each entry on one line.

@@ -1252,9 +1252,16 @@ impl Manager {
             .switch(monitor, workspace)
             .ok_or("No such workspace")?;
         log::detailed(|| format!("Monitor {} shows workspace {}", monitor + 1, workspace + 1));
-        self.apply();
+        let (_, apply_ms) = log::timed(|| self.apply());
         self.check_switching()?;
-        self.focus_shown(before, monitor, focus);
+        let (_, focus_ms) = log::timed(|| self.focus_shown(before, monitor, focus));
+        log::detailed(|| {
+            format!(
+                "Monitor {} workspace {}: apply {apply_ms} ms, focus {focus_ms} ms",
+                monitor + 1,
+                workspace + 1
+            )
+        });
         Ok(())
     }
 
@@ -1306,7 +1313,11 @@ impl Manager {
             self.state.gather();
         }
         self.tell(false);
-        if let Err(e) = self.hide_others() {
+        let (hidden, hide_ms) = log::timed(|| self.hide_others());
+        if hide_ms > 0 {
+            log::detailed(|| format!("Hiding windows took {hide_ms} ms"));
+        }
+        if let Err(e) = hidden {
             self.suspend(&e.to_string());
             return;
         }

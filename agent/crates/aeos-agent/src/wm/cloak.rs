@@ -2,7 +2,8 @@
 //! The undocumented `IApplicationViewCollection` works on Windows 11 build 26300.
 //! If it fails, show all windows and pause workspaces until it works again.
 
-use crate::Result;
+use super::platform;
+use crate::{Result, log};
 use std::fmt;
 use windows::Win32::{
     Foundation::HWND,
@@ -57,10 +58,28 @@ impl Cloaker {
     pub fn set(&self, window: HWND, hidden: bool) -> Result<()> {
         unsafe {
             let mut view = None;
-            self.0.get_view_for_hwnd(window, &mut view).ok()?;
+            let (lookup, lookup_ms) = log::timed(|| self.0.get_view_for_hwnd(window, &mut view));
+            let action = if hidden { "Hide" } else { "Show" };
+            if lookup.is_err() || view.is_none() {
+                log::detailed(|| {
+                    format!(
+                        "{action} window {}: GetViewForHwnd failed after {lookup_ms} ms",
+                        platform::id(window)
+                    )
+                });
+            }
+            lookup.ok()?;
             let view = view.ok_or("The window has no application view")?;
-            view.set_cloak(CLOAK_TYPE, if hidden { CLOAKED } else { 0 })
-                .ok()?;
+            let (result, cloak_ms) =
+                log::timed(|| view.set_cloak(CLOAK_TYPE, if hidden { CLOAKED } else { 0 }));
+            log::detailed(|| {
+                format!(
+                    "{action} window {}: GetViewForHwnd {lookup_ms} ms, SetCloak {cloak_ms} ms, success {}",
+                    platform::id(window),
+                    result.is_ok()
+                )
+            });
+            result.ok()?;
         }
         Ok(())
     }
