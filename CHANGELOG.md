@@ -6,20 +6,23 @@ Aeos can now recover from crashes and return you to Windows without signing out.
 
 ### New Features
 
-- Aeos automatically restarts the shell or agent if it crashes, stops responding, or fails to start. If two restarts don't help, Aeos returns you to Windows and explains what happened.
-- Press Win+Ctrl+Alt+Backspace to return to Windows with your apps still open. Choose "Restart Aeos" to come back without signing out, or "Stay in Windows" to keep using Windows for the session.
-- If the shortcut doesn't work, open Task Manager, choose "Run new task", and enter `"%ProgramFiles%\aeos\aeos-shell.exe" recover`. If recovery is incomplete, Aeos lists what still needs attention and offers "Retry".
-- Detailed logs now show how long workspace switches and focus changes take. "Save logs" includes the shell supervisor's log.
-- Settings, setup, and `aeosctl status` now include the version number in beta names, such as "1.1.0 Beta 1".
+- Implemented a new recovery system so agent, shell, and other crashes or freezes don't leave your system in a broken or half-working state.
+- Aeos can now restart `explorer.exe` after a crash if Windows fails to recover it.
+- <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Backspace</kbd> now returns you to Windows and lets you restart Aeos without signing out.
+- Added a `recover` option to the `aeos-shell.exe` program for easy manual recovery via the CLI.
+- Added `aeos-shell.exe start` to start Aeos again without signing out. Both `start` and `recover` exit with 0 on success and 1 on failure.
+- In `aeosctl keys diagnose --json` and `aeosctl keys stop-diagnostics --json`, `shellStarted` now reports whether the shell is running without a load error. Before, it reported whether the shell started at sign-in.
+- Beta names in JSON now include the version number, such as "1.1.0 Beta 1" instead of "Beta 1". This affects `version` in `aeosctl status --json` and `display` in `aeosctl update` commands with `--json`.
 
 ### Fixes
 
-- If Explorer stops and Windows doesn't restart it, Aeos starts it again. Workspaces resume, and maximized windows leave room for the bar again.
+- Settings, setup, and `aeosctl status` now correctly include the version number in beta releases.
+- Improved "Detailed" level logs to show how long workspace switches and focus changes take.
 - Fixed an issue that could leave windows hidden and the taskbar on auto-hide after recovery if Explorer or the Aeos shell had stopped.
-- Aeos no longer checks notification pop-ups every five seconds. It checks when a message arrives or a setting changes.
+- Improved how Aeos handles notifications.
 - Windows notification banners now return immediately when the Aeos shell closes or crashes.
-- Fixed an issue that could delay workspace switches by several seconds while a game was loading.
-- Fixed an issue that could leave the network pop-up showing "Ethernet connected" during an outage and the wrong IP address after reconnecting.
+- Fixed an issue that could delay workspace switches by several seconds while a fullscreen app was loading.
+- Fixed a bug where the network pop-up could show the incorrect local IP address if the active network was disconnected.
 - Fixed an issue that could leave floating windows on the primary monitor after another monitor reconnects.
 - Fixed an issue that could briefly show two bars on the primary monitor after another monitor disconnects.
 
