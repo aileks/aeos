@@ -34,10 +34,6 @@ If registration fails partway through a fresh install, rollback can leave tasks 
 
 ## Recovery
 
-### A Frozen Agent Can Block Recovery
-
-In a VM, we froze the agent and ran `aeos-shell.exe recover`. After 41 seconds, Aeos warned that some windows might still be hidden and Windows notification banners might still be off. "Retry" succeeded after the test resumed the agent. Manual recovery stops automatic restarts before asking the agent to restore windows and banners.
-
 ### Recovery Repeats Work
 
 During a full recovery, the supervisor sends `Suspend` once for windows and again for banners. Each request restores both. If the window manager has already stopped, `wm::stop` and `wm::release` can also read and restore the same windows twice per request.

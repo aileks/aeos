@@ -536,7 +536,10 @@ fn restore_desktop(side: Side, explorer: &mut Option<Child>) -> Result<()> {
 
 fn suspend(side: Side, part: &str) -> Result<()> {
     let reply = match side {
-        Side::User => ask_agent(&Request::Suspend)?,
+        Side::User => {
+            supervision::start_or_replace(Part::Agent)?;
+            ask_agent(&Request::Suspend)?
+        }
         Side::Agent => crate::suspend(),
     };
     match reply[part].as_str().or(reply["error"].as_str()) {
@@ -616,18 +619,14 @@ fn is_agent_suspended() -> Result<bool> {
 }
 
 fn start_parts(is_off: bool) -> Result<()> {
+    supervision::start_or_replace(Part::Agent)?;
     if is_off || is_agent_suspended()? {
         ask_agent(&Request::Resume)?;
         // Shortcuts and workspaces turn off once per agent process, so they need a new one.
         end_agent()?;
+        supervision::start_ready(Part::Agent, || false)?;
     }
-    supervision::start_ready(Part::Agent, || false)?;
-    if supervision::start_ready(Part::Shell, || false).is_err() {
-        // A frozen one keeps its place until it's gone.
-        waku::close()?;
-        supervision::start_ready(Part::Shell, || false)?;
-    }
-    Ok(())
+    supervision::start_or_replace(Part::Shell)
 }
 
 /// For the elevated agent.

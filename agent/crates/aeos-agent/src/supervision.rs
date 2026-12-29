@@ -320,12 +320,25 @@ pub(crate) fn start_ready(part: Part, is_canceled: impl Fn() -> bool) -> Result<
     }
 }
 
-fn stop(part: Part) {
-    let stopped = match part {
+/// Like `start_ready`, but replaces a part that doesn't get ready. A frozen one keeps its place until it's gone.
+pub(crate) fn start_or_replace(part: Part) -> Result<()> {
+    let Err(error) = start_ready(part, || false) else {
+        return Ok(());
+    };
+    log::basic(format!("Replacing {part:?}: {error}"));
+    end(part)?;
+    start_ready(part, || false)
+}
+
+fn end(part: Part) -> Result<()> {
+    match part {
         Part::Shell => waku::close(),
         Part::Agent => supervisor::end_agent(),
-    };
-    if let Err(error) = stopped {
+    }
+}
+
+fn stop(part: Part) {
+    if let Err(error) = end(part) {
         log::basic(format!("Couldn't stop {part:?}: {error}"));
     }
 }
