@@ -35,7 +35,7 @@ ShellRoot {
             return toasts.notificationListener(pid);
         }
         function notificationSettingsChanged(): void {
-            Surfaces.notificationSettingsChanged();
+            toasts.agentCalled();
         }
         /**
          * The agent's keyboard hook starts the terminal here, so it doesn't run elevated. Like runBinding,

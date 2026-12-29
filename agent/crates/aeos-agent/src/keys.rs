@@ -973,6 +973,7 @@ fn watch_shell_start(failures: u32) {
     if failures >= GUARD_LIMIT && DISABLED.set(CRASH_GUARD).is_ok() {
         log::basic(CRASH_GUARD);
         let _ = remember_disabled();
+        crate::notifications::recover(CRASH_GUARD);
         wm::stop(CRASH_GUARD);
     }
     if let Ok(path) = journal::user_path("guard", "txt") {
@@ -1029,6 +1030,7 @@ pub fn start() {
         if DISABLED.get() == Some(&RECOVERY) {
             log::basic(RECOVERY);
             let _ = remember_disabled();
+            crate::notifications::recover(RECOVERY);
             wm::stop(RECOVERY);
             let result = crate::waku::send(&["taskbar".into(), "show".into()]);
             *COMMAND_ERROR.lock().unwrap() = result.err().map(|e| e.to_string());
