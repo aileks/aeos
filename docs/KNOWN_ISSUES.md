@@ -4,21 +4,13 @@ See the [changelog](../CHANGELOG.md) for fixes in each release.
 
 ## Multiple Monitors
 
-### Floating Windows Can Stay on the Primary Monitor
+### Disconnecting a Monitor Can Leave a Brief Gap
 
-Choose Float, open windows on a second monitor, and disconnect it. Reconnect it without moving the windows yourself. The windows can stay on the primary monitor. Repeating the same steps with Main + Stack brought the tiles back.
+With a bar on each monitor, disconnect the second monitor. For about a second, the primary monitor can reserve space for two bars, so windows can shift down by the height of a bar and back.
 
-In a simulation, both layouts assigned the windows to the returning monitor. When the first move was dropped, Main + Stack placed the tiles again after the displays settled. Float made no second attempt. Individual floating windows in tiled layouts use the same code. The cause on physical displays is still unconfirmed.
+Aeos hides the departing monitor's bar, but waku 0.13.4 keeps reserving space for it on the primary until it creates the bars again. A tester's log showed 60 pixels reserved instead of 30 after both of two disconnects. They saw only one bar.
 
-Potential fix: [`229dd3f`](https://github.com/aileks/aeos/commit/229dd3f4ca02c4abb41909fcbe36e9f33cde524b) repeats the move until the window arrives, up to five times. It still needs a test on two displays, with Float and with a floating window in a tiled layout.
-
-### The Top Bar Can Appear Twice
-
-With a bar on each monitor, disconnect the second monitor. Two bars can briefly appear on the primary monitor.
-
-Qt can move the departing monitor's windows to the primary. waku 0.13.4 waits 1.5 seconds after the last display change before rebuilding the panels. That delay could explain the overlap. It hasn't been reproduced locally on two displays.
-
-Potential fix: [`a8dfd4f`](https://github.com/aileks/aeos/commit/a8dfd4fa2e79e836011fcafaf07cf90080e248fc) hides a bar as soon as its display disconnects. It still needs a test with a bar on each of two displays.
+Aeos compares monitor names to tell which bar to hide, and Qt names monitors by model. With two monitors of the same model, both bars may still appear. That comes from the code and hasn't been tested.
 
 ## When Explorer Stops
 
