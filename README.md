@@ -18,22 +18,23 @@
 </p>
 
 > [!WARNING]
-> Aeos is under active development. Expect bugs and changes between releases. Check the [known issues](docs/KNOWN_ISSUES.md) before installing. See the [changelog](CHANGELOG.md) for what changed in each release.
+> Aeos is under active development, so expect bugs and occasional breaking changes between releases. Take a look at the [known issues](docs/KNOWN_ISSUES.md) before installing.
 
 > [!CAUTION]
-> Aeos hides the Windows taskbar, tiles windows, and handles keyboard shortcuts. An agent runs with administrator rights at sign-in. Optional changes start disabled and can include removing built-in apps. Review [INSTALL.md](INSTALL.md) before installing.
+> Aeos hides the Windows taskbar, tiles your windows, and manages global keyboard shortcuts using a background helper that runs with administrator rights when you sign in. Optional Windows tweaks are off by default, though some can remove built-in apps if you enable them. Read [INSTALL.md](INSTALL.md) before you install.
 
 ## Install
 
-Download the installer for your PC from the [releases page](https://github.com/aileks/aeos/releases). Choose the newest release. Aeos Nightly includes changes between releases and can have more bugs. See [Installing](INSTALL.md#installing) for the steps.
+Download the installer for your PC from the [releases page](https://github.com/aileks/aeos/releases). For most people, the newest standard release is the best choice. Aeos Nightly includes bleeding-edge changes between releases and is more likely to have bugs. Follow the [installation steps](INSTALL.md#installing) to get set up.
 
 ## Undoing Changes
 
-Press <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Backspace</kbd> to return to Windows without signing out. Aeos tries to show hidden windows and the Windows taskbar, then stays off until you start it or sign in again. See [Undoing Changes](INSTALL.md#undoing-changes) for recovery and uninstall options.
+If you ever need to get back to the standard Windows desktop without signing out, press <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Backspace</kbd>. Aeos will restore any hidden windows and bring back the Windows taskbar, then stay off until you start it again or sign back in. For more recovery and uninstall options, see [Undoing Changes](INSTALL.md#undoing-changes).
 
 ## Local Development
 
-Required tools:
+To build and test Aeos locally, you'll need:
+
 - PowerShell 7
 - Python 3.13 or later
 - [`jq`](https://github.com/jqlang/jq)
@@ -41,36 +42,36 @@ Required tools:
 - Rust MSVC (stable)
 - Visual Studio C++ Build Tools
 
-To install them with winget, run both commands, then open a new terminal.
+You can install everything with `winget` by running these two commands and then opening a fresh terminal:
 
 ```pwsh
 winget install -e Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
 winget install -e Git.Git Microsoft.PowerShell Python.Python.3.13 jqlang.jq JRSoftware.InnoSetup Rustlang.Rustup
 ```
 
-For all checks, open PowerShell 7 (`pwsh`) at the root of the clone and run both commands.
+To set up the dev environment and run the full check suite, open PowerShell 7 (`pwsh`) at the root of the repository and run:
 
 ```pwsh
 .\tools\dev.ps1 setup
 .\tools\dev.ps1 check
 ```
 
-Setup installs Qt in `%LOCALAPPDATA%\aeos-dev\qt`. The first shell check downloads and verifies waku's QML types. You can run the checks without installing Aeos or waku.
+Setup installs Qt into `%LOCALAPPDATA%\aeos-dev\qt`, and the first shell check downloads and verifies waku's QML types. You don't need Aeos or waku installed on your machine to run these checks.
 
-To work on just one part, add `shell`, `installer`, or `agent` to both commands. For example, run `.\tools\dev.ps1 setup shell` and then `.\tools\dev.ps1 check shell`.
+If you're only working on one component, pass `shell`, `installer`, or `agent` to either command. For example, `.\tools\dev.ps1 setup shell` followed by `.\tools\dev.ps1 check shell`.
 
 | Command | What It Does |
 | --- | --- |
-| `.\tools\dev.ps1 run` | Start a trial with live reload. [Install waku and the font](docs/DEVELOPMENT.md#before-the-first-trial) first. |
-| `.\tools\dev.ps1 status` | Check the trial from a second terminal. |
-| `.\tools\dev.ps1 stop` | Stop the trial. |
-| `.\tools\dev.ps1 installer` | Build the x64 installers. |
+| `.\tools\dev.ps1 run` | Starts a live-reloading trial of the shell. [Install waku and the font](docs/DEVELOPMENT.md#before-the-first-trial) first. |
+| `.\tools\dev.ps1 status` | Checks whether the trial is running and shows any shell errors (run from a second terminal). |
+| `.\tools\dev.ps1 stop` | Stops the running trial. |
+| `.\tools\dev.ps1 installer` | Builds the x64 installers. |
 
-See [Development](docs/DEVELOPMENT.md) for trial runs, other installer builds, and installer testing.
+See [Development](docs/DEVELOPMENT.md) for more on trial runs, ARM64 and release installer builds, and testing installers safely.
 
 ## Acknowledgements
 
-Aeos comes with waku and the Iosevka NF font. Setup copies their licenses to `%ProgramFiles%\aeos`.
+Aeos bundles waku and the Iosevka Nerd Font. The installer also copies their licenses to `%ProgramFiles%\aeos`.
 
 | Project | License |
 | --- | --- |
@@ -78,7 +79,7 @@ Aeos comes with waku and the Iosevka NF font. Setup copies their licenses to `%P
 | [Iosevka](https://github.com/be5invis/Iosevka) by Belleve Invis | [SIL Open Font License 1.1](https://github.com/ryanoasis/nerd-fonts/blob/v3.5.1/patched-fonts/Iosevka/LICENSE.md) |
 | [Nerd Fonts](https://github.com/ryanoasis/nerd-fonts), for the icons in Iosevka NF | [MIT and SIL Open Font License 1.1](https://github.com/ryanoasis/nerd-fonts/blob/v3.5.1/LICENSE) |
 
-These projects made the themes and wallpapers:
+The built-in themes and wallpapers come from these projects:
 
 | Theme | Colors | Wallpapers |
 | --- | --- | --- |
