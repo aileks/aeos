@@ -14,6 +14,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# The installer lists every line of output as a step.
+function Show-Step([string]$Text) { [Console]::Out.WriteLine($Text) }
 $programs = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
 $app = "$programs\aeos"
 $upgradeFolder = "$app\upgrade"
@@ -22,6 +24,7 @@ try {
     . "$PSScriptRoot\upgrade.ps1"
     $Rollback = $false
     $upgrade = Test-Path -LiteralPath "$app\owner.txt"
+    Show-Step $(if ($upgrade) { 'Checking the installed version' } else { 'Checking for an earlier installation' })
     if ($RecoverOnly -and !$upgrade) { exit 8 }
     if ($upgrade) {
         $owner = Get-Content -LiteralPath "$app\owner.txt" -First 1
@@ -30,6 +33,7 @@ try {
         if (Get-UpgradeState) {
             if ($Silent) { exit 7 }
             if ((Get-ScheduledTask -TaskName $recoveryTask -ErrorAction SilentlyContinue).State -eq 'Running') { exit 7 }
+            Show-Step 'Finishing or undoing an earlier upgrade'
             & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$upgradeFolder\scripts\setup.ps1" -Mode UndoUpgrade | Out-Null
             if ($LASTEXITCODE -eq 7) { exit 7 }
             if ($LASTEXITCODE -notin 0, 2) { exit 8 }
@@ -55,6 +59,7 @@ try {
     }
 
     if (!(Test-FreeSpace)) { exit 6 }
+    Show-Step 'Backing up the installed version'
     New-UpgradeBackup
 
     # Setup replaces the package next, and user.ps1 needs this to tell the user's files from shipped
@@ -71,6 +76,7 @@ try {
     $layout = "$app\workspaces-$owner.json"
     $assignments = $null
     if (Get-Process aeos-agent -ErrorAction SilentlyContinue) {
+        Show-Step 'Showing the windows on hidden workspaces'
         $answer = & "$app\aeosctl.exe" windows restore --json | ConvertFrom-Json
         # An app that hid its own window and stopped responding can't block the upgrade. The next agent
         # keeps watching that window.
@@ -79,6 +85,7 @@ try {
     }
 
     try {
+        Show-Step 'Stopping Aeos'
         Stop-ScheduledTask -TaskName 'Aeos agent'
         Wait-Process -Name aeos-agent -Timeout 15 -ErrorAction SilentlyContinue
         if (Get-Process aeos-agent -ErrorAction SilentlyContinue) { throw 'The agent did not stop' }
@@ -88,10 +95,12 @@ try {
         Wait-Process -Name aeosctl -Timeout 5 -ErrorAction SilentlyContinue
         if ($assignments) { [IO.File]::WriteAllBytes($layout, $assignments) }
         if (Test-Path -LiteralPath $layout) { Copy-Item -LiteralPath $layout -Destination "$upgradeFolder\workspaces.json" }
+        Show-Step 'Setting up recovery in case the upgrade gets interrupted'
         Start-Upgrade
     } catch {
         # Nothing has changed yet, so the installed version can carry on.
         try {
+            Show-Step 'Starting the installed version again'
             Start-ScheduledTask -TaskName 'Aeos agent'
             if (Get-ScheduledTask -TaskName $shellTasks[0] -ErrorAction SilentlyContinue) { Start-ScheduledTask -TaskName $shellTasks[0] }
         } finally { Remove-UpgradeBackup }
