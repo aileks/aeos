@@ -518,8 +518,15 @@ try {
         if ($LASTEXITCODE -ne 10) { throw "Expected another program's task to stop a new installation. Got $LASTEXITCODE." }
         Rename-Item -LiteralPath "$programs\aeos\owner.old" owner.txt
         $otherTasks = @{'Aeos agent' = "$programs\aeos\aeos-agent.exe"; 'Aeos desktop' = "$env:SystemRoot\explorer.exe"}
-        & "$programs\prepare.ps1" -WakuVersion 0.13.4
+        # The installer shows every line of output as a step, so nothing else may end up there.
+        $console = [Console]::Out
+        $stepText = [IO.StringWriter]::new()
+        [Console]::SetOut($stepText)
+        try { $output = & "$programs\prepare.ps1" -WakuVersion 0.13.4 } finally { [Console]::SetOut($console) }
         if ($LASTEXITCODE) { throw "Expected the upgrade to continue. Got $LASTEXITCODE." }
+        $reported = $stepText.ToString().Trim() -split '\r?\n'
+        $expected = 'Checking the installed version', 'Backing up the installed version', 'Showing the windows on hidden workspaces', 'Stopping Aeos', 'Setting up recovery in case the upgrade gets interrupted'
+        if (($reported -join '|') -ne ($expected -join '|') -or $output) { throw "Unexpected steps before an upgrade: $($reported -join ', '). Other output: $output" }
         $kept = [IO.File]::ReadAllText($workspaces)
         $shippedFile = Get-FileHash -LiteralPath "$programs\aeos\shell\modules\a b.qml"
         $shippedFiles = [IO.File]::ReadAllLines("$programs\aeos\shell-files.txt") -join ','
