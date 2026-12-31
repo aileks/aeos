@@ -1510,6 +1510,24 @@ class NotificationPopupTests(InstalledShellTests):
         self.answer(ok=True, enabled=False, bannersDisabled=False, managedApps=[], durationMs=5000)
         self.assertEqual(self.popup.property("title"), "")
 
+    def test_without_explorer_new_apps_get_pop_ups_and_muted_ones_stay_quiet(self):
+        without_explorer = {"ok": True, "enabled": True, "bannersDisabled": True, "managedApps": [], "durationMs": 5000}
+        self.answer(**without_explorer, mutedApps=["Other"])
+        self.popup.receive([1])
+        app.processEvents()
+        self.answer(**without_explorer, mutedApps=["Other"])
+        self.popup.receive([2, 1])
+        app.processEvents()
+        self.assertEqual(self.popup.property("title"), "Message 1")
+        self.popup.next()
+        self.assertEqual(self.popup.property("title"), "Message 2")
+        self.answer(**without_explorer, mutedApps=["APP"])
+        self.assertEqual(self.popup.property("title"), "")
+        self.answer(**without_explorer | {"bannersDisabled": False})
+        self.popup.receive([3, 2, 1])
+        app.processEvents()
+        self.assertEqual(self.popup.property("title"), "")
+
     def test_pop_ups_stop_when_windows_banners_return(self):
         managed = {"ok": True, "enabled": True, "bannersDisabled": True, "managedApps": ["App"], "durationMs": 5000}
 

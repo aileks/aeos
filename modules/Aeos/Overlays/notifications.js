@@ -1,9 +1,12 @@
 .pragma library
 
-/** waku lists newest first. Snapshots the fields before a withdrawn toast is destroyed. */
-function update(previous, queue, items, managed) {
+/**
+ * waku lists newest first. Snapshots the fields before a withdrawn toast is destroyed.
+ * With a list of muted apps, every other app counts as managed, including new ones.
+ */
+function update(previous, queue, items, managed, muted = null) {
     const ids = items.map(item => item.id);
-    if (previous === null || managed.length === 0)
+    if (previous === null || (managed.length === 0 && !muted))
         return {
             ids,
             queue: []
@@ -15,8 +18,8 @@ function update(previous, queue, items, managed) {
             queue
         };
 
-    const senders = new Set(managed.map(name => name.toLowerCase()));
-    const active = items.filter(item => senders.has(item.aumid.toLowerCase()));
+    const senders = new Set((muted ?? managed).map(name => name.toLowerCase()));
+    const active = items.filter(item => senders.has(item.aumid.toLowerCase()) === !muted);
     const activeIds = new Set(active.map(item => item.id));
     const pending = queue.filter(entry => activeIds.has(entry.id));
     const positions = new Map(pending.map((entry, position) => [entry.id, position]));

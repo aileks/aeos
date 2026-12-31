@@ -213,8 +213,11 @@ fn opens_window(line: &str) -> bool {
     line.starts_with("surface toggle ")
         || line == "call aeos toggle poweruser\n"
         || line == "call aeos toggle shortcuts\n"
+        || line == "call aeos toggle overview\n"
+        || line == "call aeos switcher commit\n"
         || line.starts_with("call aeos runBinding ")
         || line == "call aeos terminal\n"
+        || line.starts_with("call aeos open ")
 }
 
 /// Opens the running shell's pipe. Its process handle keeps the process ID valid.
@@ -347,7 +350,7 @@ fn send_before(args: &[String], deadline: Instant) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aeos_agent_core::keys::Action;
+    use aeos_agent_core::keys::{Action, SwitcherStep};
     use interprocess::local_socket::{GenericNamespaced, ListenerOptions, prelude::*};
     use std::os::windows::io::{FromRawHandle, OwnedHandle};
     use windows::Win32::{
@@ -386,12 +389,16 @@ mod tests {
             Action::Power,
             Action::PowerUser,
             Action::Shortcuts,
+            Action::Overview,
+            Action::Switcher(SwitcherStep::Commit),
             Action::Terminal,
+            Action::Files,
             Action::Shell(0),
         ] {
             assert!(opens(action), "{action:?}");
         }
-        assert!(!opens(Action::Overview));
+        assert!(!opens(Action::Switcher(SwitcherStep::Next)));
+        assert!(!opens(Action::Reload));
         assert!(!opens_window("taskbar show\n"));
     }
 

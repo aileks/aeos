@@ -1,10 +1,11 @@
 //! Explorer's desktop and taskbar, for returning to Windows.
 
-use crate::{Result, identity};
+use crate::{Result, identity, log, notifications};
 use std::{
     fs, io,
     path::PathBuf,
     process::{Child, Command},
+    sync::atomic::{AtomicBool, Ordering},
     thread,
     time::{Duration, Instant},
 };
@@ -99,6 +100,27 @@ pub(crate) fn runtime_process() -> Option<identity::Process> {
     identity::Process::open(process_of(window), &runtime().ok()?).ok()
 }
 
+/// For the agent, which has to do some of Explorer's work without its desktop.
+static IS_REPLACED: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn is_replaced() -> bool {
+    IS_REPLACED.load(Ordering::SeqCst)
+}
+
+pub(crate) fn set_replaced(is_replaced: bool) {
+    if IS_REPLACED.swap(is_replaced, Ordering::SeqCst) != is_replaced {
+        let owner = if is_replaced { "Aeos" } else { "Explorer" };
+        log::basic(format!("{owner} has the desktop"));
+        // Who shows an app's first notification depends on it.
+        notifications::settings_changed();
+    }
+}
+
+/// Call when the agent starts and whenever the desktop changes hands.
+pub(crate) fn look_for_replacement() {
+    set_replaced(runtime_process().is_some());
+}
+
 /// Explorer has to be gone, because `RUNTIME` exits right away beside it.
 pub(crate) fn start_runtime() -> Result<()> {
     if runtime_process().is_some() {
@@ -189,7 +211,9 @@ pub(crate) fn set_work_areas(areas: &[[i32; 4]]) -> Result<()> {
         let area = Some((&raw mut area).cast());
         unsafe { SystemParametersInfoW(SPI_SETWORKAREA, 0, area, SPIF_SENDCHANGE)? };
     }
-    if work_areas() != areas {
+    let mut expected = areas.to_vec();
+    expected.sort_unstable();
+    if work_areas() != expected {
         return Err("Windows didn't accept the space for the bar".into());
     }
     Ok(())

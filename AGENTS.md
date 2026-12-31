@@ -97,7 +97,7 @@ The maintainer has one monitor. Investigate multi-monitor issues when a user rep
 | `modules/Aeos/Theme/` | `Colors.qml`, `themes.js`, `Tokens.qml`, and `WindowCorners.qml` |
 | `modules/Aeos/Bar/` and `modules/Aeos/Ui/` | Bar widgets and shared controls, including `IntegerSetting`, weather, the month grid, and transitions |
 | `modules/Aeos/Settings/` | Preferences, widget selection, date and time formats, `bindings.js`, `AgentProcess`, and `Surfaces` |
-| `modules/Aeos/Services/` | Tasks, notes, timer, weather, wallpaper, hotkeys, Windows status, `WorkspaceState`, and launcher entries for Steam and missing Start Menu apps. Also version, `Updates`, `updates.js`, `Logs`, and `LocalStore` |
+| `modules/Aeos/Services/` | Tasks, notes, timer, weather, wallpaper, hotkeys, Windows status, `WorkspaceState`, and launcher entries for Steam and missing Start Menu apps. Also version, `Updates`, `updates.js`, `Logs`, `LocalStore`, and `DesktopTools`, which opens what Windows' own shortcuts would |
 | `modules/Aeos/Overlays/` | Launcher, power menus, notifications, Central Command, credits, updates, release notes, switcher, workspace overview, and shortcut list |
 | `wallpapers/<family>/` | Dustveil ships from the repo. The build downloads the other wallpapers. |
 | `icons/` | `aeos.svg` is the source. `tools/icon.py` uses PySide6 to generate `aeos.ico`. |
@@ -108,7 +108,7 @@ The maintainer has one monitor. Investigate multi-monitor issues when a user rep
 | `tests/` | PySide6 and PowerShell tests. `fake_waku.py` lets `test.py` load real Aeos modules without running waku. |
 | `.github/workflows/build.yml` | Checks, builds, signing, and publishing |
 
-Under `agent/crates/`, keep layout, BSP, and workspace logic in `aeos-agent-core/src/{layout,bsp,workspaces}.rs`. Windows operations belong in `aeos-agent/src/wm/`. In `aeos-agent/src/`, `pipe.rs` handles the connection, `log.rs` writes logs, and `log_archive.rs` lists the files `aeosctl logs` can collect. `supervisor.rs` runs `aeos-shell.exe` as the normal user, `supervision.rs` restarts parts that stop, `recovery.rs` keeps its record, `incident.rs` decides what the recovery pop-up says, `popup.rs` draws it, `dialog.rs` shows the recovery window, `desktop.rs` ends and restores Explorer's desktop and the taskbar, `replacement.rs` moves the desktop between Explorer and Aeos, and `tasks.rs` starts Aeos's scheduled tasks. `aeosctl update` runs the separate `aeos-update` program.
+Under `agent/crates/`, keep layout, BSP, and workspace logic in `aeos-agent-core/src/{layout,bsp,workspaces}.rs`. Windows operations belong in `aeos-agent/src/wm/`. In `aeos-agent/src/`, `pipe.rs` handles the connection, `log.rs` writes logs, and `log_archive.rs` lists the files `aeosctl logs` can collect. `supervisor.rs` runs `aeos-shell.exe` as the normal user, `supervision.rs` restarts parts that stop, `recovery.rs` keeps its record, `incident.rs` decides what the recovery pop-up says, `popup.rs` draws it, `dialog.rs` shows the recovery window, `desktop.rs` ends and restores Explorer's desktop and the taskbar, `replacement.rs` moves the desktop between Explorer and Aeos, `run_dialog.rs` opens Windows' Run dialog without it, and `tasks.rs` starts Aeos's scheduled tasks. `aeosctl update` runs the separate `aeos-update` program.
 
 ### Documentation
 

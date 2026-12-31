@@ -1,4 +1,4 @@
-use crate::{Result, drag, identity, journal, log, settings, wm};
+use crate::{Result, desktop, drag, identity, journal, log, settings, wm};
 use aeos_agent_core::{
     Change, Features, HOOK_CHANGES,
     geometry::Point,
@@ -65,6 +65,9 @@ static HOOK_THREAD: OnceLock<(u32, Sender<RestartReply>)> = OnceLock::new();
 /// Hook changes that are on, as `Features` bits. The journal is their only source.
 static FEATURES: AtomicU32 = AtomicU32::new(0);
 
+/// Only without Explorer, which otherwise opens Start.
+static WIN_TAP_OPENS_LAUNCHER: AtomicBool = AtomicBool::new(false);
+
 struct Bindings {
     features: Features,
     modifier: Modifier,
@@ -75,6 +78,8 @@ struct Bindings {
     list: Vec<Binding>,
     table: Vec<(Chord, Action)>,
     optional: Vec<(Chord, Action)>,
+    /// In use only while Aeos has the desktop.
+    explorer: Vec<(Chord, Action)>,
     /// Problem with the settings themselves, kept when an optional change rebuilds the shortcuts.
     settings_error: Option<String>,
     error: Option<String>,
@@ -138,14 +143,17 @@ fn use_bindings(
     let shell_since = with_bindings(|old| (old.shell == shell).then_some(old.shell_since))
         .flatten()
         .unwrap_or_else(Instant::now);
+    let table = keys::table(&list);
+    let optional = keys::optional_table(modifier, features);
     let next = Arc::new(Bindings {
         features,
         modifier,
         overrides,
         shell,
         shell_since,
-        table: keys::table(&list),
-        optional: keys::optional_table(modifier, features),
+        explorer: keys::explorer_keys(&[table.as_slice(), &optional].concat()),
+        table,
+        optional,
         list,
         settings_error,
         error,
@@ -249,6 +257,8 @@ struct HookState {
     swallowed: [bool; 256],
     drag_release: Option<u32>,
     switcher_open: bool,
+    /// Win is down, and nothing else was pressed since.
+    is_win_tap: bool,
 }
 
 thread_local! {
@@ -276,12 +286,15 @@ fn reload_from(read: impl FnOnce() -> std::result::Result<settings::Keys, String
 /// Keeps the current shortcuts when the settings file can't be read, as the shell does.
 fn use_settings(read: std::result::Result<settings::Keys, String>) {
     match read {
-        Ok(read) => use_bindings(
-            read.modifier,
-            read.overrides,
-            read.shell,
-            read.error.as_deref().map(custom_shortcuts_disabled),
-        ),
+        Ok(read) => {
+            WIN_TAP_OPENS_LAUNCHER.store(read.win_tap_opens_launcher, Ordering::SeqCst);
+            use_bindings(
+                read.modifier,
+                read.overrides,
+                read.shell,
+                read.error.as_deref().map(custom_shortcuts_disabled),
+            );
+        }
         Err(error) => match with_bindings(|b| (b.modifier, b.overrides.clone(), b.shell.clone())) {
             Some((modifier, overrides, shell)) => {
                 let error = format!("Shortcut changes weren't loaded: {error}");
@@ -298,7 +311,7 @@ fn use_settings(read: std::result::Result<settings::Keys, String>) {
 }
 
 pub fn status() -> Value {
-    let (actions, error, modifier, features) = with_bindings(|b| {
+    let (actions, error, modifier, features, explorer) = with_bindings(|b| {
         let actions: Vec<Value> = b
             .list
             .iter()
@@ -309,11 +322,20 @@ pub fn status() -> Value {
                     "default":binding.default.and_then(Chord::name)})
             })
             .collect();
-        (actions, b.error.clone(), b.modifier, b.features)
+        let explorer = if desktop::is_replaced() {
+            b.explorer.clone()
+        } else {
+            vec![]
+        };
+        (actions, b.error.clone(), b.modifier, b.features, explorer)
     })
     .unwrap_or_default();
+    let explorer = explorer
+        .into_iter()
+        .filter_map(|(keys, action)| Some((keys.name()?, action.describe())));
     let extras: Vec<Value> = keys::describe_extras(modifier, features)
         .into_iter()
+        .chain(explorer)
         .map(|(keys, action)| json!({"keys":keys, "action":action}))
         .collect();
     json!({"ok":true, "build":crate::BUILD, "active":is_active(), "modifier":modifier,
@@ -468,6 +490,7 @@ impl HookState {
             swallowed: [false; 256],
             drag_release: None,
             switcher_open: false,
+            is_win_tap: false,
         }
     }
 
@@ -480,6 +503,7 @@ impl HookState {
             self.queue(Action::Switcher(SwitcherStep::Cancel));
         }
         self.switcher_open = false;
+        self.is_win_tap = false;
         self.modifiers = Modifiers::default();
         self.swallowed.fill(false);
     }
@@ -494,6 +518,8 @@ impl HookState {
     fn release_modifier(&mut self, key: VIRTUAL_KEY) {
         let is_alt = [VK_MENU, VK_LMENU, VK_RMENU].contains(&key);
         if is_alt && std::mem::take(&mut self.switcher_open) {
+            // The user's own key took back the right to pass on the focus.
+            mask();
             self.queue(Action::Switcher(SwitcherStep::Commit));
         }
         // A desktop change can lose a key-up. Don't let a previous chord block the next.
@@ -564,7 +590,26 @@ impl HookState {
         self.swallowed[index]
     }
 
+    /// Programs that send Win themselves mean a combination.
+    fn follow_win_tap(&mut self, event: KeyEvent, is_new: bool) {
+        if !event.down && std::mem::take(&mut self.is_win_tap) {
+            if desktop::is_replaced() && WIN_TAP_OPENS_LAUNCHER.load(Ordering::SeqCst) {
+                self.queue(Action::Launcher);
+            }
+        } else if is_new {
+            let only_win = Held {
+                win: true,
+                ..Held::default()
+            };
+            self.is_win_tap = !event.injected && self.held() == only_win;
+        }
+    }
+
     fn handle(&mut self, event: KeyEvent) -> bool {
+        let is_win = event.key == VK_LWIN.0 || event.key == VK_RWIN.0;
+        if !is_win && event.down {
+            self.is_win_tap = false;
+        }
         if event.key == keys::VK_CAPITAL {
             return self.caps(event.down, keys::caps_lock_target(features()));
         }
@@ -580,7 +625,9 @@ impl HookState {
         let repeat = self.swallowed[index];
         let held = self.held();
         let swallow = self.press(event.key, held);
-        if swallow && !repeat && (held.win || held.alt) {
+        // Sending a key also gives the agent the right to pass on the focus. Without it, a panel that opens loses the
+        // focus right away and closes again.
+        if swallow && !repeat {
             mask();
         }
         swallow
@@ -601,7 +648,11 @@ impl HookState {
         }
         // Emacs swallows Win-down and needs the real release. Windows processes
         // the injected mask first, so Start stays closed without swallowing Win-up.
-        if !(key == VK_LWIN || key == VK_RWIN) || modifier() != Modifier::Win {
+        if !(key == VK_LWIN || key == VK_RWIN) {
+            return false;
+        }
+        self.follow_win_tap(event, pressed);
+        if modifier() != Modifier::Win {
             return false;
         }
         if !event.down && !event.injected {
@@ -641,9 +692,19 @@ impl HookState {
         let Some(action) = keys::switcher_action(features(), held, key, self.switcher_open)
             .or_else(|| {
                 with_bindings(|b| {
-                    keys::find(&b.table, held, key).or_else(|| keys::find(&b.optional, held, key))
+                    keys::find(&b.table, held, key)
+                        .or_else(|| keys::find(&b.optional, held, key))
+                        .or_else(|| {
+                            let explorer = desktop::is_replaced().then_some(&b.explorer)?;
+                            keys::find(explorer, held, key)
+                        })
                 })
                 .flatten()
+            })
+            // Windows has no window switcher without Explorer.
+            .or_else(|| {
+                let all = features().with(Change::SwitcherKey, desktop::is_replaced());
+                keys::switcher_action(all, held, key, self.switcher_open)
             })
         else {
             return false;
@@ -658,6 +719,7 @@ impl HookState {
 
     /// Handles one mouse event. Returns true when it must not reach Windows or apps.
     fn handle_mouse(&mut self, message: u32, point: Point) -> bool {
+        self.is_win_tap &= message == WM_MOUSEMOVE;
         if let Some(release) = self.drag_release {
             if message == WM_MOUSEMOVE {
                 let _ = self.drags.send(drag::Message::Move(point));
@@ -894,7 +956,7 @@ fn run_commands(receiver: Receiver<(Instant, Action)>) {
         let started = Instant::now();
         // A custom command may open no window, so only apps give the next window the focus.
         let launches = match action {
-            Action::Terminal => true,
+            Action::Terminal | Action::Files | Action::Run => true,
             Action::Shell(index) => shell
                 .get(usize::from(index))
                 .is_some_and(|id| settings::is_app(id)),
@@ -1019,6 +1081,7 @@ fn load(journal: Result<journal::State>, settings: std::result::Result<settings:
 }
 
 pub fn start() {
+    desktop::look_for_replacement();
     load(journal::State::load(), settings::keys());
     if let Some(reason) =
         disabled_this_session().unwrap_or(Some("Could not verify the recovery state."))
@@ -1259,6 +1322,67 @@ mod tests {
     }
 
     #[test]
+    fn explorers_shortcuts_work_only_while_aeos_has_the_desktop() {
+        let _shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+        use_bindings(Modifier::Alt, Overrides::new(), vec![], None);
+        assert_eq!(pressed(b'E'), None);
+        desktop::set_replaced(true);
+        assert_eq!(pressed(b'E'), Some(Action::Files));
+        assert_eq!(pressed(b'S'), Some(Action::Launcher));
+        let (sender, actions) = channel();
+        let mut state = HookState::new(sender, channel().0);
+        sent_keys();
+        assert!(!state.handle(physical(VK_LCONTROL.0, true)));
+        assert!(state.handle(physical(VK_ESCAPE.0, true)));
+        assert_eq!(actions.try_recv().unwrap().1, Action::Launcher);
+        assert_eq!(sent_keys(), [(MASK_KEY, false), (MASK_KEY, true)]);
+        state.handle(physical(VK_LCONTROL.0, false));
+        assert!(!state.handle(physical(VK_LMENU.0, true)));
+        assert!(state.handle(physical(VK_TAB.0, true)));
+        assert!(!state.handle(physical(VK_LMENU.0, false)));
+        assert_eq!(sent_keys(), [MASK, MASK].concat());
+        let switcher = [SwitcherStep::Next, SwitcherStep::Commit].map(Action::Switcher);
+        assert!(actions.try_iter().map(|(_, action)| action).eq(switcher));
+        desktop::set_replaced(false);
+        assert_eq!(pressed(b'E'), None);
+    }
+
+    #[test]
+    fn a_win_tap_opens_the_launcher_only_without_explorer_and_other_keys() {
+        let _shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+        use_bindings(Modifier::Alt, Overrides::new(), vec![], None);
+        let (sender, actions) = channel();
+        let mut state = HookState::new(sender, channel().0);
+        let mut tap = |between: &dyn Fn(&mut HookState)| {
+            state.handle(physical(VK_LWIN.0, true));
+            state.handle(physical(VK_LWIN.0, true));
+            between(&mut state);
+            state.handle(physical(VK_LWIN.0, false));
+            actions.try_iter().count() == 1
+        };
+        let nothing = |_: &mut HookState| {};
+        desktop::set_replaced(true);
+        assert!(!tap(&nothing));
+        WIN_TAP_OPENS_LAUNCHER.store(true, Ordering::SeqCst);
+        assert!(tap(&nothing));
+        assert!(!tap(&|state| {
+            state.handle(physical(u16::from(b'Q'), true));
+            state.handle(physical(u16::from(b'Q'), false));
+        }));
+        assert!(!tap(&|state| {
+            state.handle(physical(VK_LSHIFT.0, true));
+            state.handle(physical(VK_LSHIFT.0, false));
+        }));
+        assert!(!tap(&|state| {
+            state.handle_mouse(WM_LBUTTONDOWN, Point { x: 0, y: 0 });
+        }));
+        assert!(tap(&nothing));
+        desktop::set_replaced(false);
+        assert!(!tap(&nothing));
+        WIN_TAP_OPENS_LAUNCHER.store(false, Ordering::SeqCst);
+    }
+
+    #[test]
     fn a_sent_win_tap_stays_a_combination() {
         let _shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
         use_bindings(Modifier::Win, Overrides::new(), vec![], None);
@@ -1291,6 +1415,7 @@ mod tests {
         settings::Keys {
             modifier: Modifier::Win,
             overrides: [("close".to_owned(), Some(key.to_owned()))].into(),
+            win_tap_opens_launcher: false,
             shell: vec![],
             error: error.map(Into::into),
         }

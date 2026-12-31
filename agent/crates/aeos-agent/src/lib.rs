@@ -21,6 +21,7 @@ mod popup;
 mod recovery;
 mod replacement;
 mod restore;
+mod run_dialog;
 mod settings;
 mod sign_in;
 mod status;

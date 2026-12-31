@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic
 import waku.services as S
 import Aeos.Theme
 import Aeos.Settings
+import Aeos.Services
 import Aeos.Ui
 import "windowsTools.js" as WindowsTools
 
@@ -40,6 +41,8 @@ ShellOverlay {
             elevated.start(entry.elevated);
         else if (entry.target)
             S.Shell.open(entry.target);
+        else if (entry.desktopTool)
+            DesktopTools.open(entry.desktopTool);
         else if (entry.action === "reload")
             S.QuickshellSingleton.reload(false);
         else if (entry.action === "agent")

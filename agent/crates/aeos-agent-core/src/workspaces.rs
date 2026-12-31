@@ -122,13 +122,28 @@ pub struct Display {
 impl Display {
     /// Windows can omit the bar from the work area after sign-in.
     pub fn include_top_bar(&mut self, bar: Rect) {
-        if bar.top == self.bounds.top
-            && bar.left == self.bounds.left
-            && bar.right == self.bounds.right
+        // waku counts in scaled pixels, so the bar can miss an edge by a few real ones, such as at 125%.
+        const ROUNDING: i32 = 4;
+        let is_near = |a: i32, b: i32| (a - b).abs() <= ROUNDING;
+        if is_near(bar.top, self.bounds.top)
+            && is_near(bar.left, self.bounds.left)
+            && is_near(bar.right, self.bounds.right)
             && bar.bottom < self.work.bottom
         {
             self.work.top = self.work.top.max(bar.bottom);
         }
+    }
+
+    /// What the bars leave of the screen if nothing else can reserve space on it.
+    pub fn beside_bars(&self, bars: &[Rect]) -> Rect {
+        let mut free = Display {
+            work: self.bounds,
+            ..self.clone()
+        };
+        for &bar in bars {
+            free.include_top_bar(bar);
+        }
+        free.work
     }
 }
 
@@ -2002,6 +2017,37 @@ mod tests {
         assert_eq!(plan[1].rect.unwrap().top, 8);
         state.toggle_fullscreen(1, plan[0].rect.unwrap(), &tiling());
         assert_eq!(state.plan(&tiling())[0].rect, Some(bounds));
+    }
+
+    #[test]
+    fn only_the_bars_count_when_nothing_else_reserves_space() {
+        let mut screen = display("one", 0);
+        screen.work.top = 200;
+        let bar = Rect {
+            bottom: 30,
+            ..screen.bounds
+        };
+        let below = Rect {
+            top: 30,
+            ..screen.bounds
+        };
+        assert_eq!(screen.beside_bars(&[bar]), below);
+        // 1517 pixels at 125% are 1213.6 scaled ones.
+        for off in [-1, 1] {
+            let rounded = Rect {
+                right: bar.right + off,
+                bottom: 38,
+                ..bar
+            };
+            assert_eq!(screen.beside_bars(&[rounded]).top, 38);
+        }
+        let popup = Rect {
+            left: bar.right - 360,
+            ..bar
+        };
+        assert_eq!(screen.beside_bars(&[popup]), screen.bounds);
+        assert_eq!(screen.beside_bars(&[]), screen.bounds);
+        assert_eq!(display("two", 1000).beside_bars(&[bar]).top, 0);
     }
 
     #[test]

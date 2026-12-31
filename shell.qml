@@ -46,6 +46,10 @@ ShellRoot {
             S.Shell.start("wt");
             return isFocused ? "focused" : "started";
         }
+        /** Windows' own shortcuts for these need Explorer's desktop. */
+        function open(name: string): string {
+            return DesktopTools.open(name) ? "started" : "unknown";
+        }
         function toggle(name: string): void {
             Surfaces.toggle(name);
         }

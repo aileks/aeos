@@ -8,7 +8,7 @@ use crate::{
     incident::{self, Incident},
     log, pipe,
     recovery::{Reason, Recovery, STEPS, Step},
-    replacement, settings,
+    replacement, run_dialog, settings,
     supervision::{self, Part},
     tasks, waku,
 };
@@ -186,6 +186,9 @@ impl Owner {
 
 /// Runs `aeos-shell.exe`. Returns false if something couldn't be restored or started.
 pub fn supervise(args: &[String]) -> Result<bool> {
+    if matches!(args, [command] if command == "run") {
+        return run_dialog::show().map(|()| true);
+    }
     let message = match args {
         [] => None,
         [command] if command == "recover" => Some(Message::Recover(Reason::Requested)),

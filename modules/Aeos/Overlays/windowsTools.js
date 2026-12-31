@@ -193,7 +193,7 @@ var adminTools = [
     },
     {
         label: "Run",
-        // Shell folder for Windows' Run dialog.
-        target: "shell:::{2559a1f3-21d7-11d4-bdaf-00c04f60b9f0}"
+        // For DesktopTools.open.
+        desktopTool: "run"
     }
 ];

@@ -1,4 +1,4 @@
-use crate::{Result, catalog, identity::Owned, journal::State, keys, log};
+use crate::{Result, catalog, desktop, identity::Owned, journal::State, keys, log};
 use aeos_agent_core::{Banner, Change, Entry, Request, Value};
 use serde_json::json;
 use std::{
@@ -90,7 +90,7 @@ pub fn enable(state: &mut State) -> Result<()> {
     Ok(())
 }
 
-fn settings_changed() {
+pub(crate) fn settings_changed() {
     if !cfg!(test) {
         thread::spawn(tell_shell);
     }
@@ -228,21 +228,28 @@ fn track(previous: Option<&Banner>, current: Option<u32>) -> Banner {
 }
 
 /// Discovers senders from the fixed Windows key. The shell never supplies registry paths.
-fn sync(state: &mut State, root: &Key) -> Result<Vec<String>> {
-    let mut banners = originals(state)?.clone();
-    let mut managed = Vec::new();
-    let mut pending = Vec::new();
-    let mut senders: Vec<_> = root.keys()?.collect();
-    while let Some(name) = senders.pop() {
+fn senders(root: &Key) -> Result<Vec<(String, Key)>> {
+    let mut found = Vec::new();
+    let mut names: Vec<_> = root.keys()?.collect();
+    while let Some(name) = names.pop() {
         let Some(key) = sender(root, &name)? else {
             continue;
         };
         // Path-based app IDs, such as Windows PowerShell's, span several registry keys.
-        let remaining = senders.len();
-        senders.extend(key.keys()?.map(|child| format!(r"{name}\{child}")));
-        if senders.len() != remaining && key.values()?.next().is_none() {
-            continue;
+        let remaining = names.len();
+        names.extend(key.keys()?.map(|child| format!(r"{name}\{child}")));
+        if names.len() == remaining || key.values()?.next().is_some() {
+            found.push((name, key));
         }
+    }
+    Ok(found)
+}
+
+fn sync(state: &mut State, root: &Key) -> Result<Vec<String>> {
+    let mut banners = originals(state)?.clone();
+    let mut managed = Vec::new();
+    let mut pending = Vec::new();
+    for (name, key) in senders(root)? {
         if !eligible(&key)? {
             if let Some(Banner::Original(original)) = banners.get(&name) {
                 restore_sender(root, &name, *original)?;
@@ -316,6 +323,9 @@ pub fn status(request: Request, pid: u32) -> Result<serde_json::Value> {
     let mut state = State::user()?;
     let enabled = state.entries.contains_key(&CHANGE);
     let mut managed = Vec::new();
+    // Without Explorer, Windows can't be relied on to show a new app's first banner. The shell shows every
+    // notification then, except from these apps.
+    let mut muted_apps: Option<Vec<String>> = None;
     let mut problem = None;
     if enabled && let Some(available) = available {
         problem = warning(available);
@@ -335,6 +345,10 @@ pub fn status(request: Request, pid: u32) -> Result<serde_json::Value> {
                             "Aeos shows notification pop-ups now, so Windows banners are off",
                         );
                     }
+                    if desktop::is_replaced() {
+                        let names = senders(&root)?.into_iter().map(|(name, _)| name);
+                        muted_apps = Some(names.filter(|name| !apps.contains(name)).collect());
+                    }
                     managed = apps;
                 }
                 Err(error) => {
@@ -346,7 +360,7 @@ pub fn status(request: Request, pid: u32) -> Result<serde_json::Value> {
         }
     }
     let reply = json!({"ok":true, "enabled":enabled, "durationMs":duration, "warning":problem,
-        "bannersDisabled":enabled && session.suppressed, "managedApps":managed});
+        "bannersDisabled":enabled && session.suppressed, "managedApps":managed, "mutedApps":muted_apps});
     if serde_json::to_vec(&reply)?.len() >= crate::pipe::MAX_ANSWER_BYTES {
         release(&mut session, &mut state)?;
         return Ok(banners_are_back(

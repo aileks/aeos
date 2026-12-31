@@ -10,6 +10,8 @@ CornerOverlay {
     id: root
     property int alertDuration: 5000
     property var managedApps: []
+    /** Only while Aeos has the desktop: the apps that stay quiet. Every other one gets pop-ups. Otherwise null. */
+    property var mutedApps: null
     /** Failed connections in a row before the shell waits for the agent to call when it starts. That takes about 30 seconds. */
     property int connectionAttempts: 6
     /** When notification access came back, until waku has read the history again. Otherwise 0. */
@@ -96,7 +98,7 @@ CornerOverlay {
                 previous = previous.concat(items.filter(item => item.time < accessRestoredAt).map(item => item.id));
             accessRestoredAt = 0;
         }
-        const result = Notifications.update(previous, queue, items, quiet ? [] : managedApps);
+        const result = Notifications.update(previous, queue, items, quiet ? [] : managedApps, quiet ? null : mutedApps);
         previous = available ? result.ids : null;
         queue = result.queue;
     }
@@ -117,6 +119,7 @@ CornerOverlay {
     /** Windows shows these apps' banners again. */
     function releaseApps(): void {
         managedApps = [];
+        mutedApps = null;
         updateQueue();
     }
     onQuietChanged: {
@@ -238,11 +241,12 @@ CornerOverlay {
             if (reply?.ok) {
                 if (reply.durationMs > 0)
                     root.alertDuration = reply.durationMs;
-                if (!root.managedApps.length) {
+                if (!root.managedApps.length && !root.mutedApps) {
                     root.previous = null;
                     root.accessRestoredAt = wasBlocked && reply.bannersDisabled ? Date.now() : 0;
                 }
                 root.managedApps = reply.bannersDisabled ? reply.managedApps : [];
+                root.mutedApps = reply.bannersDisabled ? reply.mutedApps ?? null : null;
                 root.updateQueue();
             } else {
                 if (reply?.bannersDisabled === false)
