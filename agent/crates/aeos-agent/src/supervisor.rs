@@ -8,7 +8,7 @@ use crate::{
     incident::{self, Incident},
     log, pipe,
     recovery::{Reason, Recovery, STEPS, Step},
-    settings,
+    replacement, settings,
     supervision::{self, Part},
     tasks, waku,
 };
@@ -53,6 +53,10 @@ enum Message {
     Recover(Reason),
     /// Start Aeos again in the same session.
     Start,
+    /// Close Explorer's desktop and use Aeos alone.
+    TakeDesktop,
+    /// Bring Explorer's desktop back and keep Aeos.
+    ReturnDesktop,
     /// This part didn't answer someone. The supervisor checks it.
     Check(Part),
 }
@@ -126,6 +130,9 @@ impl Owner {
     fn run(&self, message: Message, work: impl FnOnce() -> Outcome) -> Outcome {
         let mut attempts = self.lock();
         while let Some(running) = attempts.running {
+            if matches!(message, Message::Recover(_)) {
+                replacement::cancel();
+            }
             let joined = attempts.count;
             attempts = self
                 .finished
@@ -181,6 +188,12 @@ pub fn supervise(args: &[String]) -> Result<bool> {
         [] => None,
         [command] if command == "recover" => Some(Message::Recover(Reason::Requested)),
         [command] if command == "start" => Some(Message::Start),
+        [command] if replacement::is_available() && command == "take-desktop" => {
+            Some(Message::TakeDesktop)
+        }
+        [command] if replacement::is_available() && command == "return-desktop" => {
+            Some(Message::ReturnDesktop)
+        }
         _ => return Err("Usage: aeos-shell.exe [recover | start]".into()),
     };
     let program = program()?;
@@ -201,6 +214,10 @@ pub fn supervise(args: &[String]) -> Result<bool> {
     let Some(message) = message else {
         return supervise_session(&name, &program).map(|()| true);
     };
+    if matches!(message, Message::TakeDesktop | Message::ReturnDesktop) {
+        // Only the supervisor knows afterward why Explorer is missing.
+        return ask_supervisor(message).map(|outcome| outcome.is_complete());
+    }
     if matches!(message, Message::Start) {
         // The supervisor has to run afterward, so it does the work.
         match ask_supervisor(message) {
@@ -239,6 +256,11 @@ fn supervise_session(name: &str, program: &Path) -> Result<()> {
         agent_suspension().unwrap_or(None)
     };
     supervision::set_off(is_off || unfinished.is_some());
+    if is_off || unfinished.is_some() {
+        replacement::forget();
+    } else {
+        replacement::resume();
+    }
     let owner = Arc::new(Owner::default());
     let _ = OWNER.set(Arc::clone(&owner));
     let shared = Arc::clone(&owner);
@@ -348,11 +370,45 @@ fn act(message: Message) -> Outcome {
             }
             outcome
         }
+        Message::TakeDesktop => {
+            let detail = "Replacing Windows Explorer's desktop. Your apps will stay open.";
+            switch_desktop("Switching to the Aeos desktop", detail, replacement::take)
+        }
+        Message::ReturnDesktop => {
+            let detail = "Starting Windows Explorer. Your apps will stay open.";
+            switch_desktop(
+                "Returning to the Windows desktop",
+                detail,
+                replacement::give_back,
+            )
+        }
         Message::Check(part) => {
             supervision::report(part);
             Outcome::default()
         }
     }
+}
+
+fn switch_desktop(title: &str, detail: &str, switch: fn() -> Result<()>) -> Outcome {
+    let _work = supervision::work();
+    let incident = incident::begin(title, detail);
+    if supervision::is_off() {
+        // Nothing would follow the incident.
+        let problem = "Aeos has to be running first.";
+        incident.keep("Desktop switch failed", problem);
+        return Outcome::failed(problem);
+    }
+    let outcome = match switch() {
+        Ok(()) => Outcome::default(),
+        Err(error) => {
+            log::basic(format!("The desktop switch failed: {error}"));
+            replacement::fail(error.to_string());
+            Outcome::failed(error)
+        }
+    };
+    // The supervisor checks whichever desktop is there before the pop-up says how it went.
+    supervision::follow_up(incident);
+    outcome
 }
 
 /// The first message about a return to Windows. It names what stopped.
@@ -495,6 +551,8 @@ fn restore(reason: Reason, incident: Incident) -> Outcome {
     let was_auto_hidden = supervision::was_auto_hidden();
     let recovery = identity::logon_time()
         .and_then(|session| Recovery::begin(session, reason, was_auto_hidden));
+    // The recovery record covers Explorer from here on.
+    replacement::forget();
     match recovery {
         Ok(mut recovery) => finish(&mut recovery, incident),
         Err(error) => {
@@ -605,7 +663,10 @@ fn restore_desktop(side: Side, explorer: &mut Option<Child>) -> Result<()> {
     if !desktop::is_ready() && !is_starting {
         match side {
             Side::User(_) => *explorer = Some(desktop::start_explorer()?),
-            Side::Agent => tasks::start(tasks::DESKTOP)?,
+            Side::Agent => {
+                desktop::end_runtime()?;
+                tasks::start(tasks::DESKTOP)?;
+            }
         }
     }
     desktop::wait_until_ready()

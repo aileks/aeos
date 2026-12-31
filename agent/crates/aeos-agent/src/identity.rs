@@ -105,6 +105,13 @@ impl Process {
         Some(code)
     }
 
+    /// Bytes this process has written to files so far.
+    pub fn written(&self) -> Result<u64> {
+        let mut counters = IO_COUNTERS::default();
+        unsafe { GetProcessIoCounters(self.process.0, &mut counters)? };
+        Ok(counters.WriteTransferCount)
+    }
+
     pub fn is_running(&self) -> bool {
         self.exit_code().is_none()
     }

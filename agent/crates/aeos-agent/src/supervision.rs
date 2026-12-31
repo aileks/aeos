@@ -4,7 +4,7 @@
 use crate::{
     Result, desktop, identity,
     incident::{self, Incident},
-    journal, keys, log, pipe,
+    journal, keys, log, pipe, replacement,
     supervisor::{self, Owner},
     tasks, waku,
 };
@@ -277,6 +277,12 @@ pub(crate) fn work() -> MutexGuard<'static, ()> {
     lock(&WORK)
 }
 
+/// From the supervisor before this one.
+pub(crate) fn remember_auto_hidden(was_auto_hidden: Option<bool>) {
+    let mut original = lock(&WAS_AUTO_HIDDEN);
+    *original = original.or(was_auto_hidden);
+}
+
 /// Call once the taskbar is back. Until Aeos starts again, any change to auto-hide is the user's.
 pub(crate) fn forget_auto_hidden() {
     *lock(&WAS_AUTO_HIDDEN) = None;
@@ -289,6 +295,16 @@ pub(crate) fn turn_on(incident: Incident) {
     *lock(&INCIDENT) = Some(incident);
     STARTED.store(true, Ordering::SeqCst);
     OFF.store(false, Ordering::SeqCst);
+    wake();
+}
+
+pub(crate) fn is_off() -> bool {
+    OFF.load(Ordering::SeqCst)
+}
+
+/// The next checks give a desktop switch its outcome. The count of restarts stays as it is.
+pub(crate) fn follow_up(incident: Incident) {
+    *lock(&INCIDENT) = Some(incident);
     wake();
 }
 
@@ -396,6 +412,10 @@ impl Parts for Installed {
         if started.is_err() && !self.is_canceled() {
             stop(part);
         }
+        // A new shell hides the taskbar again.
+        if started.is_ok() && part == Part::Shell && replacement::is_active() {
+            replacement::stop_hiding_taskbar();
+        }
         started
     }
 
@@ -423,7 +443,11 @@ enum Unready {
 
 /// Asks Explorer, the agent, and the shell, because a running process alone doesn't mean it works.
 fn unready(has_quit: bool) -> Option<Unready> {
-    if !desktop::is_ready() {
+    if replacement::is_active() {
+        if desktop::runtime_process().is_none() {
+            return Some(Unready::Problem("Store app support isn't running."));
+        }
+    } else if !desktop::is_ready() {
         return Some(Unready::Problem(
             "Windows Explorer didn't restore the desktop and taskbar.",
         ));
@@ -505,6 +529,7 @@ struct Supervision<'a> {
     budget: Budget,
     shell: Option<identity::Process>,
     agent: Option<identity::Process>,
+    /// Whatever shows the desktop. Without Explorer, that's Windows' support for Store apps.
     explorer: Option<identity::Process>,
     /// waku was told to quit, so it stays closed.
     has_quit: bool,
@@ -517,7 +542,8 @@ struct Supervision<'a> {
 
 /// Runs until Windows ends the process.
 pub(crate) fn run(owner: &Owner) -> Result<()> {
-    let wake = identity::Owned(unsafe { CreateEventW(None, false, false, None)? });
+    // Already set, because something can have needed a look before this could be woken.
+    let wake = identity::Owned(unsafe { CreateEventW(None, false, true, None)? });
     let _ = WAKE.set(wake.0.0 as usize);
     let mut supervision = Supervision {
         owner,
@@ -611,7 +637,11 @@ impl Supervision<'_> {
             self.follow(part);
         }
         if self.explorer.is_none() {
-            self.explorer = desktop::process();
+            if !replacement::is_active() {
+                self.explorer = desktop::process();
+            } else if !identity::maintenance_is_running() && !self.start_runtime() {
+                return false;
+            }
         }
         if self.agent.is_some() && (self.shell.is_some() || self.has_quit) {
             self.budget.healthy(awake());
@@ -621,7 +651,9 @@ impl Supervision<'_> {
 
     /// Explorer can take a while to appear after sign-in.
     fn awaits_explorer(&self) -> bool {
-        self.explorer.is_none() && awake() - self.explorer_since < EXPLORER_ARRIVAL_WAIT
+        self.explorer.is_none()
+            && !replacement::is_active()
+            && awake() - self.explorer_since < EXPLORER_ARRIVAL_WAIT
     }
 
     /// Gives an open incident its outcome once everything answers. Returns false if restarting failed too often.
@@ -650,13 +682,18 @@ impl Supervision<'_> {
         match settle(missing, &mut self.settle_by, awake()) {
             Settled::Ready => {
                 log::basic("The desktop is ready again");
-                incident.succeed();
+                match replacement::take_failure() {
+                    Some(problem) => incident.keep("Desktop switch failed", &problem),
+                    None => incident.succeed(),
+                }
                 *lock(&INCIDENT) = None;
             }
             Settled::NotYet => (),
             Settled::Check(part) => return self.check(part),
             Settled::Incomplete(problem) => {
                 log::basic(problem);
+                // The window explains what is wrong now, so an earlier failure must not follow a later success.
+                drop(replacement::take_failure());
                 supervisor::explain_unready(incident, problem);
                 *lock(&INCIDENT) = None;
             }
@@ -736,7 +773,20 @@ impl Supervision<'_> {
 
     /// Returns false if restarting failed too often.
     fn handle(&mut self, signal: Signal) -> bool {
+        // A switch ends the process that showed the desktop, so that exit isn't a failure.
+        let mut has_switched = false;
+        if replacement::has_just_taken() {
+            has_switched = true;
+            self.follow_runtime();
+        } else if let Some(areas) = replacement::take_returned() {
+            has_switched = true;
+            self.explorer_since = awake();
+            if !self.explorer_returned(&areas) {
+                return false;
+            }
+        }
         match signal {
+            Signal::ExplorerExited if has_switched => true,
             Signal::Timeout => {
                 if self.budget.expire(awake()) {
                     save_count(0);
@@ -808,6 +858,29 @@ impl Supervision<'_> {
         self.replace(part)
     }
 
+    /// Store apps and workspaces stop working without it.
+    fn start_runtime(&mut self) -> bool {
+        if let Err(error) = desktop::start_runtime() {
+            log::basic(error);
+            failed("Store app support failed to start.".into(), RETURNING);
+            return false;
+        }
+        self.follow_runtime();
+        true
+    }
+
+    fn follow_runtime(&mut self) {
+        self.explorer = desktop::runtime_process();
+        self.resume_workspaces();
+    }
+
+    /// Hides windows on other workspaces again, because that ends with the process that showed the desktop.
+    fn resume_workspaces(&self) {
+        if let Err(error) = pipe::ask_ok(Request::ExplorerReturned, pipe::CLIENT_WAIT) {
+            log::basic(format!("Couldn't resume workspaces: {error}"));
+        }
+    }
+
     /// Keeps Aeos running. Hidden windows stay hidden until workspaces resume.
     fn explorer_exited(&mut self) -> bool {
         self.explorer = None;
@@ -816,13 +889,23 @@ impl Supervision<'_> {
         if is_signing_out() || identity::maintenance_is_running() {
             return true;
         }
-        // Windows keeps the old work areas until the next Explorer sets its own.
-        let areas = desktop::work_areas();
         let now = awake();
         self.explorer_exits.retain(|&at| now - at < HEALTHY_WAIT);
         self.explorer_exits.push(now);
+        let has_stopped_too_often = self.explorer_exits.len() >= EXPLORER_EXITS;
+        if replacement::is_active() {
+            log::basic("Store app support stopped");
+            if has_stopped_too_often {
+                failed("Store app support stopped repeatedly.".into(), RETURNING);
+                return false;
+            }
+            tell("Store app support stopped unexpectedly", "Restarting.");
+            return self.start_runtime();
+        }
+        // Windows keeps the old work areas until the next Explorer sets its own.
+        let areas = desktop::work_areas();
         log::basic("Explorer stopped");
-        if self.explorer_exits.len() >= EXPLORER_EXITS {
+        if has_stopped_too_often {
             failed("Windows Explorer stopped repeatedly.".into(), RETURNING);
             return false;
         }
@@ -839,10 +922,13 @@ impl Supervision<'_> {
                 return false;
             }
         }
+        self.explorer_returned(&areas)
+    }
+
+    /// Lets workspaces and the bar use Explorer again.
+    fn explorer_returned(&mut self, areas: &[[i32; 4]]) -> bool {
         self.explorer = desktop::process();
-        if let Err(error) = pipe::ask_ok(Request::ExplorerReturned, pipe::CLIENT_WAIT) {
-            log::basic(format!("Couldn't resume workspaces: {error}"));
-        }
+        self.resume_workspaces();
         if self.shell.is_none() {
             return true;
         }

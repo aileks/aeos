@@ -87,8 +87,9 @@ $identity.wallpapers = Get-FolderHash "$root\wallpapers", $wallpapers
 [IO.File]::WriteAllText("$build\build.json", ($identity | ConvertTo-Json))
 
 $env:AEOS_COMMIT = $identity.commit
+$env:AEOS_CHANNEL = $identity.channel
 cargo build --locked --manifest-path "$root\agent\Cargo.toml" --release --target $target
-$env:AEOS_COMMIT = $null
+$env:AEOS_COMMIT = $env:AEOS_CHANNEL = $null
 if ($LASTEXITCODE) { throw 'Agent build failed' }
 if (!(Test-Path -LiteralPath $Compiler)) { $Compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe' }
 foreach ($package in 'full', 'update') {

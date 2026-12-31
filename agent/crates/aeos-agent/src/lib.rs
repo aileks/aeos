@@ -19,6 +19,7 @@ mod packages;
 mod pipe;
 mod popup;
 mod recovery;
+mod replacement;
 mod restore;
 mod settings;
 mod sign_in;
