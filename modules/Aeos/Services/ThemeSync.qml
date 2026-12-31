@@ -1,5 +1,6 @@
 pragma Singleton
 import QtQuick
+import waku.services as S
 import Aeos.Settings
 import Aeos.Theme
 import "../Theme/themes.js" as Themes
@@ -30,6 +31,33 @@ QtObject {
             WallpaperChoice.apply(wallpaper);
         else if (!lockScreenSync)
             WallpaperChoice.restoreLockScreen();
+    }
+
+    /** The supervisor draws its recovery pop-up with this, even while the shell isn't running. */
+    readonly property string recoveryLook: Preferences.installed && look && WindowCorners.loaded ? JSON.stringify({
+        surface: rgb(Colors.surface),
+        border: rgb(Colors.border),
+        text: rgb(Colors.text),
+        textMuted: rgb(Colors.textMuted),
+        accent: rgb(Colors.accent),
+        font: Tokens.fontFamily,
+        fontSize: Tokens.fontPixelSize,
+        square: !Tokens.rounded
+    }) : ""
+    onRecoveryLookChanged: Qt.callLater(saveRecoveryLook)
+    readonly property S.FileView recoveryLookFile: S.FileView {
+        path: Preferences.installed ? Preferences.folder + "/recovery-look.json" : ""
+        blockLoading: true
+        atomicWrites: true
+        printErrors: false
+        onSaveFailed: reason => console.warn("Cannot save the recovery pop-up's look:", reason)
+    }
+    function saveRecoveryLook(): void {
+        if (recoveryLook && recoveryLookFile.text() !== recoveryLook)
+            recoveryLookFile.setText(recoveryLook);
+    }
+    function rgb(value: color): int {
+        return parseInt(hex(value), 16);
     }
 
     /** Prevents startup from replacing a restored wallpaper. Returns false if sync couldn't be turned off. */

@@ -4,7 +4,9 @@
 use crate::{
     Result, desktop,
     dialog::{self, Button, Notice},
-    identity, log, pipe,
+    identity,
+    incident::{self, Incident},
+    log, pipe,
     recovery::{Reason, Recovery, STEPS, Step},
     settings,
     supervision::{self, Part},
@@ -212,6 +214,9 @@ pub fn supervise(args: &[String]) -> Result<bool> {
     if supervision::has_started() {
         // It takes over as soon as this process exits.
         tasks::run(tasks::SUPERVISOR)?;
+        supervision::conclude_before_exit();
+    } else {
+        incident::wait_until_closed(Duration::MAX);
     }
     Ok(outcome.is_complete())
 }
@@ -228,15 +233,18 @@ fn supervise_session(name: &str, program: &Path) -> Result<()> {
     log::basic("Supervisor started");
     let is_off = load_recovery().is_ok_and(|(_, is_off)| is_off);
     // Setup starts Aeos itself, even if it was off before an upgrade.
-    let is_orphaned =
-        !is_off && !identity::maintenance_is_running() && is_agent_suspended().unwrap_or(false);
-    supervision::set_off(is_off || is_orphaned);
+    let unfinished = if is_off || identity::maintenance_is_running() {
+        None
+    } else {
+        agent_suspension().unwrap_or(None)
+    };
+    supervision::set_off(is_off || unfinished.is_some());
     let owner = Arc::new(Owner::default());
     let _ = OWNER.set(Arc::clone(&owner));
     let shared = Arc::clone(&owner);
     thread::spawn(move || serve(&listener, &shared, act));
-    if is_orphaned {
-        let message = Message::Recover(Reason::SupervisorFailed);
+    if let Some(reason) = unfinished {
+        let message = Message::Recover(reason);
         owner.run(message, || act(message));
     } else if let Err(error) = continue_recovery() {
         log::basic(format!(
@@ -287,7 +295,13 @@ fn continue_recovery() -> Result<()> {
     }
     log::basic(format!("Windows recovery left to do: {remaining:?}"));
     if is_off {
-        finish(&mut recovery);
+        let incident = incident::begin(
+            "Returning to Windows",
+            "Completing remaining recovery steps.",
+        );
+        let outcome = finish(&mut recovery, incident);
+        let reason = recovery.reason().unwrap_or(Reason::Requested);
+        explain(reason, &outcome, None, incident);
         return Ok(());
     }
     // Signing out closed the windows, and the agent gives banners back when it starts.
@@ -306,21 +320,31 @@ fn continue_recovery() -> Result<()> {
 fn act(message: Message) -> Outcome {
     match message {
         Message::Recover(reason) => {
+            let problem = supervision::problem();
+            let (title, detail) = returning(reason, problem.as_deref());
+            incident::begin(&title, detail);
             let work = supervision::turn_off();
-            let outcome = restore(reason);
+            // A restart that was still running can have reported something meanwhile.
+            let incident = incident::begin(&title, detail);
+            let outcome = restore(reason, incident);
             drop(work);
-            explain(reason, &outcome);
+            explain(reason, &outcome, problem, incident);
             outcome
         }
         Message::Start => {
+            let begin = || {
+                let detail = "Restoring the bar, shortcuts, and workspaces.";
+                incident::begin("Starting Aeos", detail)
+            };
+            begin();
             let _work = supervision::work();
-            let outcome = start_aeos();
+            let incident = begin();
+            let outcome = start_aeos(incident);
             if outcome.is_complete() {
-                supervision::turn_on();
-                dialog::replace();
+                supervision::turn_on(incident);
             } else if !identity::maintenance_is_running() {
                 supervision::set_off(true);
-                explain(Reason::FailedStart, &outcome);
+                explain(Reason::FailedStart, &outcome, None, incident);
             }
             outcome
         }
@@ -331,25 +355,56 @@ fn act(message: Message) -> Outcome {
     }
 }
 
+/// The first message about a return to Windows. It names what stopped.
+fn returning(reason: Reason, problem: Option<&str>) -> (String, &'static str) {
+    let title = match reason {
+        Reason::Requested => return ("Returning to Windows".into(), "Your apps will stay open."),
+        Reason::RepeatedFailures => problem.unwrap_or("An Aeos component stopped."),
+        Reason::SupervisorFailed => "Aeos supervisor stopped repeatedly.",
+        Reason::FailedStart => "Aeos failed to start.",
+    };
+    let title = title.trim_end_matches('.').into();
+    (title, supervision::RETURNING)
+}
+
 /// Says what happened and offers what to do next, without holding up whoever asked. Setup shows its own
 /// result, and starting Aeos from here would get in its way.
-fn explain(reason: Reason, outcome: &Outcome) {
-    let Some(owner) = OWNER.get().cloned() else {
-        return;
+fn explain(reason: Reason, outcome: &Outcome, problem: Option<String>, incident: Incident) {
+    let notice = notice(reason, outcome, problem);
+    offer(notice, Message::Recover(reason), incident);
+}
+
+/// Aeos is running, but part of the desktop didn't come back.
+pub(crate) fn explain_unready(incident: Incident, problem: &str) {
+    let notice = Notice {
+        title: "Aeos recovery incomplete",
+        text: format!("{problem}\n\nYour apps are still open."),
+        is_warning: true,
+        buttons: vec![Button::Retry, Button::ReturnToWindows, Button::ViewLogs],
+        default: Button::Retry,
     };
+    offer(notice, Message::Start, incident);
+}
+
+fn offer(notice: Notice, retry: Message, incident: Incident) {
     if identity::maintenance_is_running() {
+        incident.close();
         return;
     }
-    let notice = notice(reason, outcome, supervision::problem());
-    let number = dialog::replace();
+    let Some(owner) = OWNER.get().cloned() else {
+        incident.keep(notice.title, &notice.text);
+        return;
+    };
     *WINDOWS.lock().unwrap_or_else(|e| e.into_inner()) += 1;
     thread::spawn(move || {
-        let message = match dialog::show(&notice, number) {
+        let message = match dialog::show(&notice, incident) {
             Ok(Some(Button::RestartAeos)) => Some(Message::Start),
-            Ok(Some(Button::Retry)) => Some(Message::Recover(reason)),
+            Ok(Some(Button::ReturnToWindows)) => Some(Message::Recover(Reason::Requested)),
+            Ok(Some(Button::Retry)) => Some(retry),
             Ok(_) => None,
             Err(error) => {
                 log::basic(format!("Couldn't show the recovery window: {error}"));
+                incident.keep(notice.title, &notice.text);
                 None
             }
         };
@@ -374,33 +429,35 @@ fn notice(reason: Reason, outcome: &Outcome, problem: Option<String>) -> Notice 
             .map(|step| describe(*step))
             .collect();
         return Notice {
-            title: "Some of Windows didn't come back",
+            title: "Windows recovery incomplete",
             text: format!("{}\n\nYour apps are still open.", left.join("\n")),
             is_warning: true,
             buttons: vec![Button::Retry, Button::ViewLogs, Button::OpenTaskManager],
             default: Button::Retry,
         };
     }
-    const LATER: &str = "Your apps are still open. Aeos starts again the next time you sign in.";
+    const LATER: &str =
+        "Your apps are still open. Aeos will start again the next time you sign in.";
     let (title, text) = match reason {
         Reason::Requested => (
-            "You're back in Windows",
-            "Aeos is off until you start it or sign in again. Your apps are still open.".into(),
+            "Returned to Windows",
+            "Aeos is paused until you restart it or sign in again. Your apps are still open."
+                .into(),
         ),
         Reason::RepeatedFailures => {
-            let problem = problem.unwrap_or_else(|| "Part of Aeos stopped.".into());
+            let problem = problem.unwrap_or_else(|| "An Aeos component stopped.".into());
             (
                 "Aeos returned to Windows",
-                format!("{problem} Restarting it didn't help.\n\n{LATER}"),
+                format!("{problem} Automatic recovery was unsuccessful.\n\n{LATER}"),
             )
         }
         Reason::SupervisorFailed => (
             "Aeos returned to Windows",
-            format!("The program that watches Aeos kept stopping.\n\n{LATER}"),
+            format!("Aeos supervisor stopped repeatedly.\n\n{LATER}"),
         ),
         Reason::FailedStart => {
-            let error = outcome.error.as_deref().unwrap_or("Aeos didn't start.");
-            ("Aeos couldn't start", format!("{error}\n\n{LATER}"))
+            let error = outcome.error.as_deref().unwrap_or("Aeos failed to start.");
+            ("Aeos failed to start", format!("{error}\n\n{LATER}"))
         }
     };
     Notice {
@@ -414,40 +471,52 @@ fn notice(reason: Reason, outcome: &Outcome, problem: Option<String>) -> Notice 
 
 fn describe(step: Step) -> &'static str {
     match step {
-        Step::Desktop => "Explorer didn't show the desktop and taskbar.",
-        Step::Shell => "The Aeos shell didn't close.",
+        Step::Desktop => "Windows Explorer didn't restore the desktop and taskbar.",
+        Step::Shell => "Aeos shell didn't close.",
         Step::Windows => "Some windows may still be hidden.",
         Step::Taskbar => "The taskbar may still be hidden or on auto-hide.",
-        Step::Banners => "Windows notification banners may still be off.",
+        Step::Banners => "Windows notification banners may still be disabled.",
     }
 }
 
-fn restore(reason: Reason) -> Outcome {
+/// What the pop-up says while a step runs.
+fn working_on(step: Step) -> &'static str {
+    match step {
+        Step::Desktop => "Restoring the desktop and taskbar.",
+        Step::Shell => "Closing Aeos shell.",
+        Step::Windows => "Restoring hidden windows.",
+        Step::Taskbar => "Restoring taskbar settings.",
+        Step::Banners => "Restoring Windows notifications.",
+    }
+}
+
+fn restore(reason: Reason, incident: Incident) -> Outcome {
     log::basic(format!("Returning to Windows: {reason:?}"));
     let was_auto_hidden = supervision::was_auto_hidden();
     let recovery = identity::logon_time()
         .and_then(|session| Recovery::begin(session, reason, was_auto_hidden));
     match recovery {
-        Ok(mut recovery) => finish(&mut recovery),
+        Ok(mut recovery) => finish(&mut recovery, incident),
         Err(error) => {
             // Only a later process needs the record, to finish what this one can't.
             log::basic(format!("Continuing without a recovery record: {error}"));
-            restore_steps(BTreeSet::from(STEPS), was_auto_hidden, Side::User, |_| {})
+            let side = Side::User(incident);
+            restore_steps(BTreeSet::from(STEPS), was_auto_hidden, side, |_| {})
         }
     }
 }
 
-fn finish(recovery: &mut Recovery) -> Outcome {
-    let was_auto_hidden = recovery.was_auto_hidden();
-    restore_steps(recovery.remaining(), was_auto_hidden, Side::User, |step| {
+fn finish(recovery: &mut Recovery, incident: Incident) -> Outcome {
+    let (was_auto_hidden, side) = (recovery.was_auto_hidden(), Side::User(incident));
+    restore_steps(recovery.remaining(), was_auto_hidden, side, |step| {
         recovery.finish(step);
     })
 }
 
-/// Which process does the work. Only the normal user's may start Explorer directly.
+/// Which process does the work. Only the normal user's may start Explorer directly or show the pop-up.
 #[derive(Clone, Copy)]
 enum Side {
-    User,
+    User(Incident),
     Agent,
 }
 
@@ -461,7 +530,15 @@ fn restore_steps(
     let mut explorer = None;
     let mut suspended = Suspended::default();
     let mut is_shell_running = steps.contains(&Step::Shell);
+    let mut tried = BTreeSet::new();
     let remaining = complete(steps, RESTORE_WAIT, RETRY_PAUSE, |step| {
+        if let Side::User(incident) = side {
+            if tried.insert(step) {
+                incident.progress(working_on(step));
+            } else {
+                incident.progress(&format!("{} Retrying.", describe(step)));
+            }
+        }
         match step {
             Step::Shell => {
                 waku::close()?;
@@ -474,7 +551,7 @@ fn restore_steps(
                 desktop::restore_taskbar(was_auto_hidden)?;
                 supervision::forget_auto_hidden();
                 // The agent must not delete files in the user's folders, where a link could lead anywhere.
-                if matches!(side, Side::User)
+                if matches!(side, Side::User(_))
                     && let Err(error) = desktop::forget_saved()
                 {
                     log::basic(format!("Couldn't delete waku's taskbar record: {error}"));
@@ -527,7 +604,7 @@ fn restore_desktop(side: Side, explorer: &mut Option<Child>) -> Result<()> {
         .is_some_and(|started| matches!(started.try_wait(), Ok(None)));
     if !desktop::is_ready() && !is_starting {
         match side {
-            Side::User => *explorer = Some(desktop::start_explorer()?),
+            Side::User(_) => *explorer = Some(desktop::start_explorer()?),
             Side::Agent => tasks::start(tasks::DESKTOP)?,
         }
     }
@@ -536,7 +613,7 @@ fn restore_desktop(side: Side, explorer: &mut Option<Child>) -> Result<()> {
 
 fn suspend(side: Side) -> Result<Value> {
     match side {
-        Side::User => {
+        Side::User(_) => {
             supervision::start_or_replace(Part::Agent)?;
             ask_agent(&Request::Suspend)
         }
@@ -599,7 +676,7 @@ fn ask_agent(request: &Request) -> Result<Value> {
 }
 
 /// Starts what isn't running. After a return to Windows, that also turns shortcuts and workspaces back on.
-fn start_aeos() -> Outcome {
+fn start_aeos(incident: Incident) -> Outcome {
     let (mut recovery, is_off) = match load_recovery() {
         Ok((recovery, is_off)) => {
             let is_off = is_off || !recovery.remaining().is_empty();
@@ -608,7 +685,7 @@ fn start_aeos() -> Outcome {
         Err(error) => return Outcome::failed(error),
     };
     if !recovery.remaining().is_empty() {
-        let outcome = finish(&mut recovery);
+        let outcome = finish(&mut recovery, incident);
         if !outcome.is_complete() {
             return outcome;
         }
@@ -620,23 +697,38 @@ fn start_aeos() -> Outcome {
             Outcome::default()
         }
         Err(error) => {
-            let error = format!("Aeos didn't start: {error}");
+            let error = format!("Aeos failed to start: {error}");
             log::basic(&error);
             // Setup puts the earlier version back instead.
             if identity::maintenance_is_running() {
                 return Outcome::failed(error);
             }
+            incident.update("Aeos failed to start", supervision::RETURNING);
             Outcome {
                 error: Some(error),
-                ..restore(Reason::FailedStart)
+                ..restore(Reason::FailedStart, incident)
             }
         }
     }
 }
 
-/// The agent can return to Windows by itself, and then only it knows.
+/// Why the agent turned Aeos off. It can do that without a supervisor, and then only it knows.
+fn agent_suspension() -> Result<Option<Reason>> {
+    Ok(suspension(&ask_agent(&Request::Keys)?))
+}
+
+fn suspension(keys: &Value) -> Option<Reason> {
+    keys["disabledReason"].as_str()?;
+    // The shortcut also turns Aeos off before it replaces a stuck supervisor.
+    Some(if keys["supervisorFailed"] == true {
+        Reason::SupervisorFailed
+    } else {
+        Reason::Requested
+    })
+}
+
 fn is_agent_suspended() -> Result<bool> {
-    Ok(ask_agent(&Request::Keys)?["disabledReason"].is_string())
+    Ok(agent_suspension()?.is_some())
 }
 
 fn start_parts(is_off: bool) -> Result<()> {
@@ -658,11 +750,15 @@ pub(crate) fn return_to_windows() -> Outcome {
     })
 }
 
-/// The elevated agent's own way back. Nothing records the steps.
+/// The elevated agent's own way back. Nothing records the steps, and nothing can show them.
 pub(crate) fn return_without_supervisor() -> Outcome {
-    log::basic("Returning to Windows without the supervisor");
+    log::basic("Returning to Windows without the supervisor or its pop-up");
     let was_auto_hidden = desktop::saved_auto_hide();
-    restore_steps(BTreeSet::from(STEPS), was_auto_hidden, Side::Agent, |_| {})
+    let steps = BTreeSet::from(STEPS);
+    let outcome = restore_steps(steps, was_auto_hidden, Side::Agent, |_| {});
+    // Only to say what happened. If it stops again, nothing restarts it.
+    let _ = tasks::run(tasks::SUPERVISOR);
+    outcome
 }
 
 /// Asks a running supervisor to check a part that didn't answer in time.
@@ -670,11 +766,19 @@ pub(crate) fn report(part: Part) {
     if cfg!(test) || supervision::is_supervisor() {
         return;
     }
-    thread::spawn(move || {
-        if let Ok(stream) = pipe_name().and_then(|name| pipe::open(&name, CONNECT_WAIT)) {
-            let _ = ask(stream, Message::Check(part), SILENCE_WAIT);
-        }
-    });
+    thread::spawn(move || is_checking(part, SILENCE_WAIT));
+}
+
+/// Whether a supervisor took the request to check this part.
+fn is_checking(part: Part, silence: Duration) -> bool {
+    pipe_name()
+        .and_then(|name| pipe::open(&name, CONNECT_WAIT))
+        .is_ok_and(|stream| ask(stream, Message::Check(part), silence).is_some())
+}
+
+/// Whether the supervisor deals with an agent that doesn't answer, and tells the user about it.
+pub fn is_agent_supervised() -> bool {
+    is_checking(Part::Agent, CONNECT_WAIT)
 }
 
 /// Starts the supervisor if it isn't running, and replaces a stuck one once.
@@ -940,18 +1044,49 @@ mod tests {
             assert_eq!(window.default, Button::Retry);
             assert!(window.text.contains("auto-hide") && !window.text.contains("banners"));
         }
-        let problem = Some("The Aeos shell stopped responding.".to_owned());
+        let problem = Some("Aeos shell stopped responding.".to_owned());
         let window = notice(Reason::RepeatedFailures, &done, problem);
         assert!(
             window
                 .text
-                .starts_with("The Aeos shell stopped responding. Restarting")
+                .starts_with("Aeos shell stopped responding. Automatic recovery")
         );
-        let failed = Outcome::failed("Aeos didn't start: test");
+        let failed = Outcome::failed("Aeos failed to start: test");
         assert!(
             notice(Reason::FailedStart, &failed, None)
                 .text
-                .starts_with("Aeos didn't start: test")
+                .starts_with("Aeos failed to start: test")
+        );
+    }
+
+    #[test]
+    fn the_pop_up_names_what_stopped_before_a_return_to_windows() {
+        let problem = Some("Aeos shell stopped responding.");
+        let (title, detail) = returning(Reason::RepeatedFailures, problem);
+        assert_eq!(title, "Aeos shell stopped responding");
+        assert!(detail.starts_with("Returning to Windows."));
+        // The user asked for this one, whatever failed before.
+        assert_eq!(
+            returning(Reason::Requested, problem).0,
+            "Returning to Windows"
+        );
+    }
+
+    #[test]
+    fn a_new_supervisor_blames_the_last_one_only_if_the_agent_gave_up_on_it() {
+        let reason = |disabled: Option<&str>, has_failed: bool| {
+            suspension(
+                &serde_json::json!({"disabledReason":disabled, "supervisorFailed":has_failed}),
+            )
+        };
+        assert_eq!(reason(None, false), None);
+        assert_eq!(
+            reason(Some(crate::keys::RECOVERY), false),
+            Some(Reason::Requested)
+        );
+        assert_eq!(
+            reason(Some(crate::keys::RECOVERY), true),
+            Some(Reason::SupervisorFailed)
         );
     }
 

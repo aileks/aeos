@@ -132,6 +132,10 @@ impl Recovery {
             .map_or_else(BTreeSet::new, |record| record.remaining.clone())
     }
 
+    pub fn reason(&self) -> Option<Reason> {
+        self.record.as_ref().map(|record| record.reason)
+    }
+
     pub fn was_auto_hidden(&self) -> Option<bool> {
         self.record
             .as_ref()

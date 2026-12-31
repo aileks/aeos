@@ -44,7 +44,7 @@ CornerOverlay {
         onFinished: {
             if (requested)
                 root.agentAlert(reachable ? "Agent running" : "Agent unavailable", detail);
-            else if (!reachable && !isSetupRunning && !listener.connected && !listener.reported) {
+            else if (!reachable && !isSetupRunning && !isSupervised && !listener.connected && !listener.reported) {
                 listener.reported = true;
                 root.agentAlert("Agent unavailable", detail);
             }

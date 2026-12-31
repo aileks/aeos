@@ -859,6 +859,7 @@ try {
     Save-Receipt
     if (!(Get-Receipt).shell) { throw 'Expected the new receipt' }
 
+    foreach ($record in 'recovery.json', 'recovery-look.json', 'supervisor.json') { Write-File "$folder\$record" 'null' }
     Finish-Removal
     Finish-Removal
     Assert-Folder $folder '' 'Expected a repeated final step to succeed'

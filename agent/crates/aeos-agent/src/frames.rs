@@ -31,11 +31,11 @@ static FRAMES: Mutex<Frames> = Mutex::new(Frames {
 });
 
 /// DWM takes colors as COLORREF, 0x00BBGGRR.
-fn colorref(rgb: u32) -> u32 {
+pub(crate) fn colorref(rgb: u32) -> u32 {
     ((rgb & 0xFF) << 16) | (rgb & 0xFF00) | ((rgb >> 16) & 0xFF)
 }
 
-fn set_attribute(window: HWND, attribute: DWMWINDOWATTRIBUTE, value: u32) {
+pub(crate) fn set_attribute(window: HWND, attribute: DWMWINDOWATTRIBUTE, value: u32) {
     // A window that closed meanwhile, or one DWM doesn't frame, just refuses.
     unsafe {
         let _ = DwmSetWindowAttribute(
