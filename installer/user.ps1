@@ -804,18 +804,23 @@ function Test-StartupOwner([string]$Arguments) {
 
 <#
 .SYNOPSIS
-Whether a return to Windows still has steps left. A record nobody can read counts as unfinished.
+Whether a return to Windows still has steps left, or Aeos has the desktop. A record nobody can read counts.
 #>
 function Test-UnfinishedRecovery {
-    $record = "$folder\recovery.json"
-    if (!(Test-Path -LiteralPath $record)) { return $false }
-    try {
-        $text = [IO.File]::ReadAllText($record)
-        if ($text.Trim() -eq 'null') { return $false }
-        # An empty file or one without the list isn't an error in ConvertFrom-Json.
-        $remaining = ($text | ConvertFrom-Json).remaining
-        $remaining -isnot [array] -or $remaining.Count -gt 0
-    } catch { $true }
+    foreach ($name in 'recovery.json', 'desktop.json') {
+        $record = "$folder\$name"
+        if (!(Test-Path -LiteralPath $record)) { continue }
+        try {
+            $text = [IO.File]::ReadAllText($record)
+            if ($text.Trim() -eq 'null') { continue }
+            $saved = $text | ConvertFrom-Json
+            # An empty file or one without the expected values isn't an error in ConvertFrom-Json.
+            if ($name -eq 'desktop.json') {
+                if ($saved.owner -ne 'explorer' -or $saved.pending) { return $true }
+            } elseif ($saved.remaining -isnot [array] -or $saved.remaining.Count -gt 0) { return $true }
+        } catch { return $true }
+    }
+    $false
 }
 
 function Remove-Shell {
@@ -928,7 +933,7 @@ function Remove-Shell {
 function Finish-Removal {
     # A retry can come here again after the receipt is gone.
     if ((Test-Path -LiteralPath $receipt) -and (Get-Receipt)) { Remove-Item -LiteralPath $receipt }
-    foreach ($file in 'recovery.json', 'recovery-look.json', 'supervisor.json') { [IO.File]::Delete("$folder\$file") }
+    foreach ($file in 'desktop.json', 'recovery.json', 'recovery-look.json', 'supervisor.json') { [IO.File]::Delete("$folder\$file") }
     [IO.File]::Delete("$receipt.tmp")
     # Setup has stopped the agent by now. After a failed installation, the logs help find the reason.
     if (!$Rollback -and (Test-Path -LiteralPath $logs)) { Remove-Item -LiteralPath $logs -Recurse -Force }

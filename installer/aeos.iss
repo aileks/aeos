@@ -185,7 +185,8 @@ var
   OptionsLoaded, TasksInitialized: Boolean;
   WasOn: array [0..TaskCount - 1] of Boolean;
   EnableSystemProtection: Boolean;
-  StepLabel: TNewStaticText;
+  StepLabel, PreparingStepLabel: TNewStaticText;
+  PreparingBar: TNewProgressBar;
   StepList: TNewMemo;
   LastStep: String;
 
@@ -218,6 +219,16 @@ begin
   LastStep := Step;
   Log(Step);
   StepList.Lines.Add(Step);
+end;
+
+function RunScript(Script, Args: String): Integer; forward;
+
+// Setup shows its error in the same place if it can't continue.
+procedure ShowPreparing(IsRunning: Boolean);
+begin
+  PreparingStepLabel.Visible := IsRunning;
+  PreparingBar.Visible := IsRunning;
+  StepList.Visible := IsRunning;
 end;
 
 // A failed installation can leave setup's files behind, without an owner or records of changes to undo.
@@ -395,13 +406,10 @@ begin
     ExtractTemporaryFile('assets.ps1');
     ExtractTemporaryFile('build.json');
 #endif
-    if Upgrade then AddStep('Backing up the installed version and stopping the agent');
-    Args := '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' +
-      ExpandConstant('{tmp}\prepare.ps1') + '" -WakuVersion {#Waku}{#Package == "update" ? " -Update" : ""}';
+    Args := '-WakuVersion {#Waku}{#Package == "update" ? " -Update" : ""}';
     if WizardSilent then Args := Args + ' -Silent';
-    if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-      Args, '', SW_HIDE, ewWaitUntilTerminated, Code) then
-      Code := 1;
+    ShowPreparing(True);
+    Code := RunScript(ExpandConstant('{tmp}\prepare.ps1'), Args);
     case Code of
       0: UpgradeStarted := Upgrade;
       2: Result := 'Upgrade from the account that installed Aeos.';
@@ -424,6 +432,7 @@ begin
         Result := 'Setup could not check the installed waku.';
     end;
   end;
+  if Result <> '' then ShowPreparing(False);
 end;
 
 // Iosevka NF is added even when missing, since setup installs it.
@@ -592,7 +601,20 @@ begin
   StepLabel.Left := WizardForm.StatusLabel.Left;
   StepLabel.Caption := 'Installing Aeos...';
   WizardForm.ProgressGauge.Top := StepLabel.Top + StepLabel.Height + ScaleY(6);
-  CreateStepList(WizardForm.InstallingPage, WizardForm.ProgressGauge);
+  // Setup backs up and stops an installed version before that page, which can take a while.
+  PreparingStepLabel := TNewStaticText.Create(WizardForm);
+  PreparingStepLabel.Parent := WizardForm.PreparingPage;
+  PreparingStepLabel.Top := StepLabel.Top;
+  PreparingStepLabel.Left := StepLabel.Left;
+  PreparingStepLabel.Caption := 'Preparing to install Aeos...';
+  PreparingBar := TNewProgressBar.Create(WizardForm);
+  PreparingBar.Parent := WizardForm.PreparingPage;
+  PreparingBar.Left := WizardForm.ProgressGauge.Left;
+  PreparingBar.Top := WizardForm.ProgressGauge.Top;
+  PreparingBar.Width := WizardForm.ProgressGauge.Width;
+  PreparingBar.Height := WizardForm.ProgressGauge.Height;
+  PreparingBar.Style := npbstMarquee;
+  CreateStepList(WizardForm.PreparingPage, PreparingBar);
   Link := TNewStaticText.Create(WizardForm);
   Link.Parent := WizardForm.FinishedPage;
   Link.Caption := 'View log';
@@ -862,6 +884,8 @@ begin
     WizardForm.FinishedLabel.Caption := FailureMessage;
     WizardForm.FinishedLabel.Height := WizardForm.FinishedPage.ClientHeight - WizardForm.FinishedLabel.Top - ScaleY(40);
   end;
+  // Keeps the steps so far above the ones that follow.
+  if CurPageID = wpInstalling then StepList.Parent := WizardForm.InstallingPage;
   if (CurPageID <> wpSelectTasks) or not CleanInstall() or TasksInitialized then exit;
   WizardForm.SelectTasksLabel.Caption :=
     'Your current options are checked. Uncheck an option to undo it where possible.';

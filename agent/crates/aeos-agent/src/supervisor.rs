@@ -8,7 +8,7 @@ use crate::{
     incident::{self, Incident},
     log, pipe,
     recovery::{Reason, Recovery, STEPS, Step},
-    settings,
+    replacement, run_dialog, settings,
     supervision::{self, Part},
     tasks, waku,
 };
@@ -53,6 +53,10 @@ enum Message {
     Recover(Reason),
     /// Start Aeos again in the same session.
     Start,
+    /// Close Explorer's desktop and use Aeos alone.
+    TakeDesktop,
+    /// Bring Explorer's desktop back and keep Aeos.
+    ReturnDesktop,
     /// This part didn't answer someone. The supervisor checks it.
     Check(Part),
 }
@@ -126,6 +130,10 @@ impl Owner {
     fn run(&self, message: Message, work: impl FnOnce() -> Outcome) -> Outcome {
         let mut attempts = self.lock();
         while let Some(running) = attempts.running {
+            // Only a switch can take as long as the files Explorer still copies.
+            if discriminant(&running) != discriminant(&message) {
+                replacement::cancel();
+            }
             let joined = attempts.count;
             attempts = self
                 .finished
@@ -135,6 +143,7 @@ impl Owner {
                 return attempts.last.clone();
             }
         }
+        replacement::allow();
         attempts.running = Some(message);
         attempts.count += 1;
         drop(attempts);
@@ -177,10 +186,19 @@ impl Owner {
 
 /// Runs `aeos-shell.exe`. Returns false if something couldn't be restored or started.
 pub fn supervise(args: &[String]) -> Result<bool> {
+    if matches!(args, [command] if command == "run") {
+        return run_dialog::show().map(|()| true);
+    }
     let message = match args {
         [] => None,
         [command] if command == "recover" => Some(Message::Recover(Reason::Requested)),
         [command] if command == "start" => Some(Message::Start),
+        [command] if replacement::is_available() && command == "take-desktop" => {
+            Some(Message::TakeDesktop)
+        }
+        [command] if replacement::is_available() && command == "return-desktop" => {
+            Some(Message::ReturnDesktop)
+        }
         _ => return Err("Usage: aeos-shell.exe [recover | start]".into()),
     };
     let program = program()?;
@@ -201,6 +219,10 @@ pub fn supervise(args: &[String]) -> Result<bool> {
     let Some(message) = message else {
         return supervise_session(&name, &program).map(|()| true);
     };
+    if matches!(message, Message::TakeDesktop | Message::ReturnDesktop) {
+        // Only the supervisor knows afterward why Explorer is missing.
+        return ask_supervisor(message).map(|outcome| outcome.is_complete());
+    }
     if matches!(message, Message::Start) {
         // The supervisor has to run afterward, so it does the work.
         match ask_supervisor(message) {
@@ -239,6 +261,11 @@ fn supervise_session(name: &str, program: &Path) -> Result<()> {
         agent_suspension().unwrap_or(None)
     };
     supervision::set_off(is_off || unfinished.is_some());
+    if is_off || unfinished.is_some() {
+        replacement::forget();
+    } else {
+        replacement::resume();
+    }
     let owner = Arc::new(Owner::default());
     let _ = OWNER.set(Arc::clone(&owner));
     let shared = Arc::clone(&owner);
@@ -348,11 +375,74 @@ fn act(message: Message) -> Outcome {
             }
             outcome
         }
+        Message::TakeDesktop => take_desktop(),
+        Message::ReturnDesktop => {
+            let detail = "Starting Windows Explorer. Your apps will stay open.";
+            switch_desktop("Returning to the Windows desktop", detail, || {
+                replacement::give_back().map(|()| true)
+            })
+            .unwrap_or_default()
+        }
         Message::Check(part) => {
             supervision::report(part);
             Outcome::default()
         }
     }
+}
+
+/// Parts can still stop and restart while this waits for Explorer, so only the switch itself holds up the supervisor.
+fn take_desktop() -> Outcome {
+    loop {
+        let mut waiting = None;
+        let waited = if supervision::is_off() {
+            Ok(())
+        } else {
+            replacement::wait_for_explorer(|reason| match waiting {
+                None => waiting = Some(incident::begin("Waiting to switch the desktop", reason)),
+                Some(incident) => incident.progress(reason),
+            })
+        };
+        if let Err(error) = waited {
+            log::basic(format!("The desktop switch failed: {error}"));
+            // Whatever canceled the switch says what happens instead.
+            if !replacement::is_canceled() {
+                let (title, problem) = ("Desktop switch failed", error.to_string());
+                incident::begin(title, &problem).keep(title, &problem);
+            }
+            return Outcome::failed(error);
+        }
+        let detail = "Replacing Windows Explorer's desktop. Your apps will stay open.";
+        let title = "Switching to the Aeos desktop";
+        if let Some(outcome) = switch_desktop(title, detail, replacement::take) {
+            return outcome;
+        }
+    }
+}
+
+/// Nothing means that the switch has to wait first.
+fn switch_desktop(title: &str, detail: &str, switch: fn() -> Result<bool>) -> Option<Outcome> {
+    let _work = supervision::work();
+    let incident = incident::begin(title, detail);
+    if supervision::is_off() {
+        // Nothing would follow the incident.
+        let problem = "Aeos has to be running first.";
+        incident.keep("Desktop switch failed", problem);
+        return Some(Outcome::failed(problem));
+    }
+    let outcome = match switch() {
+        Ok(true) => Outcome::default(),
+        Ok(false) => return None,
+        Err(error) => {
+            log::basic(format!("The desktop switch failed: {error}"));
+            if !replacement::is_canceled() {
+                replacement::fail(error.to_string());
+            }
+            Outcome::failed(error)
+        }
+    };
+    // The supervisor checks whichever desktop is there before the pop-up says how it went.
+    supervision::follow_up(incident);
+    Some(outcome)
 }
 
 /// The first message about a return to Windows. It names what stopped.
@@ -495,6 +585,8 @@ fn restore(reason: Reason, incident: Incident) -> Outcome {
     let was_auto_hidden = supervision::was_auto_hidden();
     let recovery = identity::logon_time()
         .and_then(|session| Recovery::begin(session, reason, was_auto_hidden));
+    // The recovery record covers Explorer from here on.
+    replacement::forget();
     match recovery {
         Ok(mut recovery) => finish(&mut recovery, incident),
         Err(error) => {
@@ -605,7 +697,10 @@ fn restore_desktop(side: Side, explorer: &mut Option<Child>) -> Result<()> {
     if !desktop::is_ready() && !is_starting {
         match side {
             Side::User(_) => *explorer = Some(desktop::start_explorer()?),
-            Side::Agent => tasks::start(tasks::DESKTOP)?,
+            Side::Agent => {
+                desktop::end_runtime()?;
+                tasks::start(tasks::DESKTOP)?;
+            }
         }
     }
     desktop::wait_until_ready()
@@ -913,10 +1008,21 @@ fn handle(stream: &Stream, owner: &Owner, work: Work) -> Result<()> {
     let message: Message = serde_json::from_slice(&request)?;
     let send =
         |answer: Answer| pipe::reply(stream, &serde_json::to_value(answer)?, pipe::CLIENT_WAIT);
+    let is_switch = matches!(message, Message::TakeDesktop | Message::ReturnDesktop);
+    if is_switch && !replacement::is_available() {
+        // The client can come from another build.
+        let problem = "Only development builds can switch the desktop.";
+        return send(Answer::Finished(Outcome::failed(problem)));
+    }
+    let limit = match message {
+        // Its client must not take a long copy for a frozen supervisor.
+        Message::TakeDesktop => Duration::MAX,
+        _ => WORK_WAIT,
+    };
     // The work goes on even if the client is gone by now.
     let accepted = send(Answer::Working);
     let report = || send(Answer::Working);
-    let outcome = while_reporting(REPORT_EVERY, WORK_WAIT, report, || match message {
+    let outcome = while_reporting(REPORT_EVERY, limit, report, || match message {
         // Never waits for other work, because a recovery can take a while.
         Message::Check(_) => work(message),
         _ => owner.run(message, || work(message)),
@@ -1188,6 +1294,54 @@ mod tests {
         assert_eq!(request(&name, &program, RECOVER, work), left(Step::Windows));
         assert_eq!(RUNS.load(Ordering::SeqCst), 2);
         Ok(())
+    }
+
+    #[test]
+    fn published_builds_refuse_to_switch_the_desktop() -> Result<()> {
+        let name = format!("aeos-test-shell-switch-{}", std::process::id());
+        let listener = pipe::listener(name.clone())?;
+        let server = thread::spawn(move || {
+            let owner = Owner::default();
+            for _ in 0..2 {
+                let stream = listener.accept().unwrap();
+                owner.serve(&stream, |_| panic!("expected no switch"));
+            }
+        });
+        for message in [Message::TakeDesktop, Message::ReturnDesktop] {
+            let outcome = ask(pipe::open(&name, CONNECT_WAIT)?, message, SILENCE_WAIT);
+            let problem = outcome.and_then(|outcome| outcome.error);
+            assert!(problem.is_some_and(|problem| problem.contains("development builds")));
+        }
+        server.join().unwrap();
+        Ok(())
+    }
+
+    #[test]
+    fn a_waiting_switch_gives_way_to_anything_else() {
+        let owner = Owner::default();
+        let wait = || {
+            while !replacement::is_canceled() {
+                thread::yield_now();
+            }
+            Outcome::failed("canceled")
+        };
+        for message in [RECOVER, Message::Start, Message::ReturnDesktop] {
+            thread::scope(|scope| {
+                let switch = scope.spawn(|| owner.run(Message::TakeDesktop, wait));
+                while owner.lock().running.is_none() {
+                    thread::yield_now();
+                }
+                let is_next_canceled = owner.run(message, || {
+                    left(if replacement::is_canceled() {
+                        Step::Shell
+                    } else {
+                        Step::Windows
+                    })
+                });
+                assert_eq!(is_next_canceled, left(Step::Windows));
+                assert_eq!(switch.join().unwrap(), Outcome::failed("canceled"));
+            });
+        }
     }
 
     #[test]

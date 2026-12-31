@@ -90,6 +90,25 @@ Select or hover over a supported app to see the **Run as admin** option (Windows
 - `Ctrl+Esc` opens the Start menu. When `Win` is your modifier, tapping the Windows key by itself does nothing.
 - `Win+Ctrl+Alt+Backspace` is the emergency escape hatch back to Windows. It closes the Aeos shell and turns off shortcuts, tiling, and workspace switching until you [start Aeos again](../INSTALL.md#undoing-changes) or sign back in. If something didn't restore on the first try, you can press it again.
 
+### Without Explorer
+
+Only development builds can replace Explorer's desktop so far. Windows needs that desktop for these shortcuts, so Aeos handles them while it's gone, whichever modifier you use. If you assign one of them to something else, your shortcut comes first.
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+Esc`, `Win+S` | Open the launcher |
+| `Win+E` | Open File Explorer |
+| `Win+R` | Open the Run dialog |
+| `Win+Shift+S` | Take a screenshot with Snipping Tool |
+| `Win+X` | Toggle the power-user menu |
+| `Win+N` | Toggle the notification pop-up |
+| `Win+Tab` | Open the workspace overview |
+| `Alt+Tab`, `Alt+Shift+Tab` | Open the window switcher |
+
+`Win+V`, `Win+Period`, and `Win+G` don't work without Explorer's desktop, because Windows opens the clipboard history, the emoji panel, and Game Bar through it.
+
+Tapping `Win` by itself does nothing. To open the launcher with it, set `winTap` to `"launcher"` under `keys` in `%LOCALAPPDATA%\aeos\settings.json`. Combinations never count as a tap.
+
 ## Optional Keys
 
 These shortcuts are only active if you turn on their corresponding option in the installer or under **Settings > Windows**. Note that `Win+A`, `Win+N`, `Win+X`, and `Win+Tab` only belong to Aeos when `Win` is your modifier—if you use `Alt` or `Ctrl+Alt` instead, Windows keeps them.

@@ -9,10 +9,12 @@ use std::{
 use windows::{
     Win32::System::{
         Com::{CLSCTX_INPROC_SERVER, CoCreateInstance},
-        TaskScheduler::{IRegisteredTask, ITaskService, TASK_STATE_RUNNING, TaskScheduler},
+        TaskScheduler::{
+            IExecAction, IRegisteredTask, ITaskService, TASK_STATE_RUNNING, TaskScheduler,
+        },
         Variant::VARIANT,
     },
-    core::BSTR,
+    core::{BSTR, Interface},
 };
 
 /// Runs elevated.
@@ -39,6 +41,21 @@ fn task(name: &str) -> Result<IRegisteredTask> {
 
 pub(crate) fn is_running(name: &str) -> Result<bool> {
     Ok(unsafe { task(name)?.State()? } == TASK_STATE_RUNNING)
+}
+
+/// The program and arguments that setup gave the task.
+pub(crate) fn command(name: &str) -> Result<(String, String)> {
+    let (mut program, mut arguments) = (BSTR::new(), BSTR::new());
+    unsafe {
+        let actions = task(name)?.Definition()?.Actions()?;
+        let action: IExecAction = actions.get_Item(1)?.cast()?;
+        action.Path(&mut program)?;
+        action.Arguments(&mut arguments)?;
+    }
+    Ok((
+        String::from_utf16_lossy(&program),
+        String::from_utf16_lossy(&arguments),
+    ))
 }
 
 /// The program the task started. Works even if that program is frozen.

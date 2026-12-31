@@ -63,6 +63,9 @@ pub enum SwitcherStep {
 pub enum Action {
     Switcher(SwitcherStep),
     Terminal,
+    Files,
+    Run,
+    Snip,
     Launcher,
     Central,
     Notifications,
@@ -348,6 +351,34 @@ pub fn optional_keys(modifier: Modifier, features: Features) -> Vec<(Chord, Acti
     list
 }
 
+/// Windows' own shortcuts that do nothing without Explorer's desktop, for any modifier. Every other shortcut comes
+/// first.
+pub fn explorer_keys(taken: &[(Chord, Action)]) -> Vec<(Chord, Action)> {
+    let win = |key: u8| Chord::with(Modifier::Win, false, u16::from(key));
+    let start = Chord {
+        held: Held {
+            ctrl: true,
+            ..Held::default()
+        },
+        key: VK_ESCAPE,
+    };
+    let mut list = vec![
+        (start, Action::Launcher),
+        (win(b'S'), Action::Launcher),
+        (win(b'E'), Action::Files),
+        (win(b'R'), Action::Run),
+        (
+            Chord::with(Modifier::Win, true, u16::from(b'S')),
+            Action::Snip,
+        ),
+        (win(b'X'), Action::PowerUser),
+        (win(b'N'), Action::Notifications),
+        (Chord::with(Modifier::Win, false, VK_TAB), Action::Overview),
+    ];
+    list.retain(|(chord, _)| !taken.iter().any(|(other, _)| other == chord));
+    list
+}
+
 /// The hook handles Alt release separately to commit the selection.
 pub fn switcher_action(features: Features, held: Held, key: u16, open: bool) -> Option<Action> {
     if !features.contains(Change::SwitcherKey) {
@@ -549,7 +580,9 @@ impl Action {
     pub fn category(self) -> Category {
         match self {
             Action::Goto(_) | Action::MoveTo(_) => Category::Workspaces,
-            Action::Terminal | Action::Shell(_) => Category::Apps,
+            Action::Terminal | Action::Files | Action::Run | Action::Snip | Action::Shell(_) => {
+                Category::Apps
+            }
             Action::Close
             | Action::Fullscreen
             | Action::Focus(_)
@@ -580,6 +613,9 @@ impl Action {
         };
         match self {
             Action::Terminal => call(&["terminal"]),
+            Action::Files => call(&["open", "files"]),
+            Action::Run => call(&["open", "run"]),
+            Action::Snip => call(&["open", "snip"]),
             Action::Central => call(&["toggle", "central"]),
             Action::Launcher => Some(vec!["surface".into(), "toggle".into(), "launcher".into()]),
             Action::Notifications => call(&["toggle", "notifications"]),
@@ -607,6 +643,9 @@ impl Action {
     pub fn describe(self) -> String {
         match self {
             Action::Terminal => "Open Terminal".into(),
+            Action::Files => "Open File Explorer".into(),
+            Action::Run => "Open Run".into(),
+            Action::Snip => "Take a screenshot".into(),
             Action::Central => "Toggle Central Command".into(),
             Action::Launcher => "Open launcher".into(),
             Action::Notifications => "Toggle notifications".into(),
@@ -1110,6 +1149,48 @@ mod tests {
             describe_extras(Modifier::Win, on)
                 .iter()
                 .any(|(keys, _)| keys == "Copilot key")
+        );
+    }
+
+    #[test]
+    fn explorers_shortcuts_leave_out_the_ones_in_use() {
+        let keys = |taken: &[(Chord, Action)]| {
+            explorer_keys(taken)
+                .into_iter()
+                .map(|(chord, _)| chord.name().unwrap())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            keys(&[]),
+            [
+                "Ctrl+Esc",
+                "Win+S",
+                "Win+E",
+                "Win+R",
+                "Win+Shift+S",
+                "Win+X",
+                "Win+N",
+                "Win+Tab"
+            ]
+        );
+        let overrides = Overrides::from([("notes".into(), Some("Win+E".into()))]);
+        let list = resolve(
+            Modifier::Win,
+            Features::default(),
+            &overrides,
+            &["notes".into()],
+        );
+        assert_eq!(
+            keys(&table(&list.unwrap())),
+            [
+                "Ctrl+Esc",
+                "Win+S",
+                "Win+R",
+                "Win+Shift+S",
+                "Win+X",
+                "Win+N",
+                "Win+Tab"
+            ]
         );
     }
 

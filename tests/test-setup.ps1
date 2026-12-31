@@ -518,8 +518,15 @@ try {
         if ($LASTEXITCODE -ne 10) { throw "Expected another program's task to stop a new installation. Got $LASTEXITCODE." }
         Rename-Item -LiteralPath "$programs\aeos\owner.old" owner.txt
         $otherTasks = @{'Aeos agent' = "$programs\aeos\aeos-agent.exe"; 'Aeos desktop' = "$env:SystemRoot\explorer.exe"}
-        & "$programs\prepare.ps1" -WakuVersion 0.13.4
+        # The installer shows every line of output as a step, so nothing else may end up there.
+        $console = [Console]::Out
+        $stepText = [IO.StringWriter]::new()
+        [Console]::SetOut($stepText)
+        try { $output = & "$programs\prepare.ps1" -WakuVersion 0.13.4 } finally { [Console]::SetOut($console) }
         if ($LASTEXITCODE) { throw "Expected the upgrade to continue. Got $LASTEXITCODE." }
+        $reported = $stepText.ToString().Trim() -split '\r?\n'
+        $expected = 'Checking the installed version', 'Backing up the installed version', 'Showing the windows on hidden workspaces', 'Stopping Aeos', 'Setting up recovery in case the upgrade gets interrupted'
+        if (($reported -join '|') -ne ($expected -join '|') -or $output) { throw "Unexpected steps before an upgrade: $($reported -join ', '). Other output: $output" }
         $kept = [IO.File]::ReadAllText($workspaces)
         $shippedFile = Get-FileHash -LiteralPath "$programs\aeos\shell\modules\a b.qml"
         $shippedFiles = [IO.File]::ReadAllLines("$programs\aeos\shell-files.txt") -join ','
@@ -859,7 +866,7 @@ try {
     Save-Receipt
     if (!(Get-Receipt).shell) { throw 'Expected the new receipt' }
 
-    foreach ($record in 'recovery.json', 'recovery-look.json', 'supervisor.json') { Write-File "$folder\$record" 'null' }
+    foreach ($record in 'desktop.json', 'recovery.json', 'recovery-look.json', 'supervisor.json') { Write-File "$folder\$record" 'null' }
     Finish-Removal
     Finish-Removal
     Assert-Folder $folder '' 'Expected a repeated final step to succeed'
@@ -868,16 +875,20 @@ try {
     if ($errorMessage -notmatch 'mismatched') { throw 'Expected another installation''s receipt to stay' }
     'Installer receipt checks passed.'
 
-    # Uninstall deletes the record of a return to Windows, so it finishes that first.
+    # Uninstall deletes the records of a return to Windows and of a desktop without Explorer, so it finishes those first.
     foreach ($case in @(
         @('null', ''), @('{"remaining":[],"was_auto_hidden":true}', ''),
         @('{"remaining":["taskbar"],"was_auto_hidden":false}', 'recover'), @('{', 'recover'), @('', 'recover'),
-        @('{}', 'recover'), @('[]', 'recover'), @('{"remaining":null}', 'recover')
+        @('{}', 'recover'), @('[]', 'recover'), @('{"remaining":null}', 'recover'),
+        @('{"session":0,"owner":"explorer","pending":null}', '', 'desktop.json'),
+        @('{"session":7,"owner":"aeos","pending":null}', 'recover', 'desktop.json'),
+        @('{"session":7,"owner":"explorer","pending":"aeos"}', 'recover', 'desktop.json'),
+        @('{', 'recover', 'desktop.json'), @('', 'recover', 'desktop.json')
     )) {
         foreach ($supervisorResult in 'works', 'fails', 'blocked') {
             Reset-Installation
             Install-Shell
-            Write-File "$folder\recovery.json" $case[0]
+            Write-File "$folder\$(if ($case[2]) { $case[2] } else { 'recovery.json' })" $case[0]
             $supervisorCommands.Clear()
             $operations.Clear()
             $Mode = 'Remove'

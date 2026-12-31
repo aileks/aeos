@@ -41,6 +41,8 @@ pub struct Keys {
     pub overrides: Overrides,
     /// Shell action ids, in file order.
     pub shell: Vec<String>,
+    /// What Win does by itself without Explorer, which otherwise opens Start.
+    pub win_tap_opens_launcher: bool,
     pub error: Option<String>,
 }
 
@@ -100,6 +102,7 @@ pub fn keys() -> Result<Keys, String> {
         modifier,
         overrides,
         shell,
+        win_tap_opens_launcher: section["winTap"] == "launcher",
         error,
     })
 }
