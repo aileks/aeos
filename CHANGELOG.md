@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.1.0-beta.2
+
+Aeos now tells you what's happening while it recovers from a crash or freeze.
+
+### New Features
+
+- Added a pop-up that appears whenever Aeos recovers from a crash or freeze, or returns you to Windows. It names what stopped, shows the progress, and tells you when your desktop is ready.
+- The recovery pop-up follows your theme and font. It also appears during Do Not Disturb and when Aeos notification pop-ups are disabled.
+- If part of your desktop still isn't back after a restart, Aeos now offers "Retry", "Return to Windows", and "View Logs".
+
+### Fixes
+
+- Improved the wording of the recovery window.
+- Fixed an issue where the recovery window could blame the Aeos supervisor after you pressed <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Backspace</kbd>.
+- Aeos no longer shows an "Agent unavailable" alert while it's already restarting the agent.
+
 ## 1.1.0-beta.1
 
 Aeos can now recover from crashes and return you to Windows without signing out. Beta 1 also fixes issues with multiple monitors, notifications, and workspace switching.
