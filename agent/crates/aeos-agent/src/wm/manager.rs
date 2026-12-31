@@ -4,7 +4,7 @@
 use super::{
     Ask, Command, LIFECYCLE, MANAGER, WAKE, cloak, hidden, pins::Pins, platform, set_off, take,
 };
-use crate::{Result, active_tracking, identity, journal, log, settings};
+use crate::{Result, active_tracking, desktop, identity, journal, log, settings};
 use aeos_agent_core::{
     geometry::Rect,
     keys::{Action, Order},
@@ -159,6 +159,35 @@ unsafe extern "system" fn procedure(
 
 /// Display, power, and session broadcasts require a top-level window.
 struct MessageWindow(HWND);
+
+/// Keeps maximized windows below the bar. Without Explorer, a bar can't reserve its space itself, and Windows frees
+/// it whenever the displays change.
+fn reserve_bars(displays: &mut [Display], panels: &[Rect]) {
+    let free: Vec<Rect> = displays
+        .iter()
+        .map(|display| display.beside_bars(panels))
+        .collect();
+    // A shell that is restarting has no bar for a moment.
+    let has_bar = displays.iter().zip(&free).any(|(d, &f)| d.bounds != f);
+    if !has_bar || displays.iter().zip(&free).all(|(d, &f)| d.work == f) {
+        return;
+    }
+    let areas: Vec<_> = free
+        .iter()
+        .map(|area| [area.left, area.top, area.right, area.bottom])
+        .collect();
+    // Windows tells every program, and one that hangs would hold up this thread.
+    thread::spawn(move || {
+        // Otherwise Windows takes the numbers for scaled ones and refuses them above 100%.
+        platform::per_monitor_aware();
+        if let Err(error) = desktop::set_work_areas(&areas) {
+            log::basic(error);
+        }
+    });
+    for (display, area) in displays.iter_mut().zip(free) {
+        display.work = area;
+    }
+}
 
 impl MessageWindow {
     fn new() -> Result<Self> {
@@ -698,11 +727,17 @@ impl Manager {
         }
         self.handles = list.iter().map(|&(handle, _)| handle).collect();
         let mut displays: Vec<Display> = list.into_iter().map(|(_, display)| display).collect();
-        for &id in &self.panels {
-            if let Some(panel) = platform::panel_rect(platform::hwnd(id)) {
-                for display in &mut displays {
-                    display.include_top_bar(panel);
-                }
+        let panels: Vec<Rect> = self
+            .panels
+            .iter()
+            .filter_map(|&id| platform::panel_rect(platform::hwnd(id)))
+            .collect();
+        if desktop::is_replaced() {
+            reserve_bars(&mut displays, &panels);
+        }
+        for display in &mut displays {
+            for &panel in &panels {
+                display.include_top_bar(panel);
             }
         }
         let changed = displays.iter().map(|d| (&d.device, d.work)).ne(self
@@ -796,6 +831,7 @@ impl Manager {
             Input::Displays => self.window.start_timer(DISPLAY_TIMER, DISPLAY_WAIT_MS),
             Input::ExplorerRestarted => {
                 log::basic("Explorer restarted");
+                desktop::look_for_replacement();
                 self.window.start_timer(DISPLAY_TIMER, DISPLAY_WAIT_MS);
                 // Cloaks belong to the shell, so a new Explorer shows hidden windows again.
                 self.cloaker = None;

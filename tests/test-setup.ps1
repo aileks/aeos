@@ -866,7 +866,7 @@ try {
     Save-Receipt
     if (!(Get-Receipt).shell) { throw 'Expected the new receipt' }
 
-    foreach ($record in 'recovery.json', 'recovery-look.json', 'supervisor.json') { Write-File "$folder\$record" 'null' }
+    foreach ($record in 'desktop.json', 'recovery.json', 'recovery-look.json', 'supervisor.json') { Write-File "$folder\$record" 'null' }
     Finish-Removal
     Finish-Removal
     Assert-Folder $folder '' 'Expected a repeated final step to succeed'
@@ -875,16 +875,20 @@ try {
     if ($errorMessage -notmatch 'mismatched') { throw 'Expected another installation''s receipt to stay' }
     'Installer receipt checks passed.'
 
-    # Uninstall deletes the record of a return to Windows, so it finishes that first.
+    # Uninstall deletes the records of a return to Windows and of a desktop without Explorer, so it finishes those first.
     foreach ($case in @(
         @('null', ''), @('{"remaining":[],"was_auto_hidden":true}', ''),
         @('{"remaining":["taskbar"],"was_auto_hidden":false}', 'recover'), @('{', 'recover'), @('', 'recover'),
-        @('{}', 'recover'), @('[]', 'recover'), @('{"remaining":null}', 'recover')
+        @('{}', 'recover'), @('[]', 'recover'), @('{"remaining":null}', 'recover'),
+        @('{"session":0,"owner":"explorer","pending":null}', '', 'desktop.json'),
+        @('{"session":7,"owner":"aeos","pending":null}', 'recover', 'desktop.json'),
+        @('{"session":7,"owner":"explorer","pending":"aeos"}', 'recover', 'desktop.json'),
+        @('{', 'recover', 'desktop.json'), @('', 'recover', 'desktop.json')
     )) {
         foreach ($supervisorResult in 'works', 'fails', 'blocked') {
             Reset-Installation
             Install-Shell
-            Write-File "$folder\recovery.json" $case[0]
+            Write-File "$folder\$(if ($case[2]) { $case[2] } else { 'recovery.json' })" $case[0]
             $supervisorCommands.Clear()
             $operations.Clear()
             $Mode = 'Remove'

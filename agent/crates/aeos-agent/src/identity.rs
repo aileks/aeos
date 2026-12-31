@@ -61,6 +61,10 @@ pub(crate) struct Process {
 }
 
 impl Process {
+    pub fn id(&self) -> u32 {
+        self.pid
+    }
+
     /// Checks the program, account, and session.
     pub fn open(pid: u32, program: &Path) -> Result<Self> {
         let process = Self::already_checked(pid)?;
@@ -103,6 +107,13 @@ impl Process {
             GetExitCodeProcess(self.process.0, &mut code).ok()?;
         }
         Some(code)
+    }
+
+    /// Bytes this process has written to files so far.
+    pub fn written(&self) -> Result<u64> {
+        let mut counters = IO_COUNTERS::default();
+        unsafe { GetProcessIoCounters(self.process.0, &mut counters)? };
+        Ok(counters.WriteTransferCount)
     }
 
     pub fn is_running(&self) -> bool {
