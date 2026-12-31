@@ -319,6 +319,7 @@ pub fn status() -> Value {
     json!({"ok":true, "build":crate::BUILD, "active":is_active(), "modifier":modifier,
         "canRestart": DISABLED.get().is_none() && HOOK_THREAD.get().is_some(),
         "disabledReason": DISABLED.get(),
+        "supervisorFailed": crate::supervision::has_given_up(),
         "hookError": *HOOK_ERROR.lock().unwrap(),
         "journalError": JOURNAL_ERROR.get(),
         "commandError": *COMMAND_ERROR.lock().unwrap(),

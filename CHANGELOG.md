@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.1.0-beta.2
+
+Improvements and quality of life for Aeos's recovery system.
+
+### New Features
+
+- Added notifications that keep you updated during the recovery process for Aeos.
+- If recovery finishes with part of your desktop still missing, Aeos now prompts you to "Retry", "Return to Windows", or "View Logs".
+
+### Fixes
+
+- Rewrote Aeos system messages to be clearer and more direct.
+- Fixed an issue where the recovery window could incorrectly report a supervisor failure after pressing <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Backspace</kbd>.
+- Aeos no longer shows a duplicate "Agent unavailable" alert while automatically restarting the agent.
+
 ## 1.1.0-beta.1
 
 Aeos can now recover from crashes and return you to Windows without signing out. Beta 1 also fixes issues with multiple monitors, notifications, and workspace switching.

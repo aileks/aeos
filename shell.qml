@@ -52,6 +52,11 @@ ShellRoot {
         function switcher(step: string): void {
             switcherWindow.step(step);
         }
+        /** The supervisor asks for this before it says the desktop is ready. */
+        function bar(): string {
+            const areShown = bars.instances.length === bars.model.length && bars.instances.every(window => window.visible);
+            return Preferences.current && areShown ? "ready" : "waiting";
+        }
         function stopWallpaperSync(): void {
             ThemeSync.stopWallpaperSync();
         }

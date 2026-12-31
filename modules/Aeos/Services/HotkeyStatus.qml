@@ -15,6 +15,8 @@ AgentProcess {
     property bool reachable: false
     /** Setup stops the agent while it replaces files. */
     property bool isSetupRunning: false
+    /** The supervisor restarts an agent that stopped, and shows its own pop-up. */
+    property bool isSupervised: false
     property string restartError: ""
     property bool reloadPending: false
     signal finished
@@ -51,6 +53,7 @@ AgentProcess {
         checked = true;
         reachable = reply?.ok === true;
         isSetupRunning = reply?.setupRunning === true;
+        isSupervised = reply?.supervised === true;
         if (!reply?.ok) {
             detail = "Check the Aeos agent in Task Scheduler.";
             canRestart = false;
