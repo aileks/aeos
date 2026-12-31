@@ -78,6 +78,18 @@ function Save-Settings([string]$Text) {
 function Start-Sleep { }
 function Get-Process($Name) { if ($Name -contains 'aeos-agent' -and $world.agent) { 'running' } }
 function Wait-Process { }
+# Stands in for Task Scheduler's COM interface.
+class TaskFolder {
+    [hashtable]$Commands
+    TaskFolder([hashtable]$Commands) { $this.Commands = $Commands }
+    [void] Connect() { }
+    [object] GetFolder([string]$Path) { return $this }
+    [object] GetTask([string]$Name) {
+        if (!$this.Commands.ContainsKey($Name)) { throw [IO.FileNotFoundException]::new($Name) }
+        return @{Definition = @{Actions = [Collections.ArrayList]@($null, @{Path = $this.Commands[$Name]})}}
+    }
+}
+function New-Object($ComObject) { [TaskFolder]::new($world.tasks) }
 function Get-ScheduledTask($TaskName) {
     foreach ($name in $TaskName) {
         if ($world.tasks.ContainsKey($name)) {
@@ -102,7 +114,7 @@ function Set-ScheduledTask($InputObject) {
     Use-Change "set $($InputObject.TaskName)"
     $world.tasks[$InputObject.TaskName] += ' without triggers'
 }
-function Unregister-ScheduledTask($TaskName, $Confirm) {
+function Unregister-ScheduledTask($TaskName, $TaskPath, $Confirm) {
     Use-Change "unregister $TaskName"
     $world.tasks.Remove($TaskName)
 }
@@ -203,7 +215,7 @@ function Reset-World {
     $script:stopAt = $script:changeCount = 0
     if (Test-Path -LiteralPath $root) { [IO.Directory]::Delete($root, $true) }
     $script:world = @{
-        tasks = @{$agent = 'old agent task'; 'waku' = "--config-home $config --version old"; 'waku keys' = "--config-home $config"}
+        tasks = @{$agent = "$app\aeos-agent.exe old"; 'waku' = "--config-home $config --version old"; 'waku keys' = "--config-home $config"}
         agent = 'old'; shell = 'old'; supervisor = $null; waku = '1.0.0.0'; entry = 'old entry'; hung = $false
         commands = [Collections.Generic.List[string]]::new(); isBlocked = $false
     }
@@ -241,7 +253,7 @@ function Install-Package([string]$Name) {
 function Invoke-Upgrade([string]$Name = 'new', [switch]$StopAfterStartup) {
     Invoke-Prepare
     Install-Package $Name
-    Register-ScheduledTask -TaskName $agent -Action 'new agent task' -Force
+    Register-ScheduledTask -TaskName $agent -Action "$app\aeos-agent.exe" -Force
     Register-ShellTasks
     Start-Agent
     # Records the new agent writes. A rollback keeps them, except the workspaces from before the upgrade.
@@ -335,7 +347,7 @@ try {
     # Going back to a version with a supervisor restores that version's tasks and starts it through the supervisor.
     Reset-World
     Invoke-Upgrade earlier
-    foreach ($name in $shellTasks) { $world.tasks[$name] = "earlier $name" }
+    foreach ($name in $shellTasks) { $world.tasks[$name] += ' earlier' }
     $earlier = Get-World
     $world.commands.Clear()
     $problem = try { Invoke-Upgrade broken; 'none' } catch { $_.Exception.Message }
@@ -565,14 +577,23 @@ try {
         $userRuns.Add($Matches[1])
         [IO.File]::WriteAllText("$folder\setup-result.txt", "$($Matches[2]) 0")
     }
-    function Invoke-Setup([string]$Mode, [string]$From = $app) {
+    function Invoke-Setup([string]$Mode, [string]$From = $app, [switch]$Rollback) {
         # Without the steps it would print here.
         [IO.File]::WriteAllText("$From\setup.ps1", [IO.File]::ReadAllText("$source\setup.ps1").Replace('[Console]::Out.WriteLine($Text)', '').Replace('[Console]::OutputEncoding =', '$null ='))
         [IO.File]::Copy("$source\upgrade.ps1", "$From\upgrade.ps1", $true)
         $userRuns.Clear()
         $global:LASTEXITCODE = 0
-        & "$From\setup.ps1" -Mode $Mode
+        & "$From\setup.ps1" -Mode $Mode -Rollback:$Rollback
         $LASTEXITCODE
+    }
+    function Reset-NewInstallation {
+        Reset-World
+        foreach ($path in $app, $folder, $config) { [IO.Directory]::Delete($path, $true) }
+        $files = Get-Package new '1.0.0'
+        foreach ($file in $files.Keys) { Write-File "$app\$file" $files[$file] }
+        [IO.Directory]::CreateDirectory($folder) | Out-Null
+        $world.tasks.Clear()
+        $world.agent = $world.shell = $null
     }
     try {
         $env:ProgramFiles = $root
@@ -594,6 +615,72 @@ try {
         $world.tasks[$setup] = 'another program'
         if ((Invoke-Setup Remove) -ne 1 -or $userRuns.Count -or $world.tasks[$setup] -ne 'another program' -or
             [IO.File]::ReadAllText($log) -notmatch 'already in use') { throw 'Expected another program''s task to stop uninstall' }
+
+        $unrelated = 'C:\Tools\backup.exe --nightly'
+        foreach ($name in @($agent) + $shellTasks + $recoveryTask) {
+            Reset-NewInstallation
+            $world.tasks[$name] = $unrelated
+            if ((Invoke-Setup Install) -ne 1 -or [IO.File]::ReadAllText($log) -notmatch 'Another program has') { throw "Expected another program's $name to stop setup" }
+            if ((Invoke-Setup Remove -Rollback) -ne 0) { throw "Expected the rollback to finish. Got $([IO.File]::ReadAllText($log))" }
+            if (($world.tasks.Keys -join ',') -ne $name -or $world.tasks[$name] -ne $unrelated) { throw "Expected only another program's $name. Got $($world.tasks.Keys)." }
+            if ($name -eq $agent) { continue }
+
+            Reset-World
+            foreach ($record in 'changes', 'hidden') { Write-File "$app\$record-$sid.json" '{}' }
+            Register-ShellTasks
+            $world.tasks[$name] = $unrelated
+            if ((Invoke-Setup Remove) -ne 0) { throw "Expected uninstall to finish. Got $([IO.File]::ReadAllText($log))" }
+            $left = $world.tasks.Keys | Where-Object { $_ -notin $startupTasks }
+            if ("$left" -ne $name -or $world.tasks[$name] -ne $unrelated) { throw "Expected uninstall to leave only another program's $name. Got $left." }
+        }
+
+        $registerTask = ${function:Register-ScheduledTask}
+        $setContent = ${function:Set-Content}
+        foreach ($failure in @($agent) + $shellTasks + 'owner.txt') {
+            Reset-NewInstallation
+            if ($failure -eq 'owner.txt') {
+                function Set-Content($LiteralPath, $Value) { if ($LiteralPath -like '*owner.txt') { throw 'denied' }; & $setContent -LiteralPath $LiteralPath -Value $Value }
+            } else {
+                function Register-ScheduledTask($TaskName, $Action, $Principal, $Trigger, $Settings, [switch]$Force) {
+                    if ($TaskName -eq $failure) { throw 'denied' }
+                    & $registerTask -TaskName $TaskName -Action $Action -Force:$Force
+                }
+            }
+            $code = Invoke-Setup Install
+            ${function:Register-ScheduledTask} = $registerTask
+            ${function:Set-Content} = $setContent
+            if ($code -ne 1 -or $userRuns.Count) { throw "Expected setup to stop at $failure. Got $code, $userRuns." }
+            if ((Invoke-Setup Remove -Rollback) -ne 0 -or $world.tasks.Count) { throw "Expected no tasks after failing at $failure. Left $($world.tasks.Keys)." }
+        }
+
+        # A power loss can leave a task behind, because nothing rolls back.
+        $startAny = ${function:Start-ScheduledTask}
+        foreach ($hasPreferences in $true, $false) {
+            Reset-NewInstallation
+            Register-ScheduledTask -TaskName $agent -Action "$app\aeos-agent.exe" -Force
+            function Start-ScheduledTask($TaskName) {
+                & $startAny $TaskName
+                # user.ps1 writes these.
+                if ($TaskName -ne $setup -or $userRuns[-1] -ne 'Prepare') { return }
+                $id = [IO.File]::ReadAllLines("$app\owner.txt")[1]
+                Write-File "$folder\settings-$id.bak$(if (!$hasPreferences) { '.absent' })" 'earlier settings'
+                Write-File "$folder\kept-changes.json" '["animations"]'
+            }
+            $startSupervisor = ${function:Start-ScheduledTask}
+            function Start-ScheduledTask($TaskName) { if ($TaskName -eq 'Aeos shell') { throw 'denied' }; & $startSupervisor $TaskName }
+            if ((Invoke-Setup Install) -ne 1 -or $userRuns -join ',' -ne 'Prepare,Install') { throw "Expected setup to stop at the supervisor. Got $userRuns." }
+            $saved = @(Get-ChildItem -LiteralPath $folder -File | Where-Object Name -Match '\.bak(\.absent)?$|^kept-changes')
+            if ($saved.Count -ne 2) { throw "Expected the rollback to find the earlier preferences. Got $($saved.Name)." }
+
+            [IO.File]::Delete("$app\owner.txt")
+            $saved | ForEach-Object { [IO.File]::Delete($_.FullName) }
+            ${function:Start-ScheduledTask} = $startSupervisor
+            $code = Invoke-Setup Install
+            ${function:Start-ScheduledTask} = $startAny
+            if ($code -ne 0 -or !$world.supervisor) { throw "Expected the installation to finish. Got $code, $([IO.File]::ReadAllText($log))" }
+            $saved = @(Get-ChildItem -LiteralPath $folder -File | Where-Object Name -Match '\.bak(\.absent)?$|^kept-changes')
+            if ($saved) { throw "Expected no copies after the installation. Got $($saved.Name)." }
+        }
 
         # A successful result doesn't let uninstall delete records of changes that are still in effect.
         foreach ($isResuming in $false, $true) {

@@ -44,7 +44,7 @@ CornerOverlay {
         onFinished: {
             if (requested)
                 root.agentAlert(reachable ? "Agent running" : "Agent unavailable", detail);
-            else if (!reachable && !isSetupRunning && !listener.connected && !listener.reported) {
+            else if (!reachable && !isSetupRunning && !isSupervised && !listener.connected && !listener.reported) {
                 listener.reported = true;
                 root.agentAlert("Agent unavailable", detail);
             }
@@ -162,7 +162,6 @@ CornerOverlay {
         property bool setupRunning: false
         property bool reported: false
         property int failures: 0
-        property bool configured: false
         property bool again: false
         onExited: disconnected()
         function connect(): void {
@@ -195,8 +194,6 @@ CornerOverlay {
                 again = true;
                 return;
             }
-            if (configured)
-                S.Notifications.refresh();
             responseTimeout.restart();
             write(root.available ? "1" : "0");
         }
@@ -234,9 +231,11 @@ CornerOverlay {
             responseTimeout.stop();
             const wasBlocked = Surfaces.notificationWarning !== "";
             Surfaces.notificationWarning = reply?.ok ? reply.warning ?? "" : reply?.error ?? "Check the Aeos agent.";
+            // waku 0.13.4 reads the history again after each message, but not when notification access changes.
+            if (wasBlocked !== (Surfaces.notificationWarning !== ""))
+                S.Notifications.refresh();
             // Banners stay off until the agent says otherwise, so other failures keep the pop-ups going.
             if (reply?.ok) {
-                configured = reply.enabled;
                 if (reply.durationMs > 0)
                     root.alertDuration = reply.durationMs;
                 if (!root.managedApps.length) {
@@ -246,7 +245,6 @@ CornerOverlay {
                 root.managedApps = reply.bannersDisabled ? reply.managedApps : [];
                 root.updateQueue();
             } else {
-                configured = true;
                 if (reply?.bannersDisabled === false)
                     root.releaseApps();
             }

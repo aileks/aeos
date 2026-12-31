@@ -46,6 +46,7 @@ Build experimental installers manually and locally with `.\tools\dev.ps1 install
 - Make focused local commits as you work. No separate request is needed. Verify each change before moving on. Stage only your own work, including related tests and docs. Follow [Issue Verification](#issue-verification) for attempted fixes.
 - Sign every commit, including squash commits and merges. `git commit` and `git merge` sign by default here. Use `-S` with `git commit-tree`.
 - Use one short, lowercase subject with a type prefix and no date. Describe the change, for example `feat: pin tray icons` or `fix: restore hidden windows before resuming workspaces`. Use `fix:` for the specific bug fixed. Reserve `release:` for release merges.
+- If a commit changes only `docs/KNOWN_ISSUES.md`, use exactly `docs: update known issues list`.
 - Never commit secrets, tokens, or personal data.
 - **Every push, amend, or rebase requires an explicit request.** This includes new branches. Never squash or rebase `main`.
 - For ordinary pushes, include every configured remote. Check names with `git remote`. Run local checks before pushing `dev`. For releases, follow [Cutting a Release](#cutting-a-release). Only the maintainer pushes version tags and publishes drafts.
@@ -107,7 +108,7 @@ The maintainer has one monitor. Investigate multi-monitor issues when a user rep
 | `tests/` | PySide6 and PowerShell tests. `fake_waku.py` lets `test.py` load real Aeos modules without running waku. |
 | `.github/workflows/build.yml` | Checks, builds, signing, and publishing |
 
-Under `agent/crates/`, keep layout, BSP, and workspace logic in `aeos-agent-core/src/{layout,bsp,workspaces}.rs`. Windows operations belong in `aeos-agent/src/wm/`. In `aeos-agent/src/`, `pipe.rs` handles the connection, `log.rs` writes logs, and `log_archive.rs` lists the files `aeosctl logs` can collect. `supervisor.rs` runs `aeos-shell.exe` as the normal user, `supervision.rs` restarts parts that stop, `recovery.rs` keeps its record, `dialog.rs` shows the recovery window, `desktop.rs` restores Explorer and the taskbar, and `tasks.rs` starts Aeos's scheduled tasks. `aeosctl update` runs the separate `aeos-update` program.
+Under `agent/crates/`, keep layout, BSP, and workspace logic in `aeos-agent-core/src/{layout,bsp,workspaces}.rs`. Windows operations belong in `aeos-agent/src/wm/`. In `aeos-agent/src/`, `pipe.rs` handles the connection, `log.rs` writes logs, and `log_archive.rs` lists the files `aeosctl logs` can collect. `supervisor.rs` runs `aeos-shell.exe` as the normal user, `supervision.rs` restarts parts that stop, `recovery.rs` keeps its record, `incident.rs` decides what the recovery pop-up says, `popup.rs` draws it, `dialog.rs` shows the recovery window, `desktop.rs` restores Explorer and the taskbar, and `tasks.rs` starts Aeos's scheduled tasks. `aeosctl update` runs the separate `aeos-update` program.
 
 ### Documentation
 
@@ -131,6 +132,7 @@ Git ignores the three local documents. Create `docs/unreleased.md` and `docs/CHE
 - Use plain US English, short sentences, and the Oxford comma. Use hyphens instead of em or en dashes. Describe behavior directly without inventing terminology.
 - Use short Title Case headings. Keep key document names uppercase, including `CHECKS.md` and `EXPERIMENTAL.md`. Use lowercase for other docs. In the README, avoid bold and use italics sparingly.
 - Use short labels and plain status text in the shell, installer, and CLI. Avoid repeating the selection or explaining obvious actions. Add helper text only on request. Keep warnings, recovery steps, and unfamiliar shortcuts beside the relevant control.
+- For system notifications, pop-ups, and recovery dialogs, use calm, direct, human-readable system phrasing. Name components plainly (`Aeos shell`, `Aeos agent`, `Aeos supervisor`, `Windows Explorer`) rather than using awkward circumlocutions (never "The program that watches Aeos") or vague references ("Part of Aeos", "It's back", "Restarting it"). Prefer concrete system verbs (`stopped`, `stopped repeatedly`, `failed to start`, `restarting`, `retrying`, `restoring`, `resume`, `incomplete`) over overly casual phrasing ("kept stopping", "didn't come back", "finishing what was left", "didn't help"). Keep notification titles concise without trailing periods, and write details as short, natural sentences ("Your apps will stay open.", "Aeos will start again the next time you sign in.").
 - Use "Enable" and "Disable" for actions, "Enabled" and "Disabled" for states, and "Not installed" when the row names the app. Show "All accounts" separately. Leave restart and sign-in requirements out of labels. Setup offers a restart at the end.
 - Mention an unsupported Windows edition only after confirming the limitation. Omit lists of editions that work or might work.
 - Use code comments for docblocks, workarounds, and non-obvious decisions. Explain the reason beside the code and keep it current.

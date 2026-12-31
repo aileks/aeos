@@ -52,6 +52,11 @@ ShellRoot {
         function switcher(step: string): void {
             switcherWindow.step(step);
         }
+        /** The supervisor asks for this before it says the desktop is ready. */
+        function bar(): string {
+            const areShown = bars.instances.length === bars.model.length && bars.instances.every(window => window.visible);
+            return Preferences.current && areShown ? "ready" : "waiting";
+        }
         function stopWallpaperSync(): void {
             ThemeSync.stopWallpaperSync();
         }
@@ -159,6 +164,15 @@ ShellRoot {
             id: panelBar
             preferred: QsWindow.window?.screen === (bars.model.find(screen => screen.primary) ?? bars.model[0])
             onBellClicked: notifications.toggle()
+            // waku 0.13.4 waits 1.5 seconds after a display change before it creates the bars again. Until then, Qt
+            // would show the bar of a disconnected display on the primary one.
+            Binding {
+                readonly property var display: panelBar.QsWindow.window?.screen ?? null
+                target: panelBar.QsWindow.window
+                property: "visible"
+                value: false
+                when: display !== null && !Application.screens.some(screen => screen.name === display.name)
+            }
             Item {
                 id: endAnchor
                 anchors.right: parent.right

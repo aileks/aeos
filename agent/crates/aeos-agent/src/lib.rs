@@ -7,6 +7,7 @@ mod drag;
 mod found;
 mod frames;
 mod identity;
+mod incident;
 mod journal;
 mod keys;
 mod lock_screen;
@@ -16,6 +17,7 @@ mod network;
 mod notifications;
 mod packages;
 mod pipe;
+mod popup;
 mod recovery;
 mod restore;
 mod settings;
@@ -55,7 +57,7 @@ pub use log_archive::save as save_logs;
 pub use network::internet_address;
 pub use pipe::{send, serve, watch};
 pub use status::status;
-pub use supervisor::supervise;
+pub use supervisor::{is_agent_supervised, supervise};
 
 /// The program that sent a request.
 #[derive(Clone, Copy)]
@@ -145,7 +147,8 @@ fn answer(request: Request, client: Client) -> Result<Value> {
             approval::grant(approvals);
             Ok(json!({"ok":true}))
         }
-        Request::Supervise => supervision::attend(client.pid).map(|()| json!({"ok":true})),
+        Request::Supervise => supervision::attend(client.pid)
+            .map(|is_restart| json!({"ok":true, "restarted":is_restart})),
         Request::ExplorerReturned => {
             wm::explorer_returned();
             Ok(json!({"ok":true}))

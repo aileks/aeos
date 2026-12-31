@@ -46,6 +46,7 @@ const LAUNCH_WAIT: Duration = Duration::from_secs(5);
 const DISPLAY_WAIT_MS: u32 = 400;
 /// Apps resize themselves after a DPI change or on opening, so windows are placed again.
 const SETTLE_MS: u32 = 250;
+const FOLLOW_TRIES: u8 = 5;
 const RETRY_MS: u32 = 250;
 /// Checks for a window without a title before it's left alone.
 const RETRIES: u8 = 20;
@@ -383,6 +384,8 @@ struct Manager {
     /// Windows placed despite covering their monitor, after leaving fullscreen.
     force: BTreeSet<WindowId>,
     moving: Option<(WindowId, Rect)>,
+    /// Windows moving to another display, with the repeats left.
+    following: BTreeMap<WindowId, u8>,
     /// A shortcut started an app, so its new window takes the focus.
     launch: Option<Launch>,
     focus_check: Option<FocusCheck>,
@@ -445,6 +448,7 @@ impl Manager {
             fullscreen_apps: BTreeMap::new(),
             force: BTreeSet::new(),
             moving: None,
+            following: BTreeMap::new(),
             launch: None,
             focus_check: None,
             notify,
@@ -483,7 +487,7 @@ impl Manager {
         });
         // Windows can reuse a saved handle. Only move windows that passed the identity check.
         for id in moved {
-            manager.follow_display(id);
+            manager.follow_display(id, FOLLOW_TRIES);
         }
         for (id, window) in &mut manager.state.windows {
             if let Some(saved) = previously_hidden.get(id) {
@@ -563,17 +567,18 @@ impl Manager {
             }
             for command in commands.try_iter() {
                 if let Command::Stop(reply) = command {
-                    self.stop();
-                    let _ = reply.send(());
+                    let _ = reply.send(self.stop().map_err(|error| error.to_string()));
                     return;
                 }
                 self.command(command);
             }
         }
-        self.stop();
+        if let Err(error) = self.stop() {
+            set_off(&format!("Window recovery failed: {error}"));
+        }
     }
 
-    fn stop(&mut self) {
+    fn stop(&mut self) -> Result<()> {
         let fullscreen = self.state.windows.values().any(|window| window.fullscreen);
         self.forget_fullscreen();
         self.save();
@@ -582,9 +587,7 @@ impl Manager {
             self.pause("Window management stopped.".into(), None);
             self.apply();
         }
-        if let Err(error) = recovered {
-            set_off(&format!("Window recovery failed: {error}"));
-        }
+        recovered
     }
 
     /// Call before `apply` gathers the windows. Only recovery puts them behind the visible ones.
@@ -604,6 +607,9 @@ impl Manager {
         match id {
             SETTLE_TIMER => {
                 self.window.stop_timer(id);
+                for (id, tries) in std::mem::take(&mut self.following) {
+                    self.follow_display(id, tries);
+                }
                 self.apply();
             }
             DISPLAY_TIMER | PANEL_TIMER => {
@@ -616,7 +622,7 @@ impl Manager {
                     self.log_displays();
                 }
                 for id in moved {
-                    self.follow_display(id);
+                    self.follow_display(id, FOLLOW_TRIES);
                 }
                 self.apply();
                 self.window.start_timer(SETTLE_TIMER, SETTLE_MS);
@@ -729,8 +735,9 @@ impl Manager {
         ));
     }
 
-    /// Windows can put a floating window on a different display. The layout places the others.
-    fn follow_display(&self, id: WindowId) {
+    /// Windows can put a floating window on a different display. The layout places the others. A move can have no
+    /// effect while the displays change, so this repeats it.
+    fn follow_display(&mut self, id: WindowId, tries: u8) {
         let window = platform::hwnd(id);
         let Some((target, _)) = self.state.locate(id) else {
             return;
@@ -747,6 +754,10 @@ impl Manager {
             let from = self.state.monitors[current].work;
             let to = self.state.monitors[target].work;
             platform::place(window, frame.moved_between(from, to));
+            if tries > 0 {
+                self.following.insert(id, tries - 1);
+                self.window.start_timer(SETTLE_TIMER, SETTLE_MS);
+            }
         }
     }
 
@@ -890,6 +901,7 @@ impl Manager {
                 }
             }
             EVENT_SYSTEM_MOVESIZESTART if managed => {
+                self.following.remove(&id);
                 self.moving = platform::frame(window).map(|frame| (id, frame));
             }
             EVENT_SYSTEM_MOVESIZEEND if managed => self.moved(id),
@@ -1062,7 +1074,7 @@ impl Manager {
         }
         self.state.set_minimized(id, away);
         if !away {
-            self.follow_display(id);
+            self.follow_display(id, FOLLOW_TRIES);
         }
         if away && self.state.is_shown(id) {
             self.quiet();
@@ -1578,6 +1590,7 @@ impl Manager {
             }
             Command::Key(action) => self.key(action),
             Command::Float(id, reply) => {
+                self.following.remove(&id);
                 if self.state.set_floating(id, true) {
                     self.apply();
                 }
@@ -1994,7 +2007,7 @@ mod tests {
             .state
             .toggle_fullscreen(id, Rect::default(), &tiling);
         assert!(manager.state.windows[&id].fullscreen);
-        manager.stop();
+        manager.stop()?;
         assert!(!manager.state.windows[&id].fullscreen);
         drop(manager);
         let restarted = Manager::load(
@@ -2008,6 +2021,67 @@ mod tests {
         fs::remove_file(path)?;
         fs::remove_file(state_path)?;
         fs::remove_file(pins_path)?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_dropped_move_to_a_returning_display_is_repeated_until_the_user_drags() -> Result<()> {
+        let mut scene = Scene::new("following")?;
+        let window = MessageWindow::new()?;
+        let id = scene.assign(&window, 0);
+        let area = |left| Rect {
+            left,
+            top: 0,
+            right: left + 1000,
+            bottom: 1000,
+        };
+        let displays = [("primary", 0), ("secondary", 1000)].map(|(name, left)| Display {
+            device: name.into(),
+            work: area(left),
+            bounds: area(left),
+            dpi: 96,
+        });
+        let manager = &mut scene.manager;
+        manager.state.set_displays(&displays);
+        manager.state.set_floating(id, true);
+        manager.state.send(id, Some(1), 0);
+        // Neither handle is a real display, so `index_of` always returns the first one.
+        manager.handles = vec![HMONITOR(1 as _), HMONITOR(2 as _)];
+        let put_back = || {
+            let first = Rect {
+                left: 100,
+                top: 100,
+                right: 300,
+                bottom: 300,
+            };
+            platform::place(window.0, first);
+            assert_eq!(platform::frame(window.0), Some(first));
+        };
+        let is_moved = || {
+            platform::frame(window.0).is_some_and(|frame| frame.left == 1100 && frame.top == 100)
+        };
+
+        put_back();
+        manager.follow_display(id, FOLLOW_TRIES);
+        for _ in 0..FOLLOW_TRIES {
+            assert!(is_moved());
+            put_back();
+            manager.timer(SETTLE_TIMER);
+        }
+        assert!(is_moved());
+        assert!(manager.following.is_empty());
+
+        put_back();
+        manager.follow_display(id, FOLLOW_TRIES);
+        put_back();
+        manager.event(EVENT_SYSTEM_MOVESIZESTART, window.0);
+        manager.timer(SETTLE_TIMER);
+        assert!(!is_moved());
+
+        manager.follow_display(id, FOLLOW_TRIES);
+        manager.handles[1] = platform::monitor_of(window.0);
+        manager.timer(SETTLE_TIMER);
+        assert!(manager.following.is_empty());
         Ok(())
     }
 
@@ -2294,7 +2368,7 @@ mod tests {
                 for window in manager.state.windows.values_mut() {
                     window.fullscreen = true;
                 }
-                manager.stop();
+                let _ = manager.stop();
             },
         ];
         for recover in recoveries {

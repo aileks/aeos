@@ -28,7 +28,7 @@ function Add-Commit([string]$Message) {
 }
 
 try {
-    foreach ($version in '1.0.0-beta', '1.0.0-beta.2', '1.0.0-beta.3', '1.0.0-beta.4', '1.0.0-beta.5', '1.0.0-beta.6', '1.0.0-beta.7', '1.0.0-beta.8', '1.0.0-rc', '1.0.0') {
+    foreach ($version in '1.0.0-beta', '1.0.0-beta.2', '1.0.0-beta.3', '1.0.0-beta.4', '1.0.0-beta.5', '1.0.0-beta.6', '1.0.0-beta.7', '1.0.0-beta.8', '1.0.0-rc', '1.0.0', '1.1.0-beta.1') {
         Get-ReleaseNotes $project $version | Out-Null
     }
     $valid = "# Changelog`r`n`r`n## 1.0.0-rc`r`n`r`nSummary.`r`n`r`n### Fixes`r`n`r`n- One`r`n`r`n## 1.0.0-beta.10`r`n`r`nTen`r`n`r`n## 1.0.0-beta.1`r`n`r`nOne`r`n"
@@ -79,6 +79,9 @@ try {
     Assert-Fails { Assert-ReleaseTag $repository } 'first-parent history'
     Invoke-Git update-ref refs/remotes/origin/main $side
     Assert-Fails { Assert-ReleaseTag $repository } 'does not point to'
+    Invoke-Git tag --no-sign -f -m 'release beta 10' v1.0.0-beta.10 | Out-Null
+    Assert-Fails { Assert-ReleaseTag $repository } 'is not a merge'
+    Invoke-Git tag --no-sign -f -m 'release beta 10' v1.0.0-beta.10 $merge | Out-Null
     Invoke-Git switch -q main
 
     foreach ($case in @(@('1.0.0-rc', 'beta 1.0.0 RC'), @('1.0.0', 'stable 1.0.0'))) {

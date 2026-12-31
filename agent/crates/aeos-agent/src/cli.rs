@@ -388,10 +388,11 @@ fn main() -> ExitCode {
         },
         ref command => run(command.clone()),
     };
-    // Setup stops the agent for a while, so the shell doesn't warn about it.
-    let reply = result.unwrap_or_else(
-        |e| json!({"ok":false,"error":e.to_string(),"setupRunning":aeos_agent::setup_is_running()}),
-    );
+    // Setup stops the agent for a while, and the supervisor has its own pop-up, so the shell doesn't warn then.
+    let reply = result.unwrap_or_else(|e| {
+        json!({"ok":false, "error":e.to_string(), "setupRunning":aeos_agent::setup_is_running(),
+            "supervised":aeos_agent::is_agent_supervised()})
+    });
     let ok = reply["ok"] == true;
     if cli.json {
         println!("{reply}");

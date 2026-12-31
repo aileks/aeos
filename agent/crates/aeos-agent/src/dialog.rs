@@ -1,10 +1,7 @@
 //! The recovery window. A plain Windows dialog, so it works without waku, the agent, or Explorer.
 
-use crate::{Result, log};
-use std::sync::{
-    Mutex,
-    atomic::{AtomicU64, Ordering},
-};
+use crate::{Result, incident::Incident, log};
+use std::sync::Mutex;
 use windows::{
     Win32::{
         Foundation::{HINSTANCE, HWND, LPARAM, S_FALSE, S_OK, WPARAM},
@@ -35,15 +32,17 @@ pub(crate) enum Button {
     Retry,
     ViewLogs,
     OpenTaskManager,
+    ReturnToWindows,
 }
 
 impl Button {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::RestartAeos,
         Self::StayInWindows,
         Self::Retry,
         Self::ViewLogs,
         Self::OpenTaskManager,
+        Self::ReturnToWindows,
     ];
 
     fn label(self) -> &'static str {
@@ -53,6 +52,7 @@ impl Button {
             Self::Retry => "Retry",
             Self::ViewLogs => "View Logs",
             Self::OpenTaskManager => "Open Task Manager",
+            Self::ReturnToWindows => "Return to Windows",
         }
     }
 
@@ -80,17 +80,13 @@ pub(crate) struct Notice {
     pub default: Button,
 }
 
-/// Only the newest window stays. An older one would show an outcome that no longer holds.
-static NEWEST: AtomicU64 = AtomicU64::new(0);
 static OPEN: Mutex<Option<usize>> = Mutex::new(None);
 
-/// Closes an open window and returns the number for the next one.
-pub(crate) fn replace() -> u64 {
-    let number = NEWEST.fetch_add(1, Ordering::SeqCst) + 1;
+/// A new incident calls this, because an open window would show an outcome that no longer holds.
+pub(crate) fn close() {
     if let Some(window) = *OPEN.lock().unwrap_or_else(|e| e.into_inner()) {
         click(HWND(window as *mut _), IDCANCEL.0);
     }
-    number
 }
 
 fn click(window: HWND, button: i32) {
@@ -98,15 +94,16 @@ fn click(window: HWND, button: i32) {
     let _ = unsafe { PostMessageW(Some(window), message, WPARAM(button as usize), LPARAM(0)) };
 }
 
-/// Waits for an answer. Nothing means a newer window replaced this one. Closing it stays in Windows.
-pub(crate) fn show(notice: &Notice, number: u64) -> Result<Option<Button>> {
+/// Takes over from the incident's pop-up and waits for an answer. Nothing means a newer incident closed the
+/// window. Closing it changes nothing, like "Stay in Windows".
+pub(crate) fn show(notice: &Notice, incident: Incident) -> Result<Option<Button>> {
     let initialized = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
-    let answer = ask(notice, number);
+    let answer = ask(notice, incident);
     if initialized {
         unsafe { CoUninitialize() };
     }
     let clicked = answer?;
-    if NEWEST.load(Ordering::SeqCst) != number {
+    if !incident.is_newest() {
         return Ok(None);
     }
     let button = Button::ALL
@@ -132,7 +129,7 @@ fn task_dialog() -> Result<TaskDialog> {
     }
 }
 
-fn ask(notice: &Notice, number: u64) -> Result<i32> {
+fn ask(notice: &Notice, incident: Incident) -> Result<i32> {
     let labels: Vec<_> = notice
         .buttons
         .iter()
@@ -162,7 +159,7 @@ fn ask(notice: &Notice, number: u64) -> Result<i32> {
         pButtons: buttons.as_ptr(),
         nDefaultButton: notice.default as i32,
         pfCallback: Some(respond),
-        lpCallbackData: number as isize,
+        lpCallbackData: &raw const incident as isize,
         ..Default::default()
     };
     config.Anonymous1.pszMainIcon = if notice.is_warning {
@@ -188,12 +185,15 @@ unsafe extern "system" fn respond(
     message: u32,
     wparam: WPARAM,
     _: LPARAM,
-    number: isize,
+    incident: isize,
 ) -> HRESULT {
     let open = || OPEN.lock().unwrap_or_else(|e| e.into_inner());
     if message == TDN_CREATED.0 as u32 {
         *open() = Some(window.0 as usize);
-        if NEWEST.load(Ordering::SeqCst) != number as u64 {
+        let incident = unsafe { *(incident as *const Incident) };
+        if incident.is_newest() {
+            incident.close();
+        } else {
             click(window, IDCANCEL.0);
         }
         // Windows doesn't let a background program take the focus, so at least keep this in view.
@@ -218,6 +218,7 @@ unsafe extern "system" fn respond(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::incident;
     use std::{thread, time::Duration};
     use windows::Win32::System::ApplicationInstallationAndServicing::{
         ACTCTXW, ActivateActCtx, CreateActCtxW,
@@ -243,8 +244,8 @@ mod tests {
             ActivateActCtx(Some(context), &mut cookie)?;
         }
         let notice = Notice {
-            title: "You're back in Windows",
-            text: "Aeos is off until you start it or sign in again. Your apps are still open."
+            title: "Returned to Windows",
+            text: "Aeos is paused until you restart it or sign in again. Your apps are still open."
                 .into(),
             is_warning: false,
             buttons: vec![Button::RestartAeos, Button::StayInWindows, Button::ViewLogs],
@@ -257,21 +258,23 @@ mod tests {
                 action();
             })
         };
-        let number = replace();
+        let begin = || incident::begin("Returning to Windows", "");
+        let incident = begin();
         after(|| {
             let window = OPEN.lock().unwrap().expect("the window is open");
             click(HWND(window as *mut _), Button::RestartAeos as i32);
         });
-        assert_eq!(show(&notice, number)?, Some(Button::RestartAeos));
+        assert_eq!(show(&notice, incident)?, Some(Button::RestartAeos));
+        assert!(!incident.is_open());
         assert!(OPEN.lock().unwrap().is_none());
 
-        let number = replace();
+        let incident = begin();
         after(|| {
-            replace();
+            incident::begin("Starting Aeos", "");
         });
-        assert_eq!(show(&notice, number)?, None);
+        assert_eq!(show(&notice, incident)?, None);
         // It was already outdated when it opened.
-        assert_eq!(show(&notice, number)?, None);
+        assert_eq!(show(&notice, incident)?, None);
         Ok(())
     }
 }

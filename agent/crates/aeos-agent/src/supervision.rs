@@ -2,7 +2,9 @@
 //! does nothing while they run.
 
 use crate::{
-    Result, desktop, identity, journal, keys, log, pipe,
+    Result, desktop, identity,
+    incident::{self, Incident},
+    journal, keys, log, pipe,
     supervisor::{self, Owner},
     tasks, waku,
 };
@@ -48,6 +50,8 @@ const FIRST_ARRIVAL_WAIT: Duration = Duration::from_secs(60);
 const RECHECK: Duration = Duration::from_secs(2);
 const EXPLORER_ARRIVAL_WAIT: Duration = Duration::from_secs(120);
 const POLL: Duration = Duration::from_millis(100);
+/// Between checks whether everything is back. Only while a recovery is open.
+const SETTLE_CHECK: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -59,8 +63,16 @@ pub(crate) enum Part {
 impl Part {
     fn name(self) -> &'static str {
         match self {
-            Self::Shell => "The Aeos shell",
-            Self::Agent => "The Aeos agent",
+            Self::Shell => "Aeos shell",
+            Self::Agent => "Aeos agent",
+        }
+    }
+
+    /// What the user notices until it's back.
+    fn restarting(self) -> &'static str {
+        match self {
+            Self::Shell => "Restarting. The bar may briefly disappear.",
+            Self::Agent => "Restarting. Shortcuts and workspaces are temporarily unavailable.",
         }
     }
 
@@ -155,6 +167,8 @@ trait Parts {
     /// Returns once the part is ready.
     fn start(&mut self, part: Part) -> Result<()>;
     fn save(&mut self, used: u32);
+    /// The last start failed, and another one follows.
+    fn retrying(&mut self, part: Part);
     /// The user returned to Windows meanwhile.
     fn is_canceled(&self) -> bool;
 }
@@ -167,6 +181,7 @@ enum Replaced {
 }
 
 fn replace(budget: &mut Budget, parts: &mut impl Parts, part: Part) -> Replaced {
+    let mut has_failed = false;
     while !parts.is_canceled() {
         if !budget.take() {
             return Replaced::GaveUp;
@@ -176,13 +191,20 @@ fn replace(budget: &mut Budget, parts: &mut impl Parts, part: Part) -> Replaced 
             "Restarting {part:?}, attempt {} of {ATTEMPTS}",
             budget.used
         ));
+        if has_failed {
+            parts.retrying(part);
+        }
         match parts.start(part) {
             Ok(()) => return Replaced::Running,
             Err(error) => log::basic(format!("{part:?} didn't start: {error}")),
         }
+        has_failed = true;
     }
     Replaced::Canceled
 }
+
+/// What Aeos does once restarting didn't help.
+pub(crate) const RETURNING: &str = "Returning to Windows. Your apps will stay open.";
 
 static WAKE: OnceLock<usize> = OnceLock::new();
 /// Aeos is off for this session, so nothing gets restarted.
@@ -197,6 +219,8 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 static WAS_AUTO_HIDDEN: Mutex<Option<bool>> = Mutex::new(None);
 /// The last failure, for the recovery window.
 static PROBLEM: Mutex<Option<String>> = Mutex::new(None);
+/// What the pop-up follows until the desktop is ready again.
+static INCIDENT: Mutex<Option<Incident>> = Mutex::new(None);
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
@@ -225,9 +249,23 @@ pub(crate) fn problem() -> Option<String> {
     lock(&PROBLEM).take()
 }
 
-fn failed(problem: String) {
+/// `problem` is a whole sentence, and `next` says what Aeos does about it.
+fn failed(problem: String, next: &str) {
     log::basic(&problem);
+    tell(problem.trim_end_matches('.'), next);
     *lock(&PROBLEM) = Some(problem);
+}
+
+/// Failures that overlap belong to one incident.
+fn tell(title: &str, detail: &str) {
+    if Installed.is_canceled() {
+        return;
+    }
+    let mut incident = lock(&INCIDENT);
+    match *incident {
+        Some(open) if open.is_open() => open.update(title, detail),
+        _ => *incident = Some(incident::begin(title, detail)),
+    }
 }
 
 /// Whether this process started Aeos again.
@@ -244,9 +282,11 @@ pub(crate) fn forget_auto_hidden() {
     *lock(&WAS_AUTO_HIDDEN) = None;
 }
 
-pub(crate) fn turn_on() {
+/// The next checks give the incident its outcome.
+pub(crate) fn turn_on(incident: Incident) {
     forget_auto_hidden();
     save_count(0);
+    *lock(&INCIDENT) = Some(incident);
     STARTED.store(true, Ordering::SeqCst);
     OFF.store(false, Ordering::SeqCst);
     wake();
@@ -271,7 +311,7 @@ pub(crate) fn was_auto_hidden() -> Option<bool> {
 fn answers(part: Part) -> bool {
     match part {
         Part::Shell => waku::status().is_ok(),
-        Part::Agent => pipe::ask(Request::Windows, pipe::CLIENT_WAIT).is_ok(),
+        Part::Agent => pipe::ask_ok(Request::Windows, pipe::CLIENT_WAIT).is_ok(),
     }
 }
 
@@ -320,12 +360,25 @@ pub(crate) fn start_ready(part: Part, is_canceled: impl Fn() -> bool) -> Result<
     }
 }
 
-fn stop(part: Part) {
-    let stopped = match part {
+/// Ends a part that doesn't get ready, because a frozen one keeps its place until it's gone.
+pub(crate) fn start_or_replace(part: Part) -> Result<()> {
+    let Err(error) = start_ready(part, || false) else {
+        return Ok(());
+    };
+    log::basic(format!("Replacing {part:?}: {error}"));
+    end(part)?;
+    start_ready(part, || false)
+}
+
+fn end(part: Part) -> Result<()> {
+    match part {
         Part::Shell => waku::close(),
         Part::Agent => supervisor::end_agent(),
-    };
-    if let Err(error) = stopped {
+    }
+}
+
+fn stop(part: Part) {
+    if let Err(error) = end(part) {
         log::basic(format!("Couldn't stop {part:?}: {error}"));
     }
 }
@@ -350,8 +403,91 @@ impl Parts for Installed {
         save_count(used);
     }
 
+    fn retrying(&mut self, part: Part) {
+        let title = format!("{} failed to start", part.name());
+        tell(&title, "Retrying.");
+    }
+
     fn is_canceled(&self) -> bool {
         OFF.load(Ordering::SeqCst)
+    }
+}
+
+/// Why the desktop isn't ready.
+#[derive(Debug, PartialEq, Eq)]
+enum Unready {
+    /// This part doesn't answer the request that `check` uses.
+    Silent(Part),
+    Problem(&'static str),
+}
+
+/// Asks Explorer, the agent, and the shell, because a running process alone doesn't mean it works.
+fn unready(has_quit: bool) -> Option<Unready> {
+    if !desktop::is_ready() {
+        return Some(Unready::Problem(
+            "Windows Explorer didn't restore the desktop and taskbar.",
+        ));
+    }
+    let ask = |request| pipe::ask(request, pipe::CLIENT_WAIT);
+    let Ok(windows) = ask(Request::Windows) else {
+        return Some(Unready::Silent(Part::Agent));
+    };
+    if windows["active"] != true || windows["suspended"].is_string() {
+        return Some(Unready::Problem("Workspaces failed to resume."));
+    }
+    if !ask(Request::Keys).is_ok_and(|keys| keys["active"] == true) {
+        return Some(Unready::Problem("Shortcuts failed to resume."));
+    }
+    if has_quit {
+        return None;
+    }
+    match waku::status() {
+        Err(_) => Some(Unready::Silent(Part::Shell)),
+        Ok((_, Some(_))) => Some(Unready::Problem("Aeos shell reported an error.")),
+        Ok((_, None)) => {
+            let bar = waku::send(&["call".into(), "aeos".into(), "bar".into()]);
+            let is_shown = bar.is_ok_and(|reply| reply == "ready");
+            (!is_shown).then_some(Unready::Problem("The Aeos bar failed to load."))
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Settled {
+    Ready,
+    /// Workspaces and the bar can take a moment after their part answers.
+    NotYet,
+    Check(Part),
+    Incomplete(&'static str),
+}
+
+fn settle(unready: Option<Unready>, deadline: &mut Option<Duration>, now: Duration) -> Settled {
+    match unready {
+        None => Settled::Ready,
+        Some(Unready::Silent(part)) => Settled::Check(part),
+        Some(Unready::Problem(problem)) => {
+            if now < *deadline.get_or_insert(now + STALL_WAIT) {
+                Settled::NotYet
+            } else {
+                Settled::Incomplete(problem)
+            }
+        }
+    }
+}
+
+/// For a process that started Aeos without the supervisor. The next supervisor waits for this one to exit, but
+/// not for long.
+pub(crate) fn conclude_before_exit() {
+    const READY_WAIT: Duration = Duration::from_secs(3);
+    const SHOWN_WAIT: Duration = Duration::from_secs(4);
+    let Some(incident) = *lock(&INCIDENT) else {
+        return;
+    };
+    if wait_until(READY_WAIT, || unready(false).is_none()) {
+        incident.succeed();
+        incident::wait_until_closed(SHOWN_WAIT);
+    } else {
+        log::basic("Aeos started, but not everything was back before this process had to exit");
     }
 }
 
@@ -375,6 +511,8 @@ struct Supervision<'a> {
     explorer_exits: Vec<Duration>,
     /// When Aeos last started to look for Explorer.
     explorer_since: Duration,
+    /// When what is still missing counts as not coming back.
+    settle_by: Option<Duration>,
 }
 
 /// Runs until Windows ends the process.
@@ -394,6 +532,7 @@ pub(crate) fn run(owner: &Owner) -> Result<()> {
         has_quit: false,
         explorer_exits: Vec::new(),
         explorer_since: awake(),
+        settle_by: None,
     };
     loop {
         supervision.step();
@@ -411,7 +550,7 @@ impl Supervision<'_> {
             self.forget();
         } else {
             let _work = lock(&WORK);
-            has_given_up = !self.attach();
+            has_given_up = !(self.attach() && self.conclude());
         }
         if !has_given_up {
             let signal = self.wait();
@@ -438,6 +577,7 @@ impl Supervision<'_> {
         self.has_quit = false;
         self.explorer_exits.clear();
         self.budget = Budget::default();
+        self.settle_by = None;
     }
 
     fn process(&mut self, part: Part) -> &mut Option<identity::Process> {
@@ -462,7 +602,7 @@ impl Supervision<'_> {
                     return true;
                 }
                 log::basic(error);
-                failed(format!("{} didn't start.", part.name()));
+                failed(format!("{} failed to start.", part.name()), "Retrying.");
                 if !self.replace(part) {
                     return false;
                 }
@@ -479,8 +619,54 @@ impl Supervision<'_> {
         true
     }
 
+    /// Explorer can take a while to appear after sign-in.
+    fn awaits_explorer(&self) -> bool {
+        self.explorer.is_none() && awake() - self.explorer_since < EXPLORER_ARRIVAL_WAIT
+    }
+
+    /// Gives an open incident its outcome once everything answers. Returns false if restarting failed too often.
+    fn conclude(&mut self) -> bool {
+        let Some(incident) = *lock(&INCIDENT) else {
+            return true;
+        };
+        if Installed.is_canceled() || !incident.is_open() {
+            self.settle_by = None;
+            return true;
+        }
+        if identity::maintenance_is_running() {
+            incident.close();
+            return true;
+        }
+        if self.awaits_explorer() {
+            return true;
+        }
+        let missing = if self.agent.is_none() {
+            Some(Unready::Problem("Aeos agent isn't running."))
+        } else if self.shell.is_none() && !self.has_quit {
+            Some(Unready::Problem("Aeos shell isn't running."))
+        } else {
+            unready(self.has_quit)
+        };
+        match settle(missing, &mut self.settle_by, awake()) {
+            Settled::Ready => {
+                log::basic("The desktop is ready again");
+                incident.succeed();
+                *lock(&INCIDENT) = None;
+            }
+            Settled::NotYet => (),
+            Settled::Check(part) => return self.check(part),
+            Settled::Incomplete(problem) => {
+                log::basic(problem);
+                supervisor::explain_unready(incident, problem);
+                *lock(&INCIDENT) = None;
+            }
+        }
+        true
+    }
+
     fn replace(&mut self, part: Part) -> bool {
         *self.process(part) = None;
+        self.settle_by = None;
         if identity::maintenance_is_running() {
             // Setup starts and stops parts itself, and a rollback replaces a version that doesn't work.
             return true;
@@ -496,15 +682,17 @@ impl Supervision<'_> {
     fn follow(&mut self, part: Part) {
         let found = match part {
             Part::Shell => waku::process(),
-            Part::Agent => supervisor::agent_process().inspect(|_| {
-                if let Err(error) = pipe::ask(Request::Supervise, pipe::CLIENT_WAIT) {
-                    log::basic(format!("The agent didn't accept the supervisor: {error}"));
+            Part::Agent => supervisor::agent_process().and_then(|agent| {
+                let reply = pipe::ask_ok(Request::Supervise, pipe::CLIENT_WAIT)?;
+                if reply["restarted"] == true {
+                    tell("Aeos supervisor restarted", "Checking desktop status.");
                 }
+                Ok(agent)
             }),
         };
         match found {
             Ok(process) => *self.process(part) = Some(process),
-            // It stopped again already. The next pass starts it.
+            // It stopped again already, or the agent refused. The next pass tries again.
             Err(error) => log::basic(format!("Couldn't follow {part:?}: {error}")),
         }
     }
@@ -536,10 +724,10 @@ impl Supervision<'_> {
         let now = awake();
         let reset = self.budget.reset_at().map(|at| at.saturating_sub(now));
         let is_missing = self.agent.is_none() || (self.shell.is_none() && !self.has_quit);
-        let awaits_explorer =
-            self.explorer.is_none() && now - self.explorer_since < EXPLORER_ARRIVAL_WAIT;
-        let recheck = (is_missing || awaits_explorer).then_some(RECHECK);
-        match [reset, recheck].into_iter().flatten().min() {
+        let recheck = (is_missing || self.awaits_explorer()).then_some(RECHECK);
+        let is_settling = lock(&INCIDENT).is_some_and(Incident::is_open);
+        let settle = is_settling.then_some(SETTLE_CHECK);
+        match [reset, recheck, settle].into_iter().flatten().min() {
             // Rounded up, so it doesn't wake just before the reset.
             Some(wait) => wait.as_millis() as u32 + 1,
             None => INFINITE,
@@ -587,7 +775,8 @@ impl Supervision<'_> {
             return true;
         }
         log::basic(format!("Exit code {code:?}"));
-        failed(format!("{} stopped unexpectedly.", part.name()));
+        let problem = format!("{} stopped unexpectedly.", part.name());
+        failed(problem, part.restarting());
         self.replace(part)
     }
 
@@ -605,7 +794,8 @@ impl Supervision<'_> {
             }
             thread::sleep(POLL);
         }
-        failed(format!("{} stopped responding.", part.name()));
+        let problem = format!("{} stopped responding.", part.name());
+        failed(problem, part.restarting());
         match self.process(part).take() {
             // A stuck agent can stop taking connections, so end the process itself.
             Some(agent) if part == Part::Agent => {
@@ -622,6 +812,7 @@ impl Supervision<'_> {
     fn explorer_exited(&mut self) -> bool {
         self.explorer = None;
         self.explorer_since = awake();
+        self.settle_by = None;
         if is_signing_out() || identity::maintenance_is_running() {
             return true;
         }
@@ -632,9 +823,10 @@ impl Supervision<'_> {
         self.explorer_exits.push(now);
         log::basic("Explorer stopped");
         if self.explorer_exits.len() >= EXPLORER_EXITS {
-            failed("Explorer kept stopping.".into());
+            failed("Windows Explorer stopped repeatedly.".into(), RETURNING);
             return false;
         }
+        tell("Windows Explorer stopped", "Restoring the desktop.");
         if !wait_until(EXPLORER_GRACE, desktop::is_ready) {
             log::basic("Starting Explorer");
             let started = desktop::start_explorer()
@@ -642,19 +834,28 @@ impl Supervision<'_> {
                 .and_then(|()| desktop::wait_until_ready());
             if let Err(error) = started {
                 log::basic(error);
-                failed("Explorer stopped and didn't start again.".into());
+                let problem = "Windows Explorer failed to restart.";
+                failed(problem.into(), RETURNING);
                 return false;
             }
         }
         self.explorer = desktop::process();
-        if let Err(error) = pipe::ask(Request::ExplorerReturned, pipe::CLIENT_WAIT) {
+        if let Err(error) = pipe::ask_ok(Request::ExplorerReturned, pipe::CLIENT_WAIT) {
             log::basic(format!("Couldn't resume workspaces: {error}"));
         }
-        // waku 0.13.4 reserves the bar's space only when it starts.
-        if self.shell.is_none() || wait_until(WORK_AREA_WAIT, || desktop::work_areas() == areas) {
+        if self.shell.is_none() {
             return true;
         }
-        log::basic("Restarting the shell, because Explorer dropped the bar's space");
+        tell("Restoring the Aeos bar", "The bar may briefly disappear.");
+        // waku 0.13.4 reserves the bar's space only when it creates its windows.
+        let is_reserved = || desktop::work_areas() == areas;
+        match waku::reload() {
+            Ok(()) if wait_until(WORK_AREA_WAIT, is_reserved) => return true,
+            Ok(()) => log::basic("Reloading the shell didn't reserve the bar's space"),
+            Err(error) => log::basic(format!("Couldn't reload the shell: {error}")),
+        }
+        log::basic("Restarting the shell");
+        tell("Restarting Aeos shell", "The bar may briefly disappear.");
         self.shell = None;
         stop(Part::Shell);
         // Not a failure, unless the shell doesn't start.
@@ -683,9 +884,17 @@ fn wait_until(limit: Duration, ready: impl Fn() -> bool) -> bool {
 static ATTENDED: Mutex<Option<u32>> = Mutex::new(None);
 static ARRIVED: Condvar = Condvar::new();
 static LAST_RESTART: Mutex<Option<Duration>> = Mutex::new(None);
+/// The next supervisor replaces one that stopped, and tells the user.
+static IS_REPLACED: AtomicBool = AtomicBool::new(false);
+/// The supervisor stopped too often, so the agent returned to Windows by itself.
+static HAS_GIVEN_UP: AtomicBool = AtomicBool::new(false);
 
-/// The supervisor asks for this when it finds a new agent.
-pub(crate) fn attend(pid: u32) -> Result<()> {
+pub(crate) fn has_given_up() -> bool {
+    HAS_GIVEN_UP.load(Ordering::SeqCst)
+}
+
+/// The supervisor asks for this when it finds a new agent. Returns whether the agent had to restart it.
+pub(crate) fn attend(pid: u32) -> Result<bool> {
     let supervisor = identity::Process::open(pid, &supervisor::program()?)?;
     *lock(&ATTENDED) = Some(pid);
     ARRIVED.notify_all();
@@ -699,7 +908,7 @@ pub(crate) fn attend(pid: u32) -> Result<()> {
         drop(attended);
         bring_back();
     });
-    Ok(())
+    Ok(IS_REPLACED.swap(false, Ordering::SeqCst))
 }
 
 pub(crate) fn expect_supervisor() {
@@ -747,6 +956,7 @@ fn bring_back() {
         .replace(now)
         .is_none_or(|last| now - last >= HEALTHY_WAIT);
     if is_first {
+        IS_REPLACED.store(true, Ordering::SeqCst);
         match tasks::start(tasks::SUPERVISOR) {
             Ok(()) if supervisor_returns() => return,
             Ok(()) => log::basic("The supervisor didn't start in time"),
@@ -757,12 +967,11 @@ fn bring_back() {
             return;
         }
     }
+    HAS_GIVEN_UP.store(true, Ordering::SeqCst);
     keys::suspend();
     if let Some(problem) = supervisor::return_without_supervisor().problem() {
         log::basic(format!("Couldn't return to Windows: {problem}"));
     }
-    // Only to say what happened. If it stops again, nothing restarts it.
-    let _ = tasks::run(tasks::SUPERVISOR);
 }
 
 #[cfg(test)]
@@ -779,6 +988,7 @@ mod tests {
         failures: Vec<bool>,
         started: Vec<Part>,
         saved: Vec<u32>,
+        retried: Vec<Part>,
         cancel_after: Option<usize>,
     }
 
@@ -791,6 +1001,10 @@ mod tests {
 
         fn save(&mut self, used: u32) {
             self.saved.push(used);
+        }
+
+        fn retrying(&mut self, part: Part) {
+            self.retried.push(part);
         }
 
         fn is_canceled(&self) -> bool {
@@ -817,6 +1031,7 @@ mod tests {
         );
         assert_eq!(parts.started, [Part::Shell, Part::Agent]);
         assert_eq!(parts.saved, [1, 2]);
+        assert!(parts.retried.is_empty());
     }
 
     #[test]
@@ -831,6 +1046,7 @@ mod tests {
             Replaced::Running
         );
         assert_eq!(budget.used, 2);
+        assert_eq!(parts.retried, [Part::Agent]);
 
         let mut parts = Fake {
             failures: vec![true, true],
@@ -846,6 +1062,46 @@ mod tests {
             Replaced::GaveUp
         );
         assert_eq!(parts.started, [Part::Shell]);
+        // Aeos returns to Windows instead of trying again.
+        assert!(parts.retried.is_empty());
+    }
+
+    #[test]
+    fn the_desktop_is_ready_only_once_every_part_says_so() {
+        let mut deadline = None;
+        let mut settled = |unready, now| settle(unready, &mut deadline, seconds(now));
+        let paused = || Some(Unready::Problem("Workspaces failed to resume."));
+        assert_eq!(settled(paused(), 100), Settled::NotYet);
+        assert_eq!(settled(paused(), 114), Settled::NotYet);
+        // A part that gives no answer gets the usual check instead of a deadline.
+        let silent = Some(Unready::Silent(Part::Agent));
+        assert_eq!(settled(silent, 115), Settled::Check(Part::Agent));
+        assert_eq!(
+            settled(paused(), 115),
+            Settled::Incomplete("Workspaces failed to resume.")
+        );
+        assert_eq!(settled(None, 116), Settled::Ready);
+    }
+
+    #[test]
+    fn overlapping_failures_share_an_incident_and_a_newer_one_ignores_them() {
+        tell("Aeos shell stopped unexpectedly", "Restarting.");
+        let first = lock(&INCIDENT).unwrap();
+        tell("Windows Explorer stopped", "Restoring the desktop.");
+        assert_eq!(*lock(&INCIDENT), Some(first));
+
+        // The user returned to Windows, and the restart that was still running reports late.
+        set_off(true);
+        let requested = incident::begin("Returning to Windows", "");
+        tell("Aeos shell failed to start", "Retrying.");
+        assert!(requested.is_open() && !first.is_open());
+
+        set_off(false);
+        requested.close();
+        tell("Aeos agent stopped unexpectedly", "Restarting.");
+        let next = lock(&INCIDENT).unwrap();
+        assert!(next != first && next.is_open());
+        next.close();
     }
 
     #[test]

@@ -46,6 +46,7 @@ static MATCHES: AtomicU32 = AtomicU32::new(0);
 static DROPPED: AtomicU32 = AtomicU32::new(0);
 
 pub fn diagnostics(enabled: bool) -> Value {
+    let is_shell_running = matches!(crate::waku::status(), Ok((_, None)));
     let mut history = DIAGNOSTICS.lock().unwrap();
     if !enabled {
         *history = None;
@@ -53,7 +54,7 @@ pub fn diagnostics(enabled: bool) -> Value {
         *history = Some(VecDeque::new());
     }
     json!({"ok":true, "enabled":enabled, "active":is_active(), "hookAttempts":HOOK_ATTEMPTS.load(Ordering::Relaxed),
-        "hookError":*HOOK_ERROR.lock().unwrap(),
+        "shellStarted":is_shell_running, "hookError":*HOOK_ERROR.lock().unwrap(),
         "journalError": JOURNAL_ERROR.get(),
         "matched":MATCHES.load(Ordering::Relaxed), "dropped":DROPPED.load(Ordering::Relaxed),
         "commandError":*COMMAND_ERROR.lock().unwrap(), "disabledReason":DISABLED.get(), "recent":*history})
@@ -318,6 +319,7 @@ pub fn status() -> Value {
     json!({"ok":true, "build":crate::BUILD, "active":is_active(), "modifier":modifier,
         "canRestart": DISABLED.get().is_none() && HOOK_THREAD.get().is_some(),
         "disabledReason": DISABLED.get(),
+        "supervisorFailed": crate::supervision::has_given_up(),
         "hookError": *HOOK_ERROR.lock().unwrap(),
         "journalError": JOURNAL_ERROR.get(),
         "commandError": *COMMAND_ERROR.lock().unwrap(),

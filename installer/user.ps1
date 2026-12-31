@@ -928,7 +928,7 @@ function Remove-Shell {
 function Finish-Removal {
     # A retry can come here again after the receipt is gone.
     if ((Test-Path -LiteralPath $receipt) -and (Get-Receipt)) { Remove-Item -LiteralPath $receipt }
-    foreach ($file in 'recovery.json', 'supervisor.json') { [IO.File]::Delete("$folder\$file") }
+    foreach ($file in 'recovery.json', 'recovery-look.json', 'supervisor.json') { [IO.File]::Delete("$folder\$file") }
     [IO.File]::Delete("$receipt.tmp")
     # Setup has stopped the agent by now. After a failed installation, the logs help find the reason.
     if (!$Rollback -and (Test-Path -LiteralPath $logs)) { Remove-Item -LiteralPath $logs -Recurse -Force }
@@ -979,9 +979,6 @@ try {
             if ($requested) { $warnings = @(Set-Changes ($requested | Select-Object -Unique)) }
             Write-Step 'Starting Aeos'
             Start-ScheduledTask -TaskName 'waku'
-            foreach ($path in $keptChanges, "$folder\settings-$installId.bak", "$folder\settings-$installId.bak.absent") {
-                Remove-Item -LiteralPath $path -ErrorAction SilentlyContinue
-            }
         }
         'Upgrade' { Update-Shell }
         'FinishUpgrade' { $warnings = @(Complete-Shell) }

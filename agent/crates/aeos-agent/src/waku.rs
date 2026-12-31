@@ -235,6 +235,10 @@ pub(crate) fn process() -> Result<identity::Process> {
     identity::Process::already_checked(pid)
 }
 
+pub(crate) fn reload() -> Result<()> {
+    send(&["reload".into()]).map(drop)
+}
+
 /// Closes the shell and returns once it's gone. waku restores the taskbar on the way out if it can.
 pub fn close() -> Result<()> {
     const QUIT_WAIT_MS: u32 = 5000;

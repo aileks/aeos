@@ -366,6 +366,19 @@ pub fn ask(request: Request, wait: Duration) -> Result<Value> {
     )?)?)
 }
 
+/// Like `ask`, but an answer with `ok: false` is an error.
+pub(crate) fn ask_ok(request: Request, wait: Duration) -> Result<Value> {
+    accepted(ask(request, wait)?)
+}
+
+fn accepted(reply: Value) -> Result<Value> {
+    if reply["ok"] == true {
+        return Ok(reply);
+    }
+    let error = reply["error"].as_str();
+    Err(error.unwrap_or("The agent refused the request").into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -443,6 +456,17 @@ mod tests {
         assert_eq!(error, "Invalid listener request");
         drop(stream);
         client.join().unwrap();
+        Ok(())
+    }
+
+    #[test]
+    fn a_refused_request_is_an_error() -> Result<()> {
+        let reply = json!({"ok":true, "windows":"One is still hidden"});
+        assert_eq!(accepted(reply.clone())?, reply);
+        let error = accepted(json!({"ok":false, "error":"Unexpected program"})).unwrap_err();
+        assert_eq!(error.to_string(), "Unexpected program");
+        assert!(accepted(json!({"ok":false})).is_err());
+        assert!(accepted(json!({})).is_err());
         Ok(())
     }
 

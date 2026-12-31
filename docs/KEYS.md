@@ -1,121 +1,125 @@
 # Keys
 
-The default key bindings. Mod is the keys modifier (<kbd>Win</kbd> by default). Update this file whenever a binding changes.
+These are the default keyboard shortcuts in Aeos. `Mod` refers to your chosen modifier key—<kbd>Win</kbd> by default, or whatever you picked during setup.
 
-Mod+Shift+C, Mod+Shift+N, Mod+Shift+E, and Mod+Shift+R use Shift because Windows owns Win+C, Win+N, Win+E, and Win+R. With the Aeos panels change on, Win+N also opens the notification popup.
+A few shortcuts (`Mod+Shift+C`, `Mod+Shift+N`, `Mod+Shift+E`, and `Mod+Shift+R`) include `Shift` so they don't collide with built-in Windows shortcuts (`Win+C`, `Win+N`, `Win+E`, and `Win+R`). If you enable the **Aeos panels** option in Windows settings, plain `Win+N` also opens the notification pop-up.
 
 ## Bindings
 
 | Keys | Action | ID |
 | --- | --- | --- |
-| Mod+Enter | open Windows Terminal | `terminal` |
-| Mod+D | open the launcher | `launcher` |
-| Mod+Shift+C | toggle Central Command on the last page | `central-command` |
-| Mod+Shift+N | toggle the notification popup | `notifications` |
-| Mod+Shift+E | open the power menu | `power-menu` |
-| Mod+Shift+R | reload the shell | `reload-shell` |
-| Mod+Comma | open Settings in Central Command | `settings` |
-| Mod+Shift+/ | show every shortcut in use, with a search | `keyboard-shortcuts` |
-| Mod+Q | close the focused window | `close` |
-| Mod+F | fullscreen the focused window over the bar, or return it to its place | `fullscreen` |
-| Mod+1-9 | show workspace 1-9 on the focused window's monitor, else the pointer's | `workspace-1` to `workspace-9` |
-| Mod+Shift+1-9 | send the focused window to workspace 1-9 and stay | `send-to-workspace-1` to `send-to-workspace-9` |
-| Mod+arrows | focus a window in that direction, including on another monitor | `focus-left`, `focus-down`, `focus-up`, `focus-right` |
-| Mod+Shift+arrows | move the focused tile within its workspace. Floating windows and windows in the Float layout stay put | `move-left`, `move-down`, `move-up`, `move-right` |
-| Mod+Shift+Space | float or tile the focused window | `float` |
-| Mod+[, Mod+] | switch to the previous or next layout | `previous-layout`, `next-layout` |
-| Mod+Minus, Mod+Equals | shrink or grow the main area, the focused column in Columns, or the focused window's part of its split in BSP. Does nothing in Monocle and Float | `shrink-main`, `grow-main` |
-| Mod+J, Mod+K | focus the next or previous tiled window | `focus-next`, `focus-previous` |
-| Mod+Shift+J, Mod+Shift+K | swap with the next or previous tiled window | `swap-next`, `swap-previous` |
+| `Mod+Enter` | Open Windows Terminal | `terminal` |
+| `Mod+D` | Open the launcher | `launcher` |
+| `Mod+Shift+C` | Toggle Central Command on the last page you viewed | `central-command` |
+| `Mod+Shift+N` | Toggle the notification pop-up | `notifications` |
+| `Mod+Shift+E` | Open the power menu | `power-menu` |
+| `Mod+Shift+R` | Reload the shell | `reload-shell` |
+| `Mod+Comma` | Open Settings in Central Command | `settings` |
+| `Mod+Shift+/` | Show a searchable list of every active shortcut | `keyboard-shortcuts` |
+| `Mod+Q` | Close the focused window | `close` |
+| `Mod+F` | Make the focused window fullscreen over the bar, or return it to its previous spot | `fullscreen` |
+| `Mod+1`–`9` | Switch to workspace 1–9 on the focused window's monitor (or the monitor under your cursor if none is focused) | `workspace-1` to `workspace-9` |
+| `Mod+Shift+1`–`9` | Send the focused window to workspace 1–9 without switching away | `send-to-workspace-1` to `send-to-workspace-9` |
+| `Mod+Arrows` | Move focus to a window in that direction, crossing monitors if needed | `focus-left`, `focus-down`, `focus-up`, `focus-right` |
+| `Mod+Shift+Arrows` | Move the focused tiled window within its workspace (floating windows and windows in the Float layout stay put) | `move-left`, `move-down`, `move-up`, `move-right` |
+| `Mod+Shift+Space` | Toggle the focused window between floating and tiled | `float` |
+| `Mod+[`, `Mod+]` | Switch to the previous or next tiling layout | `previous-layout`, `next-layout` |
+| `Mod+Minus`, `Mod+Equals` | Shrink or grow the main area, the focused column in Columns, or the focused window's half of its split in BSP (no effect in Monocle or Float) | `shrink-main`, `grow-main` |
+| `Mod+J`, `Mod+K` | Focus the next or previous tiled window | `focus-next`, `focus-previous` |
+| `Mod+Shift+J`, `Mod+Shift+K` | Swap the focused window with the next or previous tiled window | `swap-next`, `swap-previous` |
 
-Focus and swaps wrap at both ends. A swap keeps focus on the moved window.
+### How Layouts, Focus, and Workspaces Behave
 
-- Main + Stack starts with the main window, then follows the stack from top to bottom.
-- BSP visits the left or top part of each split first, then the right or bottom part.
-- Monocle and Float follow the order in which windows were added.
-- Columns goes from left to right.
+Moving focus or swapping windows wraps around at both ends, and swapping keeps focus on the window you moved. Each layout orders windows slightly differently:
 
-In BSP, a new window splits the last tile you focused and takes the right or bottom part. The first split follows the longer side of the screen. Each split after that runs across the one around it, so tiles alternate between side by side and stacked even after you resize them. Minimized windows don't count when a new window picks its direction, and restoring one doesn't turn the others. Drag a shared edge to resize the split. Closing a window gives its space to the other side of the split, which can turn to keep that pattern.
+- **Main + Stack** starts with the main window, then steps down the stack from top to bottom.
+- **BSP** visits the left or top side of each split first, then the right or bottom side.
+- **Monocle** and **Float** follow the order in which windows were added.
+- **Columns** moves from left to right.
 
-Use Mod+Shift+arrows to rearrange BSP windows.
+In **BSP**, each new window splits the last tile you focused and takes the right or bottom side. The very first split follows the longer side of your screen, and every split after that alternates direction—side by side, then stacked—even if you've resized them. Minimized windows are ignored when choosing a split direction, and restoring one won't flip the orientation of other tiles. You can drag any shared border to resize a split, and closing a window hands its space back to the other half of the split (which may re-orient to preserve the alternating pattern).
 
-- A window that fills its side trades places with everything beside it. With one window on the right and two on the left, moving the right one left gives it the whole left side.
-- A window that shares its side swaps with the nearest window in that direction.
-- If there is no window in that direction, the focused window leaves its split and takes that side. For example, moving the top window left puts two stacked windows side by side. Repeat to take more of that side. Once the window fills the side, it stops.
+To rearrange windows in BSP, use `Mod+Shift+Arrows`:
 
-Each monitor has nine workspaces. Opening an app that a rule assigns to a workspace shows that workspace. Focusing a window on a hidden workspace, for example from the taskbar or Alt+Tab, shows its workspace.
+- If a window fills its entire side, moving it toward the opposite side swaps it with everything over there (for example, with one window on the right and two on the left, moving the right window left gives it the full left side).
+- If a window shares its side with others, it swaps with the nearest window in that direction.
+- If there's no window in that direction, the focused window breaks out of its split and claims that edge. For instance, moving the top of two stacked windows to the left places them side by side. Press the same shortcut again to claim more of that side until the window fills it.
 
-When a monitor disconnects, its windows keep their workspace numbers on the next connected monitor. Aeos follows the previous screen order from left to right, then top to bottom. After the last monitor, it wraps to the first. When a monitor returns, it gets its windows and layouts back. Windows you moved yourself stay where you put them.
+Each monitor gets its own set of nine workspaces. Launching an app that matches a workspace rule automatically switches to that workspace, and focusing a window on a hidden workspace (from the taskbar or `Alt+Tab`) switches to its workspace as well.
+
+If you unplug a monitor, its windows move to the next connected monitor while keeping their workspace numbers (ordered left to right, then top to bottom, wrapping back to the first monitor). When that monitor is plugged back in, its original windows and layouts return—except for any windows you manually moved in the meantime, which stay where you put them.
 
 ## Custom Shortcuts
 
-Use Settings > Keys to change, clear, or reset an action's shortcut, or to add an app or command. Each action has one shortcut. Defaults follow Mod. A saved override stays literal. Recording the current default removes the override, so that shortcut follows Mod too. Only one shortcut can be recorded at a time. Press Esc to cancel.
+Open **Settings > Keys** to rebind, clear, or reset any shortcut, or to add shortcuts for your own apps and commands. Each action has a single binding. Default shortcuts automatically follow your chosen `Mod` key, while a custom override stays fixed to the exact keys you recorded. If you record the current default key combo, Aeos clears the override so it follows `Mod` again. You can only record one shortcut at a time—press `Esc` to cancel.
 
-If your saved shortcuts already use Mod+Shift+/, they keep it, and the shortcut list has no shortcut until you give it one. Win+X > Keyboard shortcuts opens it too.
+If you already assigned `Mod+Shift+/` to another action before updating, Aeos keeps your existing binding and leaves the shortcut list unbound until you assign it one. You can also open the shortcut list anytime via `Win+X` > **Keyboard shortcuts**.
 
-Settings saves custom shortcuts in `keys.bindings` in `%LOCALAPPDATA%\aeos\settings.json`, by the IDs above. A missing ID keeps its default, and `null` turns the action off. Apps and commands live in `shellActions` by their own IDs.
+Custom bindings are stored under `keys.bindings` in `%LOCALAPPDATA%\aeos\settings.json`, keyed by the IDs in the table above. Omitting an ID uses the default shortcut, while setting it to `null` disables the action. Custom apps and commands are saved under `shellActions` using their own IDs.
 
-[Normal and silent upgrades](../INSTALL.md#upgrades) keep these shortcuts. Clean installation removes custom shortcuts and app and command definitions. Defaults use the modifier you choose during setup.
+[Normal and silent upgrades](../INSTALL.md#upgrades) preserve all of your custom shortcuts. A clean installation resets them—along with any custom app or command shortcuts—and switches defaults to whatever modifier you pick during setup.
 
-A shortcut needs Win, Ctrl, or Alt. Two actions can't share one, and none can take Win+L, Ctrl+Alt+Delete, or the recovery shortcut. Settings asks before a shortcut replaces one of Windows' own and names what Windows did with it. Changing the modifier, or turning on a change in Settings > Windows that takes a Windows key, is checked against your shortcuts the same way. If the saved shortcuts are invalid, the agent uses the defaults and Settings > Keys shows why.
+A few rules apply to custom shortcuts:
 
-The agent runs elevated, so it never starts apps or commands itself. It asks the shell, which runs them as you.
+- Every shortcut must include `Win`, `Ctrl`, or `Alt`.
+- Two actions can't share the same shortcut.
+- `Win+L`, `Ctrl+Alt+Delete`, and the recovery shortcut can't be reassigned.
+- If a shortcut conflicts with a built-in Windows key, Settings warns you what Windows uses it for and asks before taking it over. The same check runs if you change your `Mod` key or turn on an option under **Settings > Windows** that claims a Windows shortcut.
+- If your saved shortcuts file contains invalid entries, the agent falls back to the defaults and **Settings > Keys** explains what went wrong.
+
+Because the agent runs with administrator rights, it never launches apps or commands directly—instead, it hands them off to the shell, which runs them under your normal user account.
 
 ## Launcher
 
-These work only in the launcher's search field. Other text editing shortcuts keep their Windows behavior.
+These shortcuts only apply while you're typing in the launcher's search box. Standard Windows text-editing shortcuts work as usual.
 
 | Keys | Action |
 | --- | --- |
-| Ctrl+N, Down | select the next result |
-| Ctrl+P, Up | select the previous result |
-| Ctrl+G, Esc | close the launcher |
-| Enter | use the selected result |
-| Ctrl+Shift+Enter | run the selected app as administrator |
+| `Ctrl+N`, `Down` | Select the next result |
+| `Ctrl+P`, `Up` | Select the previous result |
+| `Ctrl+G`, `Esc` | Close the launcher |
+| `Enter` | Open or run the selected result |
+| `Ctrl+Shift+Enter` | Run the selected app as administrator |
 
-Select or hover over a supported app to see Run as admin. Windows handles the elevation prompt. The shortcut does nothing for unsupported apps, Steam links, calculations, shell actions, and commands.
+Select or hover over a supported app to see the **Run as admin** option (Windows handles the elevation prompt). `Ctrl+Shift+Enter` does nothing for unsupported apps, Steam links, calculator results, shell actions, or shell commands.
 
 ## Windows Keys
 
-- Win+L stays with Windows and locks the PC.
-- With Win as the modifier, Aeos takes Win+Shift+Space (input language switch), Win+Minus and Win+Plus (Magnifier). Win+Space still switches input languages.
-- Ctrl+Esc opens Start. With Win as the modifier, tapping Win alone does nothing.
-- Win+Ctrl+Alt+Backspace returns to Windows. It closes the Aeos shell and disables shortcuts, tiling, and workspace switching until you [start Aeos again](../INSTALL.md#undoing-changes) or sign in again. You can press it again if something didn't come back.
+- `Win+L` always stays with Windows so you can lock your PC.
+- When `Win` is your modifier, Aeos takes over `Win+Shift+Space` (input language switching) as well as `Win+Minus` and `Win+Plus` (Magnifier). You can still switch input languages with `Win+Space`.
+- `Ctrl+Esc` opens the Start menu. When `Win` is your modifier, tapping the Windows key by itself does nothing.
+- `Win+Ctrl+Alt+Backspace` is the emergency escape hatch back to Windows. It closes the Aeos shell and turns off shortcuts, tiling, and workspace switching until you [start Aeos again](../INSTALL.md#undoing-changes) or sign back in. If something didn't restore on the first try, you can press it again.
 
 ## Optional Keys
 
-These work while the corresponding option is enabled in the installer or Settings > Windows. Win+A, Win+N, Win+X, and Win+Tab require Win as the modifier. With Alt or Ctrl+Alt, Windows keeps them.
+These shortcuts are only active if you turn on their corresponding option in the installer or under **Settings > Windows**. Note that `Win+A`, `Win+N`, `Win+X`, and `Win+Tab` only belong to Aeos when `Win` is your modifier—if you use `Alt` or `Ctrl+Alt` instead, Windows keeps them.
 
 | Keys | Action | Group |
 | --- | --- | --- |
-| Caps Lock | sends Escape, or acts as Ctrl | Keyboard remaps |
-| Copilot key | open the launcher | Keyboard remaps |
-| Mod+left-drag | move the window under the pointer, floating a tiled window; dropped on another monitor, it joins the workspace shown there | Window behavior |
-| Mod+right-drag | resize the window from the corner nearest the pointer (a tiled window stays tiled) | Window behavior |
-| Win+A | toggle quick settings; needs the quick settings widget on the bar | Aeos panels |
-| Win+N | toggle the notification popup | Aeos panels |
-| Win+X | toggle the power-user menu | Aeos panels |
-| Alt+Tab | open the window switcher, or move to the next window; release Alt or click a window to switch | Aeos panels |
-| Alt+Shift+Tab | open the window switcher, or move to the previous window | Aeos panels |
-| Esc (switcher open) | close the window switcher without switching | Aeos panels |
-| Win+Tab | show the nine workspaces on the focused monitor. Click or press Enter to choose a window or workspace. Drag a window to move it. | Aeos panels |
+| `Caps Lock` | Sends `Escape`, or acts as `Ctrl` | Keyboard remaps |
+| `Copilot` key | Opens the launcher | Keyboard remaps |
+| `Mod` + left-drag | Moves the window under your cursor (floating it if it was tiled; dropping it on another monitor moves it to that monitor's active workspace) | Window behavior |
+| `Mod` + right-drag | Resizes the window from the nearest corner (tiled windows stay tiled) | Window behavior |
+| `Win+A` | Toggles quick settings (requires the quick settings widget on the bar) | Aeos panels |
+| `Win+N` | Toggles the notification pop-up | Aeos panels |
+| `Win+X` | Toggles the power-user menu | Aeos panels |
+| `Alt+Tab` | Opens the window switcher or cycles to the next window (release `Alt` or click a window to switch) | Aeos panels |
+| `Alt+Shift+Tab` | Opens the window switcher or cycles to the previous window | Aeos panels |
+| `Esc` (with switcher open) | Closes the window switcher without switching windows | Aeos panels |
+| `Win+Tab` | Opens the workspace overview showing all nine workspaces on the focused monitor; click or press `Enter` to switch, or drag a window to move it | Aeos panels |
 
 ## How Keys Are Handled
 
-The agent's keyboard hook handles global bindings, and its window manager carries out the window and workspace actions. The launcher handles its own shortcuts. The default binding table is in `agent/crates/aeos-agent-core/src/keys.rs`. Both `aeosctl keys` and Settings > Keys show every action with its shortcut.
+Global shortcuts are captured by the agent's keyboard hook, and its window manager carries out the window and workspace actions. The launcher handles its own search shortcuts directly. If you're browsing the source code, the default bindings live in `agent/crates/aeos-agent-core/src/keys.rs`. You can see every active action and its current shortcut in **Settings > Keys** or by running `aeosctl keys`.
 
-If the shell fails to start 3 times in a row at sign-in, the agent leaves the keys to Windows.
+As a safety net, if the shell fails to start three times in a row when you sign in, the agent backs off and leaves all keyboard shortcuts to Windows.
 
 ## Troubleshooting
 
-`aeosctl` isn't on your PATH. In PowerShell, use the full path, such as `& "$env:ProgramFiles\aeos\aeosctl.exe" keys`.
+`aeosctl` isn't added to your `PATH`, so run it by its full path in PowerShell—for example, `& "$env:ProgramFiles\aeos\aeosctl.exe" keys`.
 
-Check Settings > Keys or run `aeosctl keys` to see why custom shortcuts were rejected. If the agent can't read or parse `settings.json` during a reload, it keeps the current shortcuts and tiling settings. At startup it uses defaults if it can't read the file.
-
-For intermittent shortcuts, run `aeosctl keys diagnose`, try the shortcut, then run the command again. Compare the number of matches and dropped actions. The last 32 actions include queue time, command duration, and errors. The counters cover the agent's lifetime. Action history starts on request and stays in memory. Run `aeosctl keys stop-diagnostics` to clear it and stop recording.
-
-Open Central Command with the bar button and choose Settings > Keys. If the agent is running, Restart hotkeys reinstalls its keyboard and mouse hooks. From a terminal, use `aeosctl keys restart`. `aeosctl reload` rereads the modifier, custom shortcuts, and tiling settings from settings.json.
-
-Win+X > Agent status checks the agent and shows a notification. Click it to open Settings > Keys.
-
-If the agent connection closes, Aeos tries to reconnect before warning you. After an outage alert, Aeos tells you when the connection returns. Aeos restarts a crashed agent right away. If restarting doesn't help, Aeos returns to Windows. [Start it again](../INSTALL.md#undoing-changes) without signing out.
+- **Custom shortcuts not working:** Check **Settings > Keys** or run `aeosctl keys` to see why a binding was rejected. If the agent can't read or parse `settings.json` during a reload, it keeps using your previous shortcuts and tiling settings. If it can't read the file at startup, it falls back to the defaults.
+- **Shortcuts feeling flaky or intermittent:** Run `aeosctl keys diagnose`, trigger the shortcut, and run the command again to compare matched shortcuts against dropped actions. The last 32 actions include queue time, duration, and any errors. Lifetime counters are always tracked, while action history only records in memory once you start diagnostics—run `aeosctl keys stop-diagnostics` to clear it and stop recording.
+- **Hotkeys stopped responding:** Open Central Command from the bar and go to **Settings > Keys**. If the agent is running, click **Restart hotkeys** to reinstall its keyboard and mouse hooks, or run `aeosctl keys restart` from a terminal. Run `aeosctl reload` to re-read your modifier, custom shortcuts, and tiling settings from `settings.json`.
+- **Checking agent health:** Open `Win+X` > **Agent status** to check the agent and get a status notification—clicking the notification jumps straight to **Settings > Keys**.
+- **Agent disconnects or crashes:** If the shell loses its connection to the agent, Aeos tries to reconnect before alerting you and lets you know once it's back. If the agent crashes, Aeos restarts it immediately; if restarting doesn't fix it, Aeos returns you to Windows, and you can [start it again](../INSTALL.md#undoing-changes) without signing out.

@@ -1380,6 +1380,7 @@ class NotificationPopupTests(InstalledShellTests):
             import Aeos.Overlays
             ToastWindow {
                 readonly property string title: current?.title ?? ""
+                readonly property int refreshes: S.Notifications.refreshes
                 function receive(ids: var): void {
                     receiveAt(ids, Date.now());
                 }
@@ -1467,6 +1468,20 @@ class NotificationPopupTests(InstalledShellTests):
         QTest.qWait(1100)
         self.connect()
         self.assertEqual(self.popup.property("title"), "Agent reconnected")
+        self.popup.next()
+        # The supervisor restarts the agent and shows its own pop-up.
+        self.watch.finish("", 1)
+        QTest.qWait(1100)
+        self.watch.finish('{"ok":false}', 1)
+        self.assertTrue(agent.property("running"))
+        agent.finish('{"ok":false,"supervised":true}', 1)
+        self.assertEqual(self.popup.property("title"), "")
+        QTest.qWait(2100)
+        self.watch.receive('{"ok":true,"connected":true}')
+        self.assertEqual(self.popup.property("title"), "")
+        self.popup.showAgentStatus()
+        agent.finish('{"ok":false,"supervised":true}', 1)
+        self.assertEqual(self.popup.property("title"), "Agent unavailable")
         self.popup.next()
         self.watch.finish('{"ok":false,"setupRunning":true}', 1)
         QTest.qWait(1100)
@@ -1560,6 +1575,16 @@ class NotificationPopupTests(InstalledShellTests):
         self.answer(**managed)
         self.popup.receiveAt([4], time.time() * 1000 + 1000)
         self.assertEqual(shown(), ["Message 4"])
+
+    def test_the_history_is_read_again_only_when_access_changes(self):
+        managed = {"ok": True, "enabled": True, "bannersDisabled": True, "managedApps": ["App"], "durationMs": 5000}
+        blocked = {"ok": True, "enabled": True, "bannersDisabled": False, "managedApps": [], "warning": "Allow access"}
+        refreshes = []
+        for reply in (managed, managed, blocked, blocked, managed, managed):
+            self.answer(**reply)
+            refreshes.append(self.popup.property("refreshes"))
+        started = refreshes[0]
+        self.assertEqual(refreshes, [started + count for count in (0, 0, 1, 1, 2, 2)])
 
 
 class ServiceFailureTests(InstalledShellTests):
@@ -2198,6 +2223,32 @@ class HoverHintTests(InstalledShellTests):
         self.assertEqual([page.property("radius"), page.property("expected")], [4, 4])
 
 
+class RecoveryLookTests(InstalledShellTests):
+    def test_the_recovery_pop_up_gets_the_resolved_theme_once_its_corners_are_known(self):
+        path = self.shell.settings.with_name("recovery-look.json")
+        self.shell.create("import QtQuick\nimport Aeos.Services\nItem { property var themeSync: ThemeSync }")
+        app.processEvents()
+        # Until the agent answers, an earlier file has the right corners.
+        self.assertFalse(path.exists())
+        corners = next(p for p, c in zip(self.shell.host.processes, self.shell.host.commands) if "square-corners" in c)
+        corners.finish('{"ok":true,"square":true}', 0)
+        QTest.qWait(50)
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(saved, {
+            "surface": 0x232323, "border": 0x494949, "text": 0xE2E2E2, "textMuted": 0x818181, "accent": 0xD6C99A,
+            "font": "Iosevka NF", "fontSize": 13, "square": True,
+        })
+        custom = {"Mine": {"base": "dustveil", "colors": {"accent": "#00ff7f"}}}
+        self.settings.change("look", json.dumps({"customThemes": custom, "theme": "Mine", "font": "Consolas", "fontSize": 16}))
+        QTest.qWait(50)
+        changed = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(changed, saved | {"accent": 0x00FF7F, "font": "Consolas", "fontSize": 16})
+        writes = self.shell.host.writes.count(path)
+        self.assertTrue(self.settings.change("look", '{"timeFormat": "HH:mm"}'))
+        QTest.qWait(50)
+        self.assertEqual(self.shell.host.writes.count(path), writes)
+
+
 class WallpaperTests(InstalledShellTests):
     """Wallpaper and lock screen requests, answered by the test in place of the agent."""
 
@@ -2230,10 +2281,10 @@ class WallpaperTests(InstalledShellTests):
         return [(p, c[1:-1]) for p, c in zip(self.shell.host.processes, self.shell.host.commands)]
 
     def requests(self):
-        return [command for _, command in self.started() if command[0] != "theme"]
+        return [command for _, command in self.started() if command[0] not in ("theme", "square-corners")]
 
     def answer(self, **reply):
-        process = [process for process, command in self.started() if command[0] != "theme"][-1]
+        process = [process for process, command in self.started() if command == self.requests()[-1]][-1]
         self.assertTrue(process.property("running"))
         process.finish(json.dumps(reply), 0 if reply["ok"] else 1)
         app.processEvents()

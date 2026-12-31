@@ -506,17 +506,29 @@ fn watch_key(root: &Key, path: &str, subkeys: bool, event: HANDLE) -> Result<Key
     Ok(key)
 }
 
-fn wait_for_change() -> Result<()> {
-    let changes = Changes::watch([
+fn watch_settings() -> Result<Changes> {
+    Changes::watch([
         (CURRENT_USER, SETTINGS, true),
         (CURRENT_USER, PUSH_NOTIFICATIONS, false),
         (CURRENT_USER, ACCESS, true),
         (LOCAL_MACHINE, ACCESS, true),
-    ])?;
-    changes.wait(INFINITE);
-    thread::sleep(SETTLE);
-    // The keys close here, so the changes Aeos makes next don't count.
-    Ok(())
+    ])
+}
+
+/// Runs `check` after each change. Returns only when a watch fails.
+fn check_changes(
+    mut watch: impl FnMut() -> Result<Changes>,
+    settle: Duration,
+    mut check: impl FnMut(),
+) -> Result<()> {
+    let mut changes = watch()?;
+    loop {
+        changes.wait(INFINITE);
+        thread::sleep(settle);
+        // Before the check, so a change during it isn't missed.
+        changes = watch()?;
+        check();
+    }
 }
 
 pub fn start() {
@@ -524,12 +536,9 @@ pub fn start() {
         // Also tells a shell that stopped trying to connect that the agent is back.
         give_back(Instant::now(), "The agent started");
         loop {
-            match wait_for_change() {
-                Ok(()) => ask_shell(),
-                Err(error) => {
-                    log::basic(format!("Couldn't watch notification settings: {error}"));
-                    thread::sleep(Duration::from_secs(60));
-                }
+            if let Err(error) = check_changes(watch_settings, SETTLE, ask_shell) {
+                log::basic(format!("Couldn't watch notification settings: {error}"));
+                thread::sleep(Duration::from_secs(60));
             }
         }
     });
@@ -621,6 +630,40 @@ mod tests {
         app.set_u32(BANNER, 0)?;
         assert!(!watch()?.wait(100));
         CURRENT_USER.remove_tree(format!(r"Software\{name}"))?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_change_during_a_check_leads_to_another_one() -> Result<()> {
+        let path = format!(r"Software\aeos-check-test-{}", std::process::id());
+        let key = CURRENT_USER.create(&path)?;
+        let watched = path.clone();
+        let (ended, has_ended) = std::sync::mpsc::channel();
+        thread::spawn(move || {
+            let change = |number| key.set_u32("Change", number).unwrap();
+            let mut watches = 0;
+            let watch = || {
+                watches += 1;
+                if watches == 4 {
+                    return Err("The test is over".into());
+                }
+                let changes = Changes::watch([(CURRENT_USER, watched.as_str(), true)])?;
+                if watches == 1 {
+                    change(0);
+                }
+                Ok(changes)
+            };
+            let mut checks = 0;
+            let result = check_changes(watch, Duration::ZERO, || {
+                checks += 1;
+                change(checks);
+            });
+            assert!(result.is_err());
+            ended.send(checks).unwrap();
+        });
+        let checks = has_ended.recv_timeout(Duration::from_secs(5));
+        CURRENT_USER.remove_tree(&path)?;
+        assert_eq!(checks, Ok(2));
         Ok(())
     }
 
