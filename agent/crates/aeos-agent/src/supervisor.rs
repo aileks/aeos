@@ -130,7 +130,8 @@ impl Owner {
     fn run(&self, message: Message, work: impl FnOnce() -> Outcome) -> Outcome {
         let mut attempts = self.lock();
         while let Some(running) = attempts.running {
-            if matches!(message, Message::Recover(_)) {
+            // Only a switch can take as long as the files Explorer still copies.
+            if discriminant(&running) != discriminant(&message) {
                 replacement::cancel();
             }
             let joined = attempts.count;
@@ -142,6 +143,7 @@ impl Owner {
                 return attempts.last.clone();
             }
         }
+        replacement::allow();
         attempts.running = Some(message);
         attempts.count += 1;
         drop(attempts);
@@ -370,17 +372,13 @@ fn act(message: Message) -> Outcome {
             }
             outcome
         }
-        Message::TakeDesktop => {
-            let detail = "Replacing Windows Explorer's desktop. Your apps will stay open.";
-            switch_desktop("Switching to the Aeos desktop", detail, replacement::take)
-        }
+        Message::TakeDesktop => take_desktop(),
         Message::ReturnDesktop => {
             let detail = "Starting Windows Explorer. Your apps will stay open.";
-            switch_desktop(
-                "Returning to the Windows desktop",
-                detail,
-                replacement::give_back,
-            )
+            switch_desktop("Returning to the Windows desktop", detail, || {
+                replacement::give_back().map(|()| true)
+            })
+            .unwrap_or_default()
         }
         Message::Check(part) => {
             supervision::report(part);
@@ -389,26 +387,59 @@ fn act(message: Message) -> Outcome {
     }
 }
 
-fn switch_desktop(title: &str, detail: &str, switch: fn() -> Result<()>) -> Outcome {
+/// Parts can still stop and restart while this waits for Explorer, so only the switch itself holds up the supervisor.
+fn take_desktop() -> Outcome {
+    loop {
+        let mut waiting = None;
+        let waited = if supervision::is_off() {
+            Ok(())
+        } else {
+            replacement::wait_for_explorer(|reason| match waiting {
+                None => waiting = Some(incident::begin("Waiting to switch the desktop", reason)),
+                Some(incident) => incident.progress(reason),
+            })
+        };
+        if let Err(error) = waited {
+            log::basic(format!("The desktop switch failed: {error}"));
+            // Whatever canceled the switch says what happens instead.
+            if !replacement::is_canceled() {
+                let (title, problem) = ("Desktop switch failed", error.to_string());
+                incident::begin(title, &problem).keep(title, &problem);
+            }
+            return Outcome::failed(error);
+        }
+        let detail = "Replacing Windows Explorer's desktop. Your apps will stay open.";
+        let title = "Switching to the Aeos desktop";
+        if let Some(outcome) = switch_desktop(title, detail, replacement::take) {
+            return outcome;
+        }
+    }
+}
+
+/// Nothing means that the switch has to wait first.
+fn switch_desktop(title: &str, detail: &str, switch: fn() -> Result<bool>) -> Option<Outcome> {
     let _work = supervision::work();
     let incident = incident::begin(title, detail);
     if supervision::is_off() {
         // Nothing would follow the incident.
         let problem = "Aeos has to be running first.";
         incident.keep("Desktop switch failed", problem);
-        return Outcome::failed(problem);
+        return Some(Outcome::failed(problem));
     }
     let outcome = match switch() {
-        Ok(()) => Outcome::default(),
+        Ok(true) => Outcome::default(),
+        Ok(false) => return None,
         Err(error) => {
             log::basic(format!("The desktop switch failed: {error}"));
-            replacement::fail(error.to_string());
+            if !replacement::is_canceled() {
+                replacement::fail(error.to_string());
+            }
             Outcome::failed(error)
         }
     };
     // The supervisor checks whichever desktop is there before the pop-up says how it went.
     supervision::follow_up(incident);
-    outcome
+    Some(outcome)
 }
 
 /// The first message about a return to Windows. It names what stopped.
@@ -974,10 +1005,21 @@ fn handle(stream: &Stream, owner: &Owner, work: Work) -> Result<()> {
     let message: Message = serde_json::from_slice(&request)?;
     let send =
         |answer: Answer| pipe::reply(stream, &serde_json::to_value(answer)?, pipe::CLIENT_WAIT);
+    let is_switch = matches!(message, Message::TakeDesktop | Message::ReturnDesktop);
+    if is_switch && !replacement::is_available() {
+        // The client can come from another build.
+        let problem = "Only development builds can switch the desktop.";
+        return send(Answer::Finished(Outcome::failed(problem)));
+    }
+    let limit = match message {
+        // Its client must not take a long copy for a frozen supervisor.
+        Message::TakeDesktop => Duration::MAX,
+        _ => WORK_WAIT,
+    };
     // The work goes on even if the client is gone by now.
     let accepted = send(Answer::Working);
     let report = || send(Answer::Working);
-    let outcome = while_reporting(REPORT_EVERY, WORK_WAIT, report, || match message {
+    let outcome = while_reporting(REPORT_EVERY, limit, report, || match message {
         // Never waits for other work, because a recovery can take a while.
         Message::Check(_) => work(message),
         _ => owner.run(message, || work(message)),
@@ -1249,6 +1291,54 @@ mod tests {
         assert_eq!(request(&name, &program, RECOVER, work), left(Step::Windows));
         assert_eq!(RUNS.load(Ordering::SeqCst), 2);
         Ok(())
+    }
+
+    #[test]
+    fn published_builds_refuse_to_switch_the_desktop() -> Result<()> {
+        let name = format!("aeos-test-shell-switch-{}", std::process::id());
+        let listener = pipe::listener(name.clone())?;
+        let server = thread::spawn(move || {
+            let owner = Owner::default();
+            for _ in 0..2 {
+                let stream = listener.accept().unwrap();
+                owner.serve(&stream, |_| panic!("expected no switch"));
+            }
+        });
+        for message in [Message::TakeDesktop, Message::ReturnDesktop] {
+            let outcome = ask(pipe::open(&name, CONNECT_WAIT)?, message, SILENCE_WAIT);
+            let problem = outcome.and_then(|outcome| outcome.error);
+            assert!(problem.is_some_and(|problem| problem.contains("development builds")));
+        }
+        server.join().unwrap();
+        Ok(())
+    }
+
+    #[test]
+    fn a_waiting_switch_gives_way_to_anything_else() {
+        let owner = Owner::default();
+        let wait = || {
+            while !replacement::is_canceled() {
+                thread::yield_now();
+            }
+            Outcome::failed("canceled")
+        };
+        for message in [RECOVER, Message::Start, Message::ReturnDesktop] {
+            thread::scope(|scope| {
+                let switch = scope.spawn(|| owner.run(Message::TakeDesktop, wait));
+                while owner.lock().running.is_none() {
+                    thread::yield_now();
+                }
+                let is_next_canceled = owner.run(message, || {
+                    left(if replacement::is_canceled() {
+                        Step::Shell
+                    } else {
+                        Step::Windows
+                    })
+                });
+                assert_eq!(is_next_canceled, left(Step::Windows));
+                assert_eq!(switch.join().unwrap(), Outcome::failed("canceled"));
+            });
+        }
     }
 
     #[test]

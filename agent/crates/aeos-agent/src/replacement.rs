@@ -10,9 +10,12 @@ use std::{
         Mutex, MutexGuard,
         atomic::{AtomicBool, Ordering},
     },
+    thread,
+    time::Duration,
 };
 
-/// Every published build leaves the commands out.
+/// Every published build leaves the commands out, refuses requests for them, and brings Explorer back if a
+/// development build left Aeos with the desktop.
 pub(crate) fn is_available() -> bool {
     option_env!("AEOS_CHANNEL") == Some("dev")
 }
@@ -62,9 +65,18 @@ pub(crate) fn is_active() -> bool {
     IS_ACTIVE.load(Ordering::SeqCst)
 }
 
-/// A return to Windows doesn't wait for the rest of a switch.
+/// Anything else that has to run doesn't wait for the rest of a switch.
 pub(crate) fn cancel() {
     IS_CANCELED.store(true, Ordering::SeqCst);
+}
+
+/// Call before others can see that a switch is running, so none of their cancellations get lost.
+pub(crate) fn allow() {
+    IS_CANCELED.store(false, Ordering::SeqCst);
+}
+
+pub(crate) fn is_canceled() -> bool {
+    IS_CANCELED.load(Ordering::SeqCst)
 }
 
 pub(crate) fn has_just_taken() -> bool {
@@ -141,12 +153,12 @@ pub(crate) fn resume() {
     });
     match resumed {
         Resumed::Explorer => forget(),
-        Resumed::Aeos => {
+        Resumed::Aeos if is_available() => {
             log::basic("Aeos still has the desktop");
             IS_ACTIVE.store(true, Ordering::SeqCst);
         }
-        Resumed::Interrupted => {
-            log::basic("A desktop switch was interrupted");
+        Resumed::Aeos | Resumed::Interrupted => {
+            log::basic(format!("Returning the desktop to Explorer: {resumed:?}"));
             if let Err(error) = return_to_explorer(desktop::work_areas()) {
                 log::basic(format!("Couldn't return to Explorer: {error}"));
             }
@@ -154,65 +166,73 @@ pub(crate) fn resume() {
     }
 }
 
-/// Why Explorer can't end now.
-fn blocker() -> Option<&'static str> {
-    if IS_CANCELED.load(Ordering::SeqCst) {
-        Some("The switch was canceled.")
-    } else if identity::maintenance_is_running() {
-        Some("Setup is still running.")
-    } else if desktop::is_busy() {
-        Some("Windows Explorer has a folder or file operation open.")
-    } else {
-        None
+fn ensure_allowed() -> Result<()> {
+    if is_canceled() {
+        return Err("The switch was canceled.".into());
     }
+    if identity::maintenance_is_running() {
+        return Err("Setup is still running.".into());
+    }
+    Ok(())
 }
 
-fn ensure_unblocked() -> Result<()> {
-    blocker().map_or(Ok(()), |reason| Err(reason.into()))
+/// Waits until ending Explorer can't interrupt anything, however long that takes. `notify` gets each new reason.
+pub(crate) fn wait_for_explorer(mut notify: impl FnMut(&'static str)) -> Result<()> {
+    const PAUSE: Duration = Duration::from_millis(500);
+    let mut last = None;
+    while !is_active() {
+        ensure_allowed()?;
+        let activity = desktop::activity()?;
+        let Some(reason) = activity else {
+            break;
+        };
+        if last != activity {
+            log::basic(format!("The desktop switch is waiting: {reason}"));
+            notify(reason);
+            last = activity;
+        }
+        thread::sleep(PAUSE);
+    }
+    Ok(())
 }
 
 fn taskbar(command: &str) -> Result<()> {
     waku::send(&["taskbar".into(), command.into()]).map(drop)
 }
 
-/// waku checks the taskbar every second while it hides it, and each check freezes the shell without Explorer.
-pub(crate) fn stop_hiding_taskbar() {
-    if let Err(error) = taskbar("show") {
-        log::basic(format!("waku still looks for the taskbar: {error}"));
-    }
-}
-
-/// Ends Explorer's desktop. On an error, Explorer is back or the supervisor brings it back.
-pub(crate) fn take() -> Result<()> {
+/// Ends Explorer's desktop. Returns false if Explorer got busy again, and then nothing has changed. On an error,
+/// Explorer is back or the supervisor brings it back.
+pub(crate) fn take() -> Result<bool> {
     if is_active() {
-        return Ok(());
+        return Ok(true);
     }
-    IS_CANCELED.store(false, Ordering::SeqCst);
     if !desktop::is_ready() {
         return Err("Windows Explorer isn't showing the desktop.".into());
     }
-    ensure_unblocked()?;
+    ensure_allowed()?;
     save(Desktop::Explorer, Some(Desktop::Aeos))?;
     log::basic("Moving the desktop to Aeos");
     let areas = desktop::work_areas();
-    if let Err(error) = leave_explorer(&areas) {
-        if let Err(error) = return_to_explorer(areas) {
-            log::basic(format!("Couldn't return to Explorer: {error}"));
-        }
-        return Err(error);
+    let has_left = leave_explorer(&areas);
+    if matches!(has_left, Ok(true)) {
+        log::basic("Aeos has the desktop");
+    } else if let Err(error) = return_to_explorer(areas) {
+        log::basic(format!("Couldn't return to Explorer: {error}"));
     }
-    log::basic("Aeos has the desktop");
-    Ok(())
+    has_left
 }
 
-fn leave_explorer(areas: &[[i32; 4]]) -> Result<()> {
+fn leave_explorer(areas: &[[i32; 4]]) -> Result<bool> {
     // Explorer keeps auto-hide for the next time it starts, and nothing can change it without Explorer.
     let was_auto_hidden = supervision::was_auto_hidden();
+    // waku looks for the taskbar every second while it hides it, and each look freezes the shell without Explorer.
     taskbar("show")?;
     desktop::wait_for_auto_hide(was_auto_hidden)?;
-    desktop::wait_until_idle()?;
     // Something can have started since the first look.
-    ensure_unblocked()?;
+    if !desktop::settles() {
+        return Ok(false);
+    }
+    ensure_allowed()?;
     desktop::end_explorer()?;
     if let Some(is_on) = was_auto_hidden {
         desktop::save_auto_hide(is_on)?;
@@ -224,7 +244,7 @@ fn leave_explorer(areas: &[[i32; 4]]) -> Result<()> {
     // Only the last of several quick switches matters.
     take_returned();
     HAS_TAKEN.store(true, Ordering::SeqCst);
-    Ok(())
+    Ok(true)
 }
 
 /// Gives the desktop back to Explorer and leaves Aeos running beside it.

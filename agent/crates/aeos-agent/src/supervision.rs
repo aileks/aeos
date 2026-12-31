@@ -76,10 +76,19 @@ impl Part {
         }
     }
 
-    fn task(self) -> &'static str {
+    /// A part that is starting may not answer yet.
+    fn is_started(self) -> Result<bool> {
         match self {
-            Self::Shell => tasks::WAKU,
-            Self::Agent => tasks::AGENT,
+            Self::Shell => waku::is_started(),
+            Self::Agent => tasks::is_running(tasks::AGENT),
+        }
+    }
+
+    fn run(self) -> Result<()> {
+        match self {
+            Self::Shell if replacement::is_active() => waku::start_without_taskbar(),
+            Self::Shell => tasks::run(tasks::WAKU),
+            Self::Agent => tasks::run(tasks::AGENT),
         }
     }
 }
@@ -365,11 +374,11 @@ pub(crate) fn start_ready(part: Part, is_canceled: impl Fn() -> bool) -> Result<
             return Err("Canceled".into());
         }
         if now - began >= STALL_WAIT {
-            return Err(format!("The \"{}\" task wasn't ready in time", part.task()).into());
+            return Err(format!("{} wasn't ready in time", part.name()).into());
         }
         let is_due = last_start.is_none_or(|last| now - last >= START_AGAIN);
-        if is_due && !tasks::is_running(part.task())? {
-            tasks::run(part.task())?;
+        if is_due && !part.is_started()? {
+            part.run()?;
             last_start = Some(now);
         }
         thread::sleep(POLL);
@@ -411,10 +420,6 @@ impl Parts for Installed {
         let started = start_ready(part, || self.is_canceled());
         if started.is_err() && !self.is_canceled() {
             stop(part);
-        }
-        // A new shell hides the taskbar again.
-        if started.is_ok() && part == Part::Shell && replacement::is_active() {
-            replacement::stop_hiding_taskbar();
         }
         started
     }

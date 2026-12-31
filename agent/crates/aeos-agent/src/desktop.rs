@@ -43,7 +43,6 @@ const TASKBAR_WAIT: Duration = Duration::from_secs(3);
 const EXIT_WAIT: Duration = Duration::from_secs(3);
 /// How long Explorer has to write nothing before it counts as idle, and how long to wait for that.
 const QUIET: Duration = Duration::from_millis(500);
-const QUIET_WAIT: Duration = Duration::from_secs(5);
 /// How long `RUNTIME` gets to take Explorer's place.
 const RUNTIME_WAIT: Duration = Duration::from_secs(5);
 /// Windows' own program for Store apps under another shell. It also provides what workspaces need to hide windows.
@@ -201,18 +200,25 @@ fn taskbars(owner: u32) -> Vec<HWND> {
     windows_of(Some(owner), &["Shell_TrayWnd", "Shell_SecondaryTrayWnd"])
 }
 
-/// Whether ending the Explorer that shows the desktop could lose something, such as a folder or a question of its
-/// own. Any file operation counts, because Windows can show one that Explorer runs from another process.
-pub(crate) fn is_busy() -> bool {
+/// What ending the Explorer that shows the desktop could interrupt, as the reason to wait. Any file operation counts,
+/// because Windows can show one that Explorer runs from another process. Takes a moment, because a copy has no window
+/// for about a second and only the files it writes give it away.
+pub(crate) fn activity() -> Result<Option<&'static str>> {
+    const COPYING: &str = "A file operation is still running.";
+    let explorer = process().ok_or("Windows Explorer isn't showing the desktop.")?;
     let is_any_visible = |windows: Vec<HWND>| {
         windows
             .into_iter()
             .any(|window| unsafe { IsWindowVisible(window) }.as_bool())
     };
-    is_any_visible(windows_of(None, &["OperationStatusWindow"]))
-        || owner().is_some_and(|owner| {
-            is_any_visible(windows_of(Some(owner), &["CabinetWClass", "#32770"]))
-        })
+    let written = explorer.written()?;
+    thread::sleep(QUIET);
+    let is_writing = explorer.written()? != written;
+    if is_writing || is_any_visible(windows_of(None, &["OperationStatusWindow"])) {
+        return Ok(Some(COPYING));
+    }
+    let windows = windows_of(Some(explorer.id()), &["CabinetWClass", "#32770"]);
+    Ok(is_any_visible(windows).then_some("Close the open Windows Explorer window to continue."))
 }
 
 /// Top-level windows of these classes. Without an owner, any program's count.
@@ -254,6 +260,12 @@ pub(crate) fn is_ready() -> bool {
     owner().is_some_and(|owner| !taskbars(owner).is_empty())
 }
 
+/// Gives Explorer a moment, because it writes a little itself after the taskbar changes.
+pub(crate) fn settles() -> bool {
+    const LIMIT: Duration = Duration::from_secs(5);
+    wait_until(LIMIT, || matches!(activity(), Ok(None)))
+}
+
 /// Starts Explorer as this process's user. Only the normal-user side may call this.
 pub(crate) fn start_explorer() -> Result<Child> {
     if identity::elevated() {
@@ -263,24 +275,6 @@ pub(crate) fn start_explorer() -> Result<Child> {
     let explorer = explorer()?;
     let folder = explorer.parent().ok_or("Missing Windows folder")?;
     Ok(Command::new(&explorer).current_dir(folder).spawn()?)
-}
-
-/// Waits until the Explorer that shows the desktop stops writing files. A copy has no window for about a second.
-pub(crate) fn wait_until_idle() -> Result<()> {
-    let explorer = process().ok_or("Explorer isn't running")?;
-    let deadline = Instant::now() + QUIET_WAIT;
-    let mut last = explorer.written()?;
-    loop {
-        thread::sleep(QUIET);
-        let written = explorer.written()?;
-        if written == last {
-            return Ok(());
-        }
-        if Instant::now() > deadline {
-            return Err("Windows Explorer is still writing files.".into());
-        }
-        last = written;
-    }
 }
 
 /// Ends only the Explorer that shows the desktop. Windows doesn't start it again. An Explorer that is asked to close

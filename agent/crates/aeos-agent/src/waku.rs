@@ -2,7 +2,9 @@ use crate::{Result, identity, tasks};
 use std::{
     fs::{File, OpenOptions},
     io::{Read, Write},
-    os::windows::{fs::OpenOptionsExt, io::AsRawHandle},
+    os::windows::{fs::OpenOptionsExt, io::AsRawHandle, process::CommandExt},
+    process::{Child, Command, Stdio},
+    sync::{Mutex, MutexGuard},
     thread,
     time::{Duration, Instant},
 };
@@ -25,6 +27,13 @@ use windows::{
 
 pub const TIMEOUT: Duration = Duration::from_secs(5);
 const FAMILY: &str = "JanDeDobbeleer.Waku_96v55e8n804z4";
+
+/// The shell this process started itself, without the task.
+static OWN: Mutex<Option<Child>> = Mutex::new(None);
+
+fn own() -> MutexGuard<'static, Option<Child>> {
+    OWN.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 // waku v0.13.4 src/control/control.cpp uses the first 12 hex digits as a name only.
 fn pipe_name(home: &str) -> Result<String> {
@@ -255,7 +264,7 @@ pub fn close() -> Result<()> {
             process
         }
         // A frozen shell stops taking connections, and one that just started has no pipe yet.
-        Err(error) => match started_by_task()? {
+        Err(error) => match started()? {
             Some(process) => process,
             None if crate::pipe::is_missing(&*error) => return Ok(()),
             None => return Err(error),
@@ -269,9 +278,42 @@ pub fn close() -> Result<()> {
     process.end()
 }
 
-fn started_by_task() -> Result<Option<identity::Process>> {
-    let Some(pid) = tasks::process_id(tasks::WAKU)? else {
-        return Ok(None);
+fn own_process_id() -> Option<u32> {
+    let mut own = own();
+    let child = own.as_mut()?;
+    matches!(child.try_wait(), Ok(None)).then(|| child.id())
+}
+
+/// Whether a start is under way or done, even if the shell doesn't answer.
+pub(crate) fn is_started() -> Result<bool> {
+    Ok(own_process_id().is_some() || tasks::is_running(tasks::WAKU)?)
+}
+
+/// Runs what the shell's task runs, but leaves the taskbar alone. waku looks for the taskbar every second while it
+/// hides it, and each look freezes the shell without Explorer. The task can't pass on another argument.
+pub(crate) fn start_without_taskbar() -> Result<()> {
+    if identity::elevated() {
+        return Err("The shell must not run elevated".into());
+    }
+    let (program, arguments) = tasks::command(tasks::WAKU)?;
+    let child = Command::new(program)
+        .raw_arg(arguments)
+        .arg("--keep-taskbar")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    *own() = Some(child);
+    Ok(())
+}
+
+fn started() -> Result<Option<identity::Process>> {
+    let pid = match own_process_id() {
+        Some(pid) => pid,
+        None => match tasks::process_id(tasks::WAKU)? {
+            Some(pid) => pid,
+            None => return Ok(None),
+        },
     };
     let _checked = verify_server(pid)?;
     identity::Process::already_checked(pid).map(Some)

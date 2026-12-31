@@ -61,6 +61,10 @@ pub(crate) struct Process {
 }
 
 impl Process {
+    pub fn id(&self) -> u32 {
+        self.pid
+    }
+
     /// Checks the program, account, and session.
     pub fn open(pid: u32, program: &Path) -> Result<Self> {
         let process = Self::already_checked(pid)?;
