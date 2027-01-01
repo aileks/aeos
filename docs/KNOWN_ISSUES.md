@@ -2,6 +2,16 @@
 
 These are the main quirks you might run into in the current version of Aeos. For fixes shipped in each release, see the [changelog](../CHANGELOG.md).
 
+## Launcher
+
+### New Steam Games Can Be Missing
+
+Create a Steam game shortcut in the Start Menu while Aeos is running. The game may be missing from launcher searches until another shortcut changes or Aeos restarts.
+
+Local tests reproduced this when Steam created its Start Menu folder after startup or finished writing the shortcut after Aeos first read it.
+
+Potential fix: [85b0b8b](https://github.com/aileks/aeos/commit/85b0b8b9ff482c25efdc8cc64b4ad155ccced3b2). Both cases still need verification on an installed build.
+
 ## Multiple Monitors
 
 ### Disconnecting a Monitor Can Leave a Brief Gap

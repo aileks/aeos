@@ -1268,16 +1268,38 @@ class LauncherListTests(InstalledShellTests):
             Item {
                 property int updates: 0
                 readonly property var games: SteamGames.games
+                readonly property int shortcuts: SteamGames.files.count
                 onGamesChanged: if (games.length) updates++
                 readonly property string names: games.map(game => game.name).join()
             }
         """)
         self.wait_for(lambda: watcher.property("names").count(",") == 99)
         self.assertEqual(watcher.property("updates"), 1)
-        (folder / "Another.url").write_text("URL=steam://rungameid/500\n", encoding="utf-8")
+        shortcut = folder / "Another.url"
+        shortcut.write_text("[InternetShortcut]\n", encoding="utf-8")
+        self.wait_for(lambda: watcher.property("shortcuts") == 101)
+        self.assertNotIn("Another", watcher.property("names"))
+        shortcut.write_text("[InternetShortcut]\nURL=steam://rungameid/500\n", encoding="utf-8")
         self.wait_for(lambda: watcher.property("names").startswith("Another,"))
-        (folder / "Another.url").unlink()
+        shortcut.unlink()
         self.wait_for(lambda: watcher.property("names").startswith("Game 00,"))
+
+    def test_steam_folder_created_after_startup(self):
+        programs = self.shell.host.home / "APPDATA" / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+        (programs / "Other").mkdir(parents=True)
+        watcher = self.shell.create("""
+            import QtQuick
+            import Aeos.Services
+            Item {
+                readonly property int folders: SteamGames.programs.count
+                readonly property string target: SteamGames.games[0]?.target ?? ""
+            }
+        """)
+        self.wait_for(lambda: watcher.property("folders") == 1)
+        folder = programs / "Steam"
+        folder.mkdir()
+        (folder / "First.url").write_text("URL=steam://rungameid/42\n", encoding="utf-8")
+        self.wait_for(lambda: watcher.property("target") == "steam://rungameid/42")
 
     def wait_for(self, condition):
         for _ in range(200):
